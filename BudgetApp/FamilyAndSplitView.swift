@@ -1,0 +1,536 @@
+import SwiftUI
+
+struct FamilyAndSplitView: View {
+    @EnvironmentObject var store: AppDataStore
+
+    @State private var showingAddMember = false
+    @State private var memberToEdit: FamilyMember?
+    @State private var showingCreateSplit = false
+    @State private var pinPromptMember: FamilyMember?
+    @State private var pinInput = ""
+    @State private var pinError = false
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 18) {
+                // Active Family Mode Banner (if inside Kid / Spouse view)
+                if let activeMember = store.activeFamilyMemberView {
+                    HStack(spacing: 12) {
+                        Text(activeMember.avatarEmoji)
+                            .font(.title)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(activeMember.name) • \(activeMember.role.rawValue)")
+                                .font(.system(.headline, design: .rounded, weight: .bold))
+                                .foregroundStyle(.white)
+                            Text("Remaining Allowance: \(activeMember.remainingAllowance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
+                                .font(.caption)
+                                .foregroundStyle(store.activeAccent.highlight)
+                        }
+                        Spacer()
+                        Button("Exit View") {
+                            store.exitFamilyMemberView()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(store.activeAccent.primary)
+                    }
+                    .padding(14)
+                    .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent, glow: 0.28)
+                }
+
+                // Household Members & Kid/Spouse Accounts
+                householdSection
+
+                // Bill Splitting & Settlement Board
+                billSplittingSection
+
+                // Share App / Household Invite Card
+                shareAppSection
+
+                Color.clear.frame(height: 80)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+        }
+        .sheet(isPresented: $showingAddMember) {
+            AddEditFamilyMemberSheet()
+                .environmentObject(store)
+        }
+        .sheet(item: $memberToEdit) { member in
+            AddEditFamilyMemberSheet(memberToEdit: member)
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showingCreateSplit) {
+            CreateBillSplitSheet()
+                .environmentObject(store)
+        }
+        .alert("Enter \(pinPromptMember?.name ?? "")'s PIN", isPresented: Binding(
+            get: { pinPromptMember != nil },
+            set: { if !$0 { pinPromptMember = nil; pinInput = ""; pinError = false } }
+        )) {
+            SecureField("PIN", text: $pinInput)
+            Button("Enter View") {
+                if let member = pinPromptMember,
+                   (member.pinCode.isEmpty || member.pinCode == pinInput) {
+                    store.enterFamilyMemberView(member)
+                    pinPromptMember = nil
+                    pinInput = ""
+                } else {
+                    pinError = true
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                pinPromptMember = nil
+                pinInput = ""
+            }
+        } message: {
+            Text(pinError ? "Incorrect PIN. Try again." : "Switches into this family member's budget & allowance mode.")
+        }
+    }
+
+    private var householdSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("FAMILY & SUB-ACCOUNTS")
+                        .font(.system(size: 11, weight: .black, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .kerning(1.2)
+                    Text("Wife / Spouse, Kids Allowance & Roommates")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    showingAddMember = true
+                } label: {
+                    Label("Add Member", systemImage: "person.badge.plus")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(store.activeAccent.highlight)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if store.familyMembers.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "person.3.fill")
+                        .font(.largeTitle)
+                        .foregroundStyle(store.activeAccent.highlight)
+                    Text("Invite Family or Add Kids Allowance")
+                        .font(.system(.headline, design: .rounded, weight: .bold))
+                        .foregroundStyle(.white)
+                    Text("Give your spouse shared access or create a kid-safe allowance profile with spending caps and bill splitting.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button("Add Family Member") {
+                        showingAddMember = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(store.activeAccent.primary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(20)
+                .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+            } else {
+                ForEach(store.familyMembers) { member in
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 12) {
+                            Text(member.avatarEmoji)
+                                .font(.title2)
+                                .frame(width: 44, height: 44)
+                                .background(member.color.opacity(0.24))
+                                .clipShape(Circle())
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text(member.name)
+                                        .font(.system(.headline, design: .rounded, weight: .bold))
+                                        .foregroundStyle(.white)
+                                    Text(member.role.rawValue.uppercased())
+                                        .font(.system(size: 9, weight: .black, design: .rounded))
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(member.color.opacity(0.25))
+                                        .foregroundStyle(member.color)
+                                        .clipShape(Capsule())
+                                }
+
+                                Text("Allowance: \(member.monthlyAllowance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) • Spent: \(member.spentThisMonth.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Spacer()
+
+                            Button("Open") {
+                                pinPromptMember = member
+                            }
+                            .font(.caption.bold())
+                            .buttonStyle(.bordered)
+                            .tint(store.activeAccent.highlight)
+                        }
+
+                        ProgressView(value: member.allowanceProgress)
+                            .tint(member.allowanceProgress >= 1.0 ? .red : store.activeAccent.highlight)
+                    }
+                    .padding(14)
+                    .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent, glow: 0.14)
+                    .contextMenu {
+                        Button {
+                            memberToEdit = member
+                        } label: {
+                            Label("Edit Member", systemImage: "pencil")
+                        }
+                        Button {
+                            var updated = member
+                            updated.spentThisMonth += 10
+                            store.updateFamilyMember(updated)
+                        } label: {
+                            Label("Log CA$10 Spend", systemImage: "minus.circle")
+                        }
+                        Button(role: .destructive) {
+                            store.deleteFamilyMember(id: member.id)
+                        } label: {
+                            Label("Remove", systemImage: "trash")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var billSplittingSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("BILL SPLITS & REIMBURSEMENTS")
+                        .font(.system(size: 11, weight: .black, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .kerning(1.2)
+                    Text("Owed to You: \(store.totalOwedToYouFromSplits.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(store.totalOwedToYouFromSplits > 0 ? .green : .secondary)
+                }
+                Spacer()
+                Button {
+                    showingCreateSplit = true
+                } label: {
+                    Label("Split Bill", systemImage: "arrow.triangle.branch")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(store.activeAccent.highlight)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if store.billSplits.isEmpty {
+                HStack {
+                    Image(systemName: "person.2.wave.2.fill")
+                        .font(.title2)
+                        .foregroundStyle(store.activeAccent.highlight)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("No Active Bill Splits")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.white)
+                        Text("Split Rent, Dinner, Spotify, or Phone Bills evenly or by custom shares.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .padding(16)
+                .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+            } else {
+                ForEach(store.billSplits) { split in
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(split.title)
+                                    .font(.system(.headline, design: .rounded, weight: .bold))
+                                    .foregroundStyle(.white)
+                                Text("Total: \(split.totalAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) • Paid by \(split.paidByName)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            ShareLink(item: splitShareText(split)) {
+                                Image(systemName: "square.and.arrow.up")
+                                    .foregroundStyle(store.activeAccent.highlight)
+                            }
+                        }
+
+                        ForEach(split.shares) { share in
+                            HStack {
+                                Text(share.memberName)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.white)
+                                Spacer()
+                                Text(share.shareAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
+                                    .font(.subheadline.bold())
+                                    .foregroundStyle(share.isPaid ? .green : .orange)
+
+                                Button {
+                                    store.toggleSplitSharePaid(splitId: split.id, shareId: share.id)
+                                } label: {
+                                    Text(share.isPaid ? "Paid" : "Mark Paid")
+                                        .font(.caption2.bold())
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(share.isPaid ? .green : store.activeAccent.primary)
+                            }
+                            .padding(.top, 2)
+                        }
+                    }
+                    .padding(14)
+                    .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+                    .contextMenu {
+                        Button(role: .destructive) {
+                            store.deleteBillSplit(id: split.id)
+                        } label: {
+                            Label("Delete Split", systemImage: "trash")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var shareAppSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Image(systemName: "square.and.arrow.up.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(store.activeAccent.highlight)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Share H² Finance With Family")
+                        .font(.system(.headline, design: .rounded, weight: .bold))
+                        .foregroundStyle(.white)
+                    Text("Invite your wife, kids, or friends & sync your household budget.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+
+            let shareSummary = "Join me on H² Finance! Track budgets, split bills, and sync across iPhone, iPad, Mac, Watch & Apple TV. Deep link: budgetapp://tab/family"
+            ShareLink(item: shareSummary) {
+                Label("Share Household Invite", systemImage: "paperplane.fill")
+                    .font(.system(.subheadline, design: .rounded, weight: .bold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(store.activeAccent.primary)
+        }
+        .padding(16)
+        .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+    }
+
+    private func splitShareText(_ split: SharedBillSplit) -> String {
+        let lines = split.shares.map {
+            "- \($0.memberName): \($0.shareAmount.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier)) (\($0.isPaid ? "Settled" : "Pending"))"
+        }.joined(separator: "\n")
+        return "H² Finance Split — \(split.title)\nTotal: \(split.totalAmount.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier))\n\(lines)"
+    }
+}
+
+struct AddEditFamilyMemberSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+
+    var memberToEdit: FamilyMember?
+
+    @State private var name = ""
+    @State private var role: AccountRole = .spouse
+    @State private var avatarEmoji = "💜"
+    @State private var allowanceString = "300"
+    @State private var pinCode = "1234"
+    @State private var alsoCreateLoginProfile = true
+
+    private let emojis = ["💜", "👑", "👩", "👨", "🧒", "👧", "🎓", "🕹️", "💎"]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Family Member") {
+                    TextField("Name (e.g. Sarah, Adam)", text: $name)
+                    Picker("Role", selection: $role) {
+                        Text("Spouse / Partner").tag(AccountRole.spouse)
+                        Text("Kid / Teen").tag(AccountRole.kid)
+                        Text("Roommate").tag(AccountRole.roommate)
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(emojis, id: \.self) { em in
+                                Text(em)
+                                    .font(.title2)
+                                    .frame(width: 40, height: 40)
+                                    .background(avatarEmoji == em ? store.activeAccent.primary.opacity(0.35) : Color.white.opacity(0.06))
+                                    .clipShape(Circle())
+                                    .onTapGesture { avatarEmoji = em }
+                            }
+                        }
+                    }
+                }
+
+                Section("Allowance & Security") {
+                    TextField("Monthly Allowance", text: $allowanceString)
+                        .h2DecimalKeyboard()
+                    TextField("Quick-Switch PIN", text: $pinCode)
+                        .h2DecimalKeyboard()
+                    if memberToEdit == nil {
+                        Toggle("Also Create Separate Sign-In Account", isOn: $alsoCreateLoginProfile)
+                            .tint(store.activeAccent.primary)
+                    }
+                }
+            }
+            .h2HideScrollBackground()
+            .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
+            .navigationTitle(memberToEdit == nil ? "Add Family Member" : "Edit Member")
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        let cleanName = name.trimmingCharacters(in: .whitespaces)
+                        guard !cleanName.isEmpty else { return }
+                        let allowance = Double(allowanceString) ?? 250
+
+                        var linkedId = memberToEdit?.linkedAccountId
+                        if memberToEdit == nil && alsoCreateLoginProfile {
+                            let newAcc = store.createFreshAccount(
+                                displayName: cleanName,
+                                username: cleanName.lowercased().replacingOccurrences(of: " ", with: ""),
+                                email: "",
+                                password: pinCode,
+                                role: role,
+                                avatarEmoji: avatarEmoji,
+                                currency: store.activeProfile?.currency ?? .cad,
+                                themeAccent: store.activeAccent,
+                                includeStarterCategories: true,
+                                monthlyAllowanceCap: role == .kid ? allowance : nil
+                            )
+                            linkedId = newAcc.id
+                            // Return immediately back to owner profile after provisioning kid/spouse vault
+                            if let owner = store.profiles.first(where: { $0.role == .owner }) {
+                                store.quickSignIn(profile: owner)
+                            }
+                        }
+
+                        let member = FamilyMember(
+                            id: memberToEdit?.id ?? UUID(),
+                            name: cleanName,
+                            role: role,
+                            avatarEmoji: avatarEmoji,
+                            monthlyAllowance: allowance,
+                            spentThisMonth: memberToEdit?.spentThisMonth ?? 0,
+                            pinCode: pinCode,
+                            linkedAccountId: linkedId,
+                            colorHex: role.badgeColorHex
+                        )
+                        if memberToEdit != nil {
+                            store.updateFamilyMember(member)
+                        } else {
+                            store.addFamilyMember(member)
+                        }
+                        dismiss()
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .onAppear {
+                if let m = memberToEdit {
+                    name = m.name
+                    role = m.role
+                    avatarEmoji = m.avatarEmoji
+                    allowanceString = String(format: "%.0f", m.monthlyAllowance)
+                    pinCode = m.pinCode
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+struct CreateBillSplitSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+
+    @State private var title = ""
+    @State private var totalAmountString = ""
+    @State private var participantNamesText = ""
+    @State private var includeSelfInSplit = true
+    @State private var logToLedger = true
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Bill / Expense to Split") {
+                    TextField("Title (e.g. Dinner, Rogers Internet)", text: $title)
+                    TextField("Total Amount", text: $totalAmountString)
+                        .h2DecimalKeyboard()
+                    TextField("Names (comma separated, e.g. Sarah, Ali)", text: $participantNamesText)
+                    Toggle("Include Yourself in Split", isOn: $includeSelfInSplit)
+                        .tint(store.activeAccent.primary)
+                    Toggle("Also Log Expense in Ledger", isOn: $logToLedger)
+                        .tint(store.activeAccent.primary)
+                }
+
+                if !store.familyMembers.isEmpty {
+                    Section("Tap Family Members to Add") {
+                        ForEach(store.familyMembers) { member in
+                            Button {
+                                if participantNamesText.isEmpty {
+                                    participantNamesText = member.name
+                                } else if !participantNamesText.localizedCaseInsensitiveContains(member.name) {
+                                    participantNamesText += ", \(member.name)"
+                                }
+                            } label: {
+                                Label("\(member.avatarEmoji) \(member.name)", systemImage: "plus.circle")
+                            }
+                        }
+                    }
+                }
+            }
+            .h2HideScrollBackground()
+            .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
+            .navigationTitle("Split a Bill")
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Create Split") {
+                        let total = Double(totalAmountString) ?? 0
+                        let names = participantNamesText
+                            .split(separator: ",")
+                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                            .filter { !$0.isEmpty }
+                        guard total > 0, !names.isEmpty else { return }
+
+                        let divisor = Double(names.count + (includeSelfInSplit ? 1 : 0))
+                        let perPerson = (total / max(1, divisor) * 100).rounded() / 100
+                        let shares = names.map { name in
+                            BillSplitShare(memberName: name, shareAmount: perPerson, isPaid: false)
+                        }
+                        let split = SharedBillSplit(
+                            title: title.isEmpty ? "Shared Expense" : title,
+                            totalAmount: total,
+                            paidByName: store.activeProfile?.displayName ?? "You",
+                            categoryName: "Subscriptions",
+                            shares: shares
+                        )
+                        store.createBillSplit(split, logExpenseTransaction: logToLedger)
+                        dismiss()
+                    }
+                    .disabled((Double(totalAmountString) ?? 0) <= 0 || participantNamesText.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}

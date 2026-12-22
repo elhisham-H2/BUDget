@@ -1,0 +1,700 @@
+import SwiftUI
+import PhotosUI
+
+struct AddTransactionView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+    @Binding var selectedTab: Int
+
+    var transactionToEdit: AppTransaction? = nil
+    var isPresentedAsSheet: Bool = false
+
+    @State private var smartPromptText = ""
+    @State private var isParsingSmartInput = false
+    @State private var selectedReceiptItem: PhotosPickerItem? = nil
+    @State private var isScanningReceipt = false
+    @State private var scannerMessage: String? = nil
+
+    @State private var title = ""
+    @State private var amountString = ""
+    @State private var selectedType: TransactionType = .expense
+    @State private var selectedCategoryId: UUID? = nil
+    @State private var selectedPaymentMethod: PaymentMethod = .applePay
+    @State private var selectedCardId: UUID? = nil
+    @State private var date = Date()
+    @State private var locationName = ""
+    @State private var latitude: Double? = nil
+    @State private var longitude: Double? = nil
+    @State private var isCapturingLocation = false
+    @State private var splitWithHousehold = false
+    @State private var splitWayCount = 2
+    @State private var notes = ""
+    @State private var isRecurring = false
+    @State private var showingAlert = false
+    @State private var alertMessage = ""
+    @State private var showingAddCategorySheet = false
+
+    private let expenseSuggestions = ["Coffee", "Groceries", "Uber", "Takeout", "Amazon", "Gas", "Gym"]
+    private let incomeSuggestions = ["Paycheck", "Freelance", "Bonus", "Investment", "Gift"]
+    private let amountPresets = [5, 10, 25, 50, 100]
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                H2Theme.obsidianBackdrop(accent: store.activeAccent)
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 18) {
+                        // MARK: - AI Smart Entry & Receipt OCR Bar
+                        if transactionToEdit == nil {
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "sparkles")
+                                        .foregroundStyle(store.activeAccent.highlight)
+                                    Text("SMART ENTRY & RECEIPT OCR")
+                                        .font(.system(size: 11, weight: .black, design: .rounded))
+                                        .foregroundStyle(store.activeAccent.highlight)
+                                        .kerning(0.9)
+                                    Spacer()
+                                    PhotosPicker(selection: $selectedReceiptItem, matching: .images) {
+                                        Label(isScanningReceipt ? "Scanning…" : "Scan Receipt", systemImage: "doc.text.viewfinder")
+                                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                                    }
+                                    .buttonStyle(.glass)
+                                    .tint(store.activeAccent.highlight)
+                                    .disabled(isScanningReceipt)
+                                }
+
+                                HStack(spacing: 8) {
+                                    TextField("e.g. \"Tim Hortons 6.75 coffee\"", text: $smartPromptText)
+                                        .font(.system(.subheadline, design: .rounded))
+                                        .foregroundStyle(.white)
+                                        .padding(10)
+                                        .background(H2Theme.obsidianElevated)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                                    Button {
+                                        Task { await runSmartParse() }
+                                    } label: {
+                                        if isParsingSmartInput {
+                                            ProgressView()
+                                        } else {
+                                            Text("Auto-Fill")
+                                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                        }
+                                    }
+                                    .buttonStyle(.glassProminent)
+                                    .tint(store.activeAccent.primary)
+                                    .disabled(smartPromptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isParsingSmartInput)
+                                }
+
+                                if let scannerMessage {
+                                    Text(scannerMessage)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .padding(14)
+                            .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+                            .padding(.horizontal)
+                        }
+
+                        // MARK: - Type Selector Toggle
+                        HStack(spacing: 0) {
+                            ForEach(TransactionType.allCases) { type in
+                                Button {
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
+                                        selectedType = type
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: type == .expense ? "arrow.up.right.circle.fill" : "arrow.down.left.circle.fill")
+                                        Text(type.rawValue)
+                                            .font(.system(.subheadline, design: .rounded, weight: .bold))
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                    .foregroundStyle(selectedType == type ? .white : .secondary)
+                                    .background(
+                                        selectedType == type
+                                            ? (type == .expense ? store.activeAccent.primary : Color.green)
+                                            : Color.clear
+                                    )
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(4)
+                        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+                        .padding(.horizontal)
+
+                        // MARK: - Hero Amount Display & Quick Presets
+                        VStack(spacing: 12) {
+                            Text("ENTER AMOUNT")
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundStyle(.secondary)
+                                .kerning(1.2)
+
+                            HStack(alignment: .center, spacing: 4) {
+                                Text(store.activeProfile?.currency.symbolPrefix ?? "$")
+                                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                                    .foregroundStyle(store.activeAccent.highlight)
+
+                                TextField("0.00", text: $amountString)
+                                    .h2DecimalKeyboard()
+                                    .font(.system(size: 46, weight: .heavy, design: .rounded))
+                                    .foregroundStyle(.white)
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .center)
+
+                            HStack(spacing: 8) {
+                                ForEach(amountPresets, id: \.self) { preset in
+                                    Button {
+                                        let currentVal = Double(amountString) ?? 0
+                                        let newVal = currentVal + Double(preset)
+                                        amountString = String(format: "%.2f", newVal)
+                                    } label: {
+                                        Text("+\(preset)")
+                                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                                            .foregroundStyle(selectedType == .expense ? store.activeAccent.highlight : .green)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 6)
+                                            .background(H2Theme.obsidianElevated)
+                                            .clipShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+
+                                if !amountString.isEmpty {
+                                    Button {
+                                        amountString = ""
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.system(size: 16))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+
+                            if let currentVal = Double(amountString), currentVal > 0 {
+                                HStack(spacing: 8) {
+                                    Text("Quick Divide:")
+                                        .font(.caption.bold())
+                                        .foregroundStyle(.secondary)
+                                    ForEach([2, 3, 4], id: \.self) { divisor in
+                                        Button("÷\(divisor)") {
+                                            amountString = String(format: "%.2f", currentVal / Double(divisor))
+                                            if notes.isEmpty {
+                                                notes = "Split \(divisor) ways"
+                                            }
+                                        }
+                                        .font(.caption.bold())
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 4)
+                                        .background(Color.orange.opacity(0.18))
+                                        .foregroundStyle(.orange)
+                                        .clipShape(Capsule())
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        }
+                        .padding(20)
+                        .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+                        .padding(.horizontal)
+
+                        // MARK: - Merchant / Title & Suggestions
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(selectedType == .expense ? "Merchant or Description" : "Income Source")
+                                .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal)
+
+                            HStack {
+                                Image(systemName: "pencil.line")
+                                    .foregroundStyle(store.activeAccent.highlight)
+                                TextField(selectedType == .expense ? "e.g. Trader Joe's, Uber, Spotify" : "e.g. Salary, Client Payout", text: $title)
+                                    .font(.system(.body, design: .rounded))
+                                    .foregroundStyle(.white)
+                            }
+                            .padding()
+                            .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+                            .padding(.horizontal)
+
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    let suggestions = selectedType == .expense ? expenseSuggestions : incomeSuggestions
+                                    ForEach(suggestions, id: \.self) { item in
+                                        Button {
+                                            title = item
+                                            if let suggested = store.suggestedCategory(forTitle: item) {
+                                                selectedCategoryId = suggested.id
+                                            }
+                                        } label: {
+                                            Text(item)
+                                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                                .padding(.horizontal, 12)
+                                                .padding(.vertical, 6)
+                                                .background(title == item ? store.activeAccent.primary.opacity(0.3) : H2Theme.obsidianElevated)
+                                                .foregroundStyle(title == item ? store.activeAccent.highlight : .white)
+                                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                                .padding(.horizontal)
+                            }
+                        }
+
+                        // MARK: - Category Grid Selector
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("Category")
+                                    .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                Spacer()
+                                Button {
+                                    showingAddCategorySheet = true
+                                } label: {
+                                    Label("New", systemImage: "plus")
+                                        .font(.system(size: 13, weight: .bold))
+                                        .foregroundStyle(store.activeAccent.highlight)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal)
+
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 12) {
+                                    ForEach(store.categories) { cat in
+                                        let isSelected = selectedCategoryId == cat.id
+                                        Button {
+                                            withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
+                                                selectedCategoryId = cat.id
+                                            }
+                                        } label: {
+                                            VStack(spacing: 8) {
+                                                ZStack {
+                                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                        .fill(isSelected ? cat.color : cat.color.opacity(0.18))
+                                                        .frame(width: 48, height: 48)
+
+                                                    Image(systemName: cat.iconName)
+                                                        .font(.system(size: 20))
+                                                        .foregroundStyle(isSelected ? .white : cat.color)
+                                                }
+
+                                                Text(cat.name)
+                                                    .font(.system(size: 11, weight: isSelected ? .bold : .medium, design: .rounded))
+                                                    .foregroundStyle(isSelected ? .white : .secondary)
+                                                    .lineLimit(1)
+                                                    .frame(maxWidth: 80)
+                                            }
+                                            .padding(.vertical, 8)
+                                            .padding(.horizontal, 8)
+                                            .background(isSelected ? H2Theme.obsidianSurface : Color.clear)
+                                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                    .stroke(isSelected ? cat.color : Color.clear, lineWidth: 2)
+                                            )
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                                .padding(.horizontal)
+                            }
+                        }
+
+                        // MARK: - Payment Method & Wallet Card Selector
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Payment Method & Wallet Card")
+                                .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal)
+
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(PaymentMethod.allCases) { method in
+                                        let selected = selectedPaymentMethod == method
+                                        Button {
+                                            selectedPaymentMethod = method
+                                        } label: {
+                                            Label(method.rawValue, systemImage: method.iconName)
+                                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                                .padding(.horizontal, 12)
+                                                .padding(.vertical, 8)
+                                                .background(selected ? store.activeAccent.primary : H2Theme.obsidianSurface)
+                                                .foregroundStyle(.white)
+                                                .clipShape(Capsule())
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                                .padding(.horizontal)
+                            }
+
+                            if !store.cards.isEmpty {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        Button {
+                                            selectedCardId = nil
+                                        } label: {
+                                            Text("No Card Linked")
+                                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 6)
+                                                .background(selectedCardId == nil ? store.activeAccent.highlight.opacity(0.28) : H2Theme.obsidianElevated)
+                                                .foregroundStyle(selectedCardId == nil ? store.activeAccent.highlight : .secondary)
+                                                .clipShape(Capsule())
+                                        }
+                                        .buttonStyle(.plain)
+
+                                        ForEach(store.cards) { card in
+                                            let isSelected = selectedCardId == card.id
+                                            Button {
+                                                selectedCardId = card.id
+                                                if card.isApplePayLinked {
+                                                    selectedPaymentMethod = .applePay
+                                                } else if card.isCredit {
+                                                    selectedPaymentMethod = .card
+                                                } else {
+                                                    selectedPaymentMethod = .debit
+                                                }
+                                            } label: {
+                                                Label("\(card.nickname) ••\(card.last4)", systemImage: card.network.iconName)
+                                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                                                    .padding(.horizontal, 10)
+                                                    .padding(.vertical, 6)
+                                                    .background(isSelected ? store.activeAccent.primary : H2Theme.obsidianElevated)
+                                                    .foregroundStyle(.white)
+                                                    .clipShape(Capsule())
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                    .padding(.horizontal)
+                                }
+                            }
+                        }
+
+                        // MARK: - Date, GPS Location, Recurring, Family Split & Notes
+                        VStack(spacing: 14) {
+                            DatePicker(selection: $date, displayedComponents: [.date]) {
+                                Label("Date", systemImage: "calendar")
+                                    .font(.system(.body, design: .rounded))
+                                    .foregroundStyle(.white)
+                            }
+                            .padding(.horizontal)
+
+                            Divider().overlay(Color.white.opacity(0.1)).padding(.horizontal)
+
+                            Toggle(isOn: $isRecurring) {
+                                Label("Monthly Recurring / Bill", systemImage: "repeat")
+                                    .font(.system(.body, design: .rounded))
+                                    .foregroundStyle(.white)
+                            }
+                            .tint(store.activeAccent.primary)
+                            .padding(.horizontal)
+
+                            if transactionToEdit == nil && selectedType == .expense {
+                                Divider().overlay(Color.white.opacity(0.1)).padding(.horizontal)
+
+                                Toggle(isOn: $splitWithHousehold) {
+                                    Label("Track as Shared / Split Bill", systemImage: "person.2.fill")
+                                        .font(.system(.body, design: .rounded))
+                                        .foregroundStyle(.white)
+                                }
+                                .tint(.pink)
+                                .padding(.horizontal)
+
+                                if splitWithHousehold {
+                                    Stepper("Split Between \(splitWayCount) People", value: $splitWayCount, in: 2...8)
+                                        .font(.caption.bold())
+                                        .foregroundStyle(store.activeAccent.highlight)
+                                        .padding(.horizontal)
+                                }
+                            }
+
+                            Divider().overlay(Color.white.opacity(0.1)).padding(.horizontal)
+
+                            HStack(spacing: 8) {
+                                Image(systemName: latitude != nil ? "location.fill" : "location")
+                                    .foregroundStyle(latitude != nil ? store.activeAccent.highlight : .secondary)
+                                TextField("Location / Neighborhood", text: $locationName)
+                                    .font(.system(.body, design: .rounded))
+                                    .foregroundStyle(.white)
+
+                                Button {
+                                    Task { await captureGPS() }
+                                } label: {
+                                    if isCapturingLocation {
+                                        ProgressView()
+                                            .scaleEffect(0.8)
+                                    } else {
+                                        Label("GPS", systemImage: "location.viewfinder")
+                                            .font(.caption.bold())
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 5)
+                                            .background(store.activeAccent.primary.opacity(0.28))
+                                            .foregroundStyle(store.activeAccent.highlight)
+                                            .clipShape(Capsule())
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal)
+
+                            Divider().overlay(Color.white.opacity(0.1)).padding(.horizontal)
+
+                            HStack {
+                                Image(systemName: "note.text")
+                                    .foregroundStyle(.secondary)
+                                TextField("Notes (optional)", text: $notes)
+                                    .font(.system(.body, design: .rounded))
+                                    .foregroundStyle(.white)
+                            }
+                            .padding(.horizontal)
+                        }
+                        .padding(.vertical, 14)
+                        .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+                        .padding(.horizontal)
+
+                        // MARK: - Save Action Button
+                        Button(action: saveTransaction) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.title3)
+                                Text(transactionToEdit == nil ? "Save Transaction" : "Update Transaction")
+                                    .font(.system(.headline, design: .rounded, weight: .bold))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 16)
+                            .background(
+                                selectedType == .expense
+                                    ? H2Theme.accentGradient(accent: store.activeAccent)
+                                    : LinearGradient(colors: [Color.green, Color(red: 0.05, green: 0.45, blue: 0.25)], startPoint: .leading, endPoint: .trailing)
+                            )
+                            .foregroundStyle(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .shadow(color: (selectedType == .expense ? store.activeAccent.primary : Color.green).opacity(0.4), radius: 12, x: 0, y: 6)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal)
+                        .padding(.bottom, 24)
+                    }
+                    .padding(.top, 8)
+                }
+            }
+            .navigationTitle(transactionToEdit == nil ? "Add Transaction" : "Edit Transaction")
+            .h2InlineNavigationTitle()
+            .toolbar {
+                if isPresentedAsSheet || transactionToEdit != nil {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { dismiss() }
+                    }
+                }
+            }
+            .sheet(isPresented: $showingAddCategorySheet) {
+                AddCategorySheet()
+            }
+            .alert("Missing Information", isPresented: $showingAlert) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(alertMessage)
+            }
+            .onChange(of: selectedReceiptItem) { _, newItem in
+                guard let newItem else { return }
+                Task { await handleReceiptSelection(newItem) }
+            }
+            .onAppear {
+                if let tx = transactionToEdit {
+                    title = tx.title
+                    amountString = String(format: "%.2f", tx.amount)
+                    selectedType = tx.type
+                    selectedCategoryId = tx.categoryId
+                    selectedPaymentMethod = tx.paymentMethod
+                    selectedCardId = tx.cardId
+                    date = tx.date
+                    locationName = tx.locationName ?? ""
+                    latitude = tx.latitude
+                    longitude = tx.longitude
+                    notes = tx.notes ?? ""
+                    isRecurring = tx.isRecurring
+                } else {
+                    if selectedCategoryId == nil {
+                        selectedCategoryId = store.categories.first?.id
+                    }
+                    if selectedCardId == nil {
+                        selectedCardId = store.cards.first(where: { $0.isApplePayLinked })?.id ?? store.cards.first?.id
+                    }
+                    if store.autoLocationTagEnabled && LocationService.shared.isAuthorized && latitude == nil {
+                        Task { await captureGPS() }
+                    }
+                }
+            }
+        }
+    }
+
+    private func captureGPS() async {
+        isCapturingLocation = true
+        if let place = await LocationService.shared.captureCurrentPlace() {
+            if locationName.trimmingCharacters(in: .whitespaces).isEmpty {
+                locationName = place.name
+            }
+            latitude = place.latitude
+            longitude = place.longitude
+        }
+        isCapturingLocation = false
+    }
+
+    private func runSmartParse() async {
+        isParsingSmartInput = true
+        let draft = await FinanceIntelligenceService.parseNaturalLanguageTransaction(
+            smartPromptText,
+            categories: store.categories
+        )
+        applyDraft(draft)
+        scannerMessage = "Auto-filled from smart entry."
+        isParsingSmartInput = false
+    }
+
+    private func handleReceiptSelection(_ item: PhotosPickerItem) async {
+        isScanningReceipt = true
+        scannerMessage = nil
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self) else {
+                isScanningReceipt = false
+                return
+            }
+            let text = try await ReceiptScannerService.recognizeText(from: data)
+            let draft = await FinanceIntelligenceService.parseReceiptText(text, categories: store.categories)
+            applyDraft(draft)
+            scannerMessage = "Scanned receipt: \(draft.title) (\(draft.amount.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier)))."
+        } catch {
+            scannerMessage = error.localizedDescription
+        }
+        isScanningReceipt = false
+    }
+
+    private func applyDraft(_ draft: ParsedTransactionDraft) {
+        if !draft.title.isEmpty { title = draft.title }
+        if draft.amount > 0 { amountString = String(format: "%.2f", draft.amount) }
+        selectedType = draft.isIncome ? .income : .expense
+        isRecurring = draft.isRecurring
+        if let loc = draft.locationName, !loc.isEmpty { locationName = loc }
+        if let n = draft.notes, !n.isEmpty { notes = n }
+        if let match = store.categories.first(where: { $0.name.localizedCaseInsensitiveContains(draft.categoryHint) }) {
+            selectedCategoryId = match.id
+        }
+    }
+
+    func saveTransaction() {
+        guard let amount = Double(amountString), amount > 0 else {
+            alertMessage = "Please enter a valid amount greater than $0."
+            showingAlert = true
+            return
+        }
+        guard !title.trimmingCharacters(in: .whitespaces).isEmpty else {
+            alertMessage = "Please provide a merchant or income source description."
+            showingAlert = true
+            return
+        }
+        guard let catId = selectedCategoryId else {
+            alertMessage = "Please select or create a category."
+            showingAlert = true
+            return
+        }
+
+        let trimmedTitle = title.trimmingCharacters(in: .whitespaces)
+        let trimmedLoc = locationName.trimmingCharacters(in: .whitespaces)
+        let trimmedNotes = notes.trimmingCharacters(in: .whitespaces)
+
+        if var existing = transactionToEdit {
+            existing.title = trimmedTitle
+            existing.amount = amount
+            existing.type = selectedType
+            existing.categoryId = catId
+            existing.date = date
+            existing.locationName = trimmedLoc.isEmpty ? nil : trimmedLoc
+            existing.latitude = latitude
+            existing.longitude = longitude
+            existing.notes = trimmedNotes.isEmpty ? nil : trimmedNotes
+            existing.isRecurring = isRecurring
+            existing.paymentMethod = selectedPaymentMethod
+            existing.cardId = selectedCardId
+            store.updateTransaction(existing)
+            dismiss()
+            return
+        }
+
+        var splitId: UUID? = nil
+        if splitWithHousehold && selectedType == .expense {
+            let perPerson = amount / Double(max(2, splitWayCount))
+            let otherNames: [String] = {
+                let familyNames = store.familyMembers.map(\.name)
+                if !familyNames.isEmpty {
+                    return Array(familyNames.prefix(max(1, splitWayCount - 1)))
+                }
+                return (1..<splitWayCount).map { "Friend \($0)" }
+            }()
+            let shares = otherNames.map {
+                BillSplitShare(memberName: $0, shareAmount: perPerson, isPaid: false)
+            }
+            let newSplit = SharedBillSplit(
+                title: trimmedTitle,
+                totalAmount: amount,
+                paidByName: store.activeProfile?.displayName ?? "You",
+                date: date,
+                categoryName: store.category(for: catId)?.name ?? "Shared Bill",
+                shares: shares
+            )
+            splitId = newSplit.id
+            store.createBillSplit(newSplit, logExpenseTransaction: false)
+        }
+
+        let tx = AppTransaction(
+            id: UUID(),
+            title: trimmedTitle,
+            amount: amount,
+            type: selectedType,
+            categoryId: catId,
+            date: date,
+            locationName: trimmedLoc.isEmpty ? nil : trimmedLoc,
+            latitude: latitude,
+            longitude: longitude,
+            notes: trimmedNotes.isEmpty ? nil : trimmedNotes,
+            isRecurring: isRecurring,
+            paymentMethod: selectedPaymentMethod,
+            cardId: selectedCardId,
+            splitId: splitId
+        )
+
+        store.addTransaction(tx)
+
+        #if canImport(UIKit) && os(iOS)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        #endif
+
+        title = ""
+        amountString = ""
+        locationName = ""
+        latitude = nil
+        longitude = nil
+        notes = ""
+        smartPromptText = ""
+        isRecurring = false
+        splitWithHousehold = false
+        date = Date()
+
+        if isPresentedAsSheet {
+            dismiss()
+        } else {
+            selectedTab = 0
+        }
+    }
+}

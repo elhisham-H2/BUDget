@@ -6,12 +6,19 @@
 //
 
 import SwiftUI
+import AppIntents
 
 @main
 struct BudgetAppApp: App {
+    init() {
+        BudgetAppShortcuts.updateAppShortcutParameters()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .preferredColorScheme(.dark)
+                .tint(H2Theme.royalPurple)
         }
     }
 }
