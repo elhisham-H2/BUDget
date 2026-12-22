@@ -17,8 +17,10 @@ struct BudgetAppApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .preferredColorScheme(.dark)
                 .tint(H2Theme.royalPurple)
+                .task {
+                    await SupportedCurrency.refreshLiveRates()
+                }
         }
     }
 }

@@ -1,9 +1,23 @@
 import Foundation
 import UserNotifications
 import LocalAuthentication
+import os
+
+private let h2AuthLogger = Logger(subsystem: "ca.sheridancollege.BudgetApp", category: "Auth")
+
+struct BiometricAuthOutcome: Sendable {
+    let succeeded: Bool
+    let isCanceled: Bool
+    let failureMessage: String?
+    /// True when the system refused to show UI because the app was not interactive yet (LAError.notInteractive, -1004).
+    var needsInteractiveRetry: Bool = false
+}
 
 enum NotificationAndSecurityService {
     // MARK: - Biometric Authentication
+
+    @MainActor
+    private static var inFlightAuthTask: Task<BiometricAuthOutcome, Never>? = nil
 
     static func canUseBiometrics() -> Bool {
         let context = LAContext()
@@ -11,17 +25,161 @@ enum NotificationAndSecurityService {
         return context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error)
     }
 
-    static func authenticateUser(reason: String = "Unlock H² Finance") async -> Bool {
+    static func biometryDisplayName() -> String {
         let context = LAContext()
+        var error: NSError?
+        _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+        switch context.biometryType {
+        case .faceID:
+            return "Face ID"
+        case .touchID:
+            return "Touch ID"
+        case .opticID:
+            return "Optic ID"
+        default:
+            return "Passcode"
+        }
+    }
+
+    static func biometrySystemImage() -> String {
+        let context = LAContext()
+        var error: NSError?
+        _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+        switch context.biometryType {
+        case .faceID:
+            return "faceid"
+        case .touchID:
+            return "touchid"
+        case .opticID:
+            return "opticid"
+        default:
+            return "lock.shield.fill"
+        }
+    }
+
+    static func authenticateUser(reason: String = "Unlock BUDget") async -> Bool {
+        let outcome = await authenticateDetailed(reason: reason)
+        return outcome.succeeded
+    }
+
+    @MainActor
+    static func authenticateDetailed(reason: String = "Unlock BUDget") async -> BiometricAuthOutcome {
+        if let existingTask = inFlightAuthTask {
+            return await existingTask.value
+        }
+
+        let task = Task<BiometricAuthOutcome, Never> { @MainActor in
+            defer { inFlightAuthTask = nil }
+
+            // Retry once if LocalAuthentication raises a transient systemCancel/appCancel
+            // while UIKit/SwiftUI transitions between splash/background and active scene.
+            for attempt in 0..<2 {
+                let outcome = await performSingleEvaluation(reason: reason)
+                if outcome.succeeded || outcome.isCanceled {
+                    return outcome
+                }
+                if outcome.failureMessage == "__RETRY_SYSTEM_CANCEL__" {
+                    if attempt == 0 {
+                        try? await Task.sleep(for: .milliseconds(220))
+                        continue
+                    }
+                    let name = biometryDisplayName()
+                    return BiometricAuthOutcome(
+                        succeeded: false,
+                        isCanceled: false,
+                        failureMessage: "\(name) was interrupted. Tap Use \(name) to try again."
+                    )
+                }
+                return outcome
+            }
+
+            return BiometricAuthOutcome(
+                succeeded: false,
+                isCanceled: false,
+                failureMessage: "Authentication failed. Please try again."
+            )
+        }
+
+        inFlightAuthTask = task
+        return await task.value
+    }
+
+    @MainActor
+    private static func performSingleEvaluation(reason: String) async -> BiometricAuthOutcome {
+        let context = LAContext()
+        context.localizedCancelTitle = "Cancel"
         var authError: NSError?
 
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &authError) else {
-            return true
+            let unavailableCode = (authError as? LAError)?.code
+            // Only a device with no passcode at all may skip the check. Any other error must keep the vault locked.
+            if unavailableCode == .passcodeNotSet {
+                h2AuthLogger.notice("canEvaluatePolicy=false, no passcode set, allowing entry")
+                return BiometricAuthOutcome(succeeded: true, isCanceled: false, failureMessage: nil)
+            }
+            h2AuthLogger.error("canEvaluatePolicy=false, denying entry. error=\(String(describing: authError), privacy: .public)")
+            return BiometricAuthOutcome(
+                succeeded: false,
+                isCanceled: false,
+                failureMessage: "Authentication is unavailable right now. Please try again.",
+                needsInteractiveRetry: unavailableCode == .notInteractive
+            )
         }
 
+        let biometryName = biometryDisplayName()
+        h2AuthLogger.notice("evaluatePolicy starting biometry=\(biometryName, privacy: .public) reason=\(reason, privacy: .public)")
+        defer { context.invalidate() }
+
         return await withCheckedContinuation { continuation in
-            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, _ in
-                continuation.resume(returning: success)
+            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, error in
+                let outcome: BiometricAuthOutcome
+                if success {
+                    h2AuthLogger.notice("evaluatePolicy succeeded=true")
+                    outcome = BiometricAuthOutcome(succeeded: true, isCanceled: false, failureMessage: nil)
+                } else {
+                    let laCode = (error as? LAError)?.code
+                    h2AuthLogger.error("evaluatePolicy failed laCode=\(String(describing: laCode?.rawValue), privacy: .public) desc=\(String(describing: error?.localizedDescription), privacy: .public)")
+                    switch laCode {
+                    case .userCancel:
+                        outcome = BiometricAuthOutcome(
+                            succeeded: false,
+                            isCanceled: true,
+                            failureMessage: "Authentication canceled. Tap Use \(biometryName) to try again."
+                        )
+                    case .systemCancel, .appCancel:
+                        outcome = BiometricAuthOutcome(
+                            succeeded: false,
+                            isCanceled: false,
+                            failureMessage: "__RETRY_SYSTEM_CANCEL__"
+                        )
+                    case .notInteractive:
+                        outcome = BiometricAuthOutcome(
+                            succeeded: false,
+                            isCanceled: false,
+                            failureMessage: "\(biometryName) was not ready. Tap Use \(biometryName) to try again.",
+                            needsInteractiveRetry: true
+                        )
+                    case .authenticationFailed:
+                        outcome = BiometricAuthOutcome(
+                            succeeded: false,
+                            isCanceled: false,
+                            failureMessage: "\(biometryName) did not recognize you. Tap Use \(biometryName) to try again."
+                        )
+                    case .biometryLockout:
+                        outcome = BiometricAuthOutcome(
+                            succeeded: false,
+                            isCanceled: false,
+                            failureMessage: "\(biometryName) is locked. Tap Use \(biometryName) to unlock with passcode."
+                        )
+                    default:
+                        outcome = BiometricAuthOutcome(
+                            succeeded: false,
+                            isCanceled: false,
+                            failureMessage: error?.localizedDescription ?? "Could not verify \(biometryName). Please try again."
+                        )
+                    }
+                }
+                continuation.resume(returning: outcome)
             }
         }
     }
@@ -58,7 +216,7 @@ enum NotificationAndSecurityService {
 
             let content = UNMutableNotificationContent()
             content.title = "Upcoming Bill: \(bill.name)"
-            content.body = "\(bill.netAmount.formattedCurrency) is due on day \(bill.dayOfMonth). Tap to mark paid in H² Finance."
+            content.body = "\(bill.netAmount.formattedCurrency) is due on day \(bill.dayOfMonth). Tap to mark paid in BUDget."
             content.sound = .default
 
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)

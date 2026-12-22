@@ -1,13 +1,22 @@
 import SwiftUI
+import os
+
+private let h2ContentAuthLogger = Logger(subsystem: "ca.sheridancollege.BudgetApp", category: "ContentAuth")
 
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
     @StateObject private var store = AppDataStore()
 
     @State private var selectedTab = 0
     @State private var showSplashScreen = true
     @State private var showingAddTransactionSheet = false
     @State private var isUnlocked = true
+    @State private var isAuthenticatingBiometrics = false
+    @State private var biometricErrorMessage: String? = nil
+    @State private var shouldAutoPromptOnForeground = false
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -34,24 +43,39 @@ struct ContentView: View {
                     .zIndex(100)
             }
         }
+        .preferredColorScheme(store.preferredColorScheme)
+        .environment(\.locale, store.activeAppLocale)
+        .environment(\.layoutDirection, store.activeLayoutDirection)
         .onOpenURL { url in
             store.handleIncomingURL(url)
         }
         .sheet(item: $store.pendingIncomingTransaction) { tx in
             IncomingApplePaySheet(incomingTx: tx)
                 .environmentObject(store)
+                .preferredColorScheme(store.preferredColorScheme)
+                .environment(\.locale, store.activeAppLocale)
+                .environment(\.layoutDirection, store.activeLayoutDirection)
         }
         .sheet(isPresented: $showingAddTransactionSheet) {
             AddTransactionView(selectedTab: $selectedTab, isPresentedAsSheet: true)
                 .environmentObject(store)
+                .preferredColorScheme(store.preferredColorScheme)
+                .environment(\.locale, store.activeAppLocale)
+                .environment(\.layoutDirection, store.activeLayoutDirection)
         }
         .sheet(isPresented: $store.shouldOpenAICoach) {
             AICoachView()
                 .environmentObject(store)
+                .preferredColorScheme(store.preferredColorScheme)
+                .environment(\.locale, store.activeAppLocale)
+                .environment(\.layoutDirection, store.activeLayoutDirection)
         }
         .sheet(isPresented: $store.shouldOpenSettings) {
             SettingsAndToolsView()
                 .environmentObject(store)
+                .preferredColorScheme(store.preferredColorScheme)
+                .environment(\.locale, store.activeAppLocale)
+                .environment(\.layoutDirection, store.activeLayoutDirection)
         }
         .onChange(of: store.requestedTabIndex) { _, newTab in
             guard let newTab else { return }
@@ -64,31 +88,49 @@ struct ContentView: View {
                 store.shouldOpenAddTransaction = false
             }
         }
+        .onChange(of: showSplashScreen) { _, showing in
+            // If the scene is not active yet, stay armed: the scenePhase handler prompts once it is.
+            if !showing, scenePhase == .active, store.isSignedIn, store.isBiometricLockEnabled, !isUnlocked, shouldAutoPromptOnForeground {
+                shouldAutoPromptOnForeground = false
+                attemptBiometricUnlock()
+            }
+        }
+        .onChange(of: store.isSignedIn) { _, signedIn in
+            biometricErrorMessage = nil
+            shouldAutoPromptOnForeground = false
+            isUnlocked = true
+            if signedIn {
+                isAuthenticatingBiometrics = false
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
                 store.syncPendingWidgetActions()
                 consumePendingControlRoutes()
                 store.pullRemoteSyncNow()
-                if store.isBiometricLockEnabled && !isUnlocked {
-                    Task {
-                        isUnlocked = await NotificationAndSecurityService.authenticateUser()
-                    }
+                if store.isSignedIn, store.isBiometricLockEnabled, !isUnlocked, !showSplashScreen, shouldAutoPromptOnForeground {
+                    shouldAutoPromptOnForeground = false
+                    attemptBiometricUnlock()
                 }
             case .background:
-                if store.isBiometricLockEnabled {
+                isAuthenticatingBiometrics = false
+                if store.isSignedIn && store.isBiometricLockEnabled {
                     isUnlocked = false
+                    biometricErrorMessage = nil
+                    shouldAutoPromptOnForeground = true
                 }
             default:
                 break
             }
         }
         .onAppear {
-            if store.isBiometricLockEnabled {
+            if store.isSignedIn && store.isBiometricLockEnabled {
                 isUnlocked = false
-                Task {
-                    isUnlocked = await NotificationAndSecurityService.authenticateUser()
-                }
+                shouldAutoPromptOnForeground = true
+            } else {
+                isUnlocked = true
+                shouldAutoPromptOnForeground = false
             }
             consumePendingControlRoutes()
         }
@@ -118,8 +160,8 @@ struct ContentView: View {
             .tint(store.activeAccent.primary)
             .environmentObject(store)
 
-            // Floating Royal Purple Liquid Glass Quick-Add Button
-            if !showSplashScreen && isUnlocked {
+            // Floating Quick-Add Button (hidden on Home where Log Entry is already prominent)
+            if !showSplashScreen && isUnlocked && selectedTab != 0 {
                 GlassEffectContainer {
                     Button {
                         showingAddTransactionSheet = true
@@ -127,43 +169,58 @@ struct ContentView: View {
                         Image(systemName: "plus")
                             .font(.system(size: 22, weight: .bold))
                             .foregroundStyle(.white)
-                            .frame(width: 56, height: 56)
+                            .frame(width: 54, height: 54)
                     }
                     .glassEffect(.regular.tint(store.activeAccent.primary).interactive(), in: .circle)
-                    .shadow(color: store.activeAccent.primary.opacity(0.45), radius: 14, x: 0, y: 6)
+                    .shadow(color: store.activeAccent.primary.opacity(0.42), radius: 12, x: 0, y: 5)
                 }
                 .padding(.trailing, 20)
-                #if os(macOS)
-                .padding(.bottom, 24)
+                #if os(iOS)
+                .padding(.bottom, horizontalSizeClass == .compact ? 60 : 66)
                 #else
-                .padding(.bottom, 64)
+                .padding(.bottom, 24)
                 #endif
             }
         }
     }
 
+    @ViewBuilder
+    private func tabLabel(_ title: String, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+    }
+
     @TabContentBuilder<Int>
     private var tabContent: some TabContent<Int> {
-        Tab("Dashboard", systemImage: "chart.pie.fill", value: 0) {
+        Tab(value: 0) {
             DashboardView(selectedTab: $selectedTab) {
                 showingAddTransactionSheet = true
             }
+        } label: {
+            tabLabel(store.l("Home"), systemImage: "house.fill")
         }
 
-        Tab("Plan & Family", systemImage: "person.2.circle.fill", value: 1) {
+        Tab(value: 1) {
             BudgetPlanView()
+        } label: {
+            tabLabel(store.l("Plan"), systemImage: store.isBusinessWorkspace ? "building.2.crop.circle.fill" : "calendar.badge.checkmark")
         }
 
-        Tab("Ledger & Map", systemImage: "map.fill", value: 2) {
+        Tab(value: 2) {
             TransactionsLedgerView()
+        } label: {
+            tabLabel(store.l("Activity"), systemImage: "list.bullet.rectangle.fill")
         }
 
-        Tab("Wallet & Budgets", systemImage: "wallet.bifold.fill", value: 3) {
+        Tab(value: 3) {
             WalletAndBudgetsHubView()
+        } label: {
+            tabLabel(store.l("Wallet"), systemImage: "wallet.bifold.fill")
         }
 
-        Tab("Wealth", systemImage: "sparkles.rectangle.stack.fill", value: 4) {
+        Tab(value: 4) {
             InsightsWealthView()
+        } label: {
+            tabLabel(store.l("Wealth"), systemImage: "chart.line.uptrend.xyaxis")
         }
     }
 
@@ -179,30 +236,81 @@ struct ContentView: View {
             VStack(spacing: 18) {
                 Image(systemName: "lock.shield.fill")
                     .font(.system(size: 54))
-                    .foregroundStyle(store.activeAccent.highlight)
+                    .foregroundStyle(store.activeAccent.inkHighlight)
 
-                Text("H² Finance Locked")
+                Text("BUDget Locked")
                     .font(.system(.title2, design: .rounded, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(H2Theme.primaryText)
 
-                Text("Authenticate with Face ID / Touch ID to unlock your obsidian vault.")
+                Text("Authenticate with Face ID / Touch ID to unlock BUDget & Buddy H².")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
 
+                if let biometricErrorMessage {
+                    Text(biometricErrorMessage)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.red)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 28)
+                }
+
                 Button {
-                    Task {
-                        isUnlocked = await NotificationAndSecurityService.authenticateUser()
-                    }
+                    attemptBiometricUnlock()
                 } label: {
-                    Label("Unlock H² Finance", systemImage: "faceid")
-                        .font(.headline.bold())
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 12)
+                    HStack(spacing: 8) {
+                        if isAuthenticatingBiometrics {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Image(systemName: NotificationAndSecurityService.biometrySystemImage())
+                        }
+                        Text(store.l("Use \(NotificationAndSecurityService.biometryDisplayName())"))
+                    }
+                    .font(.headline.bold())
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 12)
                 }
                 .buttonStyle(.glassProminent)
                 .tint(store.activeAccent.primary)
+                .disabled(isAuthenticatingBiometrics)
+
+                Button {
+                    biometricErrorMessage = nil
+                    shouldAutoPromptOnForeground = false
+                    isUnlocked = true
+                    store.signOut()
+                } label: {
+                    Text(store.l("Switch Account"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func attemptBiometricUnlock() {
+        h2ContentAuthLogger.notice("attemptBiometricUnlock called isAuthenticating=\(isAuthenticatingBiometrics) isSignedIn=\(store.isSignedIn) isUnlocked=\(isUnlocked)")
+        guard !isAuthenticatingBiometrics else { return }
+        isAuthenticatingBiometrics = true
+        biometricErrorMessage = nil
+        Task {
+            let outcome = await NotificationAndSecurityService.authenticateDetailed(reason: "Unlock BUDget")
+            isAuthenticatingBiometrics = false
+            h2ContentAuthLogger.notice("attemptBiometricUnlock result succeeded=\(outcome.succeeded) msg=\(outcome.failureMessage ?? "nil", privacy: .public)")
+            if outcome.succeeded {
+                biometricErrorMessage = nil
+                isUnlocked = true
+            } else if outcome.needsInteractiveRetry {
+                // No prompt was shown, so this is not a user-facing failure. Prompt again on the next activation.
+                biometricErrorMessage = nil
+                isUnlocked = false
+                shouldAutoPromptOnForeground = true
+            } else {
+                biometricErrorMessage = outcome.failureMessage
+                isUnlocked = false
             }
         }
     }
@@ -263,11 +371,11 @@ struct IncomingApplePaySheet: View {
 
                             Text("Apple Pay Transaction Detected")
                                 .font(.system(.headline, design: .rounded, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(H2Theme.primaryText)
 
                             Text(amount.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier))
                                 .font(.system(size: 34, weight: .heavy, design: .rounded))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(H2Theme.primaryText)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)

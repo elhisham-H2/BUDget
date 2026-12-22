@@ -48,7 +48,7 @@ struct LogExpenseAppIntent: AppIntent {
         #endif
 
         let formatted = BudgetSharedBridge.formatCurrency(amount)
-        return .result(dialog: "Logged \(formatted) for \(merchantTitle) in H² Finance.")
+        return .result(dialog: "Logged \(formatted) for \(merchantTitle) in BUDget.")
     }
 }
 
@@ -85,7 +85,7 @@ enum H2DestinationTab: String, AppEnum {
     case insights
     case aiCoach
 
-    static var typeDisplayRepresentation: TypeDisplayRepresentation = "H² Finance Screen"
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "BUDget Screen"
     static var caseDisplayRepresentations: [H2DestinationTab: DisplayRepresentation] = [
         .dashboard: "Dashboard",
         .addTransaction: "Add Transaction",
@@ -93,13 +93,13 @@ enum H2DestinationTab: String, AppEnum {
         .budgets: "Categories & Budgets",
         .budgetPlan: "Monthly Blueprint",
         .insights: "Insights & Wealth Lab",
-        .aiCoach: "AI Finance Coach"
+        .aiCoach: "Buddy H² (AI Coach)"
     ]
 }
 
 struct OpenH2ScreenAppIntent: AppIntent {
-    static var title: LocalizedStringResource = "Open H² Finance Screen"
-    static var description = IntentDescription("Jump straight to a specific H² Finance tab or tool.")
+    static var title: LocalizedStringResource = "Open BUDget Screen"
+    static var description = IntentDescription("Jump straight to a specific BUDget tab or Buddy H² tool.")
     static var openAppWhenRun: Bool = true
 
     @Parameter(title: "Screen", default: .addTransaction)

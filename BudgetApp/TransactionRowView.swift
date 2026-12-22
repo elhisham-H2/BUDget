@@ -38,7 +38,7 @@ struct TransactionRowView: View {
                 HStack(spacing: 6) {
                     Text(transaction.title)
                         .font(.system(.body, design: .rounded, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(H2Theme.primaryText)
                         .lineLimit(1)
 
                     if transaction.isRecurring {
@@ -60,6 +60,33 @@ struct TransactionRowView: View {
                             .background(Color.pink.opacity(0.18))
                             .clipShape(Capsule())
                     }
+
+                    if transaction.sourceChannel == .bankFeed || transaction.sourceChannel == .statementImport {
+                        HStack(spacing: 3) {
+                            Image(systemName: "building.columns.fill")
+                                .font(.system(size: 8, weight: .bold))
+                            Text(transaction.institutionName ?? transaction.sourceChannel.shortBadge)
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(.cyan)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.cyan.opacity(0.15))
+                        .clipShape(Capsule())
+                    } else if transaction.sourceChannel == .applePay {
+                        HStack(spacing: 2) {
+                            Image(systemName: "applelogo")
+                                .font(.system(size: 8, weight: .bold))
+                            Text("Pay")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                        }
+                        .foregroundStyle(store.activeAccent.highlight)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(store.activeAccent.primary.opacity(0.2))
+                        .clipShape(Capsule())
+                    }
                 }
 
                 HStack(spacing: 6) {
@@ -77,6 +104,16 @@ struct TransactionRowView: View {
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
 
+                    if let status = transaction.clearingStatus, !status.isEmpty {
+                        Text(status)
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .foregroundStyle(status.localizedCaseInsensitiveContains("Pending") ? .orange : .green)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background((status.localizedCaseInsensitiveContains("Pending") ? Color.orange : Color.green).opacity(0.15))
+                            .clipShape(Capsule())
+                    }
+
                     if let loc = transaction.locationName, !loc.isEmpty {
                         Label(loc, systemImage: "location.fill")
                             .font(.system(size: 11))
@@ -85,7 +122,26 @@ struct TransactionRowView: View {
                     }
                 }
 
-                if let notes = transaction.notes, !notes.isEmpty {
+                if let descriptor = transaction.statementDescriptor, !descriptor.isEmpty {
+                    Text(descriptor)
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                if let mcc = transaction.merchantCategoryCode, !mcc.isEmpty {
+                    HStack(spacing: 6) {
+                        Text(mcc)
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary.opacity(0.9))
+                            .lineLimit(1)
+                        if let bal = transaction.runningAccountBalance {
+                            Text("Bal: \(bal.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.cyan.opacity(0.9))
+                        }
+                    }
+                } else if let notes = transaction.notes, !notes.isEmpty {
                     Text(notes)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
@@ -104,7 +160,7 @@ struct TransactionRowView: View {
                 )
                 Text(store.isPrivacyMode ? "••••" : "\(prefix)\(formatted)")
                     .font(.system(.callout, design: .rounded, weight: .bold))
-                    .foregroundStyle(transaction.type == .income ? Color.green : Color.white)
+                    .foregroundStyle(transaction.type == .income ? Color.green : H2Theme.primaryText)
 
                 HStack(spacing: 4) {
                     Image(systemName: transaction.paymentMethod.iconName)

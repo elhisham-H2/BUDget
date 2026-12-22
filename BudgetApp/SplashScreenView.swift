@@ -42,15 +42,15 @@ struct SplashScreenView: View {
                     .opacity(isAnimating ? 1.0 : 0.0)
 
                 VStack(spacing: 6) {
-                    Text("H² FINANCE")
-                        .font(.system(size: 32, weight: .heavy, design: .rounded))
+                    Text("BUDget")
+                        .font(.system(size: 36, weight: .heavy, design: .rounded))
                         .foregroundStyle(.white)
-                        .kerning(1.8)
+                        .kerning(1.6)
 
-                    Text("OBSIDIAN ROYAL EDITION")
+                    Text("WITH H² • YOUR FINANCIAL BUDDY")
                         .font(.system(size: 11, weight: .black, design: .rounded))
                         .foregroundStyle(H2Theme.orchidGlow)
-                        .kerning(3.2)
+                        .kerning(2.6)
                 }
                 .opacity(isAnimating ? 1.0 : 0.0)
                 .offset(y: isAnimating ? 0 : 14)

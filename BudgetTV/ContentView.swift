@@ -42,7 +42,7 @@ struct ContentView: View {
     private var topHeaderBar: some View {
         HStack(spacing: 24) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("H² FINANCE • LIVING ROOM BOARD")
+                Text("BUDget • LIVING ROOM BOARD (BUDDY H²)")
                     .font(.system(size: 18, weight: .black, design: .rounded))
                     .foregroundStyle(accent.highlight)
                     .kerning(1.8)

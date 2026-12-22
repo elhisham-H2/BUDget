@@ -134,7 +134,7 @@ struct OpenAddTransactionControlWidget: ControlWidget {
             }
         }
         .displayName("Log Transaction")
-        .description("Open H² Finance straight to the Add Transaction screen.")
+        .description("Open BUDget straight to the Add Transaction screen.")
     }
 }
 
@@ -158,7 +158,7 @@ struct PrivacyModeControlWidget: ControlWidget {
             }
         }
         .displayName("H² Privacy Mode")
-        .description("Hide or show dollar balances across your H² Finance widgets.")
+        .description("Hide or show dollar balances across your BUDget & Buddy H² widgets.")
     }
 }
 

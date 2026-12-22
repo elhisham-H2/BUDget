@@ -161,8 +161,8 @@ enum FinanceIntelligenceService {
         if SystemLanguageModel.default.isAvailable {
             let session = LanguageModelSession(
                 instructions: """
-                You are H² Finance AI Coach, a sharp, encouraging personal wealth advisor.
-                Analyze the user's Canadian Dollar (CA$) budget snapshot and provide grounded, numeric insights.
+                You are H², the friendly, sharp personal financial buddy inside the BUDget app.
+                Analyze the user's budget snapshot and provide grounded, numeric insights in a supportive buddy tone.
                 Never invent numbers; use only the figures provided.
                 """
             )
@@ -190,8 +190,8 @@ enum FinanceIntelligenceService {
         if SystemLanguageModel.default.isAvailable {
             let session = LanguageModelSession(
                 instructions: """
-                You are H² Finance AI Coach. Answer the user's money question concisely using their real CA$ budget data below.
-                Be practical, specific, and encouraging.
+                You are H², the financial buddy inside the BUDget app. Answer the user's money question concisely using their real budget data below.
+                Be practical, specific, and encouraging like a smart financial buddy.
                 \(contextPrompt)
                 """
             )
@@ -439,7 +439,7 @@ enum FinanceIntelligenceService {
         if lower.contains("debt") || lower.contains("visa") || lower.contains("payoff") {
             let sim = store.simulateDebtPayoff(extraMonthlyPayment: 100, strategy: .avalanche)
             return CoachChatReply(
-                answer: "You have \(store.totalDebtBalance.formattedCurrency) in active debt with \(store.planTotalDebt.formattedCurrency)/mo allocated. Adding CA$100/mo via Avalanche clears all debt in \(sim.monthsToPayoff) months and saves \(sim.interestSaved.formattedCurrency) in interest.",
+                answer: "You have \(store.totalDebtBalance.formattedCurrency) in active debt with \(store.planTotalDebt.formattedCurrency)/mo allocated. Adding \(100.0.formattedCurrency)/mo via Avalanche clears all debt in \(sim.monthsToPayoff) months and saves \(sim.interestSaved.formattedCurrency) in interest.",
                 suggestedAction: "Open Insights → Debt Simulator to test extra payments."
             )
         }

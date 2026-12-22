@@ -214,8 +214,8 @@ struct BoostSavingsGoalWidgetIntent: AppIntent {
 }
 
 struct TogglePrivacyModeControlIntent: SetValueIntent {
-    static var title: LocalizedStringResource = "Toggle H² Privacy Mode"
-    static var description = IntentDescription("Hide or reveal financial amounts on H² Finance widgets.")
+    static var title: LocalizedStringResource = "Toggle BUDget Privacy Mode"
+    static var description = IntentDescription("Hide or reveal financial amounts on BUDget & Buddy H² widgets.")
 
     @Parameter(title: "Privacy Mode Enabled")
     var value: Bool
@@ -228,8 +228,8 @@ struct TogglePrivacyModeControlIntent: SetValueIntent {
 }
 
 struct OpenAddTransactionControlIntent: AppIntent {
-    static var title: LocalizedStringResource = "Open H² Add Transaction"
-    static var description = IntentDescription("Launches H² Finance directly to log a new transaction.")
+    static var title: LocalizedStringResource = "Open BUDget Add Transaction"
+    static var description = IntentDescription("Launches BUDget directly to log a new transaction.")
     static var openAppWhenRun: Bool = true
 
     func perform() async throws -> some IntentResult {

@@ -11,6 +11,7 @@
 		734EC00A30DAEB6F008D9815 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 734EC00930DAEB6F008D9815 /* SwiftUI.framework */; };
 		734EC01730DAEB72008D9815 /* BudgetWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 734EC00530DAEB6F008D9815 /* BudgetWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		734EC05A30DAF2C3008D9815 /* BudgetWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 734EC05930DAF2C3008D9815 /* BudgetWatch Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		734EC08330DB0235008D9815 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 734EC08230DB0235008D9815 /* README.md */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -67,6 +68,7 @@
 		734EC05430DAF2C3008D9815 /* BudgetWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BudgetWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		734EC05930DAF2C3008D9815 /* BudgetWatch Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "BudgetWatch Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		734EC07130DAF373008D9815 /* BudgetTV.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BudgetTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		734EC08230DB0235008D9815 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		73E2858C3090194900E7ADB8 /* BudgetApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BudgetApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -181,6 +183,7 @@
 				734EC05D30DAF2C3008D9815 /* BudgetWatch Watch App */,
 				734EC07230DAF373008D9815 /* BudgetTV */,
 				734EC00630DAEB6F008D9815 /* Frameworks */,
+				734EC08230DB0235008D9815 /* README.md */,
 				73E2858D3090194900E7ADB8 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -399,6 +402,7 @@
 		73E2858A3090194900E7ADB8 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
+				734EC08330DB0235008D9815 /* README.md in Resources */,
 			);
 		};
 /* End PBXResourcesBuildPhase section */
@@ -595,7 +599,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = BudgetWatch;
+				INFOPLIST_KEY_CFBundleDisplayName = BUDget;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKWatchOnly = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -627,7 +631,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = BudgetWatch;
+				INFOPLIST_KEY_CFBundleDisplayName = BUDget;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKWatchOnly = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -698,6 +702,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BudgetTV/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = BUDget;
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "H² Finance uses your local Wi-Fi network to sync balances, bills, and budgets live with your iPhone, iPad, and Mac.";
 				"INFOPLIST_KEY_NSViewGestureRecognizerIsExclusive[sdk=macosx*]" = NO;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -726,7 +731,7 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2,7";
+				TARGETED_DEVICE_FAMILY = 3;
 				XROS_DEPLOYMENT_TARGET = 27.3;
 			};
 			name = Debug;
@@ -743,6 +748,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BudgetTV/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = BUDget;
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "H² Finance uses your local Wi-Fi network to sync balances, bills, and budgets live with your iPhone, iPad, and Mac.";
 				"INFOPLIST_KEY_NSViewGestureRecognizerIsExclusive[sdk=macosx*]" = NO;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -771,7 +777,7 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2,7";
+				TARGETED_DEVICE_FAMILY = 3;
 				XROS_DEPLOYMENT_TARGET = 27.3;
 			};
 			name = Release;
@@ -916,6 +922,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "Scan receipts to automatically extract merchant names and totals into your ledger.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Protect your H² Finance budgets, transactions, and balances with Face ID.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "H² Finance discovers your iPhone, iPad, Mac, and Apple TV on your local Wi-Fi to sync budgets securely across devices.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "H² Finance uses your location to automatically tag merchant neighborhoods and center your spending map.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "H² Finance uses your location to automatically tag merchant neighborhoods and display your spending map.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -969,6 +976,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "Scan receipts to automatically extract merchant names and totals into your ledger.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Protect your H² Finance budgets, transactions, and balances with Face ID.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "H² Finance discovers your iPhone, iPad, Mac, and Apple TV on your local Wi-Fi to sync budgets securely across devices.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "H² Finance uses your location to automatically tag merchant neighborhoods and center your spending map.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "H² Finance uses your location to automatically tag merchant neighborhoods and display your spending map.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;

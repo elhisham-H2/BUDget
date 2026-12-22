@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import BudgetApp
 
@@ -72,6 +73,16 @@ struct BudgetAppCoreTests {
     }
 
     @Test func privacyModeMasksCurrencyFormatting() {
+        let prevCode = BudgetSharedBridge.activeCurrencyCode()
+        let prevLocale = BudgetSharedBridge.activeLocaleIdentifier()
+        let prevConfigLocale = ActiveCurrencyConfig.localeIdentifier
+        ActiveCurrencyConfig.localeIdentifier = "en_CA"
+        BudgetSharedBridge.setActiveCurrency(code: "CAD", localeIdentifier: "en_CA")
+        defer {
+            ActiveCurrencyConfig.localeIdentifier = prevConfigLocale
+            BudgetSharedBridge.setActiveCurrency(code: prevCode, localeIdentifier: prevLocale)
+        }
+
         let amount = 1234.56
         #expect(amount.formattedCurrency(privacyHidden: true) == "••••")
         #expect(amount.formattedCurrency(privacyHidden: false).contains("1,234.56"))
@@ -367,7 +378,10 @@ struct BudgetAppCoreTests {
 
         store.toggleSplitSharePaid(splitId: split.id, shareId: share.id)
         #expect(store.totalOwedToYouFromSplits == 0.0)
-        #expect(store.transactions.contains(where: { $0.splitId == split.id && $0.type == .income && $0.amount == 60.0 }))
+        let hasSplitIncome = store.transactions.contains(where: {
+            $0.splitId == split.id && $0.type == .income && $0.amount == 60.0
+        })
+        #expect(hasSplitIncome)
     }
 
     @Test func locationGeotaggingAndNetWorthCalculation() throws {
@@ -430,5 +444,310 @@ struct BudgetAppCoreTests {
 
         store.mergeRemoteSyncPacket(decoded)
         #expect(store.transactions.contains(where: { $0.title == "Synced From Apple Watch" && $0.amount == 9.25 }))
+    }
+
+    @Test func pinnedAndDynamicWorldCurrencySwitching() {
+        let (store, backup) = makeCleanStore()
+        defer {
+            store.updateActiveProfileSettings(currency: .cad)
+            restoreStore(store, backup: backup)
+        }
+
+        // Verify USD, CAD, and OMR are pinned first in exact order & full ISO catalog is loaded
+        #expect(SupportedCurrency.pinned.map(\.rawValue) == ["USD", "CAD", "OMR"])
+        #expect(SupportedCurrency.allCases.prefix(3).map(\.rawValue) == ["USD", "CAD", "OMR"])
+        #expect(SupportedCurrency.allCases.count > 100)
+        #expect(SupportedCurrency.allCases.contains(SupportedCurrency(rawValue: "JPY")))
+
+        // Switch live to Omani Rial (OMR) — verifies 3-decimal ﷼ OMR formatting + shared bridge sync
+        store.updateActiveProfileSettings(currency: .omr)
+        #expect(store.activeLocaleIdentifier == "en_US@currency=OMR")
+        #expect(BudgetSharedBridge.activeCurrencyCode() == "OMR")
+        let omrSample = (12.5).formattedCurrency(localeIdentifier: store.activeLocaleIdentifier)
+        #expect(omrSample.contains("﷼"))
+        #expect(omrSample.contains("12.500"))
+        #expect(BudgetSharedBridge.formatCurrency(2500.0, privacyHidden: false, compact: true) == "﷼2.5k")
+
+        // Switch live to US Dollar (USD)
+        store.updateActiveProfileSettings(currency: .usd)
+        #expect(store.activeLocaleIdentifier == "en_US")
+        #expect(BudgetSharedBridge.activeCurrencyCode() == "USD")
+    }
+
+    @Test func bankConnectionsRichCSVAndOFXStatementImportDeduplication() throws {
+        let (store, backup) = makeCleanStore()
+        defer { restoreStore(store, backup: backup) }
+
+        let bank = BankConnection(
+            institutionName: "Bank Muscat",
+            accountNickname: "Primary OMR Checking",
+            accountType: .checking,
+            accountMask: "4410",
+            provider: .omanOpenBanking,
+            currencyCode: "OMR",
+            currentBalance: 1500.000
+        )
+        store.addBankConnection(bank, alsoCreateWalletCard: true)
+        #expect(store.bankConnections.count == 1)
+        #expect(store.cards.contains(where: { $0.last4 == "4410" && $0.issuer == "Bank Muscat" }))
+
+        let csvStatement = """
+        Date,Description,Memo,Amount,Balance,Status,Reference
+        2026-12-20,Lulu Hypermarket,POS PURCH LULU BAWSHAR OMN,-18.450,1481.550,Posted,BM-REF-001
+        2026-12-21,Salary Deposit,ACH PAYROLL CREDIT,500.000,1981.550,Posted,BM-REF-002
+        """
+        let csvBatch = BankFeedService.parseStatementData(
+            csvStatement,
+            fileExtension: "csv",
+            connection: bank,
+            categories: store.categories,
+            categoryResolver: { store.suggestedCategory(forTitle: $0) }
+        )
+        #expect(csvBatch.transactions.count == 2)
+        let addedFirst = store.ingestBankTransactions(csvBatch.transactions, for: bank.id, updatedBalance: csvBatch.reportedBalance)
+        #expect(addedFirst == 2)
+
+        // Duplicate import with matching reference IDs must be ignored cleanly
+        let addedDuplicate = store.ingestBankTransactions(csvBatch.transactions, for: bank.id, updatedBalance: csvBatch.reportedBalance)
+        #expect(addedDuplicate == 0)
+
+        let ofxStatement = """
+        <OFX>
+        <BANKMSGSRSV1><STMTTRNRS><STMTRS>
+        <BANKTRANLIST>
+        <STMTTRN>
+        <TRNTYPE>DEBIT
+        <DTPOSTED>20261222
+        <TRNAMT>-4.250
+        <FITID>OFX-99182
+        <NAME>OmanOil Fuel
+        <MEMO>OOMCO AL KHUWAIR PUMP 02
+        </STMTTRN>
+        </BANKTRANLIST>
+        <LEDGERBAL><BALAMT>1977.300</LEDGERBAL>
+        </STMTRS></STMTTRNRS></BANKMSGSRSV1>
+        </OFX>
+        """
+        let ofxBatch = BankFeedService.parseStatementData(
+            ofxStatement,
+            fileExtension: "ofx",
+            connection: bank,
+            categories: store.categories,
+            categoryResolver: { store.suggestedCategory(forTitle: $0) }
+        )
+        let ofxTx = try #require(ofxBatch.transactions.first)
+        #expect(ofxTx.amount == 4.25)
+        #expect(ofxTx.bankReferenceId == "OFX-99182")
+        #expect(ofxTx.sourceChannel == .statementImport)
+        #expect(ofxTx.institutionName == "Bank Muscat")
+        #expect(store.ingestBankTransactions(ofxBatch.transactions, for: bank.id, updatedBalance: ofxBatch.reportedBalance) == 1)
+    }
+
+    @Test func businessRolesPermissionsExpenseClaimsAndClientInvoicesWorkflow() throws {
+        let (store, backup) = makeCleanStore()
+        defer { restoreStore(store, backup: backup) }
+
+        // Verify Business Role permissions & defaults
+        #expect(AccountRole.boss.canApproveExpenses == true)
+        #expect(AccountRole.manager.canApproveExpenses == true)
+        #expect(AccountRole.employee.canApproveExpenses == false)
+        #expect(AccountRole.employee.isEmployeeRestrictedMode == true)
+        #expect(AccountRole.boss.defaultWorkspaceMode == .business)
+        #expect(AccountRole.owner.defaultWorkspaceMode == .personal)
+
+        // Add Business Team Member & Employee Expense Claim
+        let emp = BusinessTeamMember(
+            name: "Tariq Al-Harthy",
+            department: "Operations",
+            role: .employee,
+            monthlySpendLimit: 250.0,
+            spentThisMonth: 0.0,
+            pinCode: "1111"
+        )
+        store.setWorkspaceMode(.business)
+        store.addBusinessMember(emp)
+        #expect(store.isBusinessWorkspace == true)
+
+        let claim = BusinessExpenseClaim(
+            memberId: emp.id,
+            submitterName: emp.name,
+            title: "Client Travel & Fuel",
+            amount: 45.50,
+            categoryName: "Transport",
+            status: .pending
+        )
+        store.submitExpenseClaim(claim)
+        #expect(store.pendingExpenseClaimsCount == 1)
+
+        // Restricted Employee Preview cannot approve claims
+        store.enterBusinessMemberView(emp)
+        #expect(store.isEmployeeRestrictedMode == true)
+        #expect(store.canApproveExpenses == false)
+        #expect(store.totalBudgetLimit == 250.0)
+        store.approveExpenseClaim(id: claim.id)
+        #expect(store.expenseClaims.first(where: { $0.id == claim.id })?.status == .pending)
+
+        // Exit Employee Preview back to Boss & approve claim -> auto-posts expense + team spend
+        store.exitBusinessMemberView()
+        #expect(store.canApproveExpenses == true)
+        let txCountBeforeApprove = store.transactions.count
+        store.approveExpenseClaim(id: claim.id)
+        #expect(store.expenseClaims.first(where: { $0.id == claim.id })?.status == .approved)
+        #expect(store.pendingExpenseClaimsCount == 0)
+        #expect(store.transactions.count == txCountBeforeApprove + 1)
+        #expect(store.transactions.first?.amount == 45.50)
+        #expect(store.businessMembers.first(where: { $0.id == emp.id })?.spentThisMonth == 45.50)
+
+        // Client Invoice + VAT Reserve + Mark Paid revenue posting
+        store.businessTaxRatePercent = 5.0
+        let invoice = BusinessInvoice(
+            invoiceNumber: "INV-2026-099",
+            clientName: "Muscat Tech Holdings",
+            projectTitle: "FinTech Mobile Audit",
+            subtotalAmount: 1000.0,
+            taxRatePercent: 5.0,
+            status: .sent
+        )
+        #expect(invoice.taxAmount == 50.0)
+        #expect(invoice.totalWithTax == 1050.0)
+        store.addBusinessInvoice(invoice)
+        #expect(store.businessOutstandingReceivables == 1050.0)
+
+        let txCountBeforeInvoicePaid = store.transactions.count
+        store.markInvoicePaid(id: invoice.id)
+        #expect(store.businessInvoices.first(where: { $0.id == invoice.id })?.status == .paid)
+        #expect(store.businessOutstandingReceivables == 0)
+        #expect(store.businessTaxCollectedReserve == 50.0)
+        #expect(store.transactions.count == txCountBeforeInvoicePaid + 1)
+        #expect(store.transactions.first?.type == .income)
+        #expect(store.transactions.first?.amount == 1050.0)
+    }
+
+    @Test func appearanceLanguageRTLAndBackwardCompatibleDecoding() throws {
+        // Appearance modes map cleanly to nil (System Auto), .light, and .dark
+        #expect(AppAppearanceMode.auto.colorScheme == nil)
+        #expect(AppAppearanceMode.light.colorScheme == .light)
+        #expect(AppAppearanceMode.dark.colorScheme == .dark)
+
+        // Arabic localization + RTL layoutDirection
+        #expect(AppLanguage.arabic.layoutDirection == .rightToLeft)
+        #expect(AppLanguage.english.layoutDirection == .leftToRight)
+        #expect(H2L10n.t("Dashboard", language: .arabic) == "لوحة التحكم")
+        #expect(H2L10n.t("Business Ops", language: .arabic) == "إدارة الأعمال")
+
+        // Unknown future AccountRole JSON string decodes safely to .personal fallback
+        let unknownRoleData = Data("\"SuperAuditor\"".utf8)
+        let decodedFallback = try JSONDecoder().decode(AccountRole.self, from: unknownRoleData)
+        #expect(decodedFallback == .personal)
+
+        // Legacy UserAccountProfile JSON without workspaceMode decodes with inferred default
+        let legacyProfileJSON = """
+        {
+          "id": "11111111-1111-1111-1111-111111111111",
+          "displayName": "Hisham",
+          "username": "hisham",
+          "email": "",
+          "passwordHash": "1234",
+          "role": "Owner",
+          "avatarEmoji": "👑",
+          "currency": "CAD",
+          "themeAccent": "Royal Purple",
+          "biometricsEnabled": false,
+          "privacyModeDefault": false,
+          "isSeededWithBlueprint": true,
+          "createdAt": "2026-01-01T00:00:00Z"
+        }
+        """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decodedProfile = try decoder.decode(UserAccountProfile.self, from: Data(legacyProfileJSON.utf8))
+        #expect(decodedProfile.workspaceMode == .personal)
+        #expect(decodedProfile.role == .owner)
+    }
+
+    @Test func currencySwitchingConvertsAllMonetaryAmounts() throws {
+        let (store, backup) = makeCleanStore()
+        defer {
+            store.updateActiveProfileSettings(currency: .cad)
+            restoreStore(store, backup: backup)
+        }
+
+        store.updateActiveProfileSettings(currency: .cad)
+
+        let cat = BudgetCategory(name: "Dining", budgetLimit: 1000.0, colorHex: "7C3AED", iconName: "fork.knife", isEssential: true)
+        let tx = AppTransaction(title: "Groceries", amount: 100.0, type: .expense, categoryId: cat.id, runningAccountBalance: 900.0)
+        let bill = MonthlyBill(name: "Test Rent", amount: 1000.0, dayOfMonth: 1, reimbursement: 100.0, group: "Shelter")
+        let income = IncomeSource(name: "Test Salary", amount: 4000.0)
+        let debt = DebtItem(name: "Test Line of Credit", monthlyPayment: 200.0, totalBalance: 2000.0)
+        let goal = SavingsGoal(name: "Test Emergency Fund", targetAmount: 5000.0, currentAmount: 500.0)
+        let card = WalletCard(nickname: "Test Visa", issuer: "RBC", network: .visa, last4: "9999", isCredit: true, creditLimit: 3000.0, currentBalance: 600.0)
+        let bank = BankConnection(institutionName: "RBC", accountNickname: "Checking", accountType: .checking, accountMask: "1234", provider: .openBanking, currencyCode: "CAD", currentBalance: 1500.0, availableBalance: 1450.0)
+        let fam = FamilyMember(name: "Alex", role: .kid, monthlyAllowance: 250.0, spentThisMonth: 50.0)
+        let split = SharedBillSplit(title: "Dinner", totalAmount: 120.0, shares: [BillSplitShare(memberName: "Alex", shareAmount: 60.0)])
+        let bizMember = BusinessTeamMember(name: "Nadia", role: .employee, monthlySpendLimit: 1000.0, spentThisMonth: 100.0)
+        let claim = BusinessExpenseClaim(submitterName: "Nadia", title: "Flight", amount: 500.0, taxAmount: 25.0)
+        let invoice = BusinessInvoice(invoiceNumber: "INV-1", clientName: "Acme", projectTitle: "Audit", subtotalAmount: 2000.0, taxRatePercent: 5.0)
+
+        store.categories.append(cat)
+        store.addTransaction(tx)
+        store.addBill(bill)
+        store.addIncomeSource(income)
+        store.addDebt(debt)
+        store.addSavingsGoal(goal)
+        store.addCard(card)
+        store.addBankConnection(bank)
+        store.addFamilyMember(fam)
+        store.billSplits.append(split)
+        store.addBusinessMember(bizMember)
+        store.submitExpenseClaim(claim)
+        store.addBusinessInvoice(invoice)
+        store.manualAssetsBalance = 1000.0
+
+        let rateCADToOMR = SupportedCurrency.exchangeRate(from: .cad, to: .omr)
+        let rateCADToUSD = SupportedCurrency.exchangeRate(from: .cad, to: .usd)
+        let expectedTxOMR = SupportedCurrency.cad.convert(100.0, to: .omr)
+        let expectedSalaryOMR = SupportedCurrency.cad.convert(4000.0, to: .omr)
+        let expectedBankOMR = SupportedCurrency.cad.convert(1500.0, to: .omr)
+        let expectedInvoiceOMR = SupportedCurrency.cad.convert(2000.0, to: .omr)
+
+        #expect(SupportedCurrency.cad.ratePerCAD == 1.0)
+        #expect(rateCADToOMR > 0.20 && rateCADToOMR < 0.35)
+        #expect(rateCADToUSD > 0.60 && rateCADToUSD < 0.85)
+        #expect(SupportedCurrency.omr.cadPerUnit > 3.0)
+        #expect(SupportedCurrency.usd.cadPerUnit > 1.2)
+        #expect(expectedTxOMR != 100.0)
+
+        store.updateActiveProfileSettings(currency: .omr)
+
+        #expect(store.activeProfile?.currency == .omr)
+        #expect(store.categories.first(where: { $0.id == cat.id })?.budgetLimit == SupportedCurrency.cad.convert(1000.0, to: .omr))
+        #expect(store.transactions.first(where: { $0.id == tx.id })?.amount == expectedTxOMR)
+        #expect(store.transactions.first(where: { $0.id == tx.id })?.runningAccountBalance == SupportedCurrency.cad.convert(900.0, to: .omr))
+        #expect(store.monthlyBills.first(where: { $0.id == bill.id })?.amount == SupportedCurrency.cad.convert(1000.0, to: .omr))
+        #expect(store.monthlyBills.first(where: { $0.id == bill.id })?.reimbursement == SupportedCurrency.cad.convert(100.0, to: .omr))
+        #expect(store.incomeSources.first(where: { $0.id == income.id })?.amount == expectedSalaryOMR)
+        #expect(store.debts.first(where: { $0.id == debt.id })?.monthlyPayment == SupportedCurrency.cad.convert(200.0, to: .omr))
+        #expect(store.debts.first(where: { $0.id == debt.id })?.totalBalance == SupportedCurrency.cad.convert(2000.0, to: .omr))
+        #expect(store.savingsGoals.first(where: { $0.id == goal.id })?.targetAmount == SupportedCurrency.cad.convert(5000.0, to: .omr))
+        #expect(store.savingsGoals.first(where: { $0.id == goal.id })?.currentAmount == SupportedCurrency.cad.convert(500.0, to: .omr))
+        #expect(store.cards.first(where: { $0.id == card.id })?.creditLimit == SupportedCurrency.cad.convert(3000.0, to: .omr))
+        #expect(store.cards.first(where: { $0.id == card.id })?.currentBalance == SupportedCurrency.cad.convert(600.0, to: .omr))
+        #expect(store.bankConnections.first(where: { $0.id == bank.id })?.currentBalance == expectedBankOMR)
+        #expect(store.bankConnections.first(where: { $0.id == bank.id })?.availableBalance == SupportedCurrency.cad.convert(1450.0, to: .omr))
+        #expect(store.bankConnections.first(where: { $0.id == bank.id })?.currencyCode == "OMR")
+        #expect(store.familyMembers.first(where: { $0.id == fam.id })?.monthlyAllowance == SupportedCurrency.cad.convert(250.0, to: .omr))
+        #expect(store.billSplits.first(where: { $0.id == split.id })?.totalAmount == SupportedCurrency.cad.convert(120.0, to: .omr))
+        #expect(store.billSplits.first(where: { $0.id == split.id })?.shares.first?.shareAmount == SupportedCurrency.cad.convert(60.0, to: .omr))
+        #expect(store.businessMembers.first(where: { $0.id == bizMember.id })?.monthlySpendLimit == SupportedCurrency.cad.convert(1000.0, to: .omr))
+        #expect(store.expenseClaims.first(where: { $0.id == claim.id })?.amount == SupportedCurrency.cad.convert(500.0, to: .omr))
+        #expect(store.expenseClaims.first(where: { $0.id == claim.id })?.taxAmount == SupportedCurrency.cad.convert(25.0, to: .omr))
+        #expect(store.businessInvoices.first(where: { $0.id == invoice.id })?.subtotalAmount == expectedInvoiceOMR)
+        #expect(store.manualAssetsBalance == SupportedCurrency.cad.convert(1000.0, to: .omr))
+
+        // Saving the same currency again must NOT double-convert amounts
+        store.updateActiveProfileSettings(displayName: "Same Currency Save", currency: .omr)
+        #expect(store.transactions.first(where: { $0.id == tx.id })?.amount == expectedTxOMR)
+        #expect(store.incomeSources.first(where: { $0.id == income.id })?.amount == expectedSalaryOMR)
+        #expect(store.bankConnections.first(where: { $0.id == bank.id })?.currentBalance == expectedBankOMR)
     }
 }

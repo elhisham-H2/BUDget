@@ -19,6 +19,8 @@ struct SettingsAndToolsView: View {
     @State private var statusBanner: String? = nil
     @State private var showingClearAlert = false
     @State private var showingTipsSheet = false
+    @State private var showingCurrencyPicker = false
+    @State private var hasLoadedProfile = false
 
     var body: some View {
         NavigationStack {
@@ -34,8 +36,52 @@ struct SettingsAndToolsView: View {
                         .listRowBackground(H2Theme.obsidianSurface)
                     }
 
+                    // MARK: - Quick Preferences (Appearance, Language & Workspace)
+                    Section(store.l("Quick Preferences")) {
+                        Picker(store.l("Theme Mode"), selection: $store.appearanceMode) {
+                            ForEach(AppAppearanceMode.allCases) { mode in
+                                Label(store.l(mode.rawValue), systemImage: mode.iconName).tag(mode)
+                            }
+                        }
+
+                        if store.appearanceMode == .auto {
+                            Text(store.l("Follows iPhone Light/Dark automatically"))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Picker(store.l("App Language"), selection: $store.appLanguage) {
+                            ForEach(AppLanguage.allCases) { lang in
+                                Text("\(lang.flagEmoji) \(lang.nativeDisplayName)").tag(lang)
+                            }
+                        }
+
+                        Picker(store.l("Workspace Mode"), selection: Binding(
+                            get: { store.workspaceMode },
+                            set: { newMode in
+                                store.setWorkspaceMode(newMode)
+                                statusBanner = "\(store.l("Workspace Mode")): \(store.l(newMode.rawValue))"
+                            }
+                        )) {
+                            ForEach(WorkspaceMode.allCases) { mode in
+                                Label(store.l(mode.rawValue), systemImage: mode.iconName).tag(mode)
+                            }
+                        }
+
+                        Toggle(isOn: $store.isPrivacyMode) {
+                            Label(store.l("Privacy Mode (Hide Amounts)"), systemImage: "eye.slash.fill")
+                        }
+                        .tint(store.activeAccent.primary)
+
+                        Toggle(isOn: $store.isBiometricLockEnabled) {
+                            Label(store.l("Require Face ID / Touch ID"), systemImage: "faceid")
+                        }
+                        .tint(store.activeAccent.primary)
+                    }
+                    .listRowBackground(H2Theme.obsidianSurface)
+
                     // MARK: - Active Account & Personalization
-                    Section("Account & Personalization") {
+                    Section(store.l("Account & Personalization")) {
                         if let profile = store.activeProfile {
                             HStack(spacing: 12) {
                                 Text(profile.avatarEmoji)
@@ -47,10 +93,10 @@ struct SettingsAndToolsView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(profile.displayName)
                                         .font(.headline.bold())
-                                        .foregroundStyle(.white)
-                                    Text("@\(profile.username) • \(profile.role.rawValue)")
+                                        .foregroundStyle(H2Theme.primaryText)
+                                    Text("@\(profile.username) • \(store.l(profile.role.rawValue))")
                                         .font(.caption)
-                                        .foregroundStyle(store.activeAccent.highlight)
+                                        .foregroundStyle(store.activeAccent.inkHighlight)
                                 }
                                 Spacer()
                             }
@@ -61,11 +107,40 @@ struct SettingsAndToolsView: View {
                         TextField("Email", text: $editableEmail)
                             .h2EmailKeyboard()
 
-                        Picker("Currency", selection: $selectedCurrency) {
-                            ForEach(SupportedCurrency.allCases) { curr in
-                                Text("\(curr.rawValue) (\(curr.symbolPrefix))").tag(curr)
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Label("Currency", systemImage: "dollarsign.circle.fill")
+                                    .foregroundStyle(H2Theme.primaryText)
+                                Spacer()
+                                Button {
+                                    showingCurrencyPicker = true
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Text("\(selectedCurrency.flagEmoji) \(selectedCurrency.rawValue)")
+                                            .font(.subheadline.bold())
+                                        Image(systemName: "chevron.right")
+                                            .font(.caption2.bold())
+                                    }
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                                }
+                                .buttonStyle(.plain)
                             }
+
+                            H2PinnedCurrencyBar(
+                                selection: $selectedCurrency,
+                                accent: store.activeAccent,
+                                onOpenAllCurrencies: { showingCurrencyPicker = true }
+                            )
+
+                            H2CADComparisonStrip(selectedCurrency: selectedCurrency, accent: store.activeAccent) {
+                                statusBanner = "Live CAD FX rates refreshed (1 CAD = \(SupportedCurrency.formattedExchangeRate(from: .cad, to: .usd)) • \(SupportedCurrency.formattedExchangeRate(from: .cad, to: .omr)))."
+                            }
+
+                            Text("\(selectedCurrency.displayName) • Auto-converts balances & budgets (\(SupportedCurrency.fxRateSourceLabel))")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
                         }
+                        .padding(.vertical, 4)
 
                         Picker("Theme Accent", selection: $selectedAccent) {
                             ForEach(H2ThemeAccent.allCases) { accent in
@@ -85,85 +160,23 @@ struct SettingsAndToolsView: View {
                             )
                             statusBanner = "Profile settings saved and synced."
                         } label: {
-                            Label("Save Profile Preferences", systemImage: "checkmark.seal.fill")
-                                .foregroundStyle(store.activeAccent.highlight)
+                            Label(store.l("Save Profile Preferences"), systemImage: "checkmark.seal.fill")
+                                .foregroundStyle(store.activeAccent.inkHighlight)
                         }
 
                         Button(role: .destructive) {
                             dismiss()
                             store.signOut()
                         } label: {
-                            Label("Switch Account / Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                            Label(store.l("Switch Account / Sign Out"), systemImage: "rectangle.portrait.and.arrow.right")
                         }
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
 
-                    // MARK: - Multi-Device Database & Sync
-                    Section("Database & Cross-Device Sync") {
-                        HStack {
-                            Label("SQLite Vault Accounts", systemImage: "cylinder.split.1x2.fill")
-                            Spacer()
-                            Text("\(store.profiles.count) stored")
-                                .foregroundStyle(store.activeAccent.highlight)
-                        }
-
-                        Toggle(isOn: Binding(
-                            get: { syncService.isP2PSyncActive },
-                            set: { syncService.toggleP2PSync($0) }
-                        )) {
-                            Label("Local Wi-Fi Sync (iPhone, iPad, Mac, TV)", systemImage: "wifi.circle.fill")
-                        }
-                        .tint(store.activeAccent.primary)
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(syncService.syncStatusText)
-                                .font(.caption.bold())
-                                .foregroundStyle(store.activeAccent.highlight)
-                            if !syncService.connectedPeers.isEmpty {
-                                Text("Connected: \(syncService.connectedPeers.joined(separator: ", "))")
-                                    .font(.caption2)
-                                    .foregroundStyle(.green)
-                            } else {
-                                Text("Syncs via App Group, iCloud Key-Value Store, WatchConnectivity & Bonjour.")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-
-                        HStack {
-                            Button("Push Sync Now") {
-                                store.broadcastCrossDeviceSync()
-                                statusBanner = "Broadcasted encrypted snapshot to linked devices."
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(store.activeAccent.primary)
-
-                            Spacer()
-
-                            Button("Pull Cloud") {
-                                store.pullRemoteSyncNow()
-                                statusBanner = "Checked iCloud & device sync inbox."
-                            }
-                            .buttonStyle(.bordered)
-                            .tint(store.activeAccent.highlight)
-                        }
-                    }
-                    .listRowBackground(H2Theme.obsidianSurface)
-
-                    // MARK: - System Surfaces, Location & Security
-                    Section("System Surfaces, GPS & Security") {
-                        Toggle(isOn: $store.isPrivacyMode) {
-                            Label("Privacy Mode (Hide Amounts)", systemImage: "eye.slash.fill")
-                        }
-                        .tint(store.activeAccent.primary)
-
-                        Toggle(isOn: $store.isBiometricLockEnabled) {
-                            Label("Require Face ID / Touch ID", systemImage: "faceid")
-                        }
-                        .tint(store.activeAccent.primary)
-
+                    // MARK: - Alerts, Location & Live Pulse
+                    Section("Alerts, GPS & Live Pulse") {
                         Toggle(isOn: $store.autoLocationTagEnabled) {
-                            Label("Auto-Tag GPS on Purchases", systemImage: "location.fill")
+                            Label(store.l("Auto-Tag GPS on Purchases"), systemImage: "location.fill")
                         }
                         .tint(store.activeAccent.primary)
 
@@ -197,58 +210,35 @@ struct SettingsAndToolsView: View {
                                 }
                             }
                         )) {
-                            Label("Bill Due Reminders", systemImage: "bell.badge.fill")
+                            Label(store.l("Bill Due Reminders"), systemImage: "bell.badge.fill")
                         }
                         .tint(store.activeAccent.primary)
 
                         #if os(iOS)
                         HStack {
-                            Label("Dynamic Island Live Pulse", systemImage: "island.fill")
+                            Label("Dynamic Island Live Pulse", systemImage: store.isLiveActivityActive ? "waveform.circle.fill" : "platter.filled.top.iphone")
                             Spacer()
                             Button(store.isLiveActivityActive ? "Stop" : "Start") {
                                 if store.isLiveActivityActive {
                                     store.stopLiveActivity()
-                                    statusBanner = "Live Activity stopped."
                                 } else {
                                     store.startLiveActivity()
-                                    statusBanner = "Live Budget Pulse started on Dynamic Island."
                                 }
+                                statusBanner = store.liveActivityBannerMessage
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(store.isLiveActivityActive ? .red : store.activeAccent.primary)
                         }
                         #endif
-                    }
-                    .listRowBackground(H2Theme.obsidianSurface)
 
-                    // MARK: - Widgets & Siri Ecosystem
-                    Section("Widgets, Watch, TV & Siri") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ecosystemRow(icon: "rectangle.grid.2x2.fill", color: store.activeAccent.highlight, title: "Home & Lock Screen Widgets", detail: "All 4 widgets (H² Pulse, Category Tracker, Upcoming Bills, Savings Goals) work on Home Screen, Lock Screen & StandBy.")
-                            ecosystemRow(icon: "applewatch.watchface", color: .purple, title: "Watch & TV Companion", detail: "Quick-log on Apple Watch & view living-room Wealth Board on Apple TV.")
-                            ecosystemRow(icon: "waveform", color: .teal, title: "Siri & Apple Pay Shortcuts", detail: "Auto-capture Apple Pay taps, card last4 & GPS location.")
-                        }
-                        .padding(.vertical, 4)
-                    }
-                    .listRowBackground(H2Theme.obsidianSurface)
-
-                    // MARK: - New User Tips & Tricks + About App & Developer
-                    Section("Tips, Tricks & Guides") {
                         Button {
                             showingTipsSheet = true
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: "lightbulb.max.fill")
-                                    .font(.title3)
                                     .foregroundStyle(.yellow)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Tips & Tricks for New Users")
-                                        .font(.subheadline.bold())
-                                        .foregroundStyle(.white)
-                                    Text("Master Apple Pay auto-tap, Lock Screen widgets, Bill Splitting, GPS Map & Kid Mode.")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
+                                Text("Quick Tips & Apple Pay Setup")
+                                    .foregroundStyle(H2Theme.primaryText)
                                 Spacer()
                                 Image(systemName: "chevron.right")
                                     .font(.caption)
@@ -256,150 +246,130 @@ struct SettingsAndToolsView: View {
                             }
                         }
                         .buttonStyle(.plain)
-
-                        ecosystemRow(
-                            icon: "sparkles.rectangle.stack.fill",
-                            color: store.activeAccent.highlight,
-                            title: "Pro Tip: Apple Pay Shortcuts Trigger",
-                            detail: "Create a Personal Automation on iPhone (When I tap any card -> Open URL budgetapp://add?amount=...) to auto-tag your card & GPS!"
-                        )
-                        ecosystemRow(
-                            icon: "lock.iphone",
-                            color: .purple,
-                            title: "Pro Tip: Lock Screen & Control Center",
-                            detail: "Customize your Lock Screen to pin Safe-to-Spend, Next Due Bill, Category Gauge & Savings circular/rectangular widgets."
-                        )
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
 
-                    Section("About H² Finance & Developer") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 10) {
-                                Image("AppLogo")
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 40, height: 40)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("H² Finance • Obsidian Royal Edition")
-                                        .font(.subheadline.bold())
-                                        .foregroundStyle(.white)
-                                    Text("v3.0 • Multi-Platform Wealth & Family OS")
-                                        .font(.caption)
-                                        .foregroundStyle(store.activeAccent.highlight)
-                                }
+                    // MARK: - Sync, Backups & About (Collapsible)
+                    Section(store.l("Advanced Tools, Sync & Info")) {
+                        DisclosureGroup {
+                            HStack {
+                                Label("SQLite Vault Accounts", systemImage: "cylinder.split.1x2.fill")
+                                Spacer()
+                                Text("\(store.profiles.count)")
+                                    .foregroundStyle(store.activeAccent.highlight)
                             }
 
-                            Text("Built with SwiftUI, Liquid Glass, SwiftData SQLite isolation, Apple Intelligence & Receipt Scanning, MapKit Spending Maps, Wallet Card tracking, and live cross-device sync across iPhone, iPad, Mac, Apple Watch & Apple TV.")
-                                .font(.caption)
+                            Toggle(isOn: Binding(
+                                get: { syncService.isP2PSyncActive },
+                                set: { syncService.toggleP2PSync($0) }
+                            )) {
+                                Label("Local Wi-Fi Sync", systemImage: "wifi.circle.fill")
+                            }
+                            .tint(store.activeAccent.primary)
+
+                            Text(syncService.syncStatusText)
+                                .font(.caption2)
                                 .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 4)
 
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 10) {
-                                Text("👑")
-                                    .font(.title3)
-                                    .frame(width: 36, height: 36)
-                                    .background(store.activeAccent.primary.opacity(0.25))
-                                    .clipShape(Circle())
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Developed by Hisham (@elhisham)")
-                                        .font(.subheadline.bold())
-                                        .foregroundStyle(.white)
-                                    Text("iOS & Multi-Platform Apple Ecosystem Developer")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                            HStack {
+                                Button("Push Sync") {
+                                    store.broadcastCrossDeviceSync()
+                                    statusBanner = "Broadcasted snapshot to linked devices."
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(store.activeAccent.primary)
+
+                                Spacer()
+
+                                Button("Pull Cloud") {
+                                    store.pullRemoteSyncNow()
+                                    statusBanner = "Checked iCloud & device sync inbox."
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(store.activeAccent.highlight)
+                            }
+                        } label: {
+                            Label("Multi-Device Sync (iCloud & Wi-Fi)", systemImage: "icloud.and.arrow.up.fill")
+                        }
+
+                        DisclosureGroup {
+                            if let csvURL = csvShareURL {
+                                ShareLink(item: csvURL) {
+                                    Label("Share CSV Ledger (\(store.transactions.count) rows)", systemImage: "tablecells")
                                 }
                             }
 
+                            if let jsonURL = jsonShareURL {
+                                ShareLink(item: jsonURL) {
+                                    Label("Share Full JSON Backup", systemImage: "externaldrive.badge.icloud")
+                                }
+                            }
+
+                            Button {
+                                showingImporter = true
+                            } label: {
+                                Label("Restore From JSON Backup", systemImage: "arrow.down.doc")
+                            }
+                        } label: {
+                            Label("Export & Restore Backups", systemImage: "arrow.up.doc.fill")
+                        }
+
+                        DisclosureGroup {
+                            Button {
+                                store.resetAllBillsPaidStatus()
+                                statusBanner = "All bills and debts marked unpaid for the new month."
+                            } label: {
+                                Label("Start New Billing Month", systemImage: "calendar.badge.plus")
+                            }
+
+                            if store.activeProfile?.isSeededWithBlueprint == true {
+                                Button {
+                                    store.resetToExcelBlueprint()
+                                    statusBanner = "Excel blueprint restored."
+                                } label: {
+                                    Label("Reload Excel Blueprint", systemImage: "arrow.counterclockwise")
+                                }
+                            } else {
+                                Button {
+                                    store.resetToFresh()
+                                    statusBanner = "Starter account template restored."
+                                } label: {
+                                    Label("Reset to Starter Template", systemImage: "arrow.counterclockwise")
+                                }
+                            }
+
+                            Button(role: .destructive) {
+                                showingClearAlert = true
+                            } label: {
+                                Label("Clear All Transactions", systemImage: "trash")
+                            }
+                        } label: {
+                            Label("Monthly Reset & Data Management", systemImage: "slider.horizontal.3")
+                        }
+
+                        DisclosureGroup {
+                            ecosystemRow(icon: "rectangle.grid.2x2.fill", color: store.activeAccent.highlight, title: "Home & Lock Screen Widgets", detail: "Pin Safe-to-Spend, Bills & Goals on Home Screen or Lock Screen.")
+                            ecosystemRow(icon: "applewatch.watchface", color: .purple, title: "Watch & TV Companion", detail: "Quick-log on Apple Watch & view Wealth Board on Apple TV.")
                             if let linkURL = URL(string: "https://linktr.ee/elhisham") {
                                 Link(destination: linkURL) {
-                                    HStack {
-                                        Label("linktr.ee/elhisham", systemImage: "link.circle.fill")
-                                            .font(.subheadline.bold())
-                                        Spacer()
-                                        Text("Open Linktree")
-                                            .font(.caption.bold())
-                                        Image(systemName: "arrow.up.right")
-                                            .font(.caption.bold())
-                                    }
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 10)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .fill(H2Theme.accentGradient(accent: store.activeAccent))
-                                    )
+                                    Label("Developed by Hisham (@elhisham)", systemImage: "link.circle.fill")
+                                        .foregroundStyle(store.activeAccent.inkHighlight)
                                 }
                             }
-                        }
-                        .padding(.vertical, 4)
-                    }
-                    .listRowBackground(H2Theme.obsidianSurface)
-
-                    // MARK: - Export & Backup
-                    Section("Export & Backup") {
-                        if let csvURL = csvShareURL {
-                            ShareLink(item: csvURL) {
-                                Label("Share CSV Ledger (\(store.transactions.count) rows)", systemImage: "tablecells")
-                            }
-                        }
-
-                        if let jsonURL = jsonShareURL {
-                            ShareLink(item: jsonURL) {
-                                Label("Share Full JSON Backup", systemImage: "externaldrive.badge.icloud")
-                            }
-                        }
-
-                        Button {
-                            showingImporter = true
                         } label: {
-                            Label("Restore From JSON Backup", systemImage: "arrow.down.doc")
-                        }
-                    }
-                    .listRowBackground(H2Theme.obsidianSurface)
-
-                    // MARK: - Monthly Cycle & Reset
-                    Section("Monthly Cycle") {
-                        Button {
-                            store.resetAllBillsPaidStatus()
-                            statusBanner = "All bills and debts marked unpaid for the new month."
-                        } label: {
-                            Label("Start New Billing Month", systemImage: "calendar.badge.plus")
-                        }
-
-                        if store.activeProfile?.isSeededWithBlueprint == true {
-                            Button {
-                                store.resetToExcelBlueprint()
-                                statusBanner = "Excel blueprint restored."
-                            } label: {
-                                Label("Reload Excel Blueprint", systemImage: "arrow.counterclockwise")
-                            }
-                        } else {
-                            Button {
-                                store.resetToFresh()
-                                statusBanner = "Starter account template restored."
-                            } label: {
-                                Label("Reset to Starter Template", systemImage: "arrow.counterclockwise")
-                            }
-                        }
-
-                        Button(role: .destructive) {
-                            showingClearAlert = true
-                        } label: {
-                            Label("Clear All Transactions", systemImage: "trash")
+                            Label("Ecosystem & About Developer", systemImage: "info.circle.fill")
                         }
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
                 }
                 .h2HideScrollBackground()
+                .h2InteractiveKeyboardDismiss()
             }
-            .navigationTitle("Command Center")
+            .navigationTitle(store.l("Command Center"))
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(store.l("Done")) { dismiss() }
                 }
             }
             .onAppear {
@@ -411,6 +381,25 @@ struct SettingsAndToolsView: View {
                     cycleStartDay = p.cycleStartDay
                 }
                 prepareExportFiles()
+                hasLoadedProfile = true
+                Task {
+                    await SupportedCurrency.refreshLiveRates()
+                }
+            }
+            .onChange(of: selectedCurrency) { _, newCurrency in
+                guard hasLoadedProfile, let previousCurrency = store.activeProfile?.currency, previousCurrency != newCurrency else { return }
+                #if os(iOS)
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                #endif
+                let rate = SupportedCurrency.exchangeRate(from: previousCurrency, to: newCurrency)
+                store.updateActiveProfileSettings(currency: newCurrency)
+                prepareExportFiles()
+                let rateDecimals = newCurrency.minorUnitDecimals == 3 ? 3 : (rate < 0.1 ? 4 : 3)
+                statusBanner = "Converted \(previousCurrency.rawValue) → \(newCurrency.flagEmoji) \(newCurrency.rawValue) (1 \(previousCurrency.rawValue) = \(String(format: "%.\(rateDecimals)f", rate)) \(newCurrency.rawValue))."
+            }
+            .onChange(of: selectedAccent) { _, newAccent in
+                guard hasLoadedProfile, store.activeProfile?.themeAccent != newAccent else { return }
+                store.updateActiveProfileSettings(themeAccent: newAccent)
             }
             .fileImporter(
                 isPresented: $showingImporter,
@@ -441,6 +430,17 @@ struct SettingsAndToolsView: View {
             }
             .sheet(isPresented: $showingTipsSheet) {
                 H2TipsAndTricksSheet()
+                    .environmentObject(store)
+                    .preferredColorScheme(store.preferredColorScheme)
+                    .environment(\.locale, store.activeAppLocale)
+                    .environment(\.layoutDirection, store.activeLayoutDirection)
+            }
+            .sheet(isPresented: $showingCurrencyPicker) {
+                H2CurrencyPickerSheet(
+                    selection: $selectedCurrency,
+                    accent: store.activeAccent,
+                    preferredScheme: store.preferredColorScheme
+                )
             }
         }
     }
@@ -453,7 +453,7 @@ struct SettingsAndToolsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.subheadline.bold())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(H2Theme.primaryText)
                 Text(detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -480,12 +480,12 @@ struct H2TipsAndTricksSheet: View {
     @EnvironmentObject var store: AppDataStore
 
     private let tips: [(icon: String, color: Color, title: String, subtitle: String)] = [
-        ("applelogo", Color(red: 0.753, green: 0.518, blue: 0.988), "Auto-Log Every Apple Pay Purchase", "In the iPhone Shortcuts app, create a Transaction Automation that opens budgetapp://add?amount=AMOUNT&title=MERCHANT&card=1234&autolocate=1. H² Finance opens pre-filled with GPS location and updates your card balance automatically."),
-        ("lock.iphone", .purple, "Lock Screen, StandBy & Action Button", "Long-press your Lock Screen and add H² Finance Circular, Rectangular, or Inline widgets to monitor Safe-to-Spend, Next Due Bill, Category Limits, and Savings Goals without unlocking."),
+        ("applelogo", Color(red: 0.753, green: 0.518, blue: 0.988), "Auto-Log Every Apple Pay Purchase", "In the iPhone Shortcuts app, create a Transaction Automation that opens budgetapp://add?amount=AMOUNT&title=MERCHANT&card=1234&autolocate=1. BUDget opens pre-filled with GPS location and updates your card balance automatically."),
+        ("lock.iphone", .purple, "Lock Screen, StandBy & Action Button", "Long-press your Lock Screen and add BUDget Circular, Rectangular, or Inline widgets to monitor Safe-to-Spend, Next Due Bill, Category Limits, and Savings Goals without unlocking."),
         ("person.2.circle.fill", .pink, "Family Sharing, Kid Mode & Bill Splits", "Go to Plan & Family -> Family & Splits to add a partner, roommate, or kid profile with a PIN and monthly allowance cap. Split dinner or utility bills and mark e-Transfers settled in one tap."),
         ("map.fill", .teal, "GPS Spending Map & No-Spend Streak", "Open Ledger & Map to see geotagged pins for every purchase. Switch to Calendar to view bill due dots and build your emerald No-Spend Day streak."),
         ("laptopcomputer.and.iphone", .indigo, "Sync Across iPhone, iPad, Mac, Watch & Apple TV", "Enable Local Wi-Fi Sync in Settings or keep iCloud enabled. Logging a $5 coffee on Apple Watch updates your iPhone widgets, Mac sidebar, and Apple TV Living Room Wealth Board."),
-        ("wand.and.stars", .orange, "H² AI Coach & Camera Receipt Scanner", "Inside Add Transaction (+), type plain English like 'Spent $18.40 at Chipotle' or scan a paper receipt with Camera/Photo Library to auto-fill merchant, category, and total.")
+        ("wand.and.stars", .orange, "Financial Buddy H² & Receipt Scanner", "Tap the sparkles button to chat with H² (your financial buddy), or inside Add Transaction (+) type plain English like 'Spent $18.40 at Chipotle' or scan a receipt to auto-fill everything.")
     ]
 
     var body: some View {
@@ -496,13 +496,13 @@ struct H2TipsAndTricksSheet: View {
                 ScrollView {
                     VStack(spacing: 14) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("WELCOME TO H² FINANCE")
+                            Text("WELCOME TO BUDget & BUDDY H²")
                                 .font(.system(size: 11, weight: .black, design: .rounded))
                                 .foregroundStyle(store.activeAccent.highlight)
                                 .kerning(1.2)
                             Text("Tips & Tricks for New Users")
                                 .font(.system(.title2, design: .rounded, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(H2Theme.primaryText)
                             Text("Get the most out of every feature built into your Obsidian Royal wealth workspace.")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
@@ -523,7 +523,7 @@ struct H2TipsAndTricksSheet: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(tip.title)
                                         .font(.system(.headline, design: .rounded, weight: .bold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(H2Theme.primaryText)
                                     Text(tip.subtitle)
                                         .font(.caption)
                                         .foregroundStyle(.secondary)

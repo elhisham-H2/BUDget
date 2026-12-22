@@ -59,6 +59,10 @@ struct TransactionsLedgerView: View {
             let matchesSearch = searchText.isEmpty ||
                 tx.title.localizedCaseInsensitiveContains(searchText) ||
                 tx.paymentMethod.rawValue.localizedCaseInsensitiveContains(searchText) ||
+                tx.sourceChannel.rawValue.localizedCaseInsensitiveContains(searchText) ||
+                (tx.institutionName?.localizedCaseInsensitiveContains(searchText) ?? false) ||
+                (tx.statementDescriptor?.localizedCaseInsensitiveContains(searchText) ?? false) ||
+                (tx.merchantCategoryCode?.localizedCaseInsensitiveContains(searchText) ?? false) ||
                 (tx.locationName?.localizedCaseInsensitiveContains(searchText) ?? false) ||
                 (tx.notes?.localizedCaseInsensitiveContains(searchText) ?? false)
 
@@ -131,12 +135,23 @@ struct TransactionsLedgerView: View {
                         FinancialCalendarView()
                     } else {
                         ledgerContent
+                            .h2InteractiveKeyboardDismiss()
                     }
                 }
             }
             .navigationTitle("Ledger & Map")
             .h2InlineNavigationTitle()
             .toolbar {
+                #if os(iOS)
+                ToolbarItem(placement: .topBarLeading) {
+                    H2LogoSettingsButton(size: 30)
+                }
+                #else
+                ToolbarItem(placement: .navigation) {
+                    H2LogoSettingsButton(size: 28)
+                }
+                #endif
+
                 ToolbarItemGroup(placement: .automatic) {
                     if let csvShareURL, !store.transactions.isEmpty {
                         ShareLink(item: csvShareURL) {
@@ -156,9 +171,15 @@ struct TransactionsLedgerView: View {
             }
             .sheet(isPresented: $showingAddSheet) {
                 AddTransactionView(selectedTab: .constant(2), isPresentedAsSheet: true)
+                    .preferredColorScheme(store.preferredColorScheme)
+                    .environment(\.locale, store.activeAppLocale)
+                    .environment(\.layoutDirection, store.activeLayoutDirection)
             }
             .sheet(item: $transactionToEdit) { tx in
                 AddTransactionView(selectedTab: .constant(2), transactionToEdit: tx, isPresentedAsSheet: true)
+                    .preferredColorScheme(store.preferredColorScheme)
+                    .environment(\.locale, store.activeAppLocale)
+                    .environment(\.layoutDirection, store.activeLayoutDirection)
             }
             .onAppear(perform: buildCSV)
             .onChange(of: store.transactions) { _, _ in buildCSV() }
@@ -231,7 +252,7 @@ struct TransactionsLedgerView: View {
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
                                 .background(selectedFilterCategory == nil ? store.activeAccent.primary : H2Theme.obsidianSurface)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(selectedFilterCategory == nil ? .white : H2Theme.primaryText)
                                 .clipShape(Capsule())
                         }
                         .buttonStyle(.plain)
@@ -250,7 +271,7 @@ struct TransactionsLedgerView: View {
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
                                 .background(isSelected ? cat.color : H2Theme.obsidianSurface)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(isSelected ? .white : H2Theme.primaryText)
                                 .clipShape(Capsule())
                             }
                             .buttonStyle(.plain)
@@ -280,7 +301,7 @@ struct TransactionsLedgerView: View {
                             : (filteredTotal >= 0 ? "+\(formattedNet)" : formattedNet)
                         Text(displayNet)
                             .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundStyle(filteredTotal >= 0 ? Color.green : Color.white)
+                            .foregroundStyle(filteredTotal >= 0 ? Color.green : H2Theme.primaryText)
                     }
                 }
                 .padding(.horizontal)
@@ -288,7 +309,7 @@ struct TransactionsLedgerView: View {
             }
             .padding(.top, 4)
 
-            Divider().overlay(Color.white.opacity(0.1))
+            Divider().overlay(H2Theme.subtleStroke)
 
             if store.transactions.isEmpty {
                 VStack(spacing: 16) {
@@ -304,7 +325,7 @@ struct TransactionsLedgerView: View {
 
                     Text("No Transactions Yet")
                         .font(.system(.title3, design: .rounded, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(H2Theme.primaryText)
 
                     Text("Your ledger is clean and ready. Add spending, tap Apple Pay, or tag locations on the map.")
                         .font(.subheadline)
@@ -337,7 +358,7 @@ struct TransactionsLedgerView: View {
 
                     Text("No Matching Transactions")
                         .font(.system(.headline, design: .rounded))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(H2Theme.primaryText)
 
                     Text("Try changing your search term or resetting your active filters.")
                         .font(.caption)

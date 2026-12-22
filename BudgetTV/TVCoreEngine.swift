@@ -74,19 +74,26 @@ enum PaymentMethod: String, CaseIterable, Identifiable, Codable, Sendable {
     var id: String { rawValue }
 }
 
-enum SupportedCurrency: String, CaseIterable, Identifiable, Codable, Sendable {
-    case cad = "CAD"
-    case usd = "USD"
-    case eur = "EUR"
-    case gbp = "GBP"
+struct SupportedCurrency: RawRepresentable, Hashable, Identifiable, Codable, Sendable {
+    let rawValue: String
     var id: String { rawValue }
+    init(rawValue: String) {
+        let cleaned = rawValue.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        self.rawValue = cleaned.isEmpty ? "CAD" : cleaned
+    }
+    static let usd = SupportedCurrency(rawValue: "USD")
+    static let cad = SupportedCurrency(rawValue: "CAD")
+    static let omr = SupportedCurrency(rawValue: "OMR")
+    static let eur = SupportedCurrency(rawValue: "EUR")
+    static let gbp = SupportedCurrency(rawValue: "GBP")
 
     var localeIdentifier: String {
-        switch self {
-        case .cad: return "en_CA"
-        case .usd: return "en_US"
-        case .eur: return "en_IE"
-        case .gbp: return "en_GB"
+        switch rawValue {
+        case "CAD": return "en_CA"
+        case "USD": return "en_US"
+        case "EUR": return "en_IE"
+        case "GBP": return "en_GB"
+        default: return "en_US@currency=\(rawValue)"
         }
     }
 }
@@ -97,8 +104,18 @@ enum AccountRole: String, CaseIterable, Identifiable, Codable, Sendable {
     case spouse = "Spouse / Partner"
     case kid = "Kid / Teen"
     case roommate = "Roommate"
+    case boss = "Boss / Executive"
+    case manager = "Finance Manager"
+    case employee = "Employee"
+
     var id: String { rawValue }
     var isKidMode: Bool { self == .kid }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = (try? container.decode(String.self)) ?? "Personal"
+        self = AccountRole(rawValue: raw) ?? .personal
+    }
 }
 
 struct UserAccountProfile: Identifiable, Hashable, Codable, Sendable {
@@ -401,7 +418,17 @@ extension Double {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.locale = Locale(identifier: localeIdentifier)
-        return formatter.string(from: NSNumber(value: self)) ?? String(format: "CA$%.2f", self)
+        if let range = localeIdentifier.range(of: "@currency=") {
+            let code = String(localeIdentifier[range.upperBound...])
+            if !code.isEmpty {
+                formatter.currencyCode = code
+                if code == "OMR" || code == "KWD" || code == "BHD" {
+                    formatter.minimumFractionDigits = 3
+                    formatter.maximumFractionDigits = 3
+                }
+            }
+        }
+        return formatter.string(from: NSNumber(value: self)) ?? String(format: "%.2f", self)
     }
 }
 
@@ -712,7 +739,8 @@ final class TVFinanceStore: ObservableObject {
             object: NSUbiquitousKeyValueStore.default,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.pullRemoteSync() }
+            let service = self
+            Task { @MainActor in service?.pullRemoteSync() }
         }
         NSUbiquitousKeyValueStore.default.synchronize()
     }

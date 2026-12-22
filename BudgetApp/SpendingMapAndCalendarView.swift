@@ -10,34 +10,47 @@ struct SpendingMapView: View {
     @StateObject private var locationService = LocationService.shared
 
     @State private var selectedTx: AppTransaction?
+    @State private var hasCenteredOnUser = false
     #if canImport(MapKit)
-    @State private var cameraPosition: MapCameraPosition = .automatic
+    @State private var cameraPosition: MapCameraPosition = .userLocation(followsHeading: false, fallback: .automatic)
     #endif
 
     var body: some View {
         VStack(spacing: 14) {
             // Location Status Bar
             HStack(spacing: 12) {
-                Image(systemName: "location.fill")
-                    .foregroundStyle(store.activeAccent.highlight)
+                Image(systemName: locationService.isAuthorized ? "location.fill" : "location.slash.fill")
+                    .foregroundStyle(locationService.isAuthorized ? store.activeAccent.highlight : .orange)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(store.geotaggedTransactions.count) Geotagged Purchases")
                         .font(.system(.subheadline, design: .rounded, weight: .bold))
-                        .foregroundStyle(.white)
-                    Text(locationService.currentPlaceName.isEmpty ? "Tap Refresh GPS to tag your current neighborhood" : "Current: \(locationService.currentPlaceName)")
+                        .foregroundStyle(H2Theme.primaryText)
+                    Text(locationStatusSubtitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
                 Spacer()
+
+                Button {
+                    store.shouldOpenAddTransaction = true
+                } label: {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.subheadline.bold())
+                }
+                .buttonStyle(.bordered)
+                .tint(store.activeAccent.highlight)
+                .accessibilityLabel("Log purchase at current location")
+
                 Button {
                     Task {
-                        _ = await locationService.captureCurrentPlace()
+                        await focusOnCurrentLocation(forceRecenter: true)
                     }
                 } label: {
                     if locationService.isLocating {
                         ProgressView()
                     } else {
-                        Label("GPS", systemImage: "location.circle.fill")
+                        Label("Locate", systemImage: "location.circle.fill")
                             .font(.caption.bold())
                     }
                 }
@@ -49,6 +62,8 @@ struct SpendingMapView: View {
 
             #if canImport(MapKit)
             Map(position: $cameraPosition) {
+                UserAnnotation()
+
                 ForEach(store.geotaggedTransactions) { tx in
                     if let lat = tx.latitude, let lon = tx.longitude {
                         Annotation(
@@ -78,6 +93,13 @@ struct SpendingMapView: View {
                 }
             }
             .mapStyle(.standard(elevation: .realistic))
+            #if !os(tvOS) && !os(watchOS)
+            .mapControls {
+                MapUserLocationButton()
+                MapCompass()
+                MapScaleView()
+            }
+            #endif
             .frame(minHeight: 320, maxHeight: 420)
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
@@ -91,7 +113,7 @@ struct SpendingMapView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(selectedTx.title)
                             .font(.headline.bold())
-                            .foregroundStyle(.white)
+                            .foregroundStyle(H2Theme.primaryText)
                         Text(selectedTx.locationName ?? "Pinned Location")
                             .font(.caption)
                             .foregroundStyle(store.activeAccent.highlight)
@@ -99,12 +121,12 @@ struct SpendingMapView: View {
                     Spacer()
                     Text(selectedTx.amount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                         .font(.title3.bold())
-                        .foregroundStyle(.white)
+                        .foregroundStyle(H2Theme.primaryText)
                 }
                 .padding(14)
                 .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
             } else if store.geotaggedTransactions.isEmpty {
-                Text("Enable Auto-Tag Location when logging expenses (or tap Quick Apple Pay Charge) to see spending clusters on the map.")
+                Text("Showing your live location. Enable Auto-Tag Location when logging expenses to pin every purchase on the map.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -115,6 +137,56 @@ struct SpendingMapView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
+        .task {
+            await focusOnCurrentLocation(forceRecenter: false)
+        }
+        .onChange(of: locationService.currentLocation) { _, newLocation in
+            guard let newLocation, !hasCenteredOnUser else { return }
+            centerCamera(on: newLocation.coordinate)
+        }
+        .onDisappear {
+            locationService.stopLiveTracking()
+        }
+    }
+
+    private var locationStatusSubtitle: String {
+        if !locationService.currentPlaceName.isEmpty {
+            return "You are near: \(locationService.currentPlaceName)"
+        }
+        if let loc = locationService.currentLocation {
+            return String(format: "Live GPS: %.4f, %.4f", loc.coordinate.latitude, loc.coordinate.longitude)
+        }
+        if locationService.authorizationStatus == .denied || locationService.authorizationStatus == .restricted {
+            return "Location access disabled in System Settings"
+        }
+        return "Locating your current neighborhood…"
+    }
+
+    private func focusOnCurrentLocation(forceRecenter: Bool) async {
+        locationService.requestPermissionIfNeeded()
+        locationService.startLiveTracking()
+        if let current = locationService.currentLocation, (forceRecenter || !hasCenteredOnUser) {
+            centerCamera(on: current.coordinate)
+        }
+        if let captured = await locationService.captureCurrentPlace() {
+            if forceRecenter || !hasCenteredOnUser {
+                centerCamera(on: CLLocationCoordinate2D(latitude: captured.latitude, longitude: captured.longitude))
+            }
+        }
+    }
+
+    private func centerCamera(on coordinate: CLLocationCoordinate2D) {
+        #if canImport(MapKit)
+        hasCenteredOnUser = true
+        withAnimation(.easeInOut(duration: 0.6)) {
+            cameraPosition = .region(
+                MKCoordinateRegion(
+                    center: coordinate,
+                    span: MKCoordinateSpan(latitudeDelta: 0.025, longitudeDelta: 0.025)
+                )
+            )
+        }
+        #endif
     }
 }
 
@@ -139,7 +211,7 @@ struct FinancialCalendarView: View {
                             .foregroundStyle(store.activeAccent.highlight)
                         Text("\(store.noSpendDaysThisMonth) Days")
                             .font(.system(size: 22, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(H2Theme.primaryText)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
@@ -151,7 +223,7 @@ struct FinancialCalendarView: View {
                             .foregroundStyle(.orange)
                         Text("\(store.upcomingUnpaidBills.count) Left")
                             .font(.system(size: 22, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(H2Theme.primaryText)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
@@ -219,7 +291,7 @@ struct FinancialCalendarView: View {
                                 .foregroundStyle(.orange)
                             Text("Bill Due: \(bill.name)")
                                 .font(.subheadline.bold())
-                                .foregroundStyle(.white)
+                                .foregroundStyle(H2Theme.primaryText)
                             Spacer()
                             Text(bill.netAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                                 .font(.subheadline.bold())
@@ -234,11 +306,11 @@ struct FinancialCalendarView: View {
                                 .foregroundStyle(store.activeAccent.highlight)
                             Text(tx.title)
                                 .font(.subheadline)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(H2Theme.primaryText)
                             Spacer()
                             Text(tx.amount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                                 .font(.subheadline.bold())
-                                .foregroundStyle(tx.type == .income ? .green : .white)
+                                .foregroundStyle(tx.type == .income ? .green : H2Theme.primaryText)
                         }
                     }
                 }

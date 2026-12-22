@@ -36,11 +36,35 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
         #if os(iOS) || os(watchOS) || os(visionOS)
         if manager.authorizationStatus == .notDetermined {
             manager.requestWhenInUseAuthorization()
+        } else if isAuthorized {
+            startLiveTracking()
         }
         #elseif os(macOS)
         if manager.authorizationStatus == .notDetermined {
             manager.requestAlwaysAuthorization()
+        } else if isAuthorized {
+            startLiveTracking()
         }
+        #endif
+    }
+
+    func startLiveTracking() {
+        guard isAuthorized else { return }
+        #if !os(tvOS)
+        if let existing = manager.location, currentLocation == nil {
+            currentLocation = existing
+        }
+        manager.distanceFilter = 25
+        #if !os(watchOS)
+        manager.startUpdatingLocation()
+        #endif
+        manager.requestLocation()
+        #endif
+    }
+
+    func stopLiveTracking() {
+        #if !os(tvOS) && !os(watchOS)
+        manager.stopUpdatingLocation()
         #endif
     }
 
@@ -107,16 +131,24 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
         let status = manager.authorizationStatus
         Task { @MainActor in
             self.authorizationStatus = status
+            if self.isAuthorized {
+                self.startLiveTracking()
+            }
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let latest = locations.last else { return }
         Task { @MainActor in
+            let previous = self.currentLocation
             self.currentLocation = latest
             if let cont = self.locationContinuation {
                 self.locationContinuation = nil
                 cont.resume(returning: latest)
+            }
+            if self.currentPlaceName.isEmpty || previous == nil || latest.distance(from: previous!) > 250 {
+                let resolved = await self.reverseGeocodeName(for: latest)
+                self.currentPlaceName = resolved
             }
         }
     }

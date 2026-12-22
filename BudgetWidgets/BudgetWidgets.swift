@@ -135,7 +135,7 @@ struct NetBalanceOverviewWidget: Widget {
         ) { entry in
             NetBalanceOverviewWidgetView(entry: entry)
         }
-        .configurationDisplayName("H² Finance Pulse")
+        .configurationDisplayName("BUDget • H² Pulse")
         .description("Live Net Balance, Safe-to-Spend pace, 7-day sparkline, and one-tap quick logging.")
         .supportedFamilies(supportedFamilies)
     }
@@ -1106,7 +1106,7 @@ struct SavingsGoalsWidgetView: View {
                     }
                 }
             } else {
-                Text("Add a Savings Goal in H² Finance")
+                Text("Add a Savings Goal in BUDget")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

@@ -7,7 +7,7 @@ import AppKit
 
 struct BudgetPlanView: View {
     @EnvironmentObject var store: AppDataStore
-    @State private var topHubMode = 0 // 0 = Monthly Blueprint, 1 = Family & Bill Splits
+    @State private var topHubMode = 0 // 0 = Monthly Blueprint, 1 = Family & Bill Splits, 2 = Business Ops
     @State private var selectedSegment = 0
     @State private var showingApplePayGuide = false
 
@@ -26,24 +26,44 @@ struct BudgetPlanView: View {
                 H2Theme.obsidianBackdrop(accent: store.activeAccent)
 
                 VStack(spacing: 0) {
-                    Picker("Plan or Family", selection: $topHubMode) {
-                        Text("Blueprint").tag(0)
-                        Text("Family & Splits (\(store.familyMembers.count))").tag(1)
+                    Picker(store.l("Workspace"), selection: $topHubMode) {
+                        Text(store.l("Blueprint")).tag(0)
+                        Text(store.familyMembers.isEmpty ? store.l("Family") : "\(store.l("Family")) (\(store.familyMembers.count))").tag(1)
+                        Text(store.pendingExpenseClaimsCount == 0 ? store.l("Business") : "\(store.l("Business")) (\(store.pendingExpenseClaimsCount))").tag(2)
                     }
                     .pickerStyle(.segmented)
                     .padding(.horizontal)
                     .padding(.vertical, 8)
 
-                    if topHubMode == 1 {
+                    if topHubMode == 2 {
+                        BusinessWorkspaceView()
+                    } else if topHubMode == 1 {
                         FamilyAndSplitView()
                     } else {
                         blueprintContent
                     }
                 }
             }
-            .navigationTitle(topHubMode == 1 ? "Family & Splits" : "Budget Plan")
+            .navigationTitle(topHubMode == 2 ? store.l("Business Ops") : (topHubMode == 1 ? store.l("Family & Splits") : store.l("Budget Plan")))
+            .onChange(of: store.workspaceMode) { _, newMode in
+                switch newMode {
+                case .business: topHubMode = 2
+                case .family: topHubMode = 1
+                case .personal: topHubMode = 0
+                }
+            }
             .h2InlineNavigationTitle()
             .toolbar {
+                #if os(iOS)
+                ToolbarItem(placement: .topBarLeading) {
+                    H2LogoSettingsButton(size: 30)
+                }
+                #else
+                ToolbarItem(placement: .navigation) {
+                    H2LogoSettingsButton(size: 28)
+                }
+                #endif
+
                 ToolbarItem(placement: .automatic) {
                     Menu {
                         Button {
@@ -94,27 +114,50 @@ struct BudgetPlanView: View {
             }
             .sheet(isPresented: $showingApplePayGuide) {
                 ApplePayShortcutsGuideView()
+                    .preferredColorScheme(store.preferredColorScheme)
+                    .environment(\.locale, store.activeAppLocale)
+                    .environment(\.layoutDirection, store.activeLayoutDirection)
             }
             .sheet(isPresented: $showingAddBillSheet) {
                 AddEditBillSheet()
+                    .preferredColorScheme(store.preferredColorScheme)
+                    .environment(\.locale, store.activeAppLocale)
+                    .environment(\.layoutDirection, store.activeLayoutDirection)
             }
             .sheet(item: $billToEdit) { bill in
                 AddEditBillSheet(billToEdit: bill)
+                    .preferredColorScheme(store.preferredColorScheme)
+                    .environment(\.locale, store.activeAppLocale)
+                    .environment(\.layoutDirection, store.activeLayoutDirection)
             }
             .sheet(isPresented: $showingAddDebtSheet) {
                 AddEditDebtSheet()
+                    .preferredColorScheme(store.preferredColorScheme)
+                    .environment(\.locale, store.activeAppLocale)
+                    .environment(\.layoutDirection, store.activeLayoutDirection)
             }
             .sheet(item: $debtToEdit) { debt in
                 AddEditDebtSheet(debtToEdit: debt)
+                    .preferredColorScheme(store.preferredColorScheme)
+                    .environment(\.locale, store.activeAppLocale)
+                    .environment(\.layoutDirection, store.activeLayoutDirection)
             }
             .sheet(isPresented: $showingAddIncomeSheet) {
                 AddEditIncomeSheet()
+                    .preferredColorScheme(store.preferredColorScheme)
+                    .environment(\.locale, store.activeAppLocale)
+                    .environment(\.layoutDirection, store.activeLayoutDirection)
             }
             .sheet(item: $incomeToEdit) { inc in
                 AddEditIncomeSheet(incomeToEdit: inc)
+                    .preferredColorScheme(store.preferredColorScheme)
+                    .environment(\.locale, store.activeAppLocale)
+                    .environment(\.layoutDirection, store.activeLayoutDirection)
             }
             .onAppear {
-                if store.isKidRestrictedMode {
+                if store.isBusinessWorkspace || store.isEmployeeRestrictedMode {
+                    topHubMode = 2
+                } else if store.isKidRestrictedMode {
                     topHubMode = 1
                 }
             }
@@ -167,7 +210,7 @@ struct BudgetPlanView: View {
                         colors: [
                             store.activeAccent.deepTint,
                             Color(red: 0.08, green: 0.03, blue: 0.16),
-                            H2Theme.obsidianBlack
+                            Color(red: 0.02, green: 0.01, blue: 0.06)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -192,13 +235,13 @@ struct BudgetPlanView: View {
                                 .frame(width: 44, height: 44)
                             Image(systemName: "applelogo")
                                 .font(.system(size: 20))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(H2Theme.primaryText)
                         }
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Apple Pay Auto-Log")
                                 .font(.system(.subheadline, design: .rounded, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(H2Theme.primaryText)
                             Text("Set up automatic card & GPS logging when tapping Apple Pay")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
@@ -231,7 +274,7 @@ struct BudgetPlanView: View {
                         HStack {
                             Text("Monthly Bills & Subscriptions")
                                 .font(.system(.headline, design: .rounded))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(H2Theme.primaryText)
                             Spacer()
                             Button {
                                 showingAddBillSheet = true
@@ -273,7 +316,7 @@ struct BudgetPlanView: View {
                         HStack {
                             Text("Debt Monthly Payments")
                                 .font(.system(.headline, design: .rounded))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(H2Theme.primaryText)
                             Spacer()
                             Button {
                                 showingAddDebtSheet = true
@@ -315,7 +358,7 @@ struct BudgetPlanView: View {
                         HStack {
                             Text("Monthly Income Sources")
                                 .font(.system(.headline, design: .rounded))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(H2Theme.primaryText)
                             Spacer()
                             Button {
                                 showingAddIncomeSheet = true
@@ -342,7 +385,7 @@ struct BudgetPlanView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(inc.name)
                                         .font(.system(.body, design: .rounded, weight: .semibold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(H2Theme.primaryText)
                                     Text(inc.notes ?? "Monthly Guaranteed")
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
@@ -378,7 +421,7 @@ struct BudgetPlanView: View {
                         HStack {
                             Text("Monthly Reimbursements")
                                 .font(.system(.headline, design: .rounded))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(H2Theme.primaryText)
                             Spacer()
                             Text("Total: \(store.planTotalReimbursements.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
                                 .font(.system(.caption, design: .rounded, weight: .bold))
@@ -396,7 +439,7 @@ struct BudgetPlanView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(bill.name)
                                         .font(.system(.body, design: .rounded, weight: .semibold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(H2Theme.primaryText)
                                     Text("Due \(bill.dayOfMonth)\(daySuffix(for: bill.dayOfMonth)) of month")
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
@@ -492,7 +535,7 @@ struct MonthlyBillRow: View {
                 HStack(spacing: 6) {
                     Text(bill.name)
                         .font(.system(.body, design: .rounded, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(H2Theme.primaryText)
 
                     if bill.group == "Shelter" {
                         Text("Shelter")
@@ -521,14 +564,14 @@ struct MonthlyBillRow: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Text(bill.amount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                     .font(.system(.callout, design: .rounded, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(H2Theme.primaryText)
 
                 Button {
                     store.toggleBillPaid(bill)
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: bill.isPaidThisMonth ? "checkmark.circle.fill" : "circle")
-                        Text(bill.isPaidThisMonth ? "Paid" : "Mark Paid")
+                        Text(bill.isPaidThisMonth ? store.l("Paid") : store.l("Mark Paid"))
                             .font(.system(size: 10, weight: .bold, design: .rounded))
                     }
                     .foregroundStyle(bill.isPaidThisMonth ? .green : .secondary)
@@ -560,7 +603,7 @@ struct DebtRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(debt.name)
                     .font(.system(.body, design: .rounded, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(H2Theme.primaryText)
                 Text("Bal: \(debt.totalBalance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) • \(String(format: "%.1f", debt.interestRateAPR))% APR")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -831,7 +874,7 @@ struct ApplePayShortcutsGuideView: View {
 
                             Text("Apple Pay Automation")
                                 .font(.system(.title2, design: .rounded, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(H2Theme.primaryText)
 
                             Text("Connect Apple's built-in Shortcuts app to automatically pop open H² whenever you tap your card, auto-matching card last-4 and live GPS!")
                                 .font(.subheadline)
@@ -863,7 +906,7 @@ struct ApplePayShortcutsGuideView: View {
                             let template = WalletPassService.shared.shortcutsWebhookTemplate()
                             Text(template)
                                 .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(H2Theme.primaryText)
                                 .padding()
                                 .background(H2Theme.obsidianElevated)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -924,7 +967,7 @@ struct StepRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.system(.subheadline, design: .rounded, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(H2Theme.primaryText)
                 Text(description)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)

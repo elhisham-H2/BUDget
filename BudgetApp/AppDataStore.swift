@@ -15,6 +15,7 @@ final class AppDataStore: ObservableObject {
     @Published var activeProfileId: UUID? = nil
     @Published var isSignedIn: Bool = false
     @Published var activeFamilyMemberView: FamilyMember? = nil
+    @Published var activeBusinessMemberView: BusinessTeamMember? = nil
 
     var activeProfile: UserAccountProfile? {
         guard let activeProfileId else { return profiles.first }
@@ -31,11 +32,49 @@ final class AppDataStore: ObservableObject {
         return id
     }
 
+    var effectiveRole: AccountRole {
+        if let activeFamilyMemberView { return activeFamilyMemberView.role }
+        if let activeBusinessMemberView { return activeBusinessMemberView.role }
+        return activeProfile?.role ?? .personal
+    }
+
     var isKidRestrictedMode: Bool {
-        activeFamilyMemberView?.role == .kid || activeProfile?.role == .kid
+        effectiveRole == .kid
+    }
+
+    var isEmployeeRestrictedMode: Bool {
+        effectiveRole.isEmployeeRestrictedMode
+    }
+
+    var canApproveExpenses: Bool {
+        effectiveRole.canApproveExpenses
+    }
+
+    var isBusinessWorkspace: Bool {
+        workspaceMode == .business || effectiveRole.isBusinessRole
+    }
+
+    var preferredColorScheme: ColorScheme? {
+        appearanceMode.colorScheme
+    }
+
+    var activeAppLocale: Locale {
+        appLanguage.locale
+    }
+
+    var activeLayoutDirection: LayoutDirection {
+        appLanguage.layoutDirection
+    }
+
+    func l(_ key: String) -> String {
+        H2L10n.t(key, language: appLanguage)
     }
 
     // MARK: - Active Account Financial Collections
+
+    @Published var workspaceMode: WorkspaceMode = .personal {
+        didSet { persistActiveAccountState() }
+    }
 
     @Published var categories: [BudgetCategory] = [] {
         didSet { persistActiveAccountState() }
@@ -65,11 +104,31 @@ final class AppDataStore: ObservableObject {
         didSet { persistActiveAccountState() }
     }
 
+    @Published var bankConnections: [BankConnection] = [] {
+        didSet { persistActiveAccountState() }
+    }
+
     @Published var familyMembers: [FamilyMember] = [] {
         didSet { persistActiveAccountState() }
     }
 
     @Published var billSplits: [SharedBillSplit] = [] {
+        didSet { persistActiveAccountState() }
+    }
+
+    @Published var businessMembers: [BusinessTeamMember] = [] {
+        didSet { persistActiveAccountState() }
+    }
+
+    @Published var expenseClaims: [BusinessExpenseClaim] = [] {
+        didSet { persistActiveAccountState() }
+    }
+
+    @Published var businessInvoices: [BusinessInvoice] = [] {
+        didSet { persistActiveAccountState() }
+    }
+
+    @Published var businessTaxRatePercent: Double = 5.0 {
         didSet { persistActiveAccountState() }
     }
 
@@ -82,6 +141,19 @@ final class AppDataStore: ObservableObject {
     }
 
     // MARK: - Security, Sync & UI Preferences
+
+    @Published var appearanceMode: AppAppearanceMode = .auto {
+        didSet {
+            UserDefaults.standard.set(appearanceMode.rawValue, forKey: appearanceModeKey)
+        }
+    }
+
+    @Published var appLanguage: AppLanguage = .english {
+        didSet {
+            H2L10n.currentLanguage = appLanguage
+            UserDefaults.standard.set(appLanguage.rawValue, forKey: appLanguageKey)
+        }
+    }
 
     @Published var isPrivacyMode: Bool = false {
         didSet {
@@ -109,6 +181,8 @@ final class AppDataStore: ObservableObject {
     }
 
     @Published var isLiveActivityActive: Bool = false
+    @Published var liveActivityBannerMessage: String? = nil
+    @Published var liveActivityBannerIsError: Bool = false
 
     // Deep link & Modal routing
     @Published var pendingIncomingTransaction: AppTransaction? = nil
@@ -129,6 +203,8 @@ final class AppDataStore: ObservableObject {
     private let biometricLockKey = "app_biometric_lock_v1"
     private let billNotificationsKey = "app_bill_notifications_v1"
     private let autoLocationKey = "app_auto_location_v1"
+    private let appearanceModeKey = "app_appearance_mode_v1"
+    private let appLanguageKey = "app_language_v1"
 
     private let database = BudgetDatabase.shared
     private var accountUpdatedAt: Date = Date()
@@ -147,6 +223,20 @@ final class AppDataStore: ObservableObject {
 
     private func bootstrapAccountsAndDatabase() {
         let defaults = UserDefaults.standard
+        if let rawAppearance = defaults.string(forKey: appearanceModeKey),
+           let mode = AppAppearanceMode(rawValue: rawAppearance) {
+            appearanceMode = mode
+        } else {
+            appearanceMode = .auto
+        }
+        if let rawLang = defaults.string(forKey: appLanguageKey),
+           let lang = AppLanguage(rawValue: rawLang) {
+            appLanguage = lang
+            H2L10n.currentLanguage = lang
+        } else {
+            appLanguage = .english
+            H2L10n.currentLanguage = .english
+        }
         isPrivacyMode = BudgetSharedBridge.isPrivacyModeEnabled()
         isBiometricLockEnabled = defaults.bool(forKey: biometricLockKey)
         billNotificationsEnabled = defaults.bool(forKey: billNotificationsKey)
@@ -267,6 +357,7 @@ final class AppDataStore: ObservableObject {
             debts: debtItems,
             savingsGoals: goals,
             cards: defaultOwnerCards,
+            bankConnections: [],
             familyMembers: [],
             billSplits: [],
             manualAssetsBalance: 0.0,
@@ -283,6 +374,7 @@ final class AppDataStore: ObservableObject {
 
         if let profile = profiles.first(where: { $0.id == accountId }) {
             ActiveCurrencyConfig.localeIdentifier = profile.currency.localeIdentifier
+            BudgetSharedBridge.setActiveCurrency(code: profile.currency.rawValue, localeIdentifier: profile.currency.localeIdentifier)
         }
 
         let bundle: AccountLedgerBundle
@@ -294,6 +386,7 @@ final class AppDataStore: ObservableObject {
             database.saveBundle(bundle)
         }
 
+        self.workspaceMode = bundle.workspaceMode
         self.categories = bundle.categories
         self.transactions = bundle.transactions
         self.monthlyBills = bundle.monthlyBills
@@ -301,36 +394,63 @@ final class AppDataStore: ObservableObject {
         self.debts = bundle.debts
         self.savingsGoals = bundle.savingsGoals
         self.cards = bundle.cards
+        self.bankConnections = bundle.bankConnections
         self.familyMembers = bundle.familyMembers
         self.billSplits = bundle.billSplits
+        self.businessMembers = bundle.businessMembers
+        self.expenseClaims = bundle.expenseClaims
+        self.businessInvoices = bundle.businessInvoices
+        self.businessTaxRatePercent = bundle.businessTaxRatePercent
         self.manualAssetsBalance = bundle.manualAssetsBalance
         self.netWorthHistory = bundle.netWorthHistory
         self.accountUpdatedAt = bundle.updatedAt
     }
 
-    private func makeFreshBundle(for accountId: UUID, includeStarterCategories: Bool) -> AccountLedgerBundle {
-        let starterCategories: [BudgetCategory] = includeStarterCategories ? [
-            BudgetCategory(name: "Housing & Utilities", budgetLimit: 100, colorHex: "7C3AED", iconName: "house.fill", isEssential: true),
-            BudgetCategory(name: "Food & Groceries", budgetLimit: 100, colorHex: "10B981", iconName: "fork.knife", isEssential: true),
-            BudgetCategory(name: "Subscriptions", budgetLimit: 100, colorHex: "A855F7", iconName: "repeat.circle.fill", isEssential: false),
-            BudgetCategory(name: "Lifestyle & Fun", budgetLimit: 100, colorHex: "EC4899", iconName: "sparkles", isEssential: false)
-        ] : []
+    private func makeFreshBundle(
+        for accountId: UUID,
+        includeStarterCategories: Bool,
+        workspaceMode: WorkspaceMode = .personal
+    ) -> AccountLedgerBundle {
+        let starterCategories: [BudgetCategory]
+        if !includeStarterCategories {
+            starterCategories = []
+        } else if workspaceMode == .business {
+            starterCategories = [
+                BudgetCategory(name: "Payroll & Contractors", budgetLimit: 100, colorHex: "0EA5E9", iconName: "person.3.fill", isEssential: true),
+                BudgetCategory(name: "Operations & Office", budgetLimit: 100, colorHex: "7C3AED", iconName: "building.2.fill", isEssential: true),
+                BudgetCategory(name: "Software & Cloud", budgetLimit: 100, colorHex: "A855F7", iconName: "cloud.fill", isEssential: false),
+                BudgetCategory(name: "Travel & Client Meetings", budgetLimit: 100, colorHex: "10B981", iconName: "airplane", isEssential: false)
+            ]
+        } else {
+            starterCategories = [
+                BudgetCategory(name: "Housing & Utilities", budgetLimit: 100, colorHex: "7C3AED", iconName: "house.fill", isEssential: true),
+                BudgetCategory(name: "Food & Groceries", budgetLimit: 100, colorHex: "10B981", iconName: "fork.knife", isEssential: true),
+                BudgetCategory(name: "Subscriptions", budgetLimit: 100, colorHex: "A855F7", iconName: "repeat.circle.fill", isEssential: false),
+                BudgetCategory(name: "Lifestyle & Fun", budgetLimit: 100, colorHex: "EC4899", iconName: "sparkles", isEssential: false)
+            ]
+        }
 
         return AccountLedgerBundle(
             accountId: accountId,
+            workspaceMode: workspaceMode,
             categories: starterCategories,
             transactions: [],
             monthlyBills: [],
             incomeSources: [],
             debts: [],
             savingsGoals: [
-                SavingsGoal(name: "Sample Goal 3", targetAmount: 100, currentAmount: 0, iconName: "sparkles", colorHex: "A855F7")
+                SavingsGoal(name: workspaceMode == .business ? "Tax & Growth Reserve" : "Personal Savings", targetAmount: workspaceMode == .business ? 10000 : 1000, currentAmount: 0, iconName: "sparkles", colorHex: "A855F7")
             ],
             cards: [
-                WalletCard(nickname: "Sample Card 1", issuer: "Sample Bank", network: .appleCash, last4: "0000", isCredit: false, creditLimit: 0, currentBalance: 0, apr: 0, cashbackPercent: 2.0, isApplePayLinked: true, colorStartHex: "7C3AED", colorEndHex: "1E0B38")
+                WalletCard(nickname: workspaceMode == .business ? "Corporate Card" : "Apple Cash", issuer: workspaceMode == .business ? "Company Treasury" : "Apple", network: workspaceMode == .business ? .visa : .appleCash, last4: "0001", isCredit: false, creditLimit: 0, currentBalance: 0, apr: 0, cashbackPercent: 2.0, isApplePayLinked: true, colorStartHex: "7C3AED", colorEndHex: "1E0B38")
             ],
+            bankConnections: [],
             familyMembers: [],
             billSplits: [],
+            businessMembers: [],
+            expenseClaims: [],
+            businessInvoices: [],
+            businessTaxRatePercent: 5.0,
             manualAssetsBalance: 0,
             netWorthHistory: [],
             updatedAt: Date()
@@ -341,6 +461,7 @@ final class AppDataStore: ObservableObject {
         guard let activeProfileId else { return nil }
         return AccountLedgerBundle(
             accountId: activeProfileId,
+            workspaceMode: workspaceMode,
             categories: categories,
             transactions: transactions,
             monthlyBills: monthlyBills,
@@ -348,8 +469,13 @@ final class AppDataStore: ObservableObject {
             debts: debts,
             savingsGoals: savingsGoals,
             cards: cards,
+            bankConnections: bankConnections,
             familyMembers: familyMembers,
             billSplits: billSplits,
+            businessMembers: businessMembers,
+            expenseClaims: expenseClaims,
+            businessInvoices: businessInvoices,
+            businessTaxRatePercent: businessTaxRatePercent,
             manualAssetsBalance: manualAssetsBalance,
             netWorthHistory: netWorthHistory,
             updatedAt: accountUpdatedAt
@@ -403,6 +529,7 @@ final class AppDataStore: ObservableObject {
         email: String,
         password: String,
         role: AccountRole,
+        workspaceMode: WorkspaceMode? = nil,
         avatarEmoji: String,
         currency: SupportedCurrency,
         themeAccent: H2ThemeAccent,
@@ -412,6 +539,7 @@ final class AppDataStore: ObservableObject {
         let cleanUsername = username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let salt = UUID().uuidString
         let hash = password.isEmpty ? "" : UserAccountProfile.hashPassword(password, salt: salt)
+        let resolvedWorkspace = workspaceMode ?? role.defaultWorkspaceMode
 
         let newProfile = UserAccountProfile(
             username: cleanUsername.isEmpty ? displayName.lowercased().replacingOccurrences(of: " ", with: "") : cleanUsername,
@@ -420,6 +548,7 @@ final class AppDataStore: ObservableObject {
             passwordHash: hash,
             salt: salt,
             role: role,
+            workspaceMode: resolvedWorkspace,
             avatarEmoji: avatarEmoji,
             currency: currency,
             themeAccent: themeAccent,
@@ -431,7 +560,7 @@ final class AppDataStore: ObservableObject {
         database.saveProfile(newProfile)
         profiles.append(newProfile)
 
-        let freshBundle = makeFreshBundle(for: newProfile.id, includeStarterCategories: includeStarterCategories)
+        let freshBundle = makeFreshBundle(for: newProfile.id, includeStarterCategories: includeStarterCategories, workspaceMode: resolvedWorkspace)
         database.saveBundle(freshBundle)
 
         activateProfile(newProfile)
@@ -444,7 +573,8 @@ final class AppDataStore: ObservableObject {
         avatarEmoji: String? = nil,
         currency: SupportedCurrency? = nil,
         themeAccent: H2ThemeAccent? = nil,
-        cycleStartDay: Int? = nil
+        cycleStartDay: Int? = nil,
+        workspaceMode: WorkspaceMode? = nil
     ) {
         guard let activeProfileId,
               let idx = profiles.firstIndex(where: { $0.id == activeProfileId }) else { return }
@@ -458,9 +588,16 @@ final class AppDataStore: ObservableObject {
         if let avatarEmoji {
             profiles[idx].avatarEmoji = avatarEmoji
         }
+        var didConvertCurrency = false
         if let currency {
+            let previousCurrency = profiles[idx].currency
             profiles[idx].currency = currency
             ActiveCurrencyConfig.localeIdentifier = currency.localeIdentifier
+            BudgetSharedBridge.setActiveCurrency(code: currency.rawValue, localeIdentifier: currency.localeIdentifier)
+            if currency != previousCurrency {
+                convertAllAmounts(from: previousCurrency, to: currency)
+                didConvertCurrency = true
+            }
         }
         if let themeAccent {
             profiles[idx].themeAccent = themeAccent
@@ -468,14 +605,165 @@ final class AppDataStore: ObservableObject {
         if let cycleStartDay {
             profiles[idx].cycleStartDay = min(max(cycleStartDay, 1), 28)
         }
+        if let workspaceMode {
+            profiles[idx].workspaceMode = workspaceMode
+            self.workspaceMode = workspaceMode
+        }
 
+        objectWillChange.send()
         database.saveProfile(profiles[idx])
-        syncExternalSurfaces()
-        broadcastCrossDeviceSync()
+        if didConvertCurrency {
+            persistActiveAccountState()
+        } else {
+            syncExternalSurfaces()
+            broadcastCrossDeviceSync()
+        }
+    }
+
+    func convertAllAmounts(from oldCurrency: SupportedCurrency, to newCurrency: SupportedCurrency) {
+        guard oldCurrency != newCurrency else { return }
+        let wasHydrating = isHydrating
+        isHydrating = true
+        defer { isHydrating = wasHydrating }
+
+        categories = categories.map { cat in
+            var copy = cat
+            copy.budgetLimit = oldCurrency.convert(copy.budgetLimit, to: newCurrency)
+            return copy
+        }
+
+        transactions = transactions.map { tx in
+            var copy = tx
+            copy.amount = oldCurrency.convert(copy.amount, to: newCurrency)
+            if let running = copy.runningAccountBalance {
+                copy.runningAccountBalance = oldCurrency.convert(running, to: newCurrency)
+            }
+            return copy
+        }
+
+        monthlyBills = monthlyBills.map { bill in
+            var copy = bill
+            copy.amount = oldCurrency.convert(copy.amount, to: newCurrency)
+            copy.reimbursement = oldCurrency.convert(copy.reimbursement, to: newCurrency)
+            return copy
+        }
+
+        incomeSources = incomeSources.map { src in
+            var copy = src
+            copy.amount = oldCurrency.convert(copy.amount, to: newCurrency)
+            return copy
+        }
+
+        debts = debts.map { debt in
+            var copy = debt
+            copy.monthlyPayment = oldCurrency.convert(copy.monthlyPayment, to: newCurrency)
+            copy.totalBalance = oldCurrency.convert(copy.totalBalance, to: newCurrency)
+            return copy
+        }
+
+        savingsGoals = savingsGoals.map { goal in
+            var copy = goal
+            copy.targetAmount = oldCurrency.convert(copy.targetAmount, to: newCurrency)
+            copy.currentAmount = oldCurrency.convert(copy.currentAmount, to: newCurrency)
+            return copy
+        }
+
+        cards = cards.map { card in
+            var copy = card
+            copy.creditLimit = oldCurrency.convert(copy.creditLimit, to: newCurrency)
+            copy.currentBalance = oldCurrency.convert(copy.currentBalance, to: newCurrency)
+            return copy
+        }
+
+        bankConnections = bankConnections.map { conn in
+            var copy = conn
+            let sourceCurrency = SupportedCurrency(rawValue: copy.currencyCode.isEmpty ? oldCurrency.rawValue : copy.currencyCode)
+            copy.currentBalance = sourceCurrency.convert(copy.currentBalance, to: newCurrency)
+            if let avail = copy.availableBalance {
+                copy.availableBalance = sourceCurrency.convert(avail, to: newCurrency)
+            }
+            copy.currencyCode = newCurrency.rawValue
+            return copy
+        }
+
+        familyMembers = familyMembers.map { member in
+            var copy = member
+            copy.monthlyAllowance = oldCurrency.convert(copy.monthlyAllowance, to: newCurrency)
+            copy.spentThisMonth = oldCurrency.convert(copy.spentThisMonth, to: newCurrency)
+            return copy
+        }
+        if var activeMember = activeFamilyMemberView {
+            activeMember.monthlyAllowance = oldCurrency.convert(activeMember.monthlyAllowance, to: newCurrency)
+            activeMember.spentThisMonth = oldCurrency.convert(activeMember.spentThisMonth, to: newCurrency)
+            activeFamilyMemberView = activeMember
+        }
+
+        billSplits = billSplits.map { split in
+            var copy = split
+            copy.totalAmount = oldCurrency.convert(copy.totalAmount, to: newCurrency)
+            copy.shares = copy.shares.map { share in
+                var s = share
+                s.shareAmount = oldCurrency.convert(s.shareAmount, to: newCurrency)
+                return s
+            }
+            return copy
+        }
+
+        businessMembers = businessMembers.map { member in
+            var copy = member
+            copy.monthlySpendLimit = oldCurrency.convert(copy.monthlySpendLimit, to: newCurrency)
+            copy.spentThisMonth = oldCurrency.convert(copy.spentThisMonth, to: newCurrency)
+            return copy
+        }
+        if var activeBiz = activeBusinessMemberView {
+            activeBiz.monthlySpendLimit = oldCurrency.convert(activeBiz.monthlySpendLimit, to: newCurrency)
+            activeBiz.spentThisMonth = oldCurrency.convert(activeBiz.spentThisMonth, to: newCurrency)
+            activeBusinessMemberView = activeBiz
+        }
+
+        expenseClaims = expenseClaims.map { claim in
+            var copy = claim
+            copy.amount = oldCurrency.convert(copy.amount, to: newCurrency)
+            copy.taxAmount = oldCurrency.convert(copy.taxAmount, to: newCurrency)
+            return copy
+        }
+
+        businessInvoices = businessInvoices.map { invoice in
+            var copy = invoice
+            copy.subtotalAmount = oldCurrency.convert(copy.subtotalAmount, to: newCurrency)
+            return copy
+        }
+
+        manualAssetsBalance = oldCurrency.convert(manualAssetsBalance, to: newCurrency)
+
+        netWorthHistory = netWorthHistory.map { snap in
+            var copy = snap
+            copy.totalAssets = oldCurrency.convert(copy.totalAssets, to: newCurrency)
+            copy.totalLiabilities = oldCurrency.convert(copy.totalLiabilities, to: newCurrency)
+            return copy
+        }
+
+        if let activeProfileId,
+           let profileIdx = profiles.firstIndex(where: { $0.id == activeProfileId }),
+           let cap = profiles[profileIdx].monthlyAllowanceCap {
+            profiles[profileIdx].monthlyAllowanceCap = oldCurrency.convert(cap, to: newCurrency)
+        }
+    }
+
+    func setWorkspaceMode(_ mode: WorkspaceMode) {
+        workspaceMode = mode
+        if mode != .business {
+            activeBusinessMemberView = nil
+        }
+        if mode != .family {
+            activeFamilyMemberView = nil
+        }
+        updateActiveProfileSettings(workspaceMode: mode)
     }
 
     func signOut() {
         activeFamilyMemberView = nil
+        activeBusinessMemberView = nil
         isSignedIn = false
         UserDefaults.standard.set(false, forKey: sessionSignedInKey)
     }
@@ -491,6 +779,7 @@ final class AppDataStore: ObservableObject {
     private func activateProfile(_ profile: UserAccountProfile) {
         activeProfileId = profile.id
         activeFamilyMemberView = nil
+        activeBusinessMemberView = nil
         isSignedIn = true
         UserDefaults.standard.set(profile.id.uuidString, forKey: activeProfileStorageKey)
         UserDefaults.standard.set(true, forKey: sessionSignedInKey)
@@ -500,11 +789,21 @@ final class AppDataStore: ObservableObject {
     }
 
     func enterFamilyMemberView(_ member: FamilyMember) {
+        activeBusinessMemberView = nil
         activeFamilyMemberView = member
     }
 
     func exitFamilyMemberView() {
         activeFamilyMemberView = nil
+    }
+
+    func enterBusinessMemberView(_ member: BusinessTeamMember) {
+        activeFamilyMemberView = nil
+        activeBusinessMemberView = member
+    }
+
+    func exitBusinessMemberView() {
+        activeBusinessMemberView = nil
     }
 
     // MARK: - Cross-Device Sync Integration
@@ -564,6 +863,7 @@ final class AppDataStore: ObservableObject {
             if remoteBundle.updatedAt > localUpdated {
                 database.saveBundle(remoteBundle)
                 if remoteBundle.accountId == activeProfileId {
+                    self.workspaceMode = remoteBundle.workspaceMode
                     self.categories = remoteBundle.categories
                     self.transactions = remoteBundle.transactions
                     self.monthlyBills = remoteBundle.monthlyBills
@@ -571,8 +871,13 @@ final class AppDataStore: ObservableObject {
                     self.debts = remoteBundle.debts
                     self.savingsGoals = remoteBundle.savingsGoals
                     self.cards = remoteBundle.cards
+                    self.bankConnections = remoteBundle.bankConnections
                     self.familyMembers = remoteBundle.familyMembers
                     self.billSplits = remoteBundle.billSplits
+                    self.businessMembers = remoteBundle.businessMembers
+                    self.expenseClaims = remoteBundle.expenseClaims
+                    self.businessInvoices = remoteBundle.businessInvoices
+                    self.businessTaxRatePercent = remoteBundle.businessTaxRatePercent
                     self.manualAssetsBalance = remoteBundle.manualAssetsBalance
                     self.netWorthHistory = remoteBundle.netWorthHistory
                     self.accountUpdatedAt = remoteBundle.updatedAt
@@ -636,9 +941,9 @@ final class AppDataStore: ObservableObject {
 
     var defaultOwnerCards: [WalletCard] {
         [
-            WalletCard(nickname: "Sample Card 2", issuer: "Sample Bank", network: .visa, last4: "0000", isCredit: true, creditLimit: 100, currentBalance: 100, apr: 20.99, cashbackPercent: 2.0, isApplePayLinked: true, colorStartHex: "7C3AED", colorEndHex: "140726", dueDayOfMonth: 18),
-            WalletCard(nickname: "Sample Card 3", issuer: "Sample Bank", network: .appleCash, last4: "0000", isCredit: false, creditLimit: 0, currentBalance: 100, apr: 0, cashbackPercent: 2.0, isApplePayLinked: true, colorStartHex: "A855F7", colorEndHex: "0B0418", dueDayOfMonth: 1),
-            WalletCard(nickname: "Sample Card 4", issuer: "Sample Bank", network: .interacDebit, last4: "0000", isCredit: false, creditLimit: 0, currentBalance: 100, apr: 0, cashbackPercent: 0.5, isApplePayLinked: true, colorStartHex: "3B137D", colorEndHex: "05020B", dueDayOfMonth: 1)
+            WalletCard(nickname: "Sample Card 1", issuer: "Sample Bank", network: .visa, last4: "0000", isCredit: true, creditLimit: 100, currentBalance: 100, apr: 20.99, cashbackPercent: 2.0, isApplePayLinked: true, colorStartHex: "7C3AED", colorEndHex: "140726", dueDayOfMonth: 18),
+            WalletCard(nickname: "Sample Card 2", issuer: "Sample Bank", network: .appleCash, last4: "0000", isCredit: false, creditLimit: 0, currentBalance: 100, apr: 0, cashbackPercent: 2.0, isApplePayLinked: true, colorStartHex: "A855F7", colorEndHex: "0B0418", dueDayOfMonth: 1),
+            WalletCard(nickname: "Sample Card 3", issuer: "Sample Bank", network: .interacDebit, last4: "0000", isCredit: false, creditLimit: 0, currentBalance: 100, apr: 0, cashbackPercent: 0.5, isApplePayLinked: true, colorStartHex: "3B137D", colorEndHex: "05020B", dueDayOfMonth: 1)
         ]
     }
 
@@ -704,6 +1009,9 @@ final class AppDataStore: ObservableObject {
     var totalBudgetLimit: Double {
         if let activeFamilyMemberView, activeFamilyMemberView.role == .kid {
             return activeFamilyMemberView.monthlyAllowance
+        }
+        if let activeBusinessMemberView, activeBusinessMemberView.role == .employee {
+            return activeBusinessMemberView.monthlySpendLimit
         }
         return categories.reduce(0) { $0 + $1.budgetLimit }
     }
@@ -1040,6 +1348,140 @@ final class AppDataStore: ObservableObject {
         cards.removeAll { $0.id == id }
     }
 
+    // MARK: - Direct Bank Connections & Enriched Feed Ingestion
+
+    func addBankConnection(_ connection: BankConnection, alsoCreateWalletCard: Bool = false) {
+        var finalConnection = connection
+        if alsoCreateWalletCard && finalConnection.linkedCardId == nil {
+            let newCard = WalletCard(
+                nickname: connection.accountNickname,
+                issuer: connection.institutionName,
+                network: connection.accountType == .credit ? .visa : .interacDebit,
+                last4: connection.accountMask,
+                isCredit: connection.accountType.isCreditLiability,
+                creditLimit: connection.accountType.isCreditLiability ? max(2500, connection.currentBalance * 2) : 0,
+                currentBalance: connection.currentBalance,
+                apr: connection.accountType.isCreditLiability ? 19.99 : 0,
+                cashbackPercent: connection.accountType.isCreditLiability ? 1.5 : 0,
+                isApplePayLinked: false,
+                colorStartHex: connection.accentHex,
+                colorEndHex: "140726"
+            )
+            cards.append(newCard)
+            finalConnection.linkedCardId = newCard.id
+        }
+        bankConnections.append(finalConnection)
+    }
+
+    func updateBankConnection(_ connection: BankConnection) {
+        if let idx = bankConnections.firstIndex(where: { $0.id == connection.id }) {
+            bankConnections[idx] = connection
+        }
+    }
+
+    func deleteBankConnection(id: UUID) {
+        bankConnections.removeAll { $0.id == id }
+    }
+
+    @discardableResult
+    func ingestBankTransactions(_ incoming: [AppTransaction], for connectionId: UUID, updatedBalance: Double? = nil) -> Int {
+        var addedCount = 0
+        for item in incoming {
+            let alreadyExists = transactions.contains { existing in
+                if let refA = existing.bankReferenceId, let refB = item.bankReferenceId, !refA.isEmpty, refA == refB {
+                    return true
+                }
+                let sameAmount = abs(existing.amount - item.amount) < 0.0005
+                let closeDate = abs(existing.date.timeIntervalSince(item.date)) < 90
+                let sameTitle = existing.title.caseInsensitiveCompare(item.title) == .orderedSame
+                return sameAmount && closeDate && sameTitle && existing.bankConnectionId == connectionId
+            }
+            guard !alreadyExists else { continue }
+
+            var enriched = item
+            enriched.bankConnectionId = connectionId
+            if categories.contains(where: { $0.id == enriched.categoryId }) == false {
+                enriched.categoryId = (suggestedCategory(forTitle: enriched.title) ?? categories.first)?.id ?? UUID()
+            }
+            transactions.insert(enriched, at: 0)
+            addedCount += 1
+        }
+
+        if let idx = bankConnections.firstIndex(where: { $0.id == connectionId }) {
+            bankConnections[idx].lastSyncedAt = Date()
+            if let updatedBalance {
+                bankConnections[idx].currentBalance = updatedBalance
+                if let cardId = bankConnections[idx].linkedCardId,
+                   let cIdx = cards.firstIndex(where: { $0.id == cardId }) {
+                    cards[cIdx].currentBalance = updatedBalance
+                }
+            }
+        }
+        transactions.sort { $0.date > $1.date }
+        return addedCount
+    }
+
+    func syncBankConnectionNow(_ connection: BankConnection) async -> (added: Int, message: String) {
+        let batch = await BankFeedService.syncConnection(
+            connection,
+            categories: categories,
+            categoryResolver: { [weak self] title in
+                self?.suggestedCategory(forTitle: title)
+            }
+        )
+        let added = ingestBankTransactions(batch.transactions, for: connection.id, updatedBalance: batch.reportedBalance)
+        if added == 0 {
+            return (0, "\(connection.institutionName) is up to date — no duplicate entries added.")
+        }
+        return (added, "\(batch.summaryMessage) (\(added) new)")
+    }
+
+    func importBankStatement(url: URL, connectionId: UUID? = nil) -> (added: Int, message: String) {
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer {
+            if didAccess { url.stopAccessingSecurityScopedResource() }
+        }
+        guard let data = try? Data(contentsOf: url),
+              let rawText = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
+            return (0, "Unable to read statement file.")
+        }
+
+        let targetConn: BankConnection
+        if let connectionId, let existing = bankConnections.first(where: { $0.id == connectionId }) {
+            targetConn = existing
+        } else if let first = bankConnections.first {
+            targetConn = first
+        } else {
+            let created = BankConnection(
+                institutionName: "Imported Bank Statement",
+                accountNickname: url.deletingPathExtension().lastPathComponent,
+                accountType: .checking,
+                accountMask: "FILE",
+                provider: .statementUpload,
+                currencyCode: activeProfile?.currency.rawValue ?? "CAD",
+                currentBalance: 0
+            )
+            addBankConnection(created)
+            targetConn = created
+        }
+
+        let batch = BankFeedService.parseStatementData(
+            rawText,
+            fileExtension: url.pathExtension,
+            connection: targetConn,
+            categories: categories,
+            categoryResolver: { [weak self] title in
+                self?.suggestedCategory(forTitle: title)
+            }
+        )
+        let added = ingestBankTransactions(batch.transactions, for: targetConn.id, updatedBalance: batch.reportedBalance)
+        return (added, "\(batch.summaryMessage) (\(added) new)")
+    }
+
+    var totalBankCashBalances: Double {
+        bankConnections.filter { !$0.accountType.isCreditLiability }.reduce(0) { $0 + $1.currentBalance }
+    }
+
     func recordNetWorthSnapshot() {
         netWorthHistory.append(
             NetWorthSnapshot(date: Date(), totalAssets: totalAssets, totalLiabilities: totalLiabilities)
@@ -1108,6 +1550,236 @@ final class AppDataStore: ObservableObject {
 
     func deleteBillSplit(id: UUID) {
         billSplits.removeAll { $0.id == id }
+    }
+
+    // MARK: - Business Workspace: Team, Expense Claims, Boss Approvals & Invoicing
+
+    var pendingExpenseClaimsCount: Int {
+        expenseClaims.filter { $0.status == .pending }.count
+    }
+
+    var businessTeamBurnTotal: Double {
+        businessMembers.reduce(0) { $0 + $1.spentThisMonth }
+    }
+
+    var businessTeamSpendLimitTotal: Double {
+        businessMembers.reduce(0) { $0 + $1.monthlySpendLimit }
+    }
+
+    var businessOutstandingReceivables: Double {
+        businessInvoices
+            .filter { $0.status == .sent || $0.status == .overdue }
+            .reduce(0) { $0 + $1.totalWithTax }
+    }
+
+    var businessPaidInvoicesTotal: Double {
+        businessInvoices
+            .filter { $0.status == .paid }
+            .reduce(0) { $0 + $1.totalWithTax }
+    }
+
+    var businessTaxCollectedReserve: Double {
+        let invoiceTax = businessInvoices
+            .filter { $0.status == .paid }
+            .reduce(0) { $0 + $1.taxAmount }
+        if invoiceTax > 0 { return invoiceTax }
+        return max(0, totalIncome) * max(0, businessTaxRatePercent) / 100.0
+    }
+
+    func addBusinessMember(_ member: BusinessTeamMember) {
+        businessMembers.append(member)
+    }
+
+    func updateBusinessMember(_ member: BusinessTeamMember) {
+        if let idx = businessMembers.firstIndex(where: { $0.id == member.id }) {
+            businessMembers[idx] = member
+        }
+    }
+
+    func deleteBusinessMember(id: UUID) {
+        if activeBusinessMemberView?.id == id {
+            activeBusinessMemberView = nil
+        }
+        businessMembers.removeAll { $0.id == id }
+    }
+
+    func submitExpenseClaim(_ claim: BusinessExpenseClaim) {
+        expenseClaims.insert(claim, at: 0)
+    }
+
+    func approveExpenseClaim(id: UUID, reviewerName: String? = nil) {
+        guard canApproveExpenses else { return }
+        guard let idx = expenseClaims.firstIndex(where: { $0.id == id }) else { return }
+        guard expenseClaims[idx].status != .approved else { return }
+
+        var claim = expenseClaims[idx]
+        claim.status = .approved
+        claim.reviewedByName = reviewerName ?? activeBusinessMemberView?.name ?? activeProfile?.displayName ?? "Executive"
+        claim.reviewedAt = Date()
+
+        if let memberId = claim.memberId,
+           let mIdx = businessMembers.firstIndex(where: { $0.id == memberId }) {
+            businessMembers[mIdx].spentThisMonth += claim.amount
+        }
+
+        if claim.linkedTransactionId == nil {
+            let catId = categories.first(where: {
+                $0.name.localizedCaseInsensitiveContains(claim.categoryName)
+            })?.id ?? suggestedCategory(forTitle: claim.title)?.id ?? categories.first?.id ?? UUID()
+
+            let tx = AppTransaction(
+                title: "\(claim.title) • \(claim.submitterName)",
+                amount: claim.amount,
+                type: .expense,
+                categoryId: catId,
+                date: Date(),
+                notes: "Approved expense claim (\(claim.department)) by \(claim.reviewedByName ?? "Boss")",
+                paymentMethod: .card,
+                tags: ["business-claim", claim.department.lowercased()]
+            )
+            addTransaction(tx)
+            claim.linkedTransactionId = tx.id
+        }
+
+        expenseClaims[idx] = claim
+    }
+
+    func rejectExpenseClaim(id: UUID, reviewerName: String? = nil) {
+        guard canApproveExpenses else { return }
+        guard let idx = expenseClaims.firstIndex(where: { $0.id == id }) else { return }
+        expenseClaims[idx].status = .rejected
+        expenseClaims[idx].reviewedByName = reviewerName ?? activeBusinessMemberView?.name ?? activeProfile?.displayName ?? "Executive"
+        expenseClaims[idx].reviewedAt = Date()
+    }
+
+    func deleteExpenseClaim(id: UUID) {
+        expenseClaims.removeAll { $0.id == id }
+    }
+
+    func addBusinessInvoice(_ invoice: BusinessInvoice) {
+        businessInvoices.insert(invoice, at: 0)
+    }
+
+    func updateBusinessInvoice(_ invoice: BusinessInvoice) {
+        if let idx = businessInvoices.firstIndex(where: { $0.id == invoice.id }) {
+            businessInvoices[idx] = invoice
+        }
+    }
+
+    func markInvoicePaid(id: UUID) {
+        guard let idx = businessInvoices.firstIndex(where: { $0.id == id }) else { return }
+        guard businessInvoices[idx].status != .paid else { return }
+        businessInvoices[idx].status = .paid
+
+        let inv = businessInvoices[idx]
+        if inv.linkedTransactionId == nil {
+            let catId = categories.first?.id ?? UUID()
+            let tx = AppTransaction(
+                title: "\(inv.invoiceNumber) • \(inv.clientName)",
+                amount: inv.totalWithTax,
+                type: .income,
+                categoryId: catId,
+                date: Date(),
+                notes: "Invoice settled (\(inv.projectTitle)) • VAT/Tax: \(inv.taxAmount.formattedCurrency(localeIdentifier: activeLocaleIdentifier))",
+                paymentMethod: .eTransfer,
+                tags: ["invoice", "business-revenue"]
+            )
+            addTransaction(tx)
+            businessInvoices[idx].linkedTransactionId = tx.id
+        }
+    }
+
+    func deleteBusinessInvoice(id: UUID) {
+        businessInvoices.removeAll { $0.id == id }
+    }
+
+    func seedSampleBusinessData() {
+        let boss = BusinessTeamMember(
+            name: activeProfile?.displayName ?? "Executive Lead",
+            department: "Leadership",
+            role: .boss,
+            avatarEmoji: "👔",
+            monthlySpendLimit: 5000,
+            spentThisMonth: 420,
+            pinCode: "0000",
+            colorHex: AccountRole.boss.badgeColorHex
+        )
+        let manager = BusinessTeamMember(
+            name: "Nadia Al-Harthi",
+            department: "Finance & Ops",
+            role: .manager,
+            avatarEmoji: "📊",
+            monthlySpendLimit: 2500,
+            spentThisMonth: 640,
+            pinCode: "1111",
+            colorHex: AccountRole.manager.badgeColorHex
+        )
+        let employee = BusinessTeamMember(
+            name: "Tariq Salim",
+            department: "Engineering",
+            role: .employee,
+            avatarEmoji: "🧑‍💻",
+            monthlySpendLimit: 800,
+            spentThisMonth: 195,
+            pinCode: "2222",
+            colorHex: AccountRole.employee.badgeColorHex
+        )
+        if businessMembers.isEmpty {
+            businessMembers = [boss, manager, employee]
+        }
+        if expenseClaims.isEmpty {
+            expenseClaims = [
+                BusinessExpenseClaim(
+                    memberId: employee.id,
+                    submitterName: employee.name,
+                    department: employee.department,
+                    title: "Cloud & API Infrastructure",
+                    merchant: "Apple Developer / AWS",
+                    amount: 149.00,
+                    taxAmount: 7.45,
+                    categoryName: "Software & Cloud",
+                    notes: "Production deployment & certificates",
+                    status: .pending
+                ),
+                BusinessExpenseClaim(
+                    memberId: manager.id,
+                    submitterName: manager.name,
+                    department: manager.department,
+                    title: "Client Kickoff Lunch",
+                    merchant: "Muscat Harbor Café",
+                    amount: 64.50,
+                    taxAmount: 3.23,
+                    categoryName: "Travel & Client Meetings",
+                    notes: "Q4 enterprise onboarding",
+                    status: .pending
+                )
+            ]
+        }
+        if businessInvoices.isEmpty {
+            businessInvoices = [
+                BusinessInvoice(
+                    invoiceNumber: "INV-2026-041",
+                    clientName: "Al Noor Logistics LLC",
+                    projectTitle: "Mobile Fleet Dashboard",
+                    subtotalAmount: 2400.00,
+                    taxRatePercent: businessTaxRatePercent,
+                    status: .sent,
+                    notes: "Net 14 terms"
+                ),
+                BusinessInvoice(
+                    invoiceNumber: "INV-2026-039",
+                    clientName: "Cedar Digital Studio",
+                    projectTitle: "iOS Retainer — Sprint 3",
+                    subtotalAmount: 1800.00,
+                    taxRatePercent: businessTaxRatePercent,
+                    status: .paid,
+                    notes: "Settled via bank transfer"
+                )
+            ]
+        }
+        if workspaceMode != .business {
+            setWorkspaceMode(.business)
+        }
     }
 
     // MARK: - Bill Payment & CRUD
@@ -1308,6 +1980,7 @@ final class AppDataStore: ObservableObject {
             incomeSources = defaultExcelIncome
             debts = defaultExcelDebts
             cards = defaultOwnerCards
+            bankConnections = []
             transactions = []
             billSplits = []
         }
@@ -1324,6 +1997,7 @@ final class AppDataStore: ObservableObject {
                 incomeSources = fresh.incomeSources
                 debts = fresh.debts
                 cards = fresh.cards
+                bankConnections = []
                 transactions = []
                 billSplits = []
             }
@@ -1337,7 +2011,7 @@ final class AppDataStore: ObservableObject {
     }
 
     func exportTransactionsCSV() -> String {
-        var rows = ["Date,Title,Type,Amount,Category,PaymentMethod,CardLast4,Location,Latitude,Longitude,Recurring,Notes"]
+        var rows = ["Date,Title,Type,Amount,Category,PaymentMethod,CardLast4,Location,Latitude,Longitude,Recurring,Notes,SourceChannel,Institution,BankReference,MCC,Status,StatementDescriptor"]
         let iso = ISO8601DateFormatter()
         for tx in transactions {
             let catName = category(for: tx.categoryId)?.name ?? "Uncategorized"
@@ -1354,7 +2028,13 @@ final class AppDataStore: ObservableObject {
                 tx.latitude.map { String(format: "%.5f", $0) } ?? "",
                 tx.longitude.map { String(format: "%.5f", $0) } ?? "",
                 tx.isRecurring ? "Yes" : "No",
-                escapeCSV(tx.notes ?? "")
+                escapeCSV(tx.notes ?? ""),
+                escapeCSV(tx.sourceChannel.rawValue),
+                escapeCSV(tx.institutionName ?? ""),
+                escapeCSV(tx.bankReferenceId ?? ""),
+                escapeCSV(tx.merchantCategoryCode ?? ""),
+                escapeCSV(tx.clearingStatus ?? ""),
+                escapeCSV(tx.statementDescriptor ?? "")
             ]
             rows.append(fields.joined(separator: ","))
         }
@@ -1371,8 +2051,9 @@ final class AppDataStore: ObservableObject {
     func exportBackupJSON() -> Data? {
         let archive = BudgetBackupArchive(
             exportedAt: Date(),
-            appVersion: "3.0",
+            appVersion: "3.5",
             accountName: activeProfile?.displayName,
+            workspaceMode: workspaceMode,
             categories: categories,
             transactions: transactions,
             monthlyBills: monthlyBills,
@@ -1380,8 +2061,13 @@ final class AppDataStore: ObservableObject {
             debts: debts,
             savingsGoals: savingsGoals,
             cards: cards,
+            bankConnections: bankConnections,
             familyMembers: familyMembers,
-            billSplits: billSplits
+            billSplits: billSplits,
+            businessMembers: businessMembers,
+            expenseClaims: expenseClaims,
+            businessInvoices: businessInvoices,
+            businessTaxRatePercent: businessTaxRatePercent
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -1397,6 +2083,7 @@ final class AppDataStore: ObservableObject {
             return false
         }
         withAnimation {
+            if let mode = archive.workspaceMode { workspaceMode = mode }
             categories = archive.categories
             transactions = archive.transactions
             monthlyBills = archive.monthlyBills
@@ -1404,8 +2091,13 @@ final class AppDataStore: ObservableObject {
             debts = archive.debts
             savingsGoals = archive.savingsGoals
             if let importedCards = archive.cards { cards = importedCards }
+            if let importedBanks = archive.bankConnections { bankConnections = importedBanks }
             if let importedFamily = archive.familyMembers { familyMembers = importedFamily }
             if let importedSplits = archive.billSplits { billSplits = importedSplits }
+            if let importedTeam = archive.businessMembers { businessMembers = importedTeam }
+            if let importedClaims = archive.expenseClaims { expenseClaims = importedClaims }
+            if let importedInvoices = archive.businessInvoices { businessInvoices = importedInvoices }
+            if let importedTax = archive.businessTaxRatePercent { businessTaxRatePercent = importedTax }
         }
         return true
     }
@@ -1541,6 +2233,10 @@ final class AppDataStore: ObservableObject {
 
     func syncExternalSurfaces() {
         guard !isHydrating else { return }
+        if let currency = activeProfile?.currency {
+            ActiveCurrencyConfig.localeIdentifier = currency.localeIdentifier
+            BudgetSharedBridge.setActiveCurrency(code: currency.rawValue, localeIdentifier: currency.localeIdentifier)
+        }
         let snapshot = buildWidgetSnapshot()
         BudgetSharedBridge.saveSnapshot(snapshot)
 
@@ -1566,7 +2262,12 @@ final class AppDataStore: ObservableObject {
 
     func startLiveActivity() {
         #if canImport(ActivityKit) && os(iOS)
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            isLiveActivityActive = false
+            liveActivityBannerIsError = true
+            liveActivityBannerMessage = "Live Activities are turned off in iPhone Settings → BUDget."
+            return
+        }
         let monthFmt = DateFormatter()
         monthFmt.dateFormat = "MMMM yyyy"
         let attributes = BudgetCycleAttributes(monthTitle: monthFmt.string(from: Date()))
@@ -1577,6 +2278,8 @@ final class AppDataStore: ObservableObject {
                 await existing.update(ActivityContent(state: state, staleDate: nil))
             }
             isLiveActivityActive = true
+            liveActivityBannerIsError = false
+            liveActivityBannerMessage = "Live Pulse synced — swipe Home or lock screen to see your Dynamic Island."
             return
         }
 
@@ -1587,8 +2290,12 @@ final class AppDataStore: ObservableObject {
                 pushType: nil
             )
             isLiveActivityActive = true
+            liveActivityBannerIsError = false
+            liveActivityBannerMessage = "Dynamic Island Live Pulse active — swipe Home or lock screen to view."
         } catch {
             isLiveActivityActive = false
+            liveActivityBannerIsError = true
+            liveActivityBannerMessage = "Live Activity unavailable: \(error.localizedDescription)"
         }
         #endif
     }
@@ -1596,6 +2303,9 @@ final class AppDataStore: ObservableObject {
     func stopLiveActivity() {
         #if canImport(ActivityKit) && os(iOS)
         let finalState = makeLiveActivityState()
+        isLiveActivityActive = false
+        liveActivityBannerIsError = false
+        liveActivityBannerMessage = "Dynamic Island Live Pulse paused."
         Task {
             for activity in Activity<BudgetCycleAttributes>.activities {
                 await activity.end(ActivityContent(state: finalState, staleDate: nil), dismissalPolicy: .immediate)
@@ -1651,7 +2361,7 @@ final class AppDataStore: ObservableObject {
             let tabSlug = path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
             switch tabSlug {
             case "dashboard": requestedTabIndex = 0
-            case "plan", "family": requestedTabIndex = 1
+            case "plan", "family", "business": requestedTabIndex = 1
             case "ledger", "map": requestedTabIndex = 2
             case "budgets", "wallet", "cards": requestedTabIndex = 3
             case "insights", "wealth": requestedTabIndex = 4
@@ -1678,6 +2388,8 @@ final class AppDataStore: ObservableObject {
         var title: String = "Apple Pay Purchase"
         var location: String? = nil
         var cardHint: String? = nil
+        var lat: Double? = nil
+        var lng: Double? = nil
 
         for item in components.queryItems ?? [] {
             if item.name == "amount", let val = item.value, let dVal = Double(val) {
@@ -1688,6 +2400,10 @@ final class AppDataStore: ObservableObject {
                 location = val
             } else if item.name == "card" || item.name == "last4", let val = item.value {
                 cardHint = val
+            } else if item.name == "lat" || item.name == "latitude", let val = item.value, let dVal = Double(val) {
+                lat = dVal
+            } else if item.name == "lng" || item.name == "lon" || item.name == "longitude", let val = item.value, let dVal = Double(val) {
+                lng = dVal
             }
         }
 
@@ -1703,10 +2419,13 @@ final class AppDataStore: ObservableObject {
             categoryId: targetCategory?.id ?? UUID(),
             date: Date(),
             locationName: location,
+            latitude: lat,
+            longitude: lng,
             notes: "Logged via Apple Pay / Shortcut",
             isRecurring: false,
             paymentMethod: .applePay,
-            cardId: matchedCardId
+            cardId: matchedCardId,
+            sourceChannel: .applePay
         )
 
         self.pendingIncomingTransaction = pending

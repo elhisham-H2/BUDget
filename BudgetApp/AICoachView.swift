@@ -29,9 +29,9 @@ struct AICoachView: View {
                                 .font(.title3)
                                 .foregroundStyle(store.activeAccent.highlight)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("H² AI Wealth Coach")
+                                Text("H² • Your Financial Buddy")
                                     .font(.system(.headline, design: .rounded, weight: .bold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(H2Theme.primaryText)
                                 Text(FinanceIntelligenceService.availabilityLabel)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
@@ -67,7 +67,7 @@ struct AICoachView: View {
                         }
 
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("ASK YOUR COACH")
+                            Text("ASK YOUR BUDDY H²")
                                 .font(.system(size: 11, weight: .black, design: .rounded))
                                 .foregroundStyle(store.activeAccent.highlight)
                                 .kerning(1.1)
@@ -95,7 +95,7 @@ struct AICoachView: View {
                             HStack(spacing: 8) {
                                 TextField("Ask about affordability, bills, debt…", text: $questionText)
                                     .textFieldStyle(.plain)
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(H2Theme.primaryText)
                                     .padding(12)
                                     .background(H2Theme.obsidianElevated)
                                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -124,7 +124,7 @@ struct AICoachView: View {
 
                                     Text(item.reply.answer)
                                         .font(.subheadline)
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(H2Theme.primaryText)
 
                                     Label(item.reply.suggestedAction, systemImage: "lightbulb.fill")
                                         .font(.caption.weight(.semibold))
@@ -142,7 +142,7 @@ struct AICoachView: View {
                     .padding()
                 }
             }
-            .navigationTitle("AI Coach")
+            .navigationTitle("Buddy H²")
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -166,7 +166,7 @@ struct AICoachView: View {
                 } currentValueLabel: {
                     Text("\(report.healthScore)")
                         .font(.system(size: 18, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(H2Theme.primaryText)
                 }
                 .gaugeStyle(.accessoryCircularCapacity)
                 .tint(report.healthScore >= 75 ? .green : (report.healthScore >= 50 ? .orange : .red))
@@ -179,7 +179,7 @@ struct AICoachView: View {
                         .foregroundStyle(store.activeAccent.highlight)
                     Text(report.headline)
                         .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(H2Theme.primaryText)
                 }
             }
 
@@ -187,7 +187,7 @@ struct AICoachView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
-            Divider().overlay(Color.white.opacity(0.12))
+            Divider().overlay(H2Theme.subtleStroke)
 
             bulletSection(title: "WHAT'S WORKING", icon: "checkmark.circle.fill", color: .green, items: report.wins)
             bulletSection(title: "WATCH OUTS", icon: "exclamationmark.triangle.fill", color: .orange, items: report.watchOuts)
@@ -212,7 +212,7 @@ struct AICoachView: View {
                         .padding(.top, 2)
                     Text(item)
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.9))
+                        .foregroundStyle(H2Theme.primaryText.opacity(0.9))
                 }
             }
         }

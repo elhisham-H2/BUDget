@@ -68,7 +68,7 @@ struct AddTransactionView: View {
                                 HStack(spacing: 8) {
                                     TextField("e.g. \"Tim Hortons 6.75 coffee\"", text: $smartPromptText)
                                         .font(.system(.subheadline, design: .rounded))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(H2Theme.primaryText)
                                         .padding(10)
                                         .background(H2Theme.obsidianElevated)
                                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -144,7 +144,7 @@ struct AddTransactionView: View {
                                 TextField("0.00", text: $amountString)
                                     .h2DecimalKeyboard()
                                     .font(.system(size: 46, weight: .heavy, design: .rounded))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(H2Theme.primaryText)
                                     .multilineTextAlignment(.leading)
                                     .fixedSize(horizontal: true, vertical: false)
                             }
@@ -211,7 +211,7 @@ struct AddTransactionView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(selectedType == .expense ? "Merchant or Description" : "Income Source")
                                 .font(.system(.subheadline, design: .rounded, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(H2Theme.primaryText)
                                 .padding(.horizontal)
 
                             HStack {
@@ -219,7 +219,7 @@ struct AddTransactionView: View {
                                     .foregroundStyle(store.activeAccent.highlight)
                                 TextField(selectedType == .expense ? "e.g. Trader Joe's, Uber, Spotify" : "e.g. Salary, Client Payout", text: $title)
                                     .font(.system(.body, design: .rounded))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(H2Theme.primaryText)
                             }
                             .padding()
                             .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
@@ -240,7 +240,7 @@ struct AddTransactionView: View {
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 6)
                                                 .background(title == item ? store.activeAccent.primary.opacity(0.3) : H2Theme.obsidianElevated)
-                                                .foregroundStyle(title == item ? store.activeAccent.highlight : .white)
+                                                .foregroundStyle(title == item ? store.activeAccent.highlight : H2Theme.primaryText)
                                                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                         }
                                         .buttonStyle(.plain)
@@ -255,7 +255,7 @@ struct AddTransactionView: View {
                             HStack {
                                 Text("Category")
                                     .font(.system(.subheadline, design: .rounded, weight: .semibold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(H2Theme.primaryText)
                                 Spacer()
                                 Button {
                                     showingAddCategorySheet = true
@@ -290,7 +290,7 @@ struct AddTransactionView: View {
 
                                                 Text(cat.name)
                                                     .font(.system(size: 11, weight: isSelected ? .bold : .medium, design: .rounded))
-                                                    .foregroundStyle(isSelected ? .white : .secondary)
+                                                    .foregroundStyle(isSelected ? H2Theme.primaryText : .secondary)
                                                     .lineLimit(1)
                                                     .frame(maxWidth: 80)
                                             }
@@ -314,7 +314,7 @@ struct AddTransactionView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("Payment Method & Wallet Card")
                                 .font(.system(.subheadline, design: .rounded, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(H2Theme.primaryText)
                                 .padding(.horizontal)
 
                             ScrollView(.horizontal, showsIndicators: false) {
@@ -329,7 +329,7 @@ struct AddTransactionView: View {
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 8)
                                                 .background(selected ? store.activeAccent.primary : H2Theme.obsidianSurface)
-                                                .foregroundStyle(.white)
+                                                .foregroundStyle(selected ? .white : H2Theme.primaryText)
                                                 .clipShape(Capsule())
                                         }
                                         .buttonStyle(.plain)
@@ -371,7 +371,7 @@ struct AddTransactionView: View {
                                                     .padding(.horizontal, 10)
                                                     .padding(.vertical, 6)
                                                     .background(isSelected ? store.activeAccent.primary : H2Theme.obsidianElevated)
-                                                    .foregroundStyle(.white)
+                                                    .foregroundStyle(isSelected ? .white : H2Theme.primaryText)
                                                     .clipShape(Capsule())
                                             }
                                             .buttonStyle(.plain)
@@ -387,27 +387,27 @@ struct AddTransactionView: View {
                             DatePicker(selection: $date, displayedComponents: [.date]) {
                                 Label("Date", systemImage: "calendar")
                                     .font(.system(.body, design: .rounded))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(H2Theme.primaryText)
                             }
                             .padding(.horizontal)
 
-                            Divider().overlay(Color.white.opacity(0.1)).padding(.horizontal)
+                            Divider().overlay(H2Theme.subtleStroke).padding(.horizontal)
 
                             Toggle(isOn: $isRecurring) {
                                 Label("Monthly Recurring / Bill", systemImage: "repeat")
                                     .font(.system(.body, design: .rounded))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(H2Theme.primaryText)
                             }
                             .tint(store.activeAccent.primary)
                             .padding(.horizontal)
 
                             if transactionToEdit == nil && selectedType == .expense {
-                                Divider().overlay(Color.white.opacity(0.1)).padding(.horizontal)
+                                Divider().overlay(H2Theme.subtleStroke).padding(.horizontal)
 
                                 Toggle(isOn: $splitWithHousehold) {
                                     Label("Track as Shared / Split Bill", systemImage: "person.2.fill")
                                         .font(.system(.body, design: .rounded))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(H2Theme.primaryText)
                                 }
                                 .tint(.pink)
                                 .padding(.horizontal)
@@ -420,14 +420,14 @@ struct AddTransactionView: View {
                                 }
                             }
 
-                            Divider().overlay(Color.white.opacity(0.1)).padding(.horizontal)
+                            Divider().overlay(H2Theme.subtleStroke).padding(.horizontal)
 
                             HStack(spacing: 8) {
                                 Image(systemName: latitude != nil ? "location.fill" : "location")
                                     .foregroundStyle(latitude != nil ? store.activeAccent.highlight : .secondary)
                                 TextField("Location / Neighborhood", text: $locationName)
                                     .font(.system(.body, design: .rounded))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(H2Theme.primaryText)
 
                                 Button {
                                     Task { await captureGPS() }
@@ -449,14 +449,14 @@ struct AddTransactionView: View {
                             }
                             .padding(.horizontal)
 
-                            Divider().overlay(Color.white.opacity(0.1)).padding(.horizontal)
+                            Divider().overlay(H2Theme.subtleStroke).padding(.horizontal)
 
                             HStack {
                                 Image(systemName: "note.text")
                                     .foregroundStyle(.secondary)
                                 TextField("Notes (optional)", text: $notes)
                                     .font(.system(.body, design: .rounded))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(H2Theme.primaryText)
                             }
                             .padding(.horizontal)
                         }
@@ -489,6 +489,7 @@ struct AddTransactionView: View {
                     }
                     .padding(.top, 8)
                 }
+                .h2InteractiveKeyboardDismiss()
             }
             .navigationTitle(transactionToEdit == nil ? "Add Transaction" : "Edit Transaction")
             .h2InlineNavigationTitle()
@@ -501,6 +502,9 @@ struct AddTransactionView: View {
             }
             .sheet(isPresented: $showingAddCategorySheet) {
                 AddCategorySheet()
+                    .preferredColorScheme(store.preferredColorScheme)
+                    .environment(\.locale, store.activeAppLocale)
+                    .environment(\.layoutDirection, store.activeLayoutDirection)
             }
             .alert("Missing Information", isPresented: $showingAlert) {
                 Button("OK", role: .cancel) { }
@@ -671,7 +675,8 @@ struct AddTransactionView: View {
             isRecurring: isRecurring,
             paymentMethod: selectedPaymentMethod,
             cardId: selectedCardId,
-            splitId: splitId
+            splitId: splitId,
+            sourceChannel: selectedPaymentMethod == .applePay ? .applePay : .manual
         )
 
         store.addTransaction(tx)

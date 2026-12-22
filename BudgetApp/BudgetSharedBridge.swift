@@ -10,6 +10,8 @@ enum BudgetSharedConstants {
     static let pendingActionsKey = "h2_widget_pending_actions_v1"
     static let privacyModeKey = "h2_privacy_mode_v1"
     static let liveActivityEnabledKey = "h2_live_activity_enabled_v1"
+    static let localeIdentifierKey = "h2_active_locale_identifier_v1"
+    static let currencyCodeKey = "h2_active_currency_code_v1"
 }
 
 // MARK: - Shared Widget Snapshot Models
@@ -332,18 +334,55 @@ enum BudgetSharedBridge {
         return actions
     }
 
+    static func activeLocaleIdentifier() -> String {
+        sharedDefaults.string(forKey: BudgetSharedConstants.localeIdentifierKey) ?? "en_CA"
+    }
+
+    static func activeCurrencyCode() -> String {
+        sharedDefaults.string(forKey: BudgetSharedConstants.currencyCodeKey) ?? "CAD"
+    }
+
+    static func setActiveCurrency(code: String, localeIdentifier: String) {
+        sharedDefaults.set(code, forKey: BudgetSharedConstants.currencyCodeKey)
+        sharedDefaults.set(localeIdentifier, forKey: BudgetSharedConstants.localeIdentifierKey)
+    }
+
     static func formatCurrency(_ value: Double, privacyHidden: Bool = false, compact: Bool = false) -> String {
         if privacyHidden {
             return "••••"
         }
-        if compact && abs(value) >= 1000 {
-            let k = value / 1000.0
-            return String(format: "CA$%.1fk", k)
-        }
+        let locId = activeLocaleIdentifier()
+        let code = activeCurrencyCode()
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
-        formatter.locale = Locale(identifier: "en_CA")
-        return formatter.string(from: NSNumber(value: value)) ?? String(format: "CA$%.2f", value)
+        formatter.locale = Locale(identifier: locId)
+        if let range = locId.range(of: "@currency=") {
+            let parsedCode = String(locId[range.upperBound...])
+            if !parsedCode.isEmpty {
+                formatter.currencyCode = parsedCode
+                if parsedCode == "OMR" {
+                    formatter.currencySymbol = "﷼"
+                }
+                if parsedCode == "OMR" || parsedCode == "KWD" || parsedCode == "BHD" {
+                    formatter.minimumFractionDigits = 3
+                    formatter.maximumFractionDigits = 3
+                }
+            }
+        }
+        if compact && abs(value) >= 1000 {
+            let k = value / 1000.0
+            let prefix: String
+            switch code {
+            case "CAD": prefix = "CA$"
+            case "USD": prefix = "$"
+            case "EUR": prefix = "€"
+            case "GBP": prefix = "£"
+            case "OMR": prefix = "﷼"
+            default: prefix = formatter.currencySymbol ?? "\(code) "
+            }
+            return String(format: "\(prefix)%.1fk", k)
+        }
+        return formatter.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value)
     }
 }
 

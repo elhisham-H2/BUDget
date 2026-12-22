@@ -25,8 +25,19 @@ struct WalletAndBudgetsHubView: View {
                     }
                 }
             }
-            .navigationTitle(selectedSection == 0 ? "Wallet & Apple Pay" : "Categories & Budgets")
+            .navigationTitle(selectedSection == 0 ? "Wallet, Apple Pay & Banks" : "Categories & Budgets")
             .h2InlineNavigationTitle()
+            .toolbar {
+                #if os(iOS)
+                ToolbarItem(placement: .topBarLeading) {
+                    H2LogoSettingsButton(size: 30)
+                }
+                #else
+                ToolbarItem(placement: .navigation) {
+                    H2LogoSettingsButton(size: 28)
+                }
+                #endif
+            }
         }
     }
 }
@@ -66,9 +77,15 @@ struct CategoriesBudgetView: View {
         }
         .sheet(isPresented: $showingAddCategorySheet) {
             AddCategorySheet()
+                .preferredColorScheme(store.preferredColorScheme)
+                .environment(\.locale, store.activeAppLocale)
+                .environment(\.layoutDirection, store.activeLayoutDirection)
         }
         .sheet(item: $categoryToEdit) { cat in
             AddCategorySheet(categoryToEdit: cat)
+                .preferredColorScheme(store.preferredColorScheme)
+                .environment(\.locale, store.activeAppLocale)
+                .environment(\.layoutDirection, store.activeLayoutDirection)
         }
     }
 
@@ -83,7 +100,7 @@ struct CategoriesBudgetView: View {
                                 .foregroundStyle(.secondary)
                             Text(store.totalBudgetLimit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                                 .font(.system(size: 28, weight: .heavy, design: .rounded))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(H2Theme.primaryText)
                         }
                         Spacer()
 
@@ -93,14 +110,14 @@ struct CategoriesBudgetView: View {
                                 .foregroundStyle(.secondary)
                             Text(store.totalExpense.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                                 .font(.system(size: 18, weight: .bold, design: .rounded))
-                                .foregroundStyle(store.overallBudgetProgress >= 1.0 ? Color.red : Color.white)
+                                .foregroundStyle(store.overallBudgetProgress >= 1.0 ? Color.red : H2Theme.primaryText)
                         }
                     }
 
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             Capsule()
-                                .fill(Color.white.opacity(0.1))
+                                .fill(H2Theme.trackFill)
                                 .frame(height: 10)
 
                             Capsule()
@@ -153,7 +170,7 @@ struct CategoriesBudgetView: View {
                     VStack(spacing: 12) {
                         Text("No Categories Found")
                             .font(.headline)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(H2Theme.primaryText)
                         Text("Create custom categories or load starter categories to track limits.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -244,7 +261,7 @@ struct CategoryBudgetCard: View {
                     HStack(spacing: 6) {
                         Text(category.name)
                             .font(.system(.body, design: .rounded, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(H2Theme.primaryText)
                         if category.isEssential {
                             Text("NEED")
                                 .font(.system(size: 9, weight: .heavy, design: .rounded))
@@ -266,7 +283,7 @@ struct CategoryBudgetCard: View {
                 VStack(alignment: .trailing, spacing: 3) {
                     Text(spent.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                         .font(.system(.callout, design: .rounded, weight: .bold))
-                        .foregroundStyle(isOverBudget ? Color.red : Color.white)
+                        .foregroundStyle(isOverBudget ? Color.red : H2Theme.primaryText)
 
                     Text(String(format: "%.0f%%", category.budgetLimit > 0 ? (spent / category.budgetLimit) * 100 : 0))
                         .font(.system(size: 11, weight: .bold, design: .rounded))
@@ -277,7 +294,7 @@ struct CategoryBudgetCard: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.white.opacity(0.1))
+                        .fill(H2Theme.trackFill)
                         .frame(height: 7)
 
                     RoundedRectangle(cornerRadius: 6)
@@ -372,7 +389,7 @@ struct AddCategorySheet: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(name.isEmpty ? "Category Name" : name)
                                     .font(.system(.headline, design: .rounded, weight: .bold))
-                                    .foregroundStyle(name.isEmpty ? Color.secondary : Color.white)
+                                    .foregroundStyle(name.isEmpty ? Color.secondary : H2Theme.primaryText)
 
                                 Text("Monthly Budget: \(limit.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier))")
                                     .font(.system(size: 13, weight: .medium, design: .rounded))
@@ -426,7 +443,7 @@ struct AddCategorySheet: View {
 
                                     Image(systemName: icon)
                                         .font(.system(size: 18))
-                                        .foregroundStyle(selectedIcon == icon ? store.activeAccent.highlight : Color.white)
+                                        .foregroundStyle(selectedIcon == icon ? store.activeAccent.highlight : H2Theme.primaryText)
                                 }
                                 .onTapGesture {
                                     selectedIcon = icon

@@ -21,7 +21,7 @@ struct FamilyAndSplitView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(activeMember.name) • \(activeMember.role.rawValue)")
                                 .font(.system(.headline, design: .rounded, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(H2Theme.primaryText)
                             Text("Remaining Allowance: \(activeMember.remainingAllowance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
                                 .font(.caption)
                                 .foregroundStyle(store.activeAccent.highlight)
@@ -117,7 +117,7 @@ struct FamilyAndSplitView: View {
                         .foregroundStyle(store.activeAccent.highlight)
                     Text("Invite Family or Add Kids Allowance")
                         .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(H2Theme.primaryText)
                     Text("Give your spouse shared access or create a kid-safe allowance profile with spending caps and bill splitting.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -145,7 +145,7 @@ struct FamilyAndSplitView: View {
                                 HStack(spacing: 6) {
                                     Text(member.name)
                                         .font(.system(.headline, design: .rounded, weight: .bold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(H2Theme.primaryText)
                                     Text(member.role.rawValue.uppercased())
                                         .font(.system(size: 9, weight: .black, design: .rounded))
                                         .padding(.horizontal, 6)
@@ -230,7 +230,7 @@ struct FamilyAndSplitView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("No Active Bill Splits")
                             .font(.subheadline.bold())
-                            .foregroundStyle(.white)
+                            .foregroundStyle(H2Theme.primaryText)
                         Text("Split Rent, Dinner, Spotify, or Phone Bills evenly or by custom shares.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -246,7 +246,7 @@ struct FamilyAndSplitView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(split.title)
                                     .font(.system(.headline, design: .rounded, weight: .bold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(H2Theme.primaryText)
                                 Text("Total: \(split.totalAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) • Paid by \(split.paidByName)")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
@@ -262,7 +262,7 @@ struct FamilyAndSplitView: View {
                             HStack {
                                 Text(share.memberName)
                                     .font(.subheadline)
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(H2Theme.primaryText)
                                 Spacer()
                                 Text(share.shareAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                                     .font(.subheadline.bold())
@@ -303,17 +303,17 @@ struct FamilyAndSplitView: View {
                     .font(.title2)
                     .foregroundStyle(store.activeAccent.highlight)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Share H² Finance With Family")
+                    Text("Share BUDget With Family")
                         .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(.white)
-                    Text("Invite your wife, kids, or friends & sync your household budget.")
+                        .foregroundStyle(H2Theme.primaryText)
+                    Text("Invite your wife, kids, or friends & sync with Buddy H².")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
             }
 
-            let shareSummary = "Join me on H² Finance! Track budgets, split bills, and sync across iPhone, iPad, Mac, Watch & Apple TV. Deep link: budgetapp://tab/family"
+            let shareSummary = "Join me on BUDget with H² (our financial buddy)! Track budgets, split bills, and sync across iPhone, iPad, Mac, Watch & Apple TV. Deep link: budgetapp://tab/family"
             ShareLink(item: shareSummary) {
                 Label("Share Household Invite", systemImage: "paperplane.fill")
                     .font(.system(.subheadline, design: .rounded, weight: .bold))
@@ -331,7 +331,7 @@ struct FamilyAndSplitView: View {
         let lines = split.shares.map {
             "- \($0.memberName): \($0.shareAmount.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier)) (\($0.isPaid ? "Settled" : "Pending"))"
         }.joined(separator: "\n")
-        return "H² Finance Split — \(split.title)\nTotal: \(split.totalAmount.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier))\n\(lines)"
+        return "BUDget Split — \(split.title)\nTotal: \(split.totalAmount.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier))\n\(lines)"
     }
 }
 
@@ -451,7 +451,9 @@ struct AddEditFamilyMemberSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(store.preferredColorScheme)
+        .environment(\.locale, store.activeAppLocale)
+        .environment(\.layoutDirection, store.activeLayoutDirection)
     }
 }
 
@@ -531,6 +533,8 @@ struct CreateBillSplitSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(store.preferredColorScheme)
+        .environment(\.locale, store.activeAppLocale)
+        .environment(\.layoutDirection, store.activeLayoutDirection)
     }
 }

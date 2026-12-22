@@ -35,34 +35,462 @@ enum PaymentMethod: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
-enum SupportedCurrency: String, CaseIterable, Identifiable, Codable, Sendable {
-    case cad = "CAD"
-    case usd = "USD"
-    case eur = "EUR"
-    case gbp = "GBP"
+struct SupportedCurrency: RawRepresentable, Hashable, Identifiable, Codable, Sendable {
+    let rawValue: String
 
     var id: String { rawValue }
 
+    init(rawValue: String) {
+        let cleaned = rawValue.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        self.rawValue = cleaned.isEmpty ? "CAD" : cleaned
+    }
+
+    static let usd = SupportedCurrency(rawValue: "USD")
+    static let cad = SupportedCurrency(rawValue: "CAD")
+    static let omr = SupportedCurrency(rawValue: "OMR")
+    static let eur = SupportedCurrency(rawValue: "EUR")
+    static let gbp = SupportedCurrency(rawValue: "GBP")
+
+    /// Pinned favorite currencies displayed first across all pickers.
+    static let pinned: [SupportedCurrency] = [.usd, .cad, .omr]
+
+    /// Complete world ISO-4217 currencies with USD, CAD, and OMR pinned at the top.
+    static let allCases: [SupportedCurrency] = {
+        let pinnedCodes = Set(pinned.map(\.rawValue))
+        let isoCodes: [String]
+        if #available(iOS 16, macOS 13, watchOS 9, tvOS 16, *) {
+            isoCodes = Locale.Currency.isoCurrencies.map(\.identifier)
+        } else {
+            isoCodes = Locale.commonISOCurrencyCodes
+        }
+        let uniqueCodes = Set(isoCodes.map { $0.uppercased() }).subtracting(pinnedCodes)
+        let sortedOthers = uniqueCodes.sorted().map { SupportedCurrency(rawValue: $0) }
+        return pinned + sortedOthers
+    }()
+
+    static var worldCurrencies: [SupportedCurrency] {
+        let pinnedCodes = Set(pinned.map(\.rawValue))
+        return allCases.filter { !pinnedCodes.contains($0.rawValue) }
+    }
+
+    var code: String { rawValue }
+
+    var displayName: String {
+        Locale(identifier: "en_US").localizedString(forCurrencyCode: rawValue) ?? rawValue
+    }
+
+    var flagEmoji: String {
+        switch rawValue {
+        case "USD": return "🇺🇸"
+        case "CAD": return "🇨🇦"
+        case "OMR": return "🇴🇲"
+        case "EUR": return "🇪🇺"
+        case "GBP": return "🇬🇧"
+        case "AED": return "🇦🇪"
+        case "SAR": return "🇸🇦"
+        case "KWD": return "🇰🇼"
+        case "BHD": return "🇧🇭"
+        case "QAR": return "🇶🇦"
+        case "JPY": return "🇯🇵"
+        case "CNY": return "🇨🇳"
+        case "INR": return "🇮🇳"
+        case "AUD": return "🇦🇺"
+        case "CHF": return "🇨🇭"
+        case "NZD": return "🇳🇿"
+        case "SGD": return "🇸🇬"
+        case "MXN": return "🇲🇽"
+        case "BRL": return "🇧🇷"
+        case "KRW": return "🇰🇷"
+        case "TRY": return "🇹🇷"
+        case "EGP": return "🇪🇬"
+        default: return "💱"
+        }
+    }
+
     var localeIdentifier: String {
-        switch self {
-        case .cad: return "en_CA"
-        case .usd: return "en_US"
-        case .eur: return "en_IE"
-        case .gbp: return "en_GB"
+        switch rawValue {
+        case "CAD": return "en_CA"
+        case "USD": return "en_US"
+        case "EUR": return "en_IE"
+        case "GBP": return "en_GB"
+        default: return "en_US@currency=\(rawValue)"
         }
     }
 
     var symbolPrefix: String {
-        switch self {
-        case .cad: return "CA$"
-        case .usd: return "US$"
-        case .eur: return "€"
-        case .gbp: return "£"
+        switch rawValue {
+        case "CAD": return "CA$"
+        case "USD": return "US$"
+        case "OMR": return "﷼"
+        case "EUR": return "€"
+        case "GBP": return "£"
+        default:
+            let formatter = NumberFormatter()
+            formatter.numberStyle = .currency
+            formatter.locale = Locale(identifier: "en_US@currency=\(rawValue)")
+            formatter.currencyCode = rawValue
+            return formatter.currencySymbol ?? rawValue
         }
+    }
+
+    var minorUnitDecimals: Int {
+        switch rawValue {
+        case "OMR", "KWD", "BHD", "JOD", "TND", "LYD", "IQD":
+            return 3
+        case "JPY", "KRW", "VND", "CLP", "HUF", "ISK", "BIF", "DJF", "GNF", "KMF", "PYG", "RWF", "UGX", "VUV", "XAF", "XOF", "XPF":
+            return 0
+        default:
+            return 2
+        }
+    }
+
+    func roundedAmount(_ value: Double) -> Double {
+        let factor = pow(10.0, Double(minorUnitDecimals))
+        return (value * factor).rounded() / factor
+    }
+
+    /// Units of each currency per 1.00 CAD (Dec 22, 2026 market rates; used offline or before live rates finish syncing).
+    static let fallbackRatesPerCAD: [String: Double] = [
+        "CAD": 1.0,
+        "USD": 0.695093,
+        "OMR": 0.267261,
+        "AED": 2.552726,
+        "AFN": 46.245537,
+        "ALL": 58.094746,
+        "AMD": 248.712396,
+        "ANG": 1.244215,
+        "AOA": 664.402872,
+        "ARS": 1131.535962,
+        "AUD": 1.071411,
+        "AWG": 1.244215,
+        "AZN": 1.178677,
+        "BAM": 1.270124,
+        "BBD": 1.390184,
+        "BDT": 86.886064,
+        "BGN": 1.270124,
+        "BHD": 0.261355,
+        "BIF": 2090.194175,
+        "BMD": 0.695092,
+        "BND": 0.903799,
+        "BOB": 8.149375,
+        "BRL": 3.938985,
+        "BSD": 0.695092,
+        "BTN": 64.109462,
+        "BWP": 10.315714,
+        "BYN": 2.102783,
+        "BZD": 1.390184,
+        "CDF": 1606.641791,
+        "CHF": 0.602256,
+        "CLP": 702.600245,
+        "CNY": 4.665663,
+        "COP": 2373.155594,
+        "CRC": 306.714734,
+        "CUP": 16.682211,
+        "CVE": 71.606565,
+        "CZK": 15.891244,
+        "DJF": 123.532469,
+        "DKK": 4.848959,
+        "DOP": 42.669207,
+        "DZD": 97.244489,
+        "EGP": 37.498216,
+        "ERN": 10.426382,
+        "ETB": 112.18864,
+        "EUR": 0.649412,
+        "FJD": 1.609803,
+        "FKP": 0.543945,
+        "GBP": 0.543937,
+        "GEL": 1.793171,
+        "GGP": 0.543945,
+        "GHS": 8.370499,
+        "GIP": 0.543945,
+        "GMD": 51.913165,
+        "GNF": 6186.794098,
+        "GTQ": 5.308302,
+        "GYD": 145.269906,
+        "HKD": 5.440268,
+        "HNL": 18.634033,
+        "HRK": 4.892937,
+        "HTG": 91.07022,
+        "HUF": 237.459491,
+        "IDR": 12787.558203,
+        "ILS": 2.310635,
+        "IMP": 0.543945,
+        "INR": 64.10954,
+        "IQD": 1050.195122,
+        "IRR": 1411811.023622,
+        "ISK": 88.387237,
+        "JEP": 0.543945,
+        "JMD": 109.508848,
+        "JOD": 0.49282,
+        "JPY": 112.399213,
+        "KES": 90.488143,
+        "KGS": 60.69031,
+        "KHR": 2832.763158,
+        "KMF": 319.48597,
+        "KRW": 926.161056,
+        "KWD": 0.215449,
+        "KYD": 0.579243,
+        "KZT": 322.180378,
+        "LAK": 15566.873548,
+        "LBP": 62210.745729,
+        "LKR": 231.189843,
+        "LRD": 112.125198,
+        "LSL": 12.323274,
+        "LYD": 4.528893,
+        "MAD": 7.181062,
+        "MDL": 12.913914,
+        "MGA": 3207.295158,
+        "MKD": 38.2825,
+        "MMK": 1454.304056,
+        "MNT": 2507.425283,
+        "MOP": 5.604418,
+        "MRU": 28.45493,
+        "MUR": 32.807158,
+        "MVR": 10.708427,
+        "MWK": 1209.688663,
+        "MXN": 13.877787,
+        "MYR": 2.905954,
+        "MZN": 44.333309,
+        "NAD": 12.323274,
+        "NGN": 963.419371,
+        "NIO": 25.515813,
+        "NOK": 6.921654,
+        "NPR": 102.575139,
+        "NZD": 1.295069,
+        "PAB": 0.695092,
+        "PEN": 2.411255,
+        "PGK": 3.159014,
+        "PHP": 44.610132,
+        "PKR": 192.305396,
+        "PLN": 2.872713,
+        "PYG": 4331.113172,
+        "QAR": 2.530135,
+        "RON": 3.467195,
+        "RSD": 76.463453,
+        "RUB": 57.570675,
+        "RWF": 1063.196217,
+        "SAR": 2.606595,
+        "SBD": 5.701732,
+        "SCR": 10.118469,
+        "SDG": 310.216138,
+        "SEK": 7.305206,
+        "SGD": 0.9038,
+        "SHP": 0.543945,
+        "SLE": 15.974867,
+        "SLL": 15974.75646,
+        "SOS": 396.482505,
+        "SRD": 26.06101,
+        "SSP": 4164.162362,
+        "STN": 15.910405,
+        "SYP": 84.337318,
+        "SZL": 12.323274,
+        "THB": 23.728568,
+        "TJS": 6.441762,
+        "TMT": 2.428026,
+        "TND": 2.150488,
+        "TOP": 1.685276,
+        "TRY": 35.766288,
+        "TTD": 4.698037,
+        "TWD": 22.946277,
+        "TZS": 1926.298396,
+        "UAH": 31.382686,
+        "UGX": 2937.622367,
+        "UYU": 28.887217,
+        "UZS": 8329.48447,
+        "VES": 659.270957,
+        "VND": 18134.039015,
+        "VUV": 85.734719,
+        "WST": 1.960504,
+        "XAF": 425.981293,
+        "XCD": 1.876749,
+        "XCG": 1.244215,
+        "XOF": 425.981293,
+        "XPF": 77.494713,
+        "YER": 163.91048,
+        "ZAR": 12.323217,
+        "ZMW": 15.497934,
+        "ZWL": 18.314252
+    ]
+
+    /// Units of `self` per 1.00 CAD (e.g., 1 CAD = 0.6951 USD, 1 CAD = 0.2673 OMR).
+    var ratePerCAD: Double {
+        if rawValue == "CAD" { return 1.0 }
+        if let live = H2FXRateCache.shared.rate(for: rawValue), live > 0 {
+            return live
+        }
+        return Self.fallbackRatesPerCAD[rawValue] ?? 1.0
+    }
+
+    /// Units of CAD per 1.00 `self` (e.g., 1 USD = 1.4387 CAD, 1 OMR = 3.7417 CAD).
+    var cadPerUnit: Double {
+        let r = ratePerCAD
+        guard r > 0 else { return 1.0 }
+        return 1.0 / r
+    }
+
+    static var fxRateSourceLabel: String {
+        H2FXRateCache.shared.hasLiveRates ? "Live CAD FX" : "CAD Market FX"
+    }
+
+    static var lastFXSyncDescription: String {
+        if let updated = H2FXRateCache.shared.lastUpdatedDate {
+            let fmt = RelativeDateTimeFormatter()
+            fmt.unitsStyle = .abbreviated
+            return "Live CAD FX • \(fmt.localizedString(for: updated, relativeTo: Date()))"
+        }
+        return "CAD FX Benchmark"
+    }
+
+    static func exchangeRate(from source: SupportedCurrency, to target: SupportedCurrency) -> Double {
+        if source == target { return 1.0 }
+        let fromRate = source.ratePerCAD
+        let toRate = target.ratePerCAD
+        guard fromRate > 0, toRate > 0 else { return 1.0 }
+        return toRate / fromRate
+    }
+
+    static func formattedExchangeRate(from source: SupportedCurrency, to target: SupportedCurrency) -> String {
+        let rate = exchangeRate(from: source, to: target)
+        let decimals: Int
+        if rate >= 100 {
+            decimals = 0
+        } else if rate >= 10 {
+            decimals = 2
+        } else if rate >= 1 {
+            decimals = 3
+        } else {
+            decimals = 4
+        }
+        return String(format: "%.\(decimals)f %@", rate, target.rawValue)
+    }
+
+    func convert(_ amount: Double, to target: SupportedCurrency) -> Double {
+        if self == target { return amount }
+        let converted = amount * Self.exchangeRate(from: self, to: target)
+        return target.roundedAmount(converted)
+    }
+
+    @discardableResult
+    static func refreshLiveRates() async -> Bool {
+        // Primary: ExchangeRate-API CAD base (includes USD, OMR, and 160+ world currencies)
+        if let primaryURL = URL(string: "https://open.er-api.com/v6/latest/CAD") {
+            var request = URLRequest(url: primaryURL)
+            request.timeoutInterval = 6.0
+            if let (data, response) = try? await URLSession.shared.data(for: request),
+               let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+               let decoded = try? JSONDecoder().decode(H2OpenExchangeRatesResponse.self, from: data),
+               let rawRates = decoded.rates, !rawRates.isEmpty {
+                var normalized: [String: Double] = ["CAD": 1.0]
+                for (code, value) in rawRates where value > 0 {
+                    normalized[code.uppercased()] = value
+                }
+                H2FXRateCache.shared.update(rates: normalized)
+                return true
+            }
+        }
+
+        // Backup: Currency-API CAD CDN endpoint (lowercase codes mapped to uppercase)
+        if let backupURL = URL(string: "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/cad.json") {
+            var request = URLRequest(url: backupURL)
+            request.timeoutInterval = 6.0
+            if let (data, response) = try? await URLSession.shared.data(for: request),
+               let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+               let decoded = try? JSONDecoder().decode(H2BackupCADRatesResponse.self, from: data),
+               let rawRates = decoded.cad, !rawRates.isEmpty {
+                var normalized: [String: Double] = ["CAD": 1.0]
+                for (code, value) in rawRates where code.count == 3 && value > 0 {
+                    normalized[code.uppercased()] = value
+                }
+                H2FXRateCache.shared.update(rates: normalized)
+                return true
+            }
+        }
+
+        return false
     }
 }
 
-// MARK: - Multi-User Authentication & Family Models
+private struct H2OpenExchangeRatesResponse: Decodable {
+    let result: String?
+    let rates: [String: Double]?
+}
+
+private struct H2BackupCADRatesResponse: Decodable {
+    let date: String?
+    let cad: [String: Double]?
+}
+
+private final class H2FXRateCache: @unchecked Sendable {
+    static let shared = H2FXRateCache()
+    private let lock = NSLock()
+    private let storageKey = "h2_live_fx_rates_cad_v2"
+    private let updatedAtKey = "h2_live_fx_updated_at_cad_v2"
+    private var cachedRates: [String: Double]?
+    private var cachedUpdatedAt: Date?
+
+    func rate(for code: String) -> Double? {
+        lock.lock()
+        defer { lock.unlock() }
+        if cachedRates == nil {
+            cachedRates = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: Double] ?? [:]
+        }
+        return cachedRates?[code]
+    }
+
+    func update(rates: [String: Double]) {
+        let now = Date()
+        lock.lock()
+        cachedRates = rates
+        cachedUpdatedAt = now
+        lock.unlock()
+        UserDefaults.standard.set(rates, forKey: storageKey)
+        UserDefaults.standard.set(now, forKey: updatedAtKey)
+    }
+
+    var hasLiveRates: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if cachedRates == nil {
+            cachedRates = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: Double] ?? [:]
+        }
+        return !(cachedRates?.isEmpty ?? true)
+    }
+
+    var lastUpdatedDate: Date? {
+        lock.lock()
+        defer { lock.unlock() }
+        if cachedUpdatedAt == nil {
+            cachedUpdatedAt = UserDefaults.standard.object(forKey: updatedAtKey) as? Date
+        }
+        return cachedUpdatedAt
+    }
+}
+
+// MARK: - Multi-User Authentication, Family & Business Mode Models
+
+enum WorkspaceMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case personal = "Personal"
+    case family = "Family"
+    case business = "Business"
+
+    var id: String { rawValue }
+
+    var iconName: String {
+        switch self {
+        case .personal: return "person.crop.circle.fill"
+        case .family: return "person.2.circle.fill"
+        case .business: return "building.2.crop.circle.fill"
+        }
+    }
+
+    var badgeColorHex: String {
+        switch self {
+        case .personal: return "9333EA"
+        case .family: return "EC4899"
+        case .business: return "0EA5E9"
+        }
+    }
+}
 
 enum AccountRole: String, CaseIterable, Identifiable, Codable, Sendable {
     case owner = "Owner"
@@ -70,13 +498,34 @@ enum AccountRole: String, CaseIterable, Identifiable, Codable, Sendable {
     case spouse = "Spouse / Partner"
     case kid = "Kid / Teen"
     case roommate = "Roommate"
+    case boss = "Boss / Executive"
+    case manager = "Finance Manager"
+    case employee = "Employee"
 
     var id: String { rawValue }
 
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = (try? container.decode(String.self)) ?? "Personal"
+        self = AccountRole(rawValue: raw) ?? .personal
+    }
+
     var isKidMode: Bool { self == .kid }
+    var isBusinessRole: Bool { self == .boss || self == .manager || self == .employee }
+    var isEmployeeRestrictedMode: Bool { self == .employee }
+    var canApproveExpenses: Bool { self == .owner || self == .boss || self == .manager }
+    var canManageBusinessOps: Bool { self == .owner || self == .boss || self == .manager }
 
     var canManageDebtsAndBlueprint: Bool {
-        self == .owner || self == .personal || self == .spouse
+        self == .owner || self == .personal || self == .spouse || self == .boss || self == .manager
+    }
+
+    var defaultWorkspaceMode: WorkspaceMode {
+        switch self {
+        case .boss, .manager, .employee: return .business
+        case .spouse, .kid, .roommate: return .family
+        case .owner, .personal: return .personal
+        }
     }
 
     var iconName: String {
@@ -86,6 +535,9 @@ enum AccountRole: String, CaseIterable, Identifiable, Codable, Sendable {
         case .spouse: return "heart.circle.fill"
         case .kid: return "figure.and.child.holdinghands"
         case .roommate: return "person.2.fill"
+        case .boss: return "briefcase.fill"
+        case .manager: return "person.badge.shield.checkmark.fill"
+        case .employee: return "person.text.rectangle.fill"
         }
     }
 
@@ -96,6 +548,9 @@ enum AccountRole: String, CaseIterable, Identifiable, Codable, Sendable {
         case .spouse: return "EC4899"
         case .kid: return "10B981"
         case .roommate: return "3B82F6"
+        case .boss: return "0EA5E9"
+        case .manager: return "F59E0B"
+        case .employee: return "14B8A6"
         }
     }
 }
@@ -108,6 +563,7 @@ struct UserAccountProfile: Identifiable, Hashable, Codable, Sendable {
     var passwordHash: String
     var salt: String
     var role: AccountRole
+    var workspaceMode: WorkspaceMode
     var avatarEmoji: String
     var currency: SupportedCurrency
     var themeAccent: H2ThemeAccent
@@ -115,6 +571,10 @@ struct UserAccountProfile: Identifiable, Hashable, Codable, Sendable {
     var monthlyAllowanceCap: Double?
     var isSeededWithBlueprint: Bool
     var createdAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id, username, displayName, email, passwordHash, salt, role, workspaceMode, avatarEmoji, currency, themeAccent, cycleStartDay, monthlyAllowanceCap, isSeededWithBlueprint, createdAt
+    }
 
     init(
         id: UUID = UUID(),
@@ -124,6 +584,7 @@ struct UserAccountProfile: Identifiable, Hashable, Codable, Sendable {
         passwordHash: String = "",
         salt: String = UUID().uuidString,
         role: AccountRole = .personal,
+        workspaceMode: WorkspaceMode? = nil,
         avatarEmoji: String = "👑",
         currency: SupportedCurrency = .cad,
         themeAccent: H2ThemeAccent = .royalPurple,
@@ -139,6 +600,7 @@ struct UserAccountProfile: Identifiable, Hashable, Codable, Sendable {
         self.passwordHash = passwordHash
         self.salt = salt
         self.role = role
+        self.workspaceMode = workspaceMode ?? role.defaultWorkspaceMode
         self.avatarEmoji = avatarEmoji
         self.currency = currency
         self.themeAccent = themeAccent
@@ -146,6 +608,26 @@ struct UserAccountProfile: Identifiable, Hashable, Codable, Sendable {
         self.monthlyAllowanceCap = monthlyAllowanceCap
         self.isSeededWithBlueprint = isSeededWithBlueprint
         self.createdAt = createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        username = try c.decode(String.self, forKey: .username)
+        displayName = try c.decode(String.self, forKey: .displayName)
+        email = try c.decodeIfPresent(String.self, forKey: .email) ?? ""
+        passwordHash = try c.decodeIfPresent(String.self, forKey: .passwordHash) ?? ""
+        salt = try c.decodeIfPresent(String.self, forKey: .salt) ?? UUID().uuidString
+        let decodedRole = try c.decodeIfPresent(AccountRole.self, forKey: .role) ?? .personal
+        role = decodedRole
+        workspaceMode = try c.decodeIfPresent(WorkspaceMode.self, forKey: .workspaceMode) ?? decodedRole.defaultWorkspaceMode
+        avatarEmoji = try c.decodeIfPresent(String.self, forKey: .avatarEmoji) ?? "👑"
+        currency = try c.decodeIfPresent(SupportedCurrency.self, forKey: .currency) ?? .cad
+        themeAccent = try c.decodeIfPresent(H2ThemeAccent.self, forKey: .themeAccent) ?? .royalPurple
+        cycleStartDay = try c.decodeIfPresent(Int.self, forKey: .cycleStartDay) ?? 1
+        monthlyAllowanceCap = try c.decodeIfPresent(Double.self, forKey: .monthlyAllowanceCap)
+        isSeededWithBlueprint = try c.decodeIfPresent(Bool.self, forKey: .isSeededWithBlueprint) ?? false
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
     }
 
     static func hashPassword(_ password: String, salt: String) -> String {
@@ -157,6 +639,175 @@ struct UserAccountProfile: Identifiable, Hashable, Codable, Sendable {
     func verifyPassword(_ password: String) -> Bool {
         if passwordHash.isEmpty { return true }
         return Self.hashPassword(password, salt: salt) == passwordHash
+    }
+}
+
+// MARK: - Business Team, Expense Approvals & Invoicing Models
+
+struct BusinessTeamMember: Identifiable, Hashable, Codable, Sendable {
+    var id: UUID
+    var name: String
+    var department: String
+    var role: AccountRole
+    var avatarEmoji: String
+    var monthlySpendLimit: Double
+    var spentThisMonth: Double
+    var pinCode: String
+    var linkedAccountId: UUID?
+    var colorHex: String
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        department: String = "Operations",
+        role: AccountRole = .employee,
+        avatarEmoji: String = "💼",
+        monthlySpendLimit: Double = 1000.0,
+        spentThisMonth: Double = 0.0,
+        pinCode: String = "1234",
+        linkedAccountId: UUID? = nil,
+        colorHex: String = "0EA5E9"
+    ) {
+        self.id = id
+        self.name = name
+        self.department = department
+        self.role = role
+        self.avatarEmoji = avatarEmoji
+        self.monthlySpendLimit = monthlySpendLimit
+        self.spentThisMonth = spentThisMonth
+        self.pinCode = pinCode
+        self.linkedAccountId = linkedAccountId
+        self.colorHex = colorHex
+    }
+
+    var remainingLimit: Double {
+        max(0, monthlySpendLimit - spentThisMonth)
+    }
+
+    var limitProgress: Double {
+        guard monthlySpendLimit > 0 else { return 0 }
+        return min(max(spentThisMonth / monthlySpendLimit, 0), 1.0)
+    }
+
+    var color: Color {
+        Color(hex: colorHex) ?? H2Theme.royalPurple
+    }
+}
+
+enum ExpenseClaimStatus: String, CaseIterable, Identifiable, Codable, Sendable {
+    case pending = "Pending"
+    case approved = "Approved"
+    case rejected = "Rejected"
+
+    var id: String { rawValue }
+}
+
+struct BusinessExpenseClaim: Identifiable, Hashable, Codable, Sendable {
+    var id: UUID
+    var memberId: UUID?
+    var submitterName: String
+    var department: String
+    var title: String
+    var merchant: String
+    var amount: Double
+    var taxAmount: Double
+    var categoryName: String
+    var submittedAt: Date
+    var notes: String?
+    var status: ExpenseClaimStatus
+    var reviewedByName: String?
+    var reviewedAt: Date?
+    var linkedTransactionId: UUID?
+
+    init(
+        id: UUID = UUID(),
+        memberId: UUID? = nil,
+        submitterName: String,
+        department: String = "Operations",
+        title: String,
+        merchant: String = "",
+        amount: Double,
+        taxAmount: Double = 0.0,
+        categoryName: String = "Operations",
+        submittedAt: Date = Date(),
+        notes: String? = nil,
+        status: ExpenseClaimStatus = .pending,
+        reviewedByName: String? = nil,
+        reviewedAt: Date? = nil,
+        linkedTransactionId: UUID? = nil
+    ) {
+        self.id = id
+        self.memberId = memberId
+        self.submitterName = submitterName
+        self.department = department
+        self.title = title
+        self.merchant = merchant
+        self.amount = amount
+        self.taxAmount = taxAmount
+        self.categoryName = categoryName
+        self.submittedAt = submittedAt
+        self.notes = notes
+        self.status = status
+        self.reviewedByName = reviewedByName
+        self.reviewedAt = reviewedAt
+        self.linkedTransactionId = linkedTransactionId
+    }
+}
+
+enum BusinessInvoiceStatus: String, CaseIterable, Identifiable, Codable, Sendable {
+    case draft = "Draft"
+    case sent = "Sent"
+    case paid = "Paid"
+    case overdue = "Overdue"
+
+    var id: String { rawValue }
+}
+
+struct BusinessInvoice: Identifiable, Hashable, Codable, Sendable {
+    var id: UUID
+    var invoiceNumber: String
+    var clientName: String
+    var projectTitle: String
+    var subtotalAmount: Double
+    var taxRatePercent: Double
+    var issueDate: Date
+    var dueDate: Date
+    var status: BusinessInvoiceStatus
+    var notes: String?
+    var linkedTransactionId: UUID?
+
+    init(
+        id: UUID = UUID(),
+        invoiceNumber: String,
+        clientName: String,
+        projectTitle: String,
+        subtotalAmount: Double,
+        taxRatePercent: Double = 5.0,
+        issueDate: Date = Date(),
+        dueDate: Date = Calendar.current.date(byAdding: .day, value: 14, to: Date()) ?? Date(),
+        status: BusinessInvoiceStatus = .sent,
+        notes: String? = nil,
+        linkedTransactionId: UUID? = nil
+    ) {
+        self.id = id
+        self.invoiceNumber = invoiceNumber
+        self.clientName = clientName
+        self.projectTitle = projectTitle
+        self.subtotalAmount = subtotalAmount
+        self.taxRatePercent = taxRatePercent
+        self.issueDate = issueDate
+        self.dueDate = dueDate
+        self.status = status
+        self.notes = notes
+        self.linkedTransactionId = linkedTransactionId
+    }
+
+    var taxAmount: Double {
+        subtotalAmount * max(0, taxRatePercent) / 100.0
+    }
+
+    var totalWithTax: Double {
+        subtotalAmount + taxAmount
     }
 }
 
@@ -265,7 +916,153 @@ struct SharedBillSplit: Identifiable, Hashable, Codable, Sendable {
     }
 }
 
-// MARK: - Wallet, Cards & Apple Pay Models
+// MARK: - Wallet, Cards, Apple Pay & Bank Connections
+
+enum TransactionSourceChannel: String, CaseIterable, Identifiable, Codable, Sendable {
+    case manual = "Manual Entry"
+    case applePay = "Apple Pay Tap"
+    case bankFeed = "Bank Feed"
+    case statementImport = "Bank Statement"
+    case receiptOCR = "Receipt Scan"
+    case widget = "Widget / Siri"
+    case split = "Family Split"
+
+    var id: String { rawValue }
+
+    var iconName: String {
+        switch self {
+        case .manual: return "square.and.pencil"
+        case .applePay: return "applelogo"
+        case .bankFeed: return "building.columns.fill"
+        case .statementImport: return "doc.text.fill"
+        case .receiptOCR: return "doc.text.viewfinder"
+        case .widget: return "apps.iphone"
+        case .split: return "person.2.fill"
+        }
+    }
+
+    var shortBadge: String {
+        switch self {
+        case .manual: return "Manual"
+        case .applePay: return "Apple Pay"
+        case .bankFeed: return "Bank Sync"
+        case .statementImport: return "Statement"
+        case .receiptOCR: return "OCR"
+        case .widget: return "Shortcut"
+        case .split: return "Split"
+        }
+    }
+}
+
+enum BankConnectionProvider: String, CaseIterable, Identifiable, Codable, Sendable {
+    case openBanking = "Open Banking / Plaid"
+    case flinksCanada = "Flinks Canada"
+    case omanOpenBanking = "CBO / Oman Open Banking"
+    case statementUpload = "CSV / OFX Statement"
+    case customAPI = "Custom JSON Webhook"
+
+    var id: String { rawValue }
+
+    var iconName: String {
+        switch self {
+        case .openBanking: return "building.columns.circle.fill"
+        case .flinksCanada: return "leaf.circle.fill"
+        case .omanOpenBanking: return "globe.europe.africa.fill"
+        case .statementUpload: return "doc.badge.plus"
+        case .customAPI: return "network"
+        }
+    }
+}
+
+enum BankAccountType: String, CaseIterable, Identifiable, Codable, Sendable {
+    case checking = "Checking"
+    case savings = "Savings"
+    case credit = "Credit Card"
+    case investment = "Investment"
+
+    var id: String { rawValue }
+
+    var isCreditLiability: Bool { self == .credit }
+}
+
+struct BankConnection: Identifiable, Hashable, Codable, Sendable {
+    var id: UUID
+    var institutionName: String
+    var accountNickname: String
+    var accountType: BankAccountType
+    var accountMask: String
+    var provider: BankConnectionProvider
+    var currencyCode: String
+    var currentBalance: Double
+    var availableBalance: Double?
+    var routingHint: String?
+    var endpointURLString: String?
+    var lastSyncedAt: Date?
+    var isAutoSyncEnabled: Bool
+    var linkedCardId: UUID?
+    var accentHex: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, institutionName, accountNickname, accountType, accountMask, provider, currencyCode, currentBalance, availableBalance, routingHint, endpointURLString, lastSyncedAt, isAutoSyncEnabled, linkedCardId, accentHex
+    }
+
+    init(
+        id: UUID = UUID(),
+        institutionName: String,
+        accountNickname: String,
+        accountType: BankAccountType = .checking,
+        accountMask: String = "0000",
+        provider: BankConnectionProvider = .openBanking,
+        currencyCode: String = "CAD",
+        currentBalance: Double = 0.0,
+        availableBalance: Double? = nil,
+        routingHint: String? = nil,
+        endpointURLString: String? = nil,
+        lastSyncedAt: Date? = Date(),
+        isAutoSyncEnabled: Bool = true,
+        linkedCardId: UUID? = nil,
+        accentHex: String = "7C3AED"
+    ) {
+        self.id = id
+        self.institutionName = institutionName
+        self.accountNickname = accountNickname
+        self.accountType = accountType
+        self.accountMask = accountMask
+        self.provider = provider
+        self.currencyCode = currencyCode
+        self.currentBalance = currentBalance
+        self.availableBalance = availableBalance
+        self.routingHint = routingHint
+        self.endpointURLString = endpointURLString
+        self.lastSyncedAt = lastSyncedAt
+        self.isAutoSyncEnabled = isAutoSyncEnabled
+        self.linkedCardId = linkedCardId
+        self.accentHex = accentHex
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        institutionName = try container.decode(String.self, forKey: .institutionName)
+        accountNickname = try container.decodeIfPresent(String.self, forKey: .accountNickname) ?? institutionName
+        accountType = try container.decodeIfPresent(BankAccountType.self, forKey: .accountType) ?? .checking
+        accountMask = try container.decodeIfPresent(String.self, forKey: .accountMask) ?? "0000"
+        provider = try container.decodeIfPresent(BankConnectionProvider.self, forKey: .provider) ?? .openBanking
+        currencyCode = try container.decodeIfPresent(String.self, forKey: .currencyCode) ?? "CAD"
+        currentBalance = try container.decodeIfPresent(Double.self, forKey: .currentBalance) ?? 0.0
+        availableBalance = try container.decodeIfPresent(Double.self, forKey: .availableBalance)
+        routingHint = try container.decodeIfPresent(String.self, forKey: .routingHint)
+        endpointURLString = try container.decodeIfPresent(String.self, forKey: .endpointURLString)
+        lastSyncedAt = try container.decodeIfPresent(Date.self, forKey: .lastSyncedAt)
+        isAutoSyncEnabled = try container.decodeIfPresent(Bool.self, forKey: .isAutoSyncEnabled) ?? true
+        linkedCardId = try container.decodeIfPresent(UUID.self, forKey: .linkedCardId)
+        accentHex = try container.decodeIfPresent(String.self, forKey: .accentHex) ?? "7C3AED"
+    }
+
+    var color: Color {
+        Color(hex: accentHex) ?? H2Theme.royalPurple
+    }
+}
 
 enum CardNetwork: String, CaseIterable, Identifiable, Codable, Sendable {
     case visa = "Visa"
@@ -410,9 +1207,18 @@ struct AppTransaction: Identifiable, Hashable, Codable, Sendable {
     var cardId: UUID?
     var splitId: UUID?
     var tags: [String]
+    var sourceChannel: TransactionSourceChannel
+    var bankConnectionId: UUID?
+    var institutionName: String?
+    var statementDescriptor: String?
+    var merchantCategoryCode: String?
+    var bankReferenceId: String?
+    var clearingStatus: String?
+    var runningAccountBalance: Double?
 
     enum CodingKeys: String, CodingKey {
         case id, title, amount, type, categoryId, date, locationName, latitude, longitude, notes, isRecurring, paymentMethod, cardId, splitId, tags
+        case sourceChannel, bankConnectionId, institutionName, statementDescriptor, merchantCategoryCode, bankReferenceId, clearingStatus, runningAccountBalance
     }
 
     init(
@@ -430,7 +1236,15 @@ struct AppTransaction: Identifiable, Hashable, Codable, Sendable {
         paymentMethod: PaymentMethod = .card,
         cardId: UUID? = nil,
         splitId: UUID? = nil,
-        tags: [String] = []
+        tags: [String] = [],
+        sourceChannel: TransactionSourceChannel? = nil,
+        bankConnectionId: UUID? = nil,
+        institutionName: String? = nil,
+        statementDescriptor: String? = nil,
+        merchantCategoryCode: String? = nil,
+        bankReferenceId: String? = nil,
+        clearingStatus: String? = nil,
+        runningAccountBalance: Double? = nil
     ) {
         self.id = id
         self.title = title
@@ -447,6 +1261,24 @@ struct AppTransaction: Identifiable, Hashable, Codable, Sendable {
         self.cardId = cardId
         self.splitId = splitId
         self.tags = tags
+        if let sourceChannel {
+            self.sourceChannel = sourceChannel
+        } else if splitId != nil {
+            self.sourceChannel = .split
+        } else if bankConnectionId != nil {
+            self.sourceChannel = .bankFeed
+        } else if paymentMethod == .applePay {
+            self.sourceChannel = .applePay
+        } else {
+            self.sourceChannel = .manual
+        }
+        self.bankConnectionId = bankConnectionId
+        self.institutionName = institutionName
+        self.statementDescriptor = statementDescriptor
+        self.merchantCategoryCode = merchantCategoryCode
+        self.bankReferenceId = bankReferenceId
+        self.clearingStatus = clearingStatus
+        self.runningAccountBalance = runningAccountBalance
     }
 
     init(from decoder: Decoder) throws {
@@ -462,10 +1294,31 @@ struct AppTransaction: Identifiable, Hashable, Codable, Sendable {
         longitude = try container.decodeIfPresent(Double.self, forKey: .longitude)
         notes = try container.decodeIfPresent(String.self, forKey: .notes)
         isRecurring = try container.decodeIfPresent(Bool.self, forKey: .isRecurring) ?? false
-        paymentMethod = try container.decodeIfPresent(PaymentMethod.self, forKey: .paymentMethod) ?? .card
+        let decodedMethod = try container.decodeIfPresent(PaymentMethod.self, forKey: .paymentMethod) ?? .card
+        paymentMethod = decodedMethod
         cardId = try container.decodeIfPresent(UUID.self, forKey: .cardId)
-        splitId = try container.decodeIfPresent(UUID.self, forKey: .splitId)
+        let decodedSplitId = try container.decodeIfPresent(UUID.self, forKey: .splitId)
+        splitId = decodedSplitId
         tags = try container.decodeIfPresent([String].self, forKey: .tags) ?? []
+        let decodedBankId = try container.decodeIfPresent(UUID.self, forKey: .bankConnectionId)
+        bankConnectionId = decodedBankId
+        institutionName = try container.decodeIfPresent(String.self, forKey: .institutionName)
+        statementDescriptor = try container.decodeIfPresent(String.self, forKey: .statementDescriptor)
+        merchantCategoryCode = try container.decodeIfPresent(String.self, forKey: .merchantCategoryCode)
+        bankReferenceId = try container.decodeIfPresent(String.self, forKey: .bankReferenceId)
+        clearingStatus = try container.decodeIfPresent(String.self, forKey: .clearingStatus)
+        runningAccountBalance = try container.decodeIfPresent(Double.self, forKey: .runningAccountBalance)
+        if let decodedChannel = try container.decodeIfPresent(TransactionSourceChannel.self, forKey: .sourceChannel) {
+            sourceChannel = decodedChannel
+        } else if decodedSplitId != nil {
+            sourceChannel = .split
+        } else if decodedBankId != nil {
+            sourceChannel = .bankFeed
+        } else if decodedMethod == .applePay {
+            sourceChannel = .applePay
+        } else {
+            sourceChannel = .manual
+        }
     }
 }
 
@@ -696,6 +1549,7 @@ struct AffordabilityResult: Sendable {
 
 struct AccountLedgerBundle: Codable, Sendable {
     var accountId: UUID
+    var workspaceMode: WorkspaceMode
     var categories: [BudgetCategory]
     var transactions: [AppTransaction]
     var monthlyBills: [MonthlyBill]
@@ -703,18 +1557,26 @@ struct AccountLedgerBundle: Codable, Sendable {
     var debts: [DebtItem]
     var savingsGoals: [SavingsGoal]
     var cards: [WalletCard]
+    var bankConnections: [BankConnection]
     var familyMembers: [FamilyMember]
     var billSplits: [SharedBillSplit]
+    var businessMembers: [BusinessTeamMember]
+    var expenseClaims: [BusinessExpenseClaim]
+    var businessInvoices: [BusinessInvoice]
+    var businessTaxRatePercent: Double
     var manualAssetsBalance: Double
     var netWorthHistory: [NetWorthSnapshot]
     var updatedAt: Date
 
     enum CodingKeys: String, CodingKey {
-        case accountId, categories, transactions, monthlyBills, incomeSources, debts, savingsGoals, cards, familyMembers, billSplits, manualAssetsBalance, netWorthHistory, updatedAt
+        case accountId, workspaceMode, categories, transactions, monthlyBills, incomeSources, debts, savingsGoals, cards, bankConnections, familyMembers, billSplits
+        case businessMembers, expenseClaims, businessInvoices, businessTaxRatePercent
+        case manualAssetsBalance, netWorthHistory, updatedAt
     }
 
     init(
         accountId: UUID,
+        workspaceMode: WorkspaceMode = .personal,
         categories: [BudgetCategory] = [],
         transactions: [AppTransaction] = [],
         monthlyBills: [MonthlyBill] = [],
@@ -722,13 +1584,19 @@ struct AccountLedgerBundle: Codable, Sendable {
         debts: [DebtItem] = [],
         savingsGoals: [SavingsGoal] = [],
         cards: [WalletCard] = [],
+        bankConnections: [BankConnection] = [],
         familyMembers: [FamilyMember] = [],
         billSplits: [SharedBillSplit] = [],
+        businessMembers: [BusinessTeamMember] = [],
+        expenseClaims: [BusinessExpenseClaim] = [],
+        businessInvoices: [BusinessInvoice] = [],
+        businessTaxRatePercent: Double = 5.0,
         manualAssetsBalance: Double = 0.0,
         netWorthHistory: [NetWorthSnapshot] = [],
         updatedAt: Date = Date()
     ) {
         self.accountId = accountId
+        self.workspaceMode = workspaceMode
         self.categories = categories
         self.transactions = transactions
         self.monthlyBills = monthlyBills
@@ -736,8 +1604,13 @@ struct AccountLedgerBundle: Codable, Sendable {
         self.debts = debts
         self.savingsGoals = savingsGoals
         self.cards = cards
+        self.bankConnections = bankConnections
         self.familyMembers = familyMembers
         self.billSplits = billSplits
+        self.businessMembers = businessMembers
+        self.expenseClaims = expenseClaims
+        self.businessInvoices = businessInvoices
+        self.businessTaxRatePercent = businessTaxRatePercent
         self.manualAssetsBalance = manualAssetsBalance
         self.netWorthHistory = netWorthHistory
         self.updatedAt = updatedAt
@@ -746,6 +1619,7 @@ struct AccountLedgerBundle: Codable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         accountId = try container.decode(UUID.self, forKey: .accountId)
+        workspaceMode = try container.decodeIfPresent(WorkspaceMode.self, forKey: .workspaceMode) ?? .personal
         categories = try container.decodeIfPresent([BudgetCategory].self, forKey: .categories) ?? []
         transactions = try container.decodeIfPresent([AppTransaction].self, forKey: .transactions) ?? []
         monthlyBills = try container.decodeIfPresent([MonthlyBill].self, forKey: .monthlyBills) ?? []
@@ -753,8 +1627,13 @@ struct AccountLedgerBundle: Codable, Sendable {
         debts = try container.decodeIfPresent([DebtItem].self, forKey: .debts) ?? []
         savingsGoals = try container.decodeIfPresent([SavingsGoal].self, forKey: .savingsGoals) ?? []
         cards = try container.decodeIfPresent([WalletCard].self, forKey: .cards) ?? []
+        bankConnections = try container.decodeIfPresent([BankConnection].self, forKey: .bankConnections) ?? []
         familyMembers = try container.decodeIfPresent([FamilyMember].self, forKey: .familyMembers) ?? []
         billSplits = try container.decodeIfPresent([SharedBillSplit].self, forKey: .billSplits) ?? []
+        businessMembers = try container.decodeIfPresent([BusinessTeamMember].self, forKey: .businessMembers) ?? []
+        expenseClaims = try container.decodeIfPresent([BusinessExpenseClaim].self, forKey: .expenseClaims) ?? []
+        businessInvoices = try container.decodeIfPresent([BusinessInvoice].self, forKey: .businessInvoices) ?? []
+        businessTaxRatePercent = try container.decodeIfPresent(Double.self, forKey: .businessTaxRatePercent) ?? 5.0
         manualAssetsBalance = try container.decodeIfPresent(Double.self, forKey: .manualAssetsBalance) ?? 0.0
         netWorthHistory = try container.decodeIfPresent([NetWorthSnapshot].self, forKey: .netWorthHistory) ?? []
         updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
@@ -765,6 +1644,7 @@ struct BudgetBackupArchive: Codable, Sendable {
     let exportedAt: Date
     let appVersion: String
     let accountName: String?
+    let workspaceMode: WorkspaceMode?
     let categories: [BudgetCategory]
     let transactions: [AppTransaction]
     let monthlyBills: [MonthlyBill]
@@ -772,13 +1652,19 @@ struct BudgetBackupArchive: Codable, Sendable {
     let debts: [DebtItem]
     let savingsGoals: [SavingsGoal]
     let cards: [WalletCard]?
+    let bankConnections: [BankConnection]?
     let familyMembers: [FamilyMember]?
     let billSplits: [SharedBillSplit]?
+    let businessMembers: [BusinessTeamMember]?
+    let expenseClaims: [BusinessExpenseClaim]?
+    let businessInvoices: [BusinessInvoice]?
+    let businessTaxRatePercent: Double?
 
     init(
         exportedAt: Date = Date(),
-        appVersion: String = "3.0",
+        appVersion: String = "3.5",
         accountName: String? = nil,
+        workspaceMode: WorkspaceMode? = nil,
         categories: [BudgetCategory],
         transactions: [AppTransaction],
         monthlyBills: [MonthlyBill],
@@ -786,12 +1672,18 @@ struct BudgetBackupArchive: Codable, Sendable {
         debts: [DebtItem],
         savingsGoals: [SavingsGoal],
         cards: [WalletCard]? = nil,
+        bankConnections: [BankConnection]? = nil,
         familyMembers: [FamilyMember]? = nil,
-        billSplits: [SharedBillSplit]? = nil
+        billSplits: [SharedBillSplit]? = nil,
+        businessMembers: [BusinessTeamMember]? = nil,
+        expenseClaims: [BusinessExpenseClaim]? = nil,
+        businessInvoices: [BusinessInvoice]? = nil,
+        businessTaxRatePercent: Double? = nil
     ) {
         self.exportedAt = exportedAt
         self.appVersion = appVersion
         self.accountName = accountName
+        self.workspaceMode = workspaceMode
         self.categories = categories
         self.transactions = transactions
         self.monthlyBills = monthlyBills
@@ -799,8 +1691,13 @@ struct BudgetBackupArchive: Codable, Sendable {
         self.debts = debts
         self.savingsGoals = savingsGoals
         self.cards = cards
+        self.bankConnections = bankConnections
         self.familyMembers = familyMembers
         self.billSplits = billSplits
+        self.businessMembers = businessMembers
+        self.expenseClaims = expenseClaims
+        self.businessInvoices = businessInvoices
+        self.businessTaxRatePercent = businessTaxRatePercent
     }
 }
 
@@ -874,7 +1771,21 @@ extension Double {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.locale = Locale(identifier: localeIdentifier)
-        return formatter.string(from: NSNumber(value: self)) ?? String(format: "CA$%.2f", self)
+        if let range = localeIdentifier.range(of: "@currency=") {
+            let code = String(localeIdentifier[range.upperBound...])
+            if !code.isEmpty {
+                formatter.currencyCode = code
+                if code == "OMR" {
+                    formatter.currencySymbol = "﷼"
+                }
+                let decimals = SupportedCurrency(rawValue: code).minorUnitDecimals
+                if decimals != 2 {
+                    formatter.minimumFractionDigits = decimals
+                    formatter.maximumFractionDigits = decimals
+                }
+            }
+        }
+        return formatter.string(from: NSNumber(value: self)) ?? String(format: "%.2f", self)
     }
 
     func formattedCurrency(privacyHidden: Bool, localeIdentifier: String = ActiveCurrencyConfig.localeIdentifier) -> String {

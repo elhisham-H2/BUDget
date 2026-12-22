@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 #if canImport(UIKit)
 import UIKit
 #elseif canImport(AppKit)
@@ -17,6 +18,13 @@ struct WalletCardsView: View {
     @State private var tapMerchant = "Tim Hortons"
     @State private var copiedAutomation = false
 
+    // Bank Connections & Statement Importer State
+    @State private var showingConnectBank = false
+    @State private var syncingBankId: UUID? = nil
+    @State private var bankToImportFor: UUID? = nil
+    @State private var showingStatementImporter = false
+    @State private var connectionFeedback: String? = nil
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 18) {
@@ -26,8 +34,9 @@ struct WalletCardsView: View {
                 // Interactive Royal Purple Card Stack
                 cardCarouselSection
 
-                // Apple Pay & PassKit Connector Card
+                // Dual Connection Options: Option 1 (Apple Pay) & Option 2 (Direct Bank)
                 applePayConnectorCard
+                directBankConnectorCard
 
                 // Cashback & Utilization Breakdown
                 cardAnalyticsSection
@@ -49,6 +58,34 @@ struct WalletCardsView: View {
         .sheet(isPresented: $showingApplePayTestCharge) {
             applePayQuickChargeSheet
         }
+        .sheet(isPresented: $showingConnectBank) {
+            ConnectBankSheet { newConnection, shouldSyncNow in
+                connectionFeedback = "Connected \(newConnection.institutionName) (••\(newConnection.accountMask))."
+                if shouldSyncNow {
+                    Task {
+                        syncingBankId = newConnection.id
+                        let result = await store.syncBankConnectionNow(newConnection)
+                        connectionFeedback = result.message
+                        syncingBankId = nil
+                    }
+                }
+            }
+            .environmentObject(store)
+        }
+        .fileImporter(
+            isPresented: $showingStatementImporter,
+            allowedContentTypes: [.commaSeparatedText, .plainText, .data],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                let outcome = store.importBankStatement(url: url, connectionId: bankToImportFor)
+                connectionFeedback = outcome.message
+            case .failure(let error):
+                connectionFeedback = "Import failed: \(error.localizedDescription)"
+            }
+        }
     }
 
     private var walletSummaryHeader: some View {
@@ -59,7 +96,7 @@ struct WalletCardsView: View {
                     .foregroundStyle(store.activeAccent.highlight)
                 Text(store.totalCardCashBalances.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                     .font(.system(size: 20, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(H2Theme.primaryText)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
@@ -71,7 +108,7 @@ struct WalletCardsView: View {
                     .foregroundStyle(.pink)
                 Text(store.totalCardCreditDebt.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                     .font(.system(size: 20, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(H2Theme.primaryText)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
@@ -119,7 +156,7 @@ struct WalletCardsView: View {
                             .foregroundStyle(store.activeAccent.highlight)
                         Text("Add Your Visa, Debit or Apple Cash Card")
                             .font(.headline)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(H2Theme.primaryText)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(28)
@@ -238,15 +275,15 @@ struct WalletCardsView: View {
             HStack {
                 Image(systemName: "applelogo")
                     .font(.title2)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(H2Theme.primaryText)
                     .frame(width: 40, height: 40)
                     .background(store.activeAccent.primary.opacity(0.28))
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Apple Pay & Wallet Connector")
+                    Text("Option 1 • Apple Pay Tap Sync")
                         .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(H2Theme.primaryText)
                     Text(walletPassService.lastStatusMessage)
                         .font(.caption)
                         .foregroundStyle(store.activeAccent.highlight)
@@ -266,7 +303,20 @@ struct WalletCardsView: View {
                 .tint(store.activeAccent.primary)
             }
 
-            Text("Connect iOS Shortcuts → Personal Automation → Transaction (When I tap my card with Apple Pay) → Open URL below. H² auto-matches your card, merchant, and live GPS location.")
+            // What Apple Pay Provides
+            HStack(spacing: 8) {
+                Label("Amount", systemImage: "dollarsign.circle.fill")
+                Label("Card ••••", systemImage: "creditcard.fill")
+                Label("Live GPS Location", systemImage: "location.fill")
+            }
+            .font(.system(size: 10, weight: .bold, design: .rounded))
+            .foregroundStyle(store.activeAccent.highlight)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(store.activeAccent.primary.opacity(0.14))
+            .clipShape(Capsule())
+
+            Text("Set up iOS Shortcuts → Personal Automation → Transaction (When I tap my card with Apple Pay) → Open URL below. BUDget logs Amount + Card + GPS automatically.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -290,8 +340,191 @@ struct WalletCardsView: View {
                 .tint(store.activeAccent.highlight)
             }
             .padding(10)
-            .background(H2Theme.obsidianBlack.opacity(0.6))
+            .background(H2Theme.obsidianElevated)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .padding(16)
+        .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+    }
+
+    private var directBankConnectorCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "building.columns.fill")
+                    .font(.title3)
+                    .foregroundStyle(.cyan)
+                    .frame(width: 40, height: 40)
+                    .background(Color.cyan.opacity(0.18))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Option 2 • Direct Bank Connection")
+                        .font(.system(.headline, design: .rounded, weight: .bold))
+                        .foregroundStyle(H2Theme.primaryText)
+                    Text("\(store.bankConnections.count) connected institution\(store.bankConnections.count == 1 ? "" : "s")")
+                        .font(.caption)
+                        .foregroundStyle(.cyan)
+                }
+
+                Spacer()
+
+                Button {
+                    showingConnectBank = true
+                } label: {
+                    Label("Connect Bank", systemImage: "plus")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.cyan.opacity(0.85))
+            }
+
+            // What Direct Bank Sync Provides
+            HStack(spacing: 8) {
+                Label("Descriptors", systemImage: "text.alignleft")
+                Label("MCC & Status", systemImage: "tag.fill")
+                Label("Running Balance", systemImage: "chart.line.uptrend.xyaxis")
+            }
+            .font(.system(size: 10, weight: .bold, design: .rounded))
+            .foregroundStyle(.cyan)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Color.cyan.opacity(0.12))
+            .clipShape(Capsule())
+
+            Text("Connect Bank Muscat, NBO, RBC, TD, Chase, or custom Open Banking endpoints — or import real CSV / OFX / QFX bank statements for full posted/pending & balance metadata.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            if let connectionFeedback {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .foregroundStyle(.cyan)
+                    Text(connectionFeedback)
+                        .font(.caption)
+                        .foregroundStyle(H2Theme.primaryText)
+                    Spacer()
+                }
+                .padding(10)
+                .background(Color.cyan.opacity(0.14))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+
+            if store.bankConnections.isEmpty {
+                HStack(spacing: 10) {
+                    Button {
+                        showingConnectBank = true
+                    } label: {
+                        Label("Link a Bank Feed", systemImage: "link.badge.plus")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.cyan)
+
+                    Button {
+                        bankToImportFor = nil
+                        showingStatementImporter = true
+                    } label: {
+                        Label("Import CSV / OFX", systemImage: "doc.badge.plus")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(store.activeAccent.highlight)
+                }
+            } else {
+                VStack(spacing: 10) {
+                    ForEach(store.bankConnections) { bank in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 10) {
+                                Image(systemName: bank.provider.iconName)
+                                    .font(.title3)
+                                    .foregroundStyle(bank.color)
+                                    .frame(width: 36, height: 36)
+                                    .background(bank.color.opacity(0.16))
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(bank.institutionName) ••\(bank.accountMask)")
+                                        .font(.system(.subheadline, design: .rounded, weight: .bold))
+                                        .foregroundStyle(H2Theme.primaryText)
+                                    Text("\(bank.accountType.rawValue) • \(bank.provider.rawValue)")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.secondary)
+                                }
+
+                                Spacer()
+
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text(bank.currentBalance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: SupportedCurrency(rawValue: bank.currencyCode).localeIdentifier))
+                                        .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                                        .foregroundStyle(bank.accountType.isCreditLiability ? .pink : .green)
+                                    if let syncedAt = bank.lastSyncedAt {
+                                        Text("Synced \(syncedAt.formatted(.relative(presentation: .named)))")
+                                            .font(.system(size: 9))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+
+                            HStack(spacing: 8) {
+                                Button {
+                                    Task {
+                                        syncingBankId = bank.id
+                                        let result = await store.syncBankConnectionNow(bank)
+                                        connectionFeedback = result.message
+                                        syncingBankId = nil
+                                    }
+                                } label: {
+                                    if syncingBankId == bank.id {
+                                        ProgressView()
+                                            .scaleEffect(0.7)
+                                            .frame(maxWidth: .infinity)
+                                    } else {
+                                        Label("Sync Rich Feed", systemImage: "arrow.triangle.2.circlepath")
+                                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                                            .frame(maxWidth: .infinity)
+                                    }
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(.cyan)
+                                .disabled(syncingBankId == bank.id)
+
+                                Button {
+                                    bankToImportFor = bank.id
+                                    showingStatementImporter = true
+                                } label: {
+                                    Label("Import CSV/OFX", systemImage: "doc.text.fill")
+                                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(store.activeAccent.highlight)
+
+                                Button(role: .destructive) {
+                                    store.deleteBankConnection(id: bank.id)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 11, weight: .bold))
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(.red.opacity(0.8))
+                            }
+                        }
+                        .padding(12)
+                        .background(H2Theme.obsidianElevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(Color.cyan.opacity(0.24), lineWidth: 1)
+                        )
+                    }
+                }
+            }
         }
         .padding(16)
         .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
@@ -316,7 +549,7 @@ struct WalletCardsView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("\(card.nickname) (••\(card.last4))")
                             .font(.system(.subheadline, design: .rounded, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(H2Theme.primaryText)
                         Text(card.isCredit ? "APR \(String(format: "%.2f", card.apr))% • Due Day \(card.dueDayOfMonth)" : "\(card.network.rawValue) • \(String(format: "%.1f", card.cashbackPercent))% rewards")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -384,7 +617,8 @@ struct WalletCardsView: View {
                                 notes: "Apple Pay Tap",
                                 isRecurring: false,
                                 paymentMethod: .applePay,
-                                cardId: selectedCardForTap?.id
+                                cardId: selectedCardForTap?.id,
+                                sourceChannel: .applePay
                             )
                             store.addTransaction(tx)
                             showingApplePayTestCharge = false
@@ -393,7 +627,9 @@ struct WalletCardsView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(store.preferredColorScheme)
+        .environment(\.locale, store.activeAppLocale)
+        .environment(\.layoutDirection, store.activeLayoutDirection)
     }
 
     private func copyToClipboard(_ text: String) {
@@ -488,7 +724,9 @@ struct AddEditWalletCardSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(store.preferredColorScheme)
+        .environment(\.locale, store.activeAppLocale)
+        .environment(\.layoutDirection, store.activeLayoutDirection)
     }
 
     private func save() {
@@ -513,6 +751,141 @@ struct AddEditWalletCardSheet: View {
         } else {
             store.addCard(updated)
         }
+        dismiss()
+    }
+}
+
+struct ConnectBankSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+
+    var onConnected: (BankConnection, Bool) -> Void
+
+    @State private var selectedPreset: BankDirectoryPreset = BankDirectoryPreset.presets[0]
+    @State private var customBankName = ""
+    @State private var accountNickname = "Primary Checking"
+    @State private var accountType: BankAccountType = .checking
+    @State private var accountMask = "9041"
+    @State private var provider: BankConnectionProvider = .omanOpenBanking
+    @State private var currentBalance = "1420.500"
+    @State private var endpointURLString = ""
+    @State private var syncInitialBatch = true
+    @State private var alsoCreateWalletCard = true
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Select Bank or Institution") {
+                    Picker("Bank", selection: $selectedPreset) {
+                        ForEach(BankDirectoryPreset.presets) { preset in
+                            Text("\(preset.name) (\(preset.region))").tag(preset)
+                        }
+                    }
+
+                    if selectedPreset.name.contains("Custom") {
+                        TextField("Bank / Institution Name", text: $customBankName)
+                    }
+
+                    Picker("Connection Rail", selection: $provider) {
+                        ForEach(BankConnectionProvider.allCases) { item in
+                            Label(item.rawValue, systemImage: item.iconName).tag(item)
+                        }
+                    }
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section("Account Details") {
+                    TextField("Account Nickname", text: $accountNickname)
+                    Picker("Account Type", selection: $accountType) {
+                        ForEach(BankAccountType.allCases) { type in
+                            Text(type.rawValue).tag(type)
+                        }
+                    }
+                    TextField("Last 4 Digits", text: $accountMask)
+                        .h2DecimalKeyboard()
+                    TextField("Current Balance (\(selectedPreset.defaultCurrency))", text: $currentBalance)
+                        .h2DecimalKeyboard()
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section("Live Open Banking Webhook (Optional)") {
+                    TextField("https://your-bank-bridge.example/transactions.json", text: $endpointURLString)
+                        .autocorrectionDisabled()
+                    Toggle("Pull Enriched Bank Feed Immediately", isOn: $syncInitialBatch)
+                        .tint(.cyan)
+                    Toggle("Also Mirror Account in Wallet Cards", isOn: $alsoCreateWalletCard)
+                        .tint(store.activeAccent.primary)
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section("What Direct Bank Sync Captures") {
+                    Label("Full bank statement descriptors & reference IDs", systemImage: "text.alignleft")
+                        .font(.caption)
+                    Label("Merchant Category Codes (MCC) & recurring bills", systemImage: "tag.fill")
+                        .font(.caption)
+                    Label("Posted vs. Pending clearing status & running balance", systemImage: "checkmark.seal.fill")
+                        .font(.caption)
+                }
+                .foregroundStyle(.secondary)
+                .listRowBackground(H2Theme.obsidianSurface)
+            }
+            .h2HideScrollBackground()
+            .h2InteractiveKeyboardDismiss()
+            .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
+            .navigationTitle("Connect Bank Account")
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Connect") {
+                        connect()
+                    }
+                    .fontWeight(.bold)
+                }
+            }
+            .onChange(of: selectedPreset) { _, newValue in
+                provider = newValue.defaultProvider
+                if newValue.defaultCurrency == "OMR" {
+                    currentBalance = "1420.500"
+                } else {
+                    currentBalance = "2840.00"
+                }
+            }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+        .environment(\.locale, store.activeAppLocale)
+        .environment(\.layoutDirection, store.activeLayoutDirection)
+    }
+
+    private func connect() {
+        let resolvedName: String
+        if selectedPreset.name.contains("Custom"),
+           !customBankName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            resolvedName = customBankName.trimmingCharacters(in: .whitespacesAndNewlines)
+        } else {
+            resolvedName = selectedPreset.name
+        }
+
+        let maskDigits = String(accountMask.filter(\.isNumber).suffix(4))
+        let connection = BankConnection(
+            institutionName: resolvedName,
+            accountNickname: accountNickname.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? resolvedName : accountNickname,
+            accountType: accountType,
+            accountMask: maskDigits.isEmpty ? "0000" : maskDigits,
+            provider: provider,
+            currencyCode: store.activeProfile?.currency.rawValue ?? selectedPreset.defaultCurrency,
+            currentBalance: Double(currentBalance) ?? 0.0,
+            routingHint: selectedPreset.swiftOrRoutingHint,
+            endpointURLString: endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines),
+            lastSyncedAt: Date(),
+            isAutoSyncEnabled: true,
+            accentHex: selectedPreset.accentHex
+        )
+
+        store.addBankConnection(connection, alsoCreateWalletCard: alsoCreateWalletCard)
+        onConnected(connection, syncInitialBatch)
         dismiss()
     }
 }
