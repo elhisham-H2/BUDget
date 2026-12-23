@@ -9,19 +9,318 @@ struct BudgetAppCoreTests {
 
     // MARK: - Helpers
 
-    private func makeCleanStore() -> (store: AppDataStore, backup: Data?) {
-        _ = BudgetSharedBridge.drainPendingActions()
-        let store = AppDataStore()
-        let originalBackup = store.exportBackupJSON()
-        store.resetToExcelBlueprint()
-        return (store, originalBackup)
+    private func makeTestSuite() -> (database: BudgetDatabase, defaults: UserDefaults, suiteName: String) {
+        let suiteName = "ca.sheridancollege.BudgetApp.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let db = BudgetDatabase(inMemory: true)
+        return (db, defaults, suiteName)
     }
 
-    private func restoreStore(_ store: AppDataStore, backup: Data?) {
-        _ = BudgetSharedBridge.drainPendingActions()
-        if let backup {
-            _ = store.importBackupJSON(from: backup)
+    private func makeCleanStore(
+        enableExternalSyncEffects: Bool = false,
+        seedSamplePlan: Bool = true
+    ) -> (store: AppDataStore, suiteName: String) {
+        if enableExternalSyncEffects {
+            _ = BudgetSharedBridge.drainPendingActions()
+            BudgetSharedBridge.clearSnapshot()
         }
+        let (db, defaults, suiteName) = makeTestSuite()
+        let store = AppDataStore(database: db, defaults: defaults, enableExternalSyncEffects: enableExternalSyncEffects)
+
+        let profile = store.createFreshAccount(
+            displayName: "Jordan Lee",
+            username: "jordan",
+            email: "jordan@example.com",
+            password: "TestPassword123",
+            role: .owner,
+            avatarEmoji: "💼",
+            currency: .cad,
+            themeAccent: .royalPurple,
+            includeStarterCategories: false
+        )
+        _ = profile
+
+        if seedSamplePlan {
+            store.categories = [
+                BudgetCategory(name: "Housing & Utilities", budgetLimit: 1500.0, colorHex: "7C3AED", iconName: "house.fill", isEssential: true),
+                BudgetCategory(name: "Food & Dining", budgetLimit: 350.0, colorHex: "10B981", iconName: "fork.knife", isEssential: true),
+                BudgetCategory(name: "Subscriptions & Bills", budgetLimit: 150.0, colorHex: "A855F7", iconName: "repeat.circle.fill", isEssential: false),
+                BudgetCategory(name: "Debt Payments", budgetLimit: 400.0, colorHex: "EF4444", iconName: "creditcard.fill", isEssential: true),
+                BudgetCategory(name: "Random Expenses", budgetLimit: 100.0, colorHex: "F59E0B", iconName: "sparkles", isEssential: false)
+            ]
+            store.incomeSources = [
+                IncomeSource(name: "Primary Salary", amount: 3200.0),
+                IncomeSource(name: "Freelance Retainer", amount: 800.0)
+            ]
+            store.monthlyBills = [
+                MonthlyBill(name: "Apartment Rent", amount: 1400.0, dayOfMonth: 1, reimbursement: 0, group: "Shelter", iconName: "house.fill", colorHex: "7C3AED"),
+                MonthlyBill(name: "Home Internet", amount: 75.0, dayOfMonth: 15, reimbursement: 0, group: "Subscription", iconName: "wifi", colorHex: "06B6D4"),
+                MonthlyBill(name: "Cloud Plan", amount: 15.0, dayOfMonth: 20, reimbursement: 5.0, group: "Subscription", iconName: "icloud.fill", colorHex: "8B5CF6")
+            ]
+            store.debts = [
+                DebtItem(name: "Auto Loan", monthlyPayment: 300.0, totalBalance: 4500.0, interestRateAPR: 6.5),
+                DebtItem(name: "Rewards Card", monthlyPayment: 100.0, totalBalance: 900.0, interestRateAPR: 19.99)
+            ]
+            store.savingsGoals = [
+                SavingsGoal(name: "Travel Reserve", targetAmount: 2000.0, currentAmount: 250.0, iconName: "airplane", colorHex: "A855F7")
+            ]
+        }
+
+        return (store, suiteName)
+    }
+
+    private func cleanupTestSuite(_ suiteName: String, clearBridge: Bool = false) {
+        if clearBridge {
+            _ = BudgetSharedBridge.drainPendingActions()
+            BudgetSharedBridge.clearSnapshot()
+        }
+        UserDefaults.standard.removePersistentDomain(forName: suiteName)
+    }
+
+    // MARK: - First-Run Empty State, Blank Account & Data Protection Tests
+
+    @Test func freshInstallStartsEmptyWithoutProfilesOrSession() {
+        let (db, defaults, suiteName) = makeTestSuite()
+        defer { cleanupTestSuite(suiteName) }
+
+        let store = AppDataStore(database: db, defaults: defaults, enableExternalSyncEffects: false)
+
+        #expect(store.profiles.isEmpty)
+        #expect(store.activeProfileId == nil)
+        #expect(store.activeProfile == nil)
+        #expect(store.isSignedIn == false)
+        #expect(store.categories.isEmpty)
+        #expect(store.transactions.isEmpty)
+        #expect(store.monthlyBills.isEmpty)
+        #expect(store.incomeSources.isEmpty)
+        #expect(store.debts.isEmpty)
+        #expect(store.savingsGoals.isEmpty)
+        #expect(store.cards.isEmpty)
+        #expect(store.planTotalIncome == 0)
+        #expect(store.planProjectedSavings == 0)
+    }
+
+    @Test func newAccountStartsCompletelyBlankWithZeroBudgetCategories() {
+        let (db, defaults, suiteName) = makeTestSuite()
+        defer { cleanupTestSuite(suiteName) }
+
+        let store = AppDataStore(database: db, defaults: defaults, enableExternalSyncEffects: false)
+        let profile = store.createFreshAccount(
+            displayName: "Taylor Morgan",
+            username: "tmorgan",
+            email: "taylor@example.com",
+            password: "SafePassword1",
+            role: .personal,
+            avatarEmoji: "✨",
+            currency: .cad,
+            themeAccent: .royalPurple,
+            includeStarterCategories: true
+        )
+
+        #expect(store.activeProfile?.id == profile.id)
+        #expect(store.isSignedIn == true)
+        #expect(store.transactions.isEmpty)
+        #expect(store.incomeSources.isEmpty)
+        #expect(store.monthlyBills.isEmpty)
+        #expect(store.debts.isEmpty)
+        #expect(store.cards.isEmpty)
+        #expect(store.savingsGoals.isEmpty)
+        #expect(store.bankConnections.isEmpty)
+        #expect(store.familyMembers.isEmpty)
+        #expect(store.billSplits.isEmpty)
+        #expect(store.businessMembers.isEmpty)
+        #expect(store.manualAssetsBalance == 0)
+        #expect(store.netWorth == 0)
+        #expect(store.totalIncome == 0)
+        #expect(store.totalExpense == 0)
+        #expect(store.planProjectedSavings == 0)
+        #expect(!store.categories.isEmpty)
+        #expect(store.categories.allSatisfy { $0.budgetLimit == 0 })
+        #expect(store.totalBudgetLimit == 0)
+
+        let noCatsProfile = store.createFreshAccount(
+            displayName: "Morgan Case",
+            username: "mcase",
+            email: "",
+            password: "",
+            role: .personal,
+            avatarEmoji: "🌿",
+            currency: .usd,
+            themeAccent: .emeraldObsidian,
+            includeStarterCategories: false
+        )
+        #expect(store.activeProfile?.id == noCatsProfile.id)
+        #expect(store.categories.isEmpty)
+    }
+
+    @Test func existingSavedProfileAndSwiftDataVaultLoadUnchanged() {
+        let (db, defaults, suiteName) = makeTestSuite()
+        defer { cleanupTestSuite(suiteName) }
+
+        let savedProfile = UserAccountProfile(
+            username: "customuser",
+            displayName: "Taylor Morgan",
+            email: "taylor@example.com",
+            role: .personal,
+            avatarEmoji: "🌿",
+            currency: .usd,
+            themeAccent: .amethystNeon,
+            cycleStartDay: 5,
+            isSeededWithBlueprint: false
+        )
+        let savedCategory = BudgetCategory(name: "Groceries", budgetLimit: 650, colorHex: "10B981", iconName: "cart.fill", isEssential: true)
+        let savedTx = AppTransaction(title: "Maple Bakery", amount: 18.50, type: .expense, categoryId: savedCategory.id)
+        let savedIncome = IncomeSource(name: "Salary", amount: 4200.0)
+        let savedBill = MonthlyBill(name: "Water", amount: 65.0, dayOfMonth: 12, group: "Utility")
+        let savedDebt = DebtItem(name: "Car Note", monthlyPayment: 280.0, totalBalance: 6400.0, interestRateAPR: 4.9)
+        let savedGoal = SavingsGoal(name: "Home Deposit", targetAmount: 15000.0, currentAmount: 3200.0)
+        let savedCard = WalletCard(nickname: "Everyday Debit", issuer: "North Credit", network: .visa, last4: "3344", isCredit: false, creditLimit: 0, currentBalance: 2100.0)
+
+        let savedBundle = AccountLedgerBundle(
+            accountId: savedProfile.id,
+            categories: [savedCategory],
+            transactions: [savedTx],
+            monthlyBills: [savedBill],
+            incomeSources: [savedIncome],
+            debts: [savedDebt],
+            savingsGoals: [savedGoal],
+            cards: [savedCard],
+            bankConnections: [],
+            familyMembers: [],
+            billSplits: [],
+            manualAssetsBalance: 1200.0,
+            netWorthHistory: [],
+            updatedAt: Date()
+        )
+
+        db.saveProfile(savedProfile)
+        db.saveBundle(savedBundle)
+        defaults.set(savedProfile.id.uuidString, forKey: "app_active_profile_id_v3")
+        defaults.set(true, forKey: "app_active_session_signed_in_v3")
+
+        let reloaded = AppDataStore(database: db, defaults: defaults, enableExternalSyncEffects: false)
+        #expect(reloaded.profiles.count == 1)
+        #expect(reloaded.activeProfile?.id == savedProfile.id)
+        #expect(reloaded.activeProfile?.displayName == "Taylor Morgan")
+        #expect(reloaded.isSignedIn == true)
+        #expect(reloaded.categories.map(\.name) == ["Groceries"])
+        #expect(reloaded.categories.first?.budgetLimit == 650)
+        #expect(reloaded.transactions.map(\.title) == ["Maple Bakery"])
+        #expect(reloaded.incomeSources.map(\.amount) == [4200.0])
+        #expect(reloaded.monthlyBills.map(\.name) == ["Water"])
+        #expect(reloaded.debts.map(\.name) == ["Car Note"])
+        #expect(reloaded.savingsGoals.map(\.currentAmount) == [3200.0])
+        #expect(reloaded.cards.map(\.last4) == ["3344"])
+        #expect(reloaded.manualAssetsBalance == 1200.0)
+    }
+
+    @Test func legacyUserDefaultsMigratesOnlyPresentKeysToNeutralProfile() throws {
+        let (db, defaults, suiteName) = makeTestSuite()
+        defer { cleanupTestSuite(suiteName) }
+
+        let cat = BudgetCategory(name: "Groceries", budgetLimit: 500, colorHex: "10B981", iconName: "cart.fill", isEssential: true)
+        let tx = AppTransaction(title: "Corner Market", amount: 42.25, type: .expense, categoryId: cat.id)
+        defaults.set(try JSONEncoder().encode([cat]), forKey: "app_saved_categories_v2")
+        defaults.set(try JSONEncoder().encode([tx]), forKey: "app_saved_transactions_v2")
+
+        let store = AppDataStore(database: db, defaults: defaults, enableExternalSyncEffects: false)
+        #expect(store.profiles.count == 1)
+        let migratedProfile = try #require(store.activeProfile)
+        #expect(migratedProfile.displayName == "Primary Profile")
+        #expect(migratedProfile.username == "primary")
+        #expect(migratedProfile.isSeededWithBlueprint == false)
+        #expect(store.categories.map(\.name) == ["Groceries"])
+        #expect(store.transactions.map(\.title) == ["Corner Market"])
+        // Missing keys remain empty arrays rather than hardcoded personal defaults
+        #expect(store.monthlyBills.isEmpty)
+        #expect(store.incomeSources.isEmpty)
+        #expect(store.debts.isEmpty)
+        #expect(store.savingsGoals.isEmpty)
+        #expect(store.cards.isEmpty)
+    }
+
+    @Test func deletingLastAccountClearsActiveProfileSessionAndInMemoryCollections() {
+        let (db, defaults, suiteName) = makeTestSuite()
+        defer { cleanupTestSuite(suiteName) }
+
+        let store = AppDataStore(database: db, defaults: defaults, enableExternalSyncEffects: false)
+        let profile = store.createFreshAccount(
+            displayName: "Casey Rivera",
+            username: "crivera",
+            email: "casey@example.com",
+            password: "",
+            role: .owner,
+            avatarEmoji: "✨",
+            currency: .cad,
+            themeAccent: .royalPurple,
+            includeStarterCategories: true
+        )
+        let cat = store.categories.first!
+        store.addTransaction(AppTransaction(title: "Bookstore", amount: 28.0, type: .expense, categoryId: cat.id))
+        store.addIncomeSource(IncomeSource(name: "Paycheck", amount: 1200.0))
+        store.addBill(MonthlyBill(name: "Internet", amount: 60.0, dayOfMonth: 10))
+        store.addDebt(DebtItem(name: "Loan", monthlyPayment: 100.0, totalBalance: 500.0))
+        store.addSavingsGoal(SavingsGoal(name: "Reserve", targetAmount: 1000.0, currentAmount: 100.0))
+        store.addCard(WalletCard(nickname: "Debit", issuer: "Maple Bank", network: .interacDebit, last4: "1234", isCredit: false, creditLimit: 0, currentBalance: 400.0))
+
+        store.deleteAccount(id: profile.id)
+
+        #expect(store.profiles.isEmpty)
+        #expect(store.activeProfileId == nil)
+        #expect(store.activeProfile == nil)
+        #expect(store.isSignedIn == false)
+        #expect(store.categories.isEmpty)
+        #expect(store.transactions.isEmpty)
+        #expect(store.incomeSources.isEmpty)
+        #expect(store.monthlyBills.isEmpty)
+        #expect(store.debts.isEmpty)
+        #expect(store.savingsGoals.isEmpty)
+        #expect(store.cards.isEmpty)
+
+        // Sync packet containing the deleted profile ID must never resurrect it
+        let stalePacket = H2CrossDeviceSyncPacket(
+            profiles: [profile],
+            bundles: [AccountLedgerBundle(accountId: profile.id, categories: [cat], transactions: [], monthlyBills: [], incomeSources: [], debts: [], savingsGoals: [], cards: [], bankConnections: [], familyMembers: [], billSplits: [], manualAssetsBalance: 0, netWorthHistory: [], updatedAt: Date())],
+            activeAccountId: profile.id,
+            lastSyncedAt: Date(),
+            sourceDeviceName: "Test Device"
+        )
+        store.mergeRemoteSyncPacket(stalePacket)
+        #expect(store.profiles.isEmpty)
+        #expect(db.fetchProfiles().isEmpty)
+
+        // Relaunch stays cleanly empty without resurrecting anything
+        let relaunched = AppDataStore(database: db, defaults: defaults, enableExternalSyncEffects: false)
+        #expect(relaunched.profiles.isEmpty)
+        #expect(relaunched.activeProfileId == nil)
+        #expect(relaunched.isSignedIn == false)
+    }
+
+    @Test func resetActionsNeverRestorePersonalDataAndYieldZeroLimits() {
+        let (store, suiteName) = makeCleanStore()
+        defer { cleanupTestSuite(suiteName) }
+
+        store.addTransaction(AppTransaction(title: "Cedar Coffee", amount: 6.50, type: .expense, categoryId: store.categories.first!.id))
+        store.addCard(WalletCard(nickname: "Test Card", issuer: "Maple Bank", network: .visa, last4: "2211", isCredit: true, creditLimit: 1000, currentBalance: 200))
+        store.addFamilyMember(FamilyMember(name: "Sam", role: .spouse, monthlyAllowance: 300, spentThisMonth: 50))
+        store.manualAssetsBalance = 5000.0
+
+        store.resetToFresh()
+
+        #expect(store.transactions.isEmpty)
+        #expect(store.monthlyBills.isEmpty)
+        #expect(store.incomeSources.isEmpty)
+        #expect(store.debts.isEmpty)
+        #expect(store.savingsGoals.isEmpty)
+        #expect(store.cards.isEmpty)
+        #expect(store.familyMembers.isEmpty)
+        #expect(store.billSplits.isEmpty)
+        #expect(store.bankConnections.isEmpty)
+        #expect(store.manualAssetsBalance == 0)
+        #expect(store.planProjectedSavings == 0)
+        #expect(store.totalBudgetLimit == 0)
+        #expect(!store.categories.isEmpty)
+        #expect(store.categories.allSatisfy { $0.budgetLimit == 0 })
     }
 
     // MARK: - Models & Backward Compatibility Tests
@@ -46,7 +345,7 @@ struct BudgetAppCoreTests {
         let txJSON = """
         {
             "id": "\(txId.uuidString)",
-            "title": "Tim Hortons",
+            "title": "Cedar Coffee",
             "amount": 5.25,
             "type": "Expense",
             "categoryId": "\(catId.uuidString)",
@@ -93,11 +392,11 @@ struct BudgetAppCoreTests {
     // MARK: - AppDataStore Aggregations & Simulators
 
     @Test func planAggregationsAndLiveCashflow() {
-        let (store, backup) = makeCleanStore()
-        defer { restoreStore(store, backup: backup) }
+        let (store, suiteName) = makeCleanStore()
+        defer { cleanupTestSuite(suiteName) }
 
         #expect(store.planTotalIncome == 4000.0)
-        #expect(store.planTotalDebt == 1250.0)
+        #expect(store.planTotalDebt == 400.0)
         #expect(store.monthlySubscriptionTotal > 0)
         #expect(store.annualizedSubscriptionCost == store.monthlySubscriptionTotal * 12.0)
 
@@ -114,8 +413,8 @@ struct BudgetAppCoreTests {
     }
 
     @Test func affordabilityCheckEvaluatesLimits() {
-        let (store, backup) = makeCleanStore()
-        defer { restoreStore(store, backup: backup) }
+        let (store, suiteName) = makeCleanStore()
+        defer { cleanupTestSuite(suiteName) }
 
         let foodCat = store.categories.first { $0.name.contains("Food") }!
         let smallPurchase = store.affordabilityCheck(amount: 15, categoryId: foodCat.id)
@@ -126,8 +425,8 @@ struct BudgetAppCoreTests {
     }
 
     @Test func debtPayoffSimulatorReducesTimeAndInterestWithExtraPayment() {
-        let (store, backup) = makeCleanStore()
-        defer { restoreStore(store, backup: backup) }
+        let (store, suiteName) = makeCleanStore()
+        defer { cleanupTestSuite(suiteName) }
 
         store.debts = [
             DebtItem(name: "High APR Card", monthlyPayment: 100, totalBalance: 3000, interestRateAPR: 22.0),
@@ -148,8 +447,8 @@ struct BudgetAppCoreTests {
     // MARK: - Export, Backup & Deep Links
 
     @Test func csvExportEscapingAndJSONBackupRoundTrip() throws {
-        let (store, backup) = makeCleanStore()
-        defer { restoreStore(store, backup: backup) }
+        let (store, suiteName) = makeCleanStore()
+        defer { cleanupTestSuite(suiteName) }
 
         let cat = store.categories.first!
         store.addTransaction(
@@ -179,8 +478,8 @@ struct BudgetAppCoreTests {
     }
 
     @Test func urlDeepLinkRoutingMapsAllTabsAndAddPrompt() throws {
-        let (store, backup) = makeCleanStore()
-        defer { restoreStore(store, backup: backup) }
+        let (store, suiteName) = makeCleanStore()
+        defer { cleanupTestSuite(suiteName) }
 
         store.handleIncomingURL(try #require(URL(string: "budgetapp://tab/budgets")))
         #expect(store.requestedTabIndex == 3)
@@ -194,10 +493,10 @@ struct BudgetAppCoreTests {
         store.handleIncomingURL(try #require(URL(string: "budgetapp://ai-coach")))
         #expect(store.shouldOpenAICoach == true)
 
-        store.handleIncomingURL(try #require(URL(string: "budgetapp://add?amount=12.50&title=Tim%20Hortons&location=Oakville")))
+        store.handleIncomingURL(try #require(URL(string: "budgetapp://add?amount=12.50&title=Cedar%20Coffee&location=Oakville")))
         let pending = try #require(store.pendingIncomingTransaction)
         #expect(pending.amount == 12.50)
-        #expect(pending.title == "Tim Hortons")
+        #expect(pending.title == "Cedar Coffee")
         #expect(pending.locationName == "Oakville")
         #expect(pending.paymentMethod == .applePay)
     }
@@ -237,8 +536,13 @@ struct BudgetAppCoreTests {
     // MARK: - Bidirectional Widget Queue Reconciliation
 
     @Test func widgetActionQueueUpdatesSnapshotAndReconcilesIntoStore() throws {
-        let (store, backup) = makeCleanStore()
-        defer { restoreStore(store, backup: backup) }
+        let prevCode = BudgetSharedBridge.activeCurrencyCode()
+        let prevLocale = BudgetSharedBridge.activeLocaleIdentifier()
+        let (store, suiteName) = makeCleanStore(enableExternalSyncEffects: true)
+        defer {
+            BudgetSharedBridge.setActiveCurrency(code: prevCode, localeIdentifier: prevLocale)
+            cleanupTestSuite(suiteName, clearBridge: true)
+        }
 
         let bill = try #require(store.monthlyBills.first(where: { !$0.isPaidThisMonth }))
         let goal = try #require(store.savingsGoals.first)
@@ -268,13 +572,12 @@ struct BudgetAppCoreTests {
     // MARK: - Multi-Account Auth, Cards, Family Splits, Geo & Cross-Device Sync
 
     @Test func multiAccountAuthenticationAndFreshIsolation() throws {
-        let store = AppDataStore()
-        let ownerProfile = try #require(store.profiles.first(where: { $0.role == .owner }))
-        defer {
-            store.quickSignIn(profile: ownerProfile)
-        }
+        let (store, suiteName) = makeCleanStore()
+        defer { cleanupTestSuite(suiteName) }
 
-        // Fresh user created with isolated settings and zero inherited owner bills/debts
+        let primaryProfile = try #require(store.activeProfile)
+
+        // Fresh user created with isolated settings and zero inherited bills/debts
         let fresh = store.createFreshAccount(
             displayName: "Alex Test",
             username: "alextest",
@@ -286,16 +589,17 @@ struct BudgetAppCoreTests {
             themeAccent: .amethystNeon,
             includeStarterCategories: true
         )
-        defer {
-            store.deleteAccount(id: fresh.id)
-        }
 
         #expect(store.activeProfile?.id == fresh.id)
         #expect(store.activeProfile?.currency == .usd)
         #expect(store.activeLocaleIdentifier == "en_US")
         #expect(store.monthlyBills.isEmpty)
         #expect(store.debts.isEmpty)
+        #expect(store.incomeSources.isEmpty)
+        #expect(store.cards.isEmpty)
+        #expect(store.savingsGoals.isEmpty)
         #expect(!store.categories.isEmpty)
+        #expect(store.categories.allSatisfy { $0.budgetLimit == 0 })
 
         // Password verification
         #expect(fresh.verifyPassword("VaultPassword123") == true)
@@ -303,19 +607,19 @@ struct BudgetAppCoreTests {
         #expect(store.signIn(usernameOrEmail: "alextest", password: "WrongPass") == false)
         #expect(store.signIn(usernameOrEmail: "alex@example.com", password: "VaultPassword123") == true)
 
-        // Owner retains seeded Excel blueprint
-        store.quickSignIn(profile: ownerProfile)
+        // Primary profile retains its own saved plan independently
+        store.quickSignIn(profile: primaryProfile)
         #expect(store.planTotalIncome == 4000.0)
-        #expect(store.planTotalDebt == 1250.0)
+        #expect(store.planTotalDebt == 400.0)
     }
 
     @Test func walletCardBalancesUpdateAcrossTransactions() throws {
-        let (store, backup) = makeCleanStore()
-        defer { restoreStore(store, backup: backup) }
+        let (store, suiteName) = makeCleanStore()
+        defer { cleanupTestSuite(suiteName) }
 
         let creditCard = WalletCard(
-            nickname: "Test Royal Visa",
-            issuer: "RBC",
+            nickname: "Test Rewards Visa",
+            issuer: "Maple Bank",
             network: .visa,
             last4: "4242",
             isCredit: true,
@@ -324,7 +628,7 @@ struct BudgetAppCoreTests {
         )
         let debitCard = WalletCard(
             nickname: "Test Checking",
-            issuer: "TD",
+            issuer: "North Credit",
             network: .interacDebit,
             last4: "8899",
             isCredit: false,
@@ -362,8 +666,8 @@ struct BudgetAppCoreTests {
     }
 
     @Test func familySharingBillSplitsAndSettlement() throws {
-        let (store, backup) = makeCleanStore()
-        defer { restoreStore(store, backup: backup) }
+        let (store, suiteName) = makeCleanStore()
+        defer { cleanupTestSuite(suiteName) }
 
         let member = FamilyMember(name: "Sam", role: .spouse, monthlyAllowance: 500, spentThisMonth: 100)
         store.addFamilyMember(member)
@@ -385,11 +689,11 @@ struct BudgetAppCoreTests {
     }
 
     @Test func locationGeotaggingAndNetWorthCalculation() throws {
-        let (store, backup) = makeCleanStore()
-        defer { restoreStore(store, backup: backup) }
+        let (store, suiteName) = makeCleanStore()
+        defer { cleanupTestSuite(suiteName) }
 
         let cat = try #require(store.categories.first)
-        let card = WalletCard(nickname: "Tap Visa", issuer: "RBC", network: .visa, last4: "7777", isCredit: true, creditLimit: 1000, currentBalance: 0)
+        let card = WalletCard(nickname: "Tap Visa", issuer: "Maple Bank", network: .visa, last4: "7777", isCredit: true, creditLimit: 1000, currentBalance: 0)
         store.addCard(card)
 
         store.addTransaction(
@@ -418,8 +722,8 @@ struct BudgetAppCoreTests {
     }
 
     @Test func crossDeviceSyncPacketMergeNewerWins() throws {
-        let (store, backup) = makeCleanStore()
-        defer { restoreStore(store, backup: backup) }
+        let (store, suiteName) = makeCleanStore()
+        defer { cleanupTestSuite(suiteName) }
 
         let packet = store.buildSyncPacket()
         var remotePacket = packet
@@ -447,10 +751,14 @@ struct BudgetAppCoreTests {
     }
 
     @Test func pinnedAndDynamicWorldCurrencySwitching() {
-        let (store, backup) = makeCleanStore()
+        let prevCode = BudgetSharedBridge.activeCurrencyCode()
+        let prevLocale = BudgetSharedBridge.activeLocaleIdentifier()
+        let prevConfigLocale = ActiveCurrencyConfig.localeIdentifier
+        let (store, suiteName) = makeCleanStore(enableExternalSyncEffects: true)
         defer {
-            store.updateActiveProfileSettings(currency: .cad)
-            restoreStore(store, backup: backup)
+            ActiveCurrencyConfig.localeIdentifier = prevConfigLocale
+            BudgetSharedBridge.setActiveCurrency(code: prevCode, localeIdentifier: prevLocale)
+            cleanupTestSuite(suiteName, clearBridge: true)
         }
 
         // Verify USD, CAD, and OMR are pinned first in exact order & full ISO catalog is loaded
@@ -475,8 +783,8 @@ struct BudgetAppCoreTests {
     }
 
     @Test func bankConnectionsRichCSVAndOFXStatementImportDeduplication() throws {
-        let (store, backup) = makeCleanStore()
-        defer { restoreStore(store, backup: backup) }
+        let (store, suiteName) = makeCleanStore()
+        defer { cleanupTestSuite(suiteName) }
 
         let bank = BankConnection(
             institutionName: "Bank Muscat",
@@ -544,8 +852,8 @@ struct BudgetAppCoreTests {
     }
 
     @Test func businessRolesPermissionsExpenseClaimsAndClientInvoicesWorkflow() throws {
-        let (store, backup) = makeCleanStore()
-        defer { restoreStore(store, backup: backup) }
+        let (store, suiteName) = makeCleanStore()
+        defer { cleanupTestSuite(suiteName) }
 
         // Verify Business Role permissions & defaults
         #expect(AccountRole.boss.canApproveExpenses == true)
@@ -644,8 +952,8 @@ struct BudgetAppCoreTests {
         let legacyProfileJSON = """
         {
           "id": "11111111-1111-1111-1111-111111111111",
-          "displayName": "Hisham",
-          "username": "hisham",
+          "displayName": "Jordan",
+          "username": "jordan",
           "email": "",
           "passwordHash": "1234",
           "role": "Owner",
@@ -654,7 +962,7 @@ struct BudgetAppCoreTests {
           "themeAccent": "Royal Purple",
           "biometricsEnabled": false,
           "privacyModeDefault": false,
-          "isSeededWithBlueprint": true,
+          "isSeededWithBlueprint": false,
           "createdAt": "2026-01-01T00:00:00Z"
         }
         """
@@ -666,10 +974,14 @@ struct BudgetAppCoreTests {
     }
 
     @Test func currencySwitchingConvertsAllMonetaryAmounts() throws {
-        let (store, backup) = makeCleanStore()
+        let prevCode = BudgetSharedBridge.activeCurrencyCode()
+        let prevLocale = BudgetSharedBridge.activeLocaleIdentifier()
+        let prevConfigLocale = ActiveCurrencyConfig.localeIdentifier
+        let (store, suiteName) = makeCleanStore(enableExternalSyncEffects: true, seedSamplePlan: false)
         defer {
-            store.updateActiveProfileSettings(currency: .cad)
-            restoreStore(store, backup: backup)
+            ActiveCurrencyConfig.localeIdentifier = prevConfigLocale
+            BudgetSharedBridge.setActiveCurrency(code: prevCode, localeIdentifier: prevLocale)
+            cleanupTestSuite(suiteName, clearBridge: true)
         }
 
         store.updateActiveProfileSettings(currency: .cad)
@@ -679,9 +991,9 @@ struct BudgetAppCoreTests {
         let bill = MonthlyBill(name: "Test Rent", amount: 1000.0, dayOfMonth: 1, reimbursement: 100.0, group: "Shelter")
         let income = IncomeSource(name: "Test Salary", amount: 4000.0)
         let debt = DebtItem(name: "Test Line of Credit", monthlyPayment: 200.0, totalBalance: 2000.0)
-        let goal = SavingsGoal(name: "Test Emergency Fund", targetAmount: 5000.0, currentAmount: 500.0)
-        let card = WalletCard(nickname: "Test Visa", issuer: "RBC", network: .visa, last4: "9999", isCredit: true, creditLimit: 3000.0, currentBalance: 600.0)
-        let bank = BankConnection(institutionName: "RBC", accountNickname: "Checking", accountType: .checking, accountMask: "1234", provider: .openBanking, currencyCode: "CAD", currentBalance: 1500.0, availableBalance: 1450.0)
+        let goal = SavingsGoal(name: "Test Savings Goal", targetAmount: 5000.0, currentAmount: 500.0)
+        let card = WalletCard(nickname: "Test Visa", issuer: "Maple Bank", network: .visa, last4: "9999", isCredit: true, creditLimit: 3000.0, currentBalance: 600.0)
+        let bank = BankConnection(institutionName: "Maple Bank", accountNickname: "Checking", accountType: .checking, accountMask: "1234", provider: .openBanking, currencyCode: "CAD", currentBalance: 1500.0, availableBalance: 1450.0)
         let fam = FamilyMember(name: "Alex", role: .kid, monthlyAllowance: 250.0, spentThisMonth: 50.0)
         let split = SharedBillSplit(title: "Dinner", totalAmount: 120.0, shares: [BillSplitShare(memberName: "Alex", shareAmount: 60.0)])
         let bizMember = BusinessTeamMember(name: "Nadia", role: .employee, monthlySpendLimit: 1000.0, spentThisMonth: 100.0)

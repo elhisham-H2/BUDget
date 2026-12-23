@@ -299,7 +299,7 @@ struct ContentView: View {
         Task {
             let outcome = await NotificationAndSecurityService.authenticateDetailed(reason: "Unlock BUDget")
             isAuthenticatingBiometrics = false
-            h2ContentAuthLogger.notice("attemptBiometricUnlock result succeeded=\(outcome.succeeded) msg=\(outcome.failureMessage ?? "nil", privacy: .public)")
+            h2ContentAuthLogger.notice("attemptBiometricUnlock result succeeded=\(outcome.succeeded) msg=\(outcome.failureMessage ?? "nil", privacy: .private)")
             if outcome.succeeded {
                 biometricErrorMessage = nil
                 isUnlocked = true

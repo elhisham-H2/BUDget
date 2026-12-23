@@ -169,7 +169,7 @@ enum BankFeedService {
             SampleItem(title: "Salary Credit / Transfer", descriptor: "ACH CREDIT PAYROLL WAGE TRANSFER OMN", amount: 450.000, isIncome: true, mcc: "8999 • Direct Deposit", status: "Posted", daysAgo: 2.0, method: .eTransfer, location: "Muscat, Oman")
         ] : [
             SampleItem(title: "Loblaws Market", descriptor: "POS DEB LOBLAWS #1042 OAKVILLE ON", amount: 64.35, isIncome: false, mcc: "5411 • Supermarkets & Grocery", status: "Posted", daysAgo: 0.2, method: .debit, location: "Oakville, ON"),
-            SampleItem(title: "Tim Hortons", descriptor: "VISA DEBIT TIM HORTONS #4491 QPS", amount: 6.85, isIncome: false, mcc: "5814 • Coffee & Quick Service", status: "Pending", daysAgo: 0.05, method: .debit, location: "Oakville, ON"),
+            SampleItem(title: "Morning Brew Cafe", descriptor: "VISA DEBIT MORNING BREW CAFE #1024", amount: 6.85, isIncome: false, mcc: "5814 • Coffee & Quick Service", status: "Pending", daysAgo: 0.05, method: .debit, location: "Oakville, ON"),
             SampleItem(title: "Hydro One Utility", descriptor: "PAD AUTOPAY HYDRO ONE NETWORKS BILL", amount: 112.40, isIncome: false, mcc: "4900 • Electric & Utilities", status: "Posted", daysAgo: 1.4, method: .eTransfer, location: "Ontario, Canada"),
             SampleItem(title: "Direct Deposit Payroll", descriptor: "EFT CREDIT PAYROLL DEPOSIT #9041", amount: 950.00, isIncome: true, mcc: "8999 • Direct Deposit", status: "Posted", daysAgo: 2.0, method: .eTransfer, location: "Toronto, ON")
         ]

@@ -1,6 +1,6 @@
 # BUDget — with Financial Buddy H² 👑💜
 
-**BUDget** is an Obsidian Black & Royal Purple multi-platform personal wealth, family budgeting, and financial companion suite starring **H² — Your Financial Buddy**, built with **SwiftUI**, **Liquid Glass**, **SwiftData SQLite**, **WidgetKit**, **MapKit**, **CoreLocation**, **WatchConnectivity**, **Network (Bonjour P2P)**, and **Apple Intelligence / VisionKit**.
+**BUDget** is an Obsidian Black & Royal Purple multi-platform personal wealth, family budgeting, and financial companion suite starring **H² — Your Financial Buddy**, built with **SwiftUI**, **Liquid Glass**, **SwiftData SQLite**, **WidgetKit**, **MapKit**, **CoreLocation**, **WatchConnectivity**, **Cloud Sync**, and **Apple Intelligence / VisionKit**.
 
 ---
 
@@ -10,9 +10,9 @@
 | :--- | :--- | :--- |
 | **iPhone (`iOS`)** | `BudgetApp` + `BudgetWidgetsExtension` | Labeled 5-tab Liquid Glass navigation (**Home, Plan, Activity, Wallet, Wealth**), streamlined Home dashboard with workspace switcher & expandable insights, Live Dynamic Island Pulse HUD, Wallet cards & Direct Bank/Statement imports, Live GPS Spending Map, Calendar, Family Splits, Business Ops, Receipt Scanner, Buddy H² AI Coach & Control Center Controls |
 | **iPad (`iPadOS`)** | `BudgetApp` | Adaptive `.sidebarAdaptable` multi-column Liquid Glass interface, full-screen charts & interactive widgets |
-| **Mac (`macOS`)** | `BudgetApp` + `BudgetWidgetsExtension` | Desktop sidebar navigation, Clipboard copy helpers, desktop widgets, Wi-Fi Bonjour LAN sync & full SQLite vault |
+| **Mac (`macOS`)** | `BudgetApp` + `BudgetWidgetsExtension` | Desktop sidebar navigation, Clipboard copy helpers, desktop widgets, iCloud sync & full SQLite vault |
 | **Apple Watch (`watchOS`)** | `BudgetWatch Watch App` | Safe-to-Spend Gauge, account switcher, 1-tap Apple Pay quick expense tiles, Digital Crown custom logger, Wallet card viewer & WatchConnectivity sync (including OMR `﷼` 3-decimal support) |
-| **Apple TV (`tvOS`)** | `BudgetTV` | Siri Remote focus-navigable Living Room Wealth Board (Buddy H²), 7-day Charts velocity, interactive bill toggles, Family splits & Bonjour LAN sync |
+| **Apple TV (`tvOS`)** | `BudgetTV` | Siri Remote focus-navigable Living Room Wealth Board (Buddy H²), 7-day Charts velocity, interactive bill toggles, Family splits & iCloud KVS sync |
 | **Apple Vision Pro (`visionOS`)** | `BudgetApp` | Spatial Obsidian Royal Glass experience (`xros` / `xrsimulator`) |
 
 ---
@@ -20,9 +20,8 @@
 ## Key Features
 
 ### 1. Multi-Account Auth, Workspaces & Dynamic Theme / Languages
+- **First-Run Onboarding & Isolated Vaults**: Fresh installs open directly to the **Create Account** welcome experience with zero pre-loaded personal data. Every new account starts with a clean ledger and `$0`-limit optional starter categories, `CryptoKit` SHA-256 salted password hashes, custom accents (`Royal Purple`, `Amethyst Glow`, `Midnight Violet`, `Obsidian Emerald`), billing cycle start day, and per-account SwiftData SQLite storage (`BudgetDatabase`).
 - **3 Workspace Modes (`Personal`, `Family`, `Business`)**: Switch seamlessly from the Home header pill or **Settings → Quick Preferences**, and Plan automatically aligns to your active workspace.
-- **Owner Account (`@hisham`)**: Automatically preserves and migrates the complete Excel Blueprint (income, Shelter, Subscriptions, Debts, Savings Goals, and Starter Wallet Cards).
-- **Fresh Isolated Vaults**: Register isolated accounts with `CryptoKit` SHA-256 salted password hashes, custom accents (`Royal Purple`, `Amethyst Glow`, `Midnight Violet`, `Obsidian Emerald`), billing cycle start day, and per-account SwiftData SQLite storage (`BudgetDatabase`).
 - **Dynamic Appearance (`Auto (System)`, `Light`, `Dark`)**: Automatically follows your iPhone's iOS Light/Dark setting by default or lets you pin Light/Dark mode across all views and modal sheets (`Theme.swift`).
 - **Bilingual English & Arabic (`العربية` + Live RTL)**: Switch live between English (`en`, LTR) and Arabic (`ar`, full Right-to-Left layout) in **Settings → Quick Preferences** (`LocalizationService.swift`).
 - **Pinned & Complete ISO-4127 World Currencies with Live CAD FX Conversion**: Instant 1-tap bar for **`🇺🇸 USD`**, **`🇨🇦 CAD`**, and **`🇴🇲 OMR` (`﷼` with 3 decimal places)** plus searchable support for every world ISO-4217 currency. Anchored to live **CAD** exchange rates (`open.er-api.com/v6/latest/CAD` + CDN fallback) with a live CAD comparison strip (`1 CAD ↔ USD`, `1 CAD ↔ OMR`, and per-currency CAD comparison in the world picker), switching currency automatically converts all budgets, transactions, bills, income, debts, goals, wallet cards, bank balances, family splits, claims, and invoices across app, widgets, Watch, and TV.
@@ -46,7 +45,7 @@
   1. **Silent Auto-Log (`Shortcuts` Intent)**: Automatically logs every Apple Pay tap in the background with optional GPS tagging (`LogApplePayTransactionIntent`).
   2. **Deep-Link Confirmation Sheet**:
      ```text
-     budgetapp://add?amount=14.50&title=Tim%20Hortons&card=1234&autolocate=1
+     budgetapp://add?amount=14.50&title=Coffee%20Shop&card=1234&autolocate=1
      ```
      Opens a pre-filled sheet matching your card by last-4 digits and capturing GPS coordinates.
 - **Direct Bank Connections & Statement Parser (`BankFeedService.swift`)**:
@@ -66,16 +65,16 @@ All 4 Royal Obsidian widgets sync bidirectionally via App Group (`group.ca.sheri
 | **BUDget • H² Pulse** | Small, Medium, Large | Circular, Rectangular, Inline | Quick-log Coffee (`-$5`), Privacy Mode toggle |
 | **Category Budget Tracker** | Small, Medium | Circular Gauge, Rectangular, Inline | Configurable category + 1-tap quick spend (`budgetapp://tab/budgets`) |
 | **Upcoming Bills** | Small, Medium | Circular Due Day, Rectangular, Inline | 1-tap **Mark Paid** from Home Screen (`budgetapp://tab/plan`) |
-| **Savings Goals** | Small, Medium | Circular Progress, Rectangular, Inline | 1-tap **`+CA$25` Boost** to Emergency/Life Savings (`budgetapp://tab/insights`) |
+| **Savings Goals** | Small, Medium | Circular Progress, Rectangular, Inline | 1-tap **`+CA$25` Boost** to Savings Goals (`budgetapp://tab/insights`) |
 
 Plus **Dynamic Island / Lock Screen Live Activity** and **Control Center / Action Button** controls (`Log CA$5 Coffee`, `Add Transaction`, `H² Privacy Mode`).
 
 ### 8. Cross-Device Real-Time Sync
-Uses LZFSE-compressed `H2CrossDeviceSyncPacket` sync over four channels (`updatedAt` newer-wins conflict resolution):
+Uses LZFSE-compressed `H2CrossDeviceSyncPacket` sync over three active channels (`updatedAt` newer-wins conflict resolution):
 1. **Shared App Group Container** (`group.ca.sheridancollege.BudgetApp`)
 2. **iCloud Key-Value Store** (`NSUbiquitousKeyValueStore`)
 3. **Apple Watch** (`WatchConnectivity` `WCSession`)
-4. **Local Wi-Fi Bonjour Peer-to-Peer** (`Network` framework `_h2finance-sync._tcp` across iPhone, iPad, Mac & Apple TV)
+*(Local Wi-Fi Bonjour Peer-to-Peer discovery is currently disabled until authenticated device pairing is added.)*
 
 ---
 
@@ -93,7 +92,13 @@ Uses LZFSE-compressed `H2CrossDeviceSyncPacket` sync over four channels (`update
 
 ## Testing
 
-Unit tests are written with the modern Swift **Testing** framework (`import Testing`) in `BudgetAppTests/BudgetAppTests.swift` (**19/19 passing**):
+Unit tests are written with the modern Swift **Testing** framework (`import Testing`) in `BudgetAppTests/BudgetAppTests.swift` (**25 tests**):
+- Fresh install empty vault & Create Account onboarding state
+- Blank new account verification & `$0`-limit generic starter categories
+- Preserving existing saved SwiftData SQLite profiles & vaults unchanged
+- Selective legacy `UserDefaults` migration into a neutral `Primary Profile` without inventing missing fields
+- Deleting the last account clears `activeProfileId`, `isSignedIn`, and in-memory collections without resurrection
+- Reset actions (`resetToFresh()`) reset cleanly to `$0` categories and empty ledgers
 - Legacy JSON backward compatibility & Privacy Mode formatting
 - Live cashflow & affordability calculations
 - Debt Payoff Simulator (Avalanche vs. Snowball)

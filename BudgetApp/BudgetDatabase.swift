@@ -141,7 +141,7 @@ final class BudgetDatabase {
         return "Local UserDefaults Fallback"
     }
 
-    private init() {
+    init(inMemory: Bool = false) {
         let schema = Schema([
             SDUserProfile.self,
             SDAccountVault.self,
@@ -150,7 +150,10 @@ final class BudgetDatabase {
         ])
 
         do {
-            if let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: BudgetSharedConstants.appGroupID) {
+            if inMemory {
+                let config = ModelConfiguration("H2FinanceTest", schema: schema, isStoredInMemoryOnly: true)
+                self.container = try ModelContainer(for: schema, configurations: [config])
+            } else if let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: BudgetSharedConstants.appGroupID) {
                 let storeURL = groupURL.appendingPathComponent("H2FinanceDatabase.sqlite")
                 let config = ModelConfiguration("H2Finance", schema: schema, url: storeURL)
                 self.container = try ModelContainer(for: schema, configurations: [config])

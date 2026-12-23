@@ -90,6 +90,7 @@ enum H2L10n {
         "Hide Cards, Goals & Breakdown": "إخفاء البطاقات والأهداف والتحليل",
         "Quick Preferences": "الإعدادات السريعة",
         "Advanced Tools, Sync & Info": "أدوات متقدمة والمزامنة",
+        "Advanced Tools, Storage & Info": "أدوات متقدمة والتخزين",
 
         // Workspace Modes & Roles
         "Personal": "شخصي",
@@ -184,7 +185,10 @@ enum H2L10n {
         "Save": "حفظ",
         "Delete": "حذف",
         "Edit": "تعديل",
+        "Create Account": "إنشاء حساب",
         "Create Fresh Account": "إنشاء حساب جديد",
+        "Welcome to BUDget": "مرحباً بك في BUDget",
+        "Create a private account to track budgets, bills, cards, and goals. All financial data stays stored locally on your device.": "أنشئ حساباً خاصاً لتتبع الميزانيات والفواتير والبطاقات والأهداف. تبقى جميع بياناتك المالية محفوظة محلياً على جهازك.",
         "SAVED PROFILES": "الحسابات المحفوظة",
         "Sign In to Vault": "تسجيل الدخول للمحفظة",
         "Sign In with Username / Email": "الدخول باسم المستخدم / البريد",
@@ -196,8 +200,12 @@ enum H2L10n {
         "Use Optic ID": "استخدام بصمة العين",
         "Use Passcode": "استخدام رمز الدخول",
         "Switch Account": "تبديل الحساب",
+        "Delete Account": "حذف الحساب",
+        "Delete Account?": "حذف الحساب؟",
         "Auto-Tag GPS on Purchases": "تحديد الموقع تلقائياً للمشتريات",
-        "Bill Due Reminders": "تذكير بمواعيد الفواتير"
+        "Bill Due Reminders": "تذكير بمواعيد الفواتير",
+        "On-Device SQLite Storage • Widgets & Live Activities": "تخزين SQLite على الجهاز • الويدجت والأنشطة الحية",
+        "Local Storage & Widgets": "التخزين المحلي والويدجت"
     ]
 }
 

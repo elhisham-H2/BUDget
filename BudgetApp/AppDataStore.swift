@@ -144,39 +144,41 @@ final class AppDataStore: ObservableObject {
 
     @Published var appearanceMode: AppAppearanceMode = .auto {
         didSet {
-            UserDefaults.standard.set(appearanceMode.rawValue, forKey: appearanceModeKey)
+            defaults.set(appearanceMode.rawValue, forKey: appearanceModeKey)
         }
     }
 
     @Published var appLanguage: AppLanguage = .english {
         didSet {
             H2L10n.currentLanguage = appLanguage
-            UserDefaults.standard.set(appLanguage.rawValue, forKey: appLanguageKey)
+            defaults.set(appLanguage.rawValue, forKey: appLanguageKey)
         }
     }
 
     @Published var isPrivacyMode: Bool = false {
         didSet {
-            BudgetSharedBridge.setPrivacyModeEnabled(isPrivacyMode)
+            if enableExternalSyncEffects {
+                BudgetSharedBridge.setPrivacyModeEnabled(isPrivacyMode)
+            }
             syncExternalSurfaces()
         }
     }
 
     @Published var isBiometricLockEnabled: Bool = false {
         didSet {
-            UserDefaults.standard.set(isBiometricLockEnabled, forKey: biometricLockKey)
+            defaults.set(isBiometricLockEnabled, forKey: biometricLockKey)
         }
     }
 
     @Published var billNotificationsEnabled: Bool = false {
         didSet {
-            UserDefaults.standard.set(billNotificationsEnabled, forKey: billNotificationsKey)
+            defaults.set(billNotificationsEnabled, forKey: billNotificationsKey)
         }
     }
 
     @Published var autoLocationTagEnabled: Bool = true {
         didSet {
-            UserDefaults.standard.set(autoLocationTagEnabled, forKey: autoLocationKey)
+            defaults.set(autoLocationTagEnabled, forKey: autoLocationKey)
         }
     }
 
@@ -191,13 +193,14 @@ final class AppDataStore: ObservableObject {
     @Published var shouldOpenAICoach: Bool = false
     @Published var shouldOpenSettings: Bool = false
 
-    // Legacy UserDefaults Keys (Migrated cleanly into Hisham's Primary Account)
+    // Legacy UserDefaults Keys (Migrated once when genuine v2 data exists)
     private let categoriesKey = "app_saved_categories_v2"
     private let transactionsKey = "app_saved_transactions_v2"
     private let billsKey = "app_saved_bills_v2"
     private let incomeKey = "app_saved_income_v2"
     private let debtsKey = "app_saved_debts_v2"
     private let savingsKey = "app_saved_savings_v2"
+    private let legacyMigrationCompletedKey = "app_legacy_ud_migrated_v1"
     private let activeProfileStorageKey = "app_active_profile_id_v3"
     private let sessionSignedInKey = "app_active_session_signed_in_v3"
     private let biometricLockKey = "app_biometric_lock_v1"
@@ -205,24 +208,41 @@ final class AppDataStore: ObservableObject {
     private let autoLocationKey = "app_auto_location_v1"
     private let appearanceModeKey = "app_appearance_mode_v1"
     private let appLanguageKey = "app_language_v1"
+    private let deletedAccountIdsKey = "app_deleted_account_ids_v1"
 
-    private let database = BudgetDatabase.shared
+    private let database: BudgetDatabase
+    private let defaults: UserDefaults
+    private let enableExternalSyncEffects: Bool
     private var accountUpdatedAt: Date = Date()
     private var isHydrating = true
 
-    init() {
+    convenience init() {
+        self.init(database: .shared, defaults: .standard, enableExternalSyncEffects: true)
+    }
+
+    init(
+        database: BudgetDatabase,
+        defaults: UserDefaults = .standard,
+        enableExternalSyncEffects: Bool = true
+    ) {
+        self.database = database
+        self.defaults = defaults
+        self.enableExternalSyncEffects = enableExternalSyncEffects
         bootstrapAccountsAndDatabase()
         isHydrating = false
-        configureSyncCallbacks()
-        syncPendingWidgetActions()
+        if enableExternalSyncEffects {
+            configureSyncCallbacks()
+            syncPendingWidgetActions()
+        }
         syncExternalSurfaces()
-        refreshLiveActivityState()
+        if enableExternalSyncEffects {
+            refreshLiveActivityState()
+        }
     }
 
     // MARK: - Bootstrap, Migration & Multi-Account Persistence
 
     private func bootstrapAccountsAndDatabase() {
-        let defaults = UserDefaults.standard
         if let rawAppearance = defaults.string(forKey: appearanceModeKey),
            let mode = AppAppearanceMode(rawValue: rawAppearance) {
             appearanceMode = mode
@@ -237,7 +257,7 @@ final class AppDataStore: ObservableObject {
             appLanguage = .english
             H2L10n.currentLanguage = .english
         }
-        isPrivacyMode = BudgetSharedBridge.isPrivacyModeEnabled()
+        isPrivacyMode = enableExternalSyncEffects ? BudgetSharedBridge.isPrivacyModeEnabled() : false
         isBiometricLockEnabled = defaults.bool(forKey: biometricLockKey)
         billNotificationsEnabled = defaults.bool(forKey: billNotificationsKey)
         if defaults.object(forKey: autoLocationKey) != nil {
@@ -246,7 +266,10 @@ final class AppDataStore: ObservableObject {
 
         // 1. Pull profiles from SwiftData or Cross-Device Sync
         var loadedProfiles = database.fetchProfiles()
-        if loadedProfiles.isEmpty, let cloudPacket = CrossDeviceSyncService.shared.pullLatestPacketFromCloudOrGroup() {
+        if loadedProfiles.isEmpty,
+           enableExternalSyncEffects,
+           let cloudPacket = CrossDeviceSyncService.shared.pullLatestPacketFromCloudOrGroup(),
+           !cloudPacket.profiles.isEmpty {
             loadedProfiles = cloudPacket.profiles
             for p in cloudPacket.profiles {
                 database.saveProfile(p)
@@ -256,116 +279,121 @@ final class AppDataStore: ObservableObject {
             }
         }
 
-        // 2. Seed Hisham's primary owner account if none exist yet (preserving all existing app data!)
-        if loadedProfiles.isEmpty {
-            let hishamProfile = UserAccountProfile(
-                username: "hisham",
-                displayName: "Hisham Hisham",
-                email: "hisham@h2finance.ca",
-                passwordHash: "",
-                role: .owner,
-                avatarEmoji: "👑",
-                currency: .cad,
-                themeAccent: .royalPurple,
-                cycleStartDay: 1,
-                isSeededWithBlueprint: true
-            )
-            database.saveProfile(hishamProfile)
-            loadedProfiles = [hishamProfile]
-
-            let migratedBundle = buildMigratedOwnerBundle(for: hishamProfile.id)
-            database.saveBundle(migratedBundle)
+        // 2. Migrate genuine legacy v2 UserDefaults data once (never seed personal defaults)
+        if loadedProfiles.isEmpty, !defaults.bool(forKey: legacyMigrationCompletedKey) {
+            if let migrated = migrateLegacyUserDefaultsIfPresent() {
+                database.saveProfile(migrated.profile)
+                database.saveBundle(migrated.bundle)
+                loadedProfiles = [migrated.profile]
+            }
+            defaults.set(true, forKey: legacyMigrationCompletedKey)
         }
 
         self.profiles = loadedProfiles
 
-        let savedId = defaults.string(forKey: activeProfileStorageKey).flatMap(UUID.init(uuidString:))
-        let targetId = savedId.flatMap { id in loadedProfiles.first(where: { $0.id == id })?.id } ?? loadedProfiles.first?.id
-        self.activeProfileId = targetId
-        self.isSignedIn = defaults.bool(forKey: sessionSignedInKey)
+        if loadedProfiles.isEmpty {
+            self.activeProfileId = nil
+            self.isSignedIn = false
+            defaults.removeObject(forKey: activeProfileStorageKey)
+            defaults.set(false, forKey: sessionSignedInKey)
+            resetInMemoryCollectionsToEmpty()
+        } else {
+            let savedId = defaults.string(forKey: activeProfileStorageKey).flatMap(UUID.init(uuidString:))
+            let targetId = savedId.flatMap { id in loadedProfiles.first(where: { $0.id == id })?.id } ?? loadedProfiles.first?.id
+            self.activeProfileId = targetId
+            self.isSignedIn = defaults.bool(forKey: sessionSignedInKey)
 
-        if let targetId {
-            loadAccountBundle(for: targetId)
+            if let targetId {
+                loadAccountBundle(for: targetId)
+            }
         }
     }
 
-    private func buildMigratedOwnerBundle(for accountId: UUID) -> AccountLedgerBundle {
-        let defaults = UserDefaults.standard
+    private func migrateLegacyUserDefaultsIfPresent() -> (profile: UserAccountProfile, bundle: AccountLedgerBundle)? {
+        let cats = decodeLegacyArray(BudgetCategory.self, forKey: categoriesKey)
+        let txs = decodeLegacyArray(AppTransaction.self, forKey: transactionsKey)
+        let bills = decodeLegacyArray(MonthlyBill.self, forKey: billsKey)
+        let incomes = decodeLegacyArray(IncomeSource.self, forKey: incomeKey)
+        let debtItems = decodeLegacyArray(DebtItem.self, forKey: debtsKey)
+        let goals = decodeLegacyArray(SavingsGoal.self, forKey: savingsKey)
 
-        let cats: [BudgetCategory] = {
-            if let data = defaults.data(forKey: categoriesKey),
-               let decoded = try? JSONDecoder().decode([BudgetCategory].self, from: data),
-               !decoded.isEmpty {
-                return decoded
-            }
-            return defaultExcelCategories
-        }()
+        let hasAnyLegacyData = !(cats ?? []).isEmpty
+            || !(txs ?? []).isEmpty
+            || !(bills ?? []).isEmpty
+            || !(incomes ?? []).isEmpty
+            || !(debtItems ?? []).isEmpty
+            || !(goals ?? []).isEmpty
 
-        let txs: [AppTransaction] = {
-            if let data = defaults.data(forKey: transactionsKey),
-               let decoded = try? JSONDecoder().decode([AppTransaction].self, from: data) {
-                return decoded
-            }
-            return []
-        }()
+        guard hasAnyLegacyData else { return nil }
 
-        let bills: [MonthlyBill] = {
-            if let data = defaults.data(forKey: billsKey),
-               let decoded = try? JSONDecoder().decode([MonthlyBill].self, from: data),
-               !decoded.isEmpty {
-                return decoded
-            }
-            return defaultExcelBills
-        }()
+        let profile = UserAccountProfile(
+            username: "primary",
+            displayName: "Primary Profile",
+            email: "",
+            passwordHash: "",
+            role: .owner,
+            avatarEmoji: "💼",
+            currency: .cad,
+            themeAccent: .royalPurple,
+            cycleStartDay: 1,
+            isSeededWithBlueprint: false
+        )
 
-        let incomes: [IncomeSource] = {
-            if let data = defaults.data(forKey: incomeKey),
-               let decoded = try? JSONDecoder().decode([IncomeSource].self, from: data),
-               !decoded.isEmpty {
-                return decoded
-            }
-            return defaultExcelIncome
-        }()
-
-        let debtItems: [DebtItem] = {
-            if let data = defaults.data(forKey: debtsKey),
-               let decoded = try? JSONDecoder().decode([DebtItem].self, from: data),
-               !decoded.isEmpty {
-                return decoded
-            }
-            return defaultExcelDebts
-        }()
-
-        let goals: [SavingsGoal] = {
-            if let data = defaults.data(forKey: savingsKey),
-               let decoded = try? JSONDecoder().decode([SavingsGoal].self, from: data),
-               !decoded.isEmpty {
-                return decoded
-            }
-            return [
-                SavingsGoal(name: "Sample Goal 1", targetAmount: 100, currentAmount: 100, iconName: "shield.fill", colorHex: "A855F7"),
-                SavingsGoal(name: "Sample Goal 2", targetAmount: 100, currentAmount: 100, iconName: "star.fill", colorHex: "7C3AED")
-            ]
-        }()
-
-        return AccountLedgerBundle(
-            accountId: accountId,
-            categories: cats,
-            transactions: txs,
-            monthlyBills: bills,
-            incomeSources: incomes,
-            debts: debtItems,
-            savingsGoals: goals,
-            cards: defaultOwnerCards,
+        let bundle = AccountLedgerBundle(
+            accountId: profile.id,
+            categories: cats ?? [],
+            transactions: txs ?? [],
+            monthlyBills: bills ?? [],
+            incomeSources: incomes ?? [],
+            debts: debtItems ?? [],
+            savingsGoals: goals ?? [],
+            cards: [],
             bankConnections: [],
             familyMembers: [],
             billSplits: [],
             manualAssetsBalance: 0.0,
-            netWorthHistory: [
-                NetWorthSnapshot(date: Date(), totalAssets: 1000, totalLiabilities: 1000)
-            ],
+            netWorthHistory: [],
             updatedAt: Date()
         )
+
+        return (profile, bundle)
+    }
+
+    private func decodeLegacyArray<T: Decodable>(_ type: T.Type, forKey key: String) -> [T]? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode([T].self, from: data)
+    }
+
+    private func clearLegacyUserDefaultsKeys() {
+        for key in [categoriesKey, transactionsKey, billsKey, incomeKey, debtsKey, savingsKey] {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
+    private func resetInMemoryCollectionsToEmpty() {
+        let wasHydrating = isHydrating
+        isHydrating = true
+        defer { isHydrating = wasHydrating }
+
+        workspaceMode = .personal
+        categories = []
+        transactions = []
+        monthlyBills = []
+        incomeSources = []
+        debts = []
+        savingsGoals = []
+        cards = []
+        bankConnections = []
+        familyMembers = []
+        billSplits = []
+        businessMembers = []
+        expenseClaims = []
+        businessInvoices = []
+        businessTaxRatePercent = 5.0
+        manualAssetsBalance = 0.0
+        netWorthHistory = []
+        activeFamilyMemberView = nil
+        activeBusinessMemberView = nil
     }
 
     private func loadAccountBundle(for accountId: UUID) {
@@ -374,15 +402,16 @@ final class AppDataStore: ObservableObject {
 
         if let profile = profiles.first(where: { $0.id == accountId }) {
             ActiveCurrencyConfig.localeIdentifier = profile.currency.localeIdentifier
-            BudgetSharedBridge.setActiveCurrency(code: profile.currency.rawValue, localeIdentifier: profile.currency.localeIdentifier)
+            if enableExternalSyncEffects {
+                BudgetSharedBridge.setActiveCurrency(code: profile.currency.rawValue, localeIdentifier: profile.currency.localeIdentifier)
+            }
         }
 
         let bundle: AccountLedgerBundle
         if let stored = database.fetchBundle(for: accountId) {
             bundle = stored
         } else {
-            let isOwner = profiles.first(where: { $0.id == accountId })?.isSeededWithBlueprint ?? false
-            bundle = isOwner ? buildMigratedOwnerBundle(for: accountId) : makeFreshBundle(for: accountId, includeStarterCategories: true)
+            bundle = makeFreshBundle(for: accountId, includeStarterCategories: false)
             database.saveBundle(bundle)
         }
 
@@ -416,17 +445,17 @@ final class AppDataStore: ObservableObject {
             starterCategories = []
         } else if workspaceMode == .business {
             starterCategories = [
-                BudgetCategory(name: "Payroll & Contractors", budgetLimit: 100, colorHex: "0EA5E9", iconName: "person.3.fill", isEssential: true),
-                BudgetCategory(name: "Operations & Office", budgetLimit: 100, colorHex: "7C3AED", iconName: "building.2.fill", isEssential: true),
-                BudgetCategory(name: "Software & Cloud", budgetLimit: 100, colorHex: "A855F7", iconName: "cloud.fill", isEssential: false),
-                BudgetCategory(name: "Travel & Client Meetings", budgetLimit: 100, colorHex: "10B981", iconName: "airplane", isEssential: false)
+                BudgetCategory(name: "Payroll & Contractors", budgetLimit: 0, colorHex: "0EA5E9", iconName: "person.3.fill", isEssential: true),
+                BudgetCategory(name: "Operations & Office", budgetLimit: 0, colorHex: "7C3AED", iconName: "building.2.fill", isEssential: true),
+                BudgetCategory(name: "Software & Cloud", budgetLimit: 0, colorHex: "A855F7", iconName: "cloud.fill", isEssential: false),
+                BudgetCategory(name: "Travel & Client Meetings", budgetLimit: 0, colorHex: "10B981", iconName: "airplane", isEssential: false)
             ]
         } else {
             starterCategories = [
-                BudgetCategory(name: "Housing & Utilities", budgetLimit: 100, colorHex: "7C3AED", iconName: "house.fill", isEssential: true),
-                BudgetCategory(name: "Food & Groceries", budgetLimit: 100, colorHex: "10B981", iconName: "fork.knife", isEssential: true),
-                BudgetCategory(name: "Subscriptions", budgetLimit: 100, colorHex: "A855F7", iconName: "repeat.circle.fill", isEssential: false),
-                BudgetCategory(name: "Lifestyle & Fun", budgetLimit: 100, colorHex: "EC4899", iconName: "sparkles", isEssential: false)
+                BudgetCategory(name: "Housing & Utilities", budgetLimit: 0, colorHex: "7C3AED", iconName: "house.fill", isEssential: true),
+                BudgetCategory(name: "Food & Groceries", budgetLimit: 0, colorHex: "10B981", iconName: "fork.knife", isEssential: true),
+                BudgetCategory(name: "Subscriptions", budgetLimit: 0, colorHex: "A855F7", iconName: "repeat.circle.fill", isEssential: false),
+                BudgetCategory(name: "Lifestyle & Fun", budgetLimit: 0, colorHex: "EC4899", iconName: "sparkles", isEssential: false)
             ]
         }
 
@@ -438,12 +467,8 @@ final class AppDataStore: ObservableObject {
             monthlyBills: [],
             incomeSources: [],
             debts: [],
-            savingsGoals: [
-                SavingsGoal(name: workspaceMode == .business ? "Tax & Growth Reserve" : "Personal Savings", targetAmount: workspaceMode == .business ? 10000 : 1000, currentAmount: 0, iconName: "sparkles", colorHex: "A855F7")
-            ],
-            cards: [
-                WalletCard(nickname: workspaceMode == .business ? "Corporate Card" : "Apple Cash", issuer: workspaceMode == .business ? "Company Treasury" : "Apple", network: workspaceMode == .business ? .visa : .appleCash, last4: "0001", isCredit: false, creditLimit: 0, currentBalance: 0, apr: 0, cashbackPercent: 2.0, isApplePayLinked: true, colorStartHex: "7C3AED", colorEndHex: "1E0B38")
-            ],
+            savingsGoals: [],
+            cards: [],
             bankConnections: [],
             familyMembers: [],
             billSplits: [],
@@ -487,16 +512,6 @@ final class AppDataStore: ObservableObject {
         accountUpdatedAt = Date()
         guard let bundle = currentBundleSnapshot() else { return }
         database.saveBundle(bundle)
-
-        // Keep legacy UserDefaults mirrored when Hisham's primary account is active
-        if activeProfile?.isSeededWithBlueprint == true {
-            if let d = try? JSONEncoder().encode(categories) { UserDefaults.standard.set(d, forKey: categoriesKey) }
-            if let d = try? JSONEncoder().encode(transactions) { UserDefaults.standard.set(d, forKey: transactionsKey) }
-            if let d = try? JSONEncoder().encode(monthlyBills) { UserDefaults.standard.set(d, forKey: billsKey) }
-            if let d = try? JSONEncoder().encode(incomeSources) { UserDefaults.standard.set(d, forKey: incomeKey) }
-            if let d = try? JSONEncoder().encode(debts) { UserDefaults.standard.set(d, forKey: debtsKey) }
-            if let d = try? JSONEncoder().encode(savingsGoals) { UserDefaults.standard.set(d, forKey: savingsKey) }
-        }
 
         syncExternalSurfaces()
         broadcastCrossDeviceSync()
@@ -593,7 +608,9 @@ final class AppDataStore: ObservableObject {
             let previousCurrency = profiles[idx].currency
             profiles[idx].currency = currency
             ActiveCurrencyConfig.localeIdentifier = currency.localeIdentifier
-            BudgetSharedBridge.setActiveCurrency(code: currency.rawValue, localeIdentifier: currency.localeIdentifier)
+            if enableExternalSyncEffects {
+                BudgetSharedBridge.setActiveCurrency(code: currency.rawValue, localeIdentifier: currency.localeIdentifier)
+            }
             if currency != previousCurrency {
                 convertAllAmounts(from: previousCurrency, to: currency)
                 didConvertCurrency = true
@@ -765,14 +782,50 @@ final class AppDataStore: ObservableObject {
         activeFamilyMemberView = nil
         activeBusinessMemberView = nil
         isSignedIn = false
-        UserDefaults.standard.set(false, forKey: sessionSignedInKey)
+        defaults.set(false, forKey: sessionSignedInKey)
+    }
+
+    private var deletedAccountIDs: Set<UUID> {
+        let strings = defaults.stringArray(forKey: deletedAccountIdsKey) ?? []
+        return Set(strings.compactMap(UUID.init(uuidString:)))
+    }
+
+    private func markAccountDeleted(_ id: UUID) {
+        var ids = deletedAccountIDs
+        ids.insert(id)
+        defaults.set(ids.map(\.uuidString).sorted(), forKey: deletedAccountIdsKey)
     }
 
     func deleteAccount(id: UUID) {
+        let wasActive = (activeProfileId == id)
+        markAccountDeleted(id)
         profiles.removeAll { $0.id == id }
         database.deleteProfile(id: id)
-        if activeProfileId == id, let fallback = profiles.first {
-            activateProfile(fallback)
+        if let fallback = profiles.first {
+            if wasActive {
+                activateProfile(fallback)
+            } else {
+                broadcastCrossDeviceSync()
+            }
+        } else {
+            activeProfileId = nil
+            defaults.removeObject(forKey: activeProfileStorageKey)
+            defaults.set(true, forKey: legacyMigrationCompletedKey)
+            clearLegacyUserDefaultsKeys()
+            resetInMemoryCollectionsToEmpty()
+            signOut()
+            if enableExternalSyncEffects {
+                let shared = UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard
+                shared.removeObject(forKey: "h2_widget_pending_actions_v1")
+                shared.removeObject(forKey: "h2_widget_requested_route")
+                BudgetSharedBridge.clearSnapshot()
+                CrossDeviceSyncService.shared.clearSyncPacket()
+                Task {
+                    await NotificationAndSecurityService.clearBillReminders()
+                }
+                stopLiveActivity()
+                syncExternalSurfaces()
+            }
         }
     }
 
@@ -781,8 +834,8 @@ final class AppDataStore: ObservableObject {
         activeFamilyMemberView = nil
         activeBusinessMemberView = nil
         isSignedIn = true
-        UserDefaults.standard.set(profile.id.uuidString, forKey: activeProfileStorageKey)
-        UserDefaults.standard.set(true, forKey: sessionSignedInKey)
+        defaults.set(profile.id.uuidString, forKey: activeProfileStorageKey)
+        defaults.set(true, forKey: sessionSignedInKey)
         loadAccountBundle(for: profile.id)
         syncExternalSurfaces()
         broadcastCrossDeviceSync()
@@ -833,29 +886,39 @@ final class AppDataStore: ObservableObject {
     }
 
     func broadcastCrossDeviceSync() {
-        guard !isHydrating else { return }
+        guard !isHydrating, enableExternalSyncEffects else { return }
+        if profiles.isEmpty {
+            CrossDeviceSyncService.shared.clearSyncPacket()
+            return
+        }
         let packet = buildSyncPacket()
         CrossDeviceSyncService.shared.broadcastPacket(packet)
     }
 
     func pullRemoteSyncNow() {
+        guard enableExternalSyncEffects else { return }
         if let packet = CrossDeviceSyncService.shared.pullLatestPacketFromCloudOrGroup() {
             mergeRemoteSyncPacket(packet)
         }
     }
 
     func mergeRemoteSyncPacket(_ packet: H2CrossDeviceSyncPacket) {
+        let tombstones = deletedAccountIDs
+        let validProfiles = packet.profiles.filter { !tombstones.contains($0.id) }
+        let validBundles = packet.bundles.filter { !tombstones.contains($0.accountId) }
+        guard !validProfiles.isEmpty || !validBundles.isEmpty else { return }
+
         isHydrating = true
         defer { isHydrating = false }
 
-        for remoteProfile in packet.profiles {
+        for remoteProfile in validProfiles {
             if !profiles.contains(where: { $0.id == remoteProfile.id }) {
                 profiles.append(remoteProfile)
                 database.saveProfile(remoteProfile)
             }
         }
 
-        for remoteBundle in packet.bundles {
+        for remoteBundle in validBundles {
             let localUpdated = (remoteBundle.accountId == activeProfileId)
                 ? accountUpdatedAt
                 : (database.fetchBundle(for: remoteBundle.accountId)?.updatedAt ?? .distantPast)
@@ -887,66 +950,6 @@ final class AppDataStore: ObservableObject {
         syncExternalSurfaces()
     }
 
-    // MARK: - Default Excel Blueprint & Starter Wallet Data
-
-    var defaultExcelCategories: [BudgetCategory] {
-        [
-            BudgetCategory(name: "Shelter & Utilities", budgetLimit: 100, colorHex: "7C3AED", iconName: "house.fill", isEssential: true),
-            BudgetCategory(name: "Subscriptions & Bills", budgetLimit: 100, colorHex: "A855F7", iconName: "repeat.circle.fill", isEssential: false),
-            BudgetCategory(name: "Debt Payments", budgetLimit: 100, colorHex: "EF4444", iconName: "creditcard.fill", isEssential: true),
-            BudgetCategory(name: "Food & Dining", budgetLimit: 100, colorHex: "10B981", iconName: "fork.knife", isEssential: true),
-            BudgetCategory(name: "Random Expenses", budgetLimit: 100, colorHex: "F59E0B", iconName: "sparkles", isEssential: false)
-        ]
-    }
-
-    var defaultExcelIncome: [IncomeSource] {
-        [
-            IncomeSource(name: "Sample Income 1", amount: 100),
-            IncomeSource(name: "Sample Income 2", amount: 100)
-        ]
-    }
-
-    var defaultExcelBills: [MonthlyBill] {
-        [
-            MonthlyBill(name: "Sample Bill 1", amount: 100, dayOfMonth: 1, reimbursement: 0, group: "Shelter", iconName: "house.fill", colorHex: "7C3AED"),
-            MonthlyBill(name: "Sample Bill 2", amount: 100, dayOfMonth: 1, reimbursement: 0, group: "Shelter", iconName: "bolt.fill", colorHex: "F59E0B"),
-            MonthlyBill(name: "Sample Bill 3", amount: 100, dayOfMonth: 1, group: "Subscription", iconName: "laptopcomputer", colorHex: "6366F1"),
-            MonthlyBill(name: "Sample Bill 4", amount: 100, dayOfMonth: 1, group: "Subscription", iconName: "cart.fill", colorHex: "F59E0B"),
-            MonthlyBill(name: "Sample Bill 5", amount: 100, dayOfMonth: 1, group: "Subscription", iconName: "ipad", colorHex: "8B5CF6"),
-            MonthlyBill(name: "Sample Bill 6", amount: 100, dayOfMonth: 1, group: "Subscription", iconName: "tv.fill", colorHex: "E50914"),
-            MonthlyBill(name: "Sample Bill 7", amount: 100, dayOfMonth: 1, group: "Subscription", iconName: "play.tv.fill", colorHex: "00A8E1"),
-            MonthlyBill(name: "Sample Bill 8", amount: 100, dayOfMonth: 1, group: "Subscription", iconName: "play.rectangle.fill", colorHex: "EF4444"),
-            MonthlyBill(name: "Sample Bill 9", amount: 100, dayOfMonth: 1, reimbursement: 10, group: "Subscription", iconName: "antenna.radiowaves.left.and.right", colorHex: "F97316"),
-            MonthlyBill(name: "Sample Bill 10", amount: 100, dayOfMonth: 1, group: "Subscription", iconName: "camera.fill", colorHex: "EAB308"),
-            MonthlyBill(name: "Sample Bill 11", amount: 100, dayOfMonth: 1, reimbursement: 10, group: "Subscription", iconName: "paintbrush.fill", colorHex: "06B6D4"),
-            MonthlyBill(name: "Sample Bill 12", amount: 100, dayOfMonth: 1, group: "Subscription", iconName: "wifi", colorHex: "EF4444"),
-            MonthlyBill(name: "Sample Bill 13", amount: 100, dayOfMonth: 1, group: "Subscription", iconName: "figure.walk", colorHex: "8B5CF6"),
-            MonthlyBill(name: "Sample Bill 14", amount: 0.00, dayOfMonth: 1, group: "Subscription", iconName: "sparkles", colorHex: "10B981"),
-            MonthlyBill(name: "Sample Bill 15", amount: 0.00, dayOfMonth: 1, group: "Subscription", iconName: "film.fill", colorHex: "6366F1"),
-            MonthlyBill(name: "Sample Bill 16", amount: 100, dayOfMonth: 1, group: "Subscription", iconName: "iphone", colorHex: "A855F7"),
-            MonthlyBill(name: "Sample Bill 17", amount: 100, dayOfMonth: 1, reimbursement: 10, group: "Subscription", iconName: "music.note", colorHex: "22C55E")
-        ]
-    }
-
-    var defaultExcelDebts: [DebtItem] {
-        [
-            DebtItem(name: "Sample Loan 1", monthlyPayment: 100, totalBalance: 100, interestRateAPR: 10),
-            DebtItem(name: "Sample Loan 2", monthlyPayment: 100, totalBalance: 100, interestRateAPR: 0.0),
-            DebtItem(name: "Sample Loan 3", monthlyPayment: 100, totalBalance: 100, interestRateAPR: 10),
-            DebtItem(name: "Sample Loan 4", monthlyPayment: 100, totalBalance: 100, interestRateAPR: 10),
-            DebtItem(name: "Sample Loan 5", monthlyPayment: 100, totalBalance: 100, interestRateAPR: 0.0),
-            DebtItem(name: "Sample Loan 6", monthlyPayment: 0.00, totalBalance: 0.00, interestRateAPR: 0.0)
-        ]
-    }
-
-    var defaultOwnerCards: [WalletCard] {
-        [
-            WalletCard(nickname: "Sample Card 1", issuer: "Sample Bank", network: .visa, last4: "0000", isCredit: true, creditLimit: 100, currentBalance: 100, apr: 20.99, cashbackPercent: 2.0, isApplePayLinked: true, colorStartHex: "7C3AED", colorEndHex: "140726", dueDayOfMonth: 18),
-            WalletCard(nickname: "Sample Card 2", issuer: "Sample Bank", network: .appleCash, last4: "0000", isCredit: false, creditLimit: 0, currentBalance: 100, apr: 0, cashbackPercent: 2.0, isApplePayLinked: true, colorStartHex: "A855F7", colorEndHex: "0B0418", dueDayOfMonth: 1),
-            WalletCard(nickname: "Sample Card 3", issuer: "Sample Bank", network: .interacDebit, last4: "0000", isCredit: false, creditLimit: 0, currentBalance: 100, apr: 0, cashbackPercent: 0.5, isApplePayLinked: true, colorStartHex: "3B137D", colorEndHex: "05020B", dueDayOfMonth: 1)
-        ]
-    }
-
     // MARK: - Plan Aggregations
 
     var planTotalIncome: Double {
@@ -970,10 +973,9 @@ final class AppDataStore: ObservableObject {
     }
 
     var planMiscBudget: Double {
-        let misc = categories.filter {
+        categories.filter {
             $0.name.localizedCaseInsensitiveContains("Food") || $0.name.localizedCaseInsensitiveContains("Random")
         }.reduce(0) { $0 + $1.budgetLimit }
-        return misc > 0 ? misc : 300.00
     }
 
     var planProjectedSavings: Double {
@@ -1193,7 +1195,7 @@ final class AppDataStore: ObservableObject {
 
     func suggestedCategory(forTitle title: String) -> BudgetCategory? {
         let lower = title.lowercased()
-        if lower.contains("coffee") || lower.contains("tim") || lower.contains("starbucks") ||
+        if lower.contains("coffee") || lower.contains("cafe") || lower.contains("starbucks") ||
             lower.contains("uber") || lower.contains("food") || lower.contains("grocer") ||
             lower.contains("lunch") || lower.contains("dinner") || lower.contains("pizza") ||
             lower.contains("chipotle") || lower.contains("restaurant") {
@@ -1202,9 +1204,9 @@ final class AppDataStore: ObservableObject {
         if lower.contains("rent") || lower.contains("hydro") || lower.contains("util") || lower.contains("electric") {
             return categories.first { $0.name.localizedCaseInsensitiveContains("Shelter") || $0.name.localizedCaseInsensitiveContains("Housing") } ?? categories.first
         }
-        if lower.contains("netflix") || lower.contains("spotify") || lower.contains("apple") ||
-            lower.contains("rogers") || lower.contains("freedom") || lower.contains("youtube") ||
-            lower.contains("amazon") || lower.contains("canva") {
+        if lower.contains("streaming") || lower.contains("music") || lower.contains("internet") ||
+            lower.contains("mobile") || lower.contains("phone") || lower.contains("youtube") ||
+            lower.contains("amazon") || lower.contains("cloud") {
             return categories.first { $0.name.localizedCaseInsensitiveContains("Sub") } ?? categories.first
         }
         if lower.contains("visa") || lower.contains("loan") || lower.contains("debt") || lower.contains("credit") {
@@ -1973,35 +1975,39 @@ final class AppDataStore: ObservableObject {
 
     // MARK: - Reset, Export & Backup
 
-    func resetToExcelBlueprint() {
+    func resetToFresh(includeStarterCategories: Bool = true) {
+        guard let activeProfileId else {
+            resetInMemoryCollectionsToEmpty()
+            return
+        }
+        let currentWorkspace = activeProfile?.workspaceMode ?? workspaceMode
+        let fresh = makeFreshBundle(
+            for: activeProfileId,
+            includeStarterCategories: includeStarterCategories,
+            workspaceMode: currentWorkspace
+        )
+        isHydrating = true
         withAnimation {
-            categories = defaultExcelCategories
-            monthlyBills = defaultExcelBills
-            incomeSources = defaultExcelIncome
-            debts = defaultExcelDebts
-            cards = defaultOwnerCards
-            bankConnections = []
+            workspaceMode = fresh.workspaceMode
+            categories = fresh.categories
             transactions = []
+            monthlyBills = []
+            incomeSources = []
+            debts = []
+            savingsGoals = []
+            cards = []
+            bankConnections = []
+            familyMembers = []
             billSplits = []
+            businessMembers = []
+            expenseClaims = []
+            businessInvoices = []
+            businessTaxRatePercent = 5.0
+            manualAssetsBalance = 0.0
+            netWorthHistory = []
         }
-    }
-
-    func resetToFresh() {
-        if activeProfile?.isSeededWithBlueprint == true {
-            resetToExcelBlueprint()
-        } else if let activeProfileId {
-            let fresh = makeFreshBundle(for: activeProfileId, includeStarterCategories: true)
-            withAnimation {
-                categories = fresh.categories
-                monthlyBills = fresh.monthlyBills
-                incomeSources = fresh.incomeSources
-                debts = fresh.debts
-                cards = fresh.cards
-                bankConnections = []
-                transactions = []
-                billSplits = []
-            }
-        }
+        isHydrating = false
+        persistActiveAccountState()
     }
 
     func clearAllTransactions() {
@@ -2235,10 +2241,17 @@ final class AppDataStore: ObservableObject {
         guard !isHydrating else { return }
         if let currency = activeProfile?.currency {
             ActiveCurrencyConfig.localeIdentifier = currency.localeIdentifier
-            BudgetSharedBridge.setActiveCurrency(code: currency.rawValue, localeIdentifier: currency.localeIdentifier)
+            if enableExternalSyncEffects {
+                BudgetSharedBridge.setActiveCurrency(code: currency.rawValue, localeIdentifier: currency.localeIdentifier)
+            }
         }
-        let snapshot = buildWidgetSnapshot()
-        BudgetSharedBridge.saveSnapshot(snapshot)
+        guard enableExternalSyncEffects else { return }
+        if profiles.isEmpty || activeProfileId == nil {
+            BudgetSharedBridge.clearSnapshot()
+        } else {
+            let snapshot = buildWidgetSnapshot()
+            BudgetSharedBridge.saveSnapshot(snapshot)
+        }
 
         #if canImport(WidgetKit) && !os(tvOS)
         WidgetCenter.shared.reloadAllTimelines()
@@ -2381,7 +2394,7 @@ final class AppDataStore: ObservableObject {
             return
         }
 
-        // budgetapp://add?amount=12.50&title=Tim%20Hortons&location=Oakville&card=1234
+        // budgetapp://add?amount=12.50&title=Coffee%20Shop&location=Oakville&card=1234
         guard host == "add" || path == "/add" else { return }
 
         var amount: Double = 0.0

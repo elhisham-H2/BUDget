@@ -19,22 +19,71 @@ struct ContentView: View {
             .ignoresSafeArea()
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 36) {
-                    topHeaderBar
-                    heroKpiGrid
-                    velocityAndBillsRow
-                    walletCardsDeck
-                    if !(store.activeProfile?.role.isKidMode ?? false) {
-                        familyAndGoalsRow
+                if store.activeProfile == nil {
+                    emptyTVState
+                        .padding(.horizontal, 60)
+                        .padding(.vertical, 48)
+                } else {
+                    VStack(alignment: .leading, spacing: 36) {
+                        topHeaderBar
+                        heroKpiGrid
+                        velocityAndBillsRow
+                        walletCardsDeck
+                        if !(store.activeProfile?.role.isKidMode ?? false) {
+                            familyAndGoalsRow
+                        }
                     }
+                    .padding(.horizontal, 60)
+                    .padding(.vertical, 48)
                 }
-                .padding(.horizontal, 60)
-                .padding(.vertical, 48)
             }
         }
         .preferredColorScheme(.dark)
         .tint(accent.primary)
         .onAppear { store.pullRemoteSync() }
+    }
+
+    private var emptyTVState: some View {
+        VStack(spacing: 28) {
+            Image(systemName: "iphone.gen3")
+                .font(.system(size: 72, weight: .semibold))
+                .foregroundStyle(accent.highlight)
+
+            Text("BUDget • LIVING ROOM BOARD (BUDDY H²)")
+                .font(.system(size: 20, weight: .black, design: .rounded))
+                .foregroundStyle(accent.highlight)
+                .kerning(1.8)
+
+            Text("Set up BUDget on your iPhone")
+                .font(.system(size: 46, weight: .heavy, design: .rounded))
+                .foregroundStyle(.white)
+
+            Text("Create an account on your iPhone, iPad, or Mac and enable iCloud to view your live dashboard, bills, and goals here.")
+                .font(.system(size: 24, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 780)
+
+            Button {
+                store.pullRemoteSync()
+            } label: {
+                Label("Check iCloud Sync", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 22, weight: .bold, design: .rounded))
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 14)
+            }
+            .buttonStyle(.card)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(56)
+        .background(
+            RoundedRectangle(cornerRadius: 32, style: .continuous)
+                .fill(H2Theme.obsidianSurface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 32, style: .continuous)
+                        .stroke(accent.highlight.opacity(0.35), lineWidth: 1.5)
+                )
+        )
     }
 
     // MARK: - Header Bar
@@ -46,7 +95,7 @@ struct ContentView: View {
                     .font(.system(size: 18, weight: .black, design: .rounded))
                     .foregroundStyle(accent.highlight)
                     .kerning(1.8)
-                Text(store.syncStatus + (store.connectedPeers.isEmpty ? "" : " • Peers: \(store.connectedPeers.joined(separator: ", "))"))
+                Text(store.syncStatus)
                     .font(.system(size: 18, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
             }

@@ -125,6 +125,7 @@ struct QuickLogExpenseWidgetIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
+        guard BudgetSharedBridge.hasPersistedSnapshot() else { return .result() }
         let parsedId = categoryIdString.flatMap { UUID(uuidString: $0) }
         let action = WidgetPendingAction(
             kind: .logTransaction,

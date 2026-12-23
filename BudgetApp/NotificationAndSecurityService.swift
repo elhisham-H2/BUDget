@@ -117,7 +117,7 @@ enum NotificationAndSecurityService {
                 h2AuthLogger.notice("canEvaluatePolicy=false, no passcode set, allowing entry")
                 return BiometricAuthOutcome(succeeded: true, isCanceled: false, failureMessage: nil)
             }
-            h2AuthLogger.error("canEvaluatePolicy=false, denying entry. error=\(String(describing: authError), privacy: .public)")
+            h2AuthLogger.error("canEvaluatePolicy=false, denying entry. code=\(String(describing: unavailableCode?.rawValue), privacy: .public) error=\(String(describing: authError), privacy: .private)")
             return BiometricAuthOutcome(
                 succeeded: false,
                 isCanceled: false,
@@ -127,7 +127,7 @@ enum NotificationAndSecurityService {
         }
 
         let biometryName = biometryDisplayName()
-        h2AuthLogger.notice("evaluatePolicy starting biometry=\(biometryName, privacy: .public) reason=\(reason, privacy: .public)")
+        h2AuthLogger.notice("evaluatePolicy starting biometry=\(biometryName, privacy: .public) reason=\(reason, privacy: .private)")
         defer { context.invalidate() }
 
         return await withCheckedContinuation { continuation in
@@ -138,7 +138,7 @@ enum NotificationAndSecurityService {
                     outcome = BiometricAuthOutcome(succeeded: true, isCanceled: false, failureMessage: nil)
                 } else {
                     let laCode = (error as? LAError)?.code
-                    h2AuthLogger.error("evaluatePolicy failed laCode=\(String(describing: laCode?.rawValue), privacy: .public) desc=\(String(describing: error?.localizedDescription), privacy: .public)")
+                    h2AuthLogger.error("evaluatePolicy failed laCode=\(String(describing: laCode?.rawValue), privacy: .public) desc=\(String(describing: error?.localizedDescription), privacy: .private)")
                     switch laCode {
                     case .userCancel:
                         outcome = BiometricAuthOutcome(

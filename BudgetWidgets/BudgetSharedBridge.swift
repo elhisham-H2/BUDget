@@ -146,46 +146,82 @@ struct WidgetBudgetSnapshot: Codable, Sendable {
         return unpaid.sorted(by: { $0.dayOfMonth < $1.dayOfMonth }).first
     }
 
+    var hasActiveData: Bool {
+        totalBudgetLimit > 0
+            || totalIncome > 0
+            || totalExpense > 0
+            || planTotalIncome > 0
+            || planFixedBills > 0
+            || planTotalDebt > 0
+            || !categories.isEmpty
+            || !upcomingBills.isEmpty
+            || !savingsGoals.isEmpty
+            || !recentTransactions.isEmpty
+    }
+
+    static var empty: WidgetBudgetSnapshot {
+        WidgetBudgetSnapshot(
+            netBalance: 0,
+            totalIncome: 0,
+            totalExpense: 0,
+            totalBudgetLimit: 0,
+            planTotalIncome: 0,
+            planFixedBills: 0,
+            planTotalDebt: 0,
+            planProjectedSavings: 0,
+            todaySpend: 0,
+            safeToSpendToday: 0,
+            projectedMonthEndSpend: 0,
+            daysRemainingInMonth: 30,
+            categories: [],
+            upcomingBills: [],
+            savingsGoals: [],
+            recentTransactions: [],
+            dailySpendSeries: [],
+            lastUpdated: Date()
+        )
+    }
+
     static var placeholder: WidgetBudgetSnapshot {
         WidgetBudgetSnapshot(
-            netBalance: 1000,
-            totalIncome: 1000,
-            totalExpense: 1000,
-            totalBudgetLimit: 1000,
-            planTotalIncome: 1000,
-            planFixedBills: 1000,
-            planTotalDebt: 1000,
-            planProjectedSavings: 1000,
-            todaySpend: 18.50,
-            safeToSpendToday: 1000,
-            projectedMonthEndSpend: 1000,
-            daysRemainingInMonth: 10,
+            netBalance: 1200.00,
+            totalIncome: 3000.00,
+            totalExpense: 800.00,
+            totalBudgetLimit: 1800.00,
+            planTotalIncome: 3000.00,
+            planFixedBills: 1100.00,
+            planTotalDebt: 200.00,
+            planProjectedSavings: 500.00,
+            todaySpend: 15.00,
+            safeToSpendToday: 50.00,
+            projectedMonthEndSpend: 1500.00,
+            daysRemainingInMonth: 15,
             categories: [
-                WidgetCategorySnapshot(id: UUID(), name: "Shelter & Utilities", budgetLimit: 100, spent: 50, colorHex: "007AFF", iconName: "house.fill"),
-                WidgetCategorySnapshot(id: UUID(), name: "Food & Dining", budgetLimit: 100, spent: 50, colorHex: "34C759", iconName: "fork.knife"),
-                WidgetCategorySnapshot(id: UUID(), name: "Subscriptions & Bills", budgetLimit: 100, spent: 50, colorHex: "AF52DE", iconName: "repeat.circle.fill"),
-                WidgetCategorySnapshot(id: UUID(), name: "Random Expenses", budgetLimit: 100, spent: 50, colorHex: "FF9500", iconName: "sparkles")
+                WidgetCategorySnapshot(id: UUID(), name: "Housing & Utilities", budgetLimit: 1000, spent: 500, colorHex: "007AFF", iconName: "house.fill"),
+                WidgetCategorySnapshot(id: UUID(), name: "Food & Groceries", budgetLimit: 400, spent: 150, colorHex: "34C759", iconName: "fork.knife"),
+                WidgetCategorySnapshot(id: UUID(), name: "Subscriptions", budgetLimit: 100, spent: 40, colorHex: "AF52DE", iconName: "repeat.circle.fill"),
+                WidgetCategorySnapshot(id: UUID(), name: "Transportation", budgetLimit: 300, spent: 110, colorHex: "FF9500", iconName: "car.fill")
             ],
             upcomingBills: [
-                WidgetBillSnapshot(id: UUID(), name: "Sample Bill 1", amount: 100, reimbursement: 10, dayOfMonth: 1, group: "Subscription", isPaidThisMonth: false, iconName: "music.note", colorHex: "1DB954"),
-                WidgetBillSnapshot(id: UUID(), name: "Sample Bill 2", amount: 100, reimbursement: 0, dayOfMonth: 1, group: "Subscription", isPaidThisMonth: false, iconName: "iphone", colorHex: "8E8E93")
+                WidgetBillSnapshot(id: UUID(), name: "Home Internet", amount: 65.00, reimbursement: 0, dayOfMonth: 15, group: "Utility", isPaidThisMonth: false, iconName: "wifi", colorHex: "7C3AED"),
+                WidgetBillSnapshot(id: UUID(), name: "Cloud Storage", amount: 10.00, reimbursement: 0, dayOfMonth: 22, group: "Subscription", isPaidThisMonth: false, iconName: "icloud.fill", colorHex: "8E8E93")
             ],
             savingsGoals: [
-                WidgetGoalSnapshot(id: UUID(), name: "Sample Goal 1", currentAmount: 100, targetAmount: 100, iconName: "shield.fill", colorHex: "34C759"),
-                WidgetGoalSnapshot(id: UUID(), name: "Sample Goal 2", currentAmount: 100, targetAmount: 100, iconName: "star.fill", colorHex: "FF9500")
+                WidgetGoalSnapshot(id: UUID(), name: "Emergency Fund", currentAmount: 500, targetAmount: 2000, iconName: "shield.fill", colorHex: "34C759"),
+                WidgetGoalSnapshot(id: UUID(), name: "Travel Reserve", currentAmount: 800, targetAmount: 3000, iconName: "airplane", colorHex: "FF9500")
             ],
             recentTransactions: [
-                WidgetTransactionSnapshot(id: UUID(), title: "Tim Hortons", amount: 6.45, isIncome: false, categoryName: "Food & Dining", categoryColorHex: "34C759", categoryIcon: "fork.knife", date: Date()),
-                WidgetTransactionSnapshot(id: UUID(), title: "Groceries", amount: 42.10, isIncome: false, categoryName: "Food & Dining", categoryColorHex: "34C759", categoryIcon: "fork.knife", date: Date().addingTimeInterval(-3600))
+                WidgetTransactionSnapshot(id: UUID(), title: "Corner Cafe", amount: 5.50, isIncome: false, categoryName: "Food & Groceries", categoryColorHex: "34C759", categoryIcon: "fork.knife", date: Date()),
+                WidgetTransactionSnapshot(id: UUID(), title: "Market Run", amount: 42.00, isIncome: false, categoryName: "Food & Groceries", categoryColorHex: "34C759", categoryIcon: "fork.knife", date: Date().addingTimeInterval(-3600))
             ],
             dailySpendSeries: [
-                WidgetDailySpendPoint(dayOffset: -6, dayLabel: "M", amount: 24),
-                WidgetDailySpendPoint(dayOffset: -5, dayLabel: "T", amount: 62),
-                WidgetDailySpendPoint(dayOffset: -4, dayLabel: "W", amount: 18),
-                WidgetDailySpendPoint(dayOffset: -3, dayLabel: "T", amount: 95),
-                WidgetDailySpendPoint(dayOffset: -2, dayLabel: "F", amount: 44),
-                WidgetDailySpendPoint(dayOffset: -1, dayLabel: "S", amount: 71),
-                WidgetDailySpendPoint(dayOffset: 0, dayLabel: "S", amount: 18.5)
+                WidgetDailySpendPoint(dayOffset: -6, dayLabel: "M", amount: 20),
+                WidgetDailySpendPoint(dayOffset: -5, dayLabel: "T", amount: 45),
+                WidgetDailySpendPoint(dayOffset: -4, dayLabel: "W", amount: 15),
+                WidgetDailySpendPoint(dayOffset: -3, dayLabel: "T", amount: 60),
+                WidgetDailySpendPoint(dayOffset: -2, dayLabel: "F", amount: 35),
+                WidgetDailySpendPoint(dayOffset: -1, dayLabel: "S", amount: 50),
+                WidgetDailySpendPoint(dayOffset: 0, dayLabel: "S", amount: 15)
             ],
             lastUpdated: Date()
         )
@@ -223,7 +259,7 @@ enum BudgetSharedBridge {
     static func loadSnapshot() -> WidgetBudgetSnapshot {
         guard let data = sharedDefaults.data(forKey: BudgetSharedConstants.snapshotKey),
               let decoded = try? JSONDecoder().decode(WidgetBudgetSnapshot.self, from: data) else {
-            return .placeholder
+            return .empty
         }
         return decoded
     }
@@ -236,6 +272,10 @@ enum BudgetSharedBridge {
         if let data = try? JSONEncoder().encode(snapshot) {
             sharedDefaults.set(data, forKey: BudgetSharedConstants.snapshotKey)
         }
+    }
+
+    static func clearSnapshot() {
+        sharedDefaults.removeObject(forKey: BudgetSharedConstants.snapshotKey)
     }
 
     static func isPrivacyModeEnabled() -> Bool {

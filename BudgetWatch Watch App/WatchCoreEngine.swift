@@ -627,7 +627,7 @@ final class WatchFinanceStore: NSObject, ObservableObject {
     // MARK: - Persistence & Sync Transport
 
     private func loadInitialState() {
-        // Try iCloud KVS -> App Group -> SwiftData -> Seed owner fallback
+        // Try iCloud KVS -> App Group -> SwiftData (never seed personal data on clean install)
         pullRemoteSync()
 
         if profiles.isEmpty, let container {
@@ -639,58 +639,6 @@ final class WatchFinanceStore: NSObject, ObservableObject {
                 self.activeAccountId = packet.activeAccountId ?? packet.profiles.first?.id
                 return
             }
-        }
-
-        if profiles.isEmpty {
-            let owner = UserAccountProfile(
-                username: "hisham",
-                displayName: "Hisham Hisham",
-                email: "hisham@h2finance.ca",
-                role: .owner,
-                avatarEmoji: "👑",
-                currency: .cad,
-                themeAccent: .royalPurple,
-                isSeededWithBlueprint: true
-            )
-            let starterBundle = AccountLedgerBundle(
-                accountId: owner.id,
-                categories: [
-                    BudgetCategory(name: "Shelter & Utilities", budgetLimit: 100, colorHex: "7C3AED", iconName: "house.fill", isEssential: true),
-                    BudgetCategory(name: "Subscriptions & Bills", budgetLimit: 100, colorHex: "A855F7", iconName: "repeat.circle.fill"),
-                    BudgetCategory(name: "Debt Payments", budgetLimit: 100, colorHex: "EF4444", iconName: "creditcard.fill", isEssential: true),
-                    BudgetCategory(name: "Food & Dining", budgetLimit: 100, colorHex: "10B981", iconName: "fork.knife", isEssential: true)
-                ],
-                transactions: [],
-                monthlyBills: [
-                    MonthlyBill(id: UUID(), name: "Sample Bill 1", amount: 100, dayOfMonth: 1, reimbursement: 0, group: "Shelter", isPaidThisMonth: false, iconName: "house.fill", colorHex: "7C3AED"),
-                    MonthlyBill(id: UUID(), name: "Sample Bill 2", amount: 100, dayOfMonth: 1, reimbursement: 0, group: "Subscription", isPaidThisMonth: false, iconName: "wifi", colorHex: "EF4444"),
-                    MonthlyBill(id: UUID(), name: "Sample Bill 3", amount: 100, dayOfMonth: 1, reimbursement: 10, group: "Subscription", isPaidThisMonth: false, iconName: "music.note", colorHex: "22C55E")
-                ],
-                incomeSources: [
-                    IncomeSource(id: UUID(), name: "Sample Income 1", amount: 100, notes: nil),
-                    IncomeSource(id: UUID(), name: "Sample Income 2", amount: 100, notes: nil)
-                ],
-                debts: [
-                    DebtItem(id: UUID(), name: "Sample Loan 1", monthlyPayment: 100, totalBalance: 100, isPaidThisMonth: false, interestRateAPR: 10)
-                ],
-                savingsGoals: [
-                    SavingsGoal(id: UUID(), name: "Sample Goal 1", targetAmount: 100, currentAmount: 100, iconName: "shield.fill", colorHex: "A855F7"),
-                    SavingsGoal(id: UUID(), name: "Sample Goal 2", targetAmount: 100, currentAmount: 100, iconName: "star.fill", colorHex: "7C3AED")
-                ],
-                cards: [
-                    WalletCard(id: UUID(), nickname: "Sample Card 1", issuer: "Sample Bank", network: .visa, last4: "0000", isCredit: true, creditLimit: 100, currentBalance: 100, apr: 20.99, cashbackPercent: 2.0, isApplePayLinked: true, colorStartHex: "7C3AED", colorEndHex: "140726", dueDayOfMonth: 18),
-                    WalletCard(id: UUID(), nickname: "Sample Card 2", issuer: "Sample Bank", network: .appleCash, last4: "0000", isCredit: false, creditLimit: 0, currentBalance: 100, apr: 0, cashbackPercent: 2.0, isApplePayLinked: true, colorStartHex: "9333EA", colorEndHex: "0B0414", dueDayOfMonth: 1)
-                ],
-                familyMembers: [],
-                billSplits: [],
-                manualAssetsBalance: 0,
-                netWorthHistory: [],
-                updatedAt: Date()
-            )
-            self.profiles = [owner]
-            self.bundles = [starterBundle]
-            self.activeAccountId = owner.id
-            persistLocally()
         }
     }
 

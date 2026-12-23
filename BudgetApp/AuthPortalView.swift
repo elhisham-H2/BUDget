@@ -91,67 +91,83 @@ struct AuthPortalView: View {
                             .kerning(1.8)
                     }
 
-                    // Existing Accounts Vaults
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(store.l("SAVED PROFILES"))
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 4)
+                    // Existing Accounts Vaults or Clean Welcome State
+                    if store.profiles.isEmpty {
+                        VStack(spacing: 10) {
+                            Image(systemName: "wallet.bifold.fill")
+                                .font(.system(size: 30))
+                                .foregroundStyle(store.activeAccent.inkHighlight)
 
-                        ForEach(store.profiles) { profile in
-                            Button {
-                                handleProfileTap(profile)
-                            } label: {
-                                HStack(spacing: 14) {
-                                    Text(profile.avatarEmoji)
-                                        .font(.system(size: 28))
-                                        .frame(width: 52, height: 52)
-                                        .background(
-                                            Circle()
-                                                .fill(profile.themeAccent.primary.opacity(0.22))
-                                                .overlay(Circle().stroke(profile.themeAccent.highlight.opacity(0.5), lineWidth: 1))
-                                        )
+                            Text(store.l("Welcome to BUDget"))
+                                .font(.system(.title3, design: .rounded, weight: .bold))
+                                .foregroundStyle(H2Theme.primaryText)
 
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        HStack(spacing: 6) {
-                                            Text(profile.displayName)
-                                                .font(.system(.headline, design: .rounded, weight: .bold))
-                                                .foregroundStyle(H2Theme.primaryText)
+                            Text(store.l("Create a private account to track budgets, bills, cards, and goals. All financial data stays stored locally on your device."))
+                                .font(.system(size: 13, design: .rounded))
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(18)
+                        .h2ObsidianCard(cornerRadius: 20, glow: 0.22)
+                    } else {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(store.l("SAVED PROFILES"))
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 4)
 
-                                            Text(store.l(profile.role.rawValue).uppercased())
-                                                .font(.system(size: 9, weight: .black, design: .rounded))
-                                                .padding(.horizontal, 7)
-                                                .padding(.vertical, 3)
-                                                .background(profile.themeAccent.primary.opacity(0.24))
-                                                .foregroundStyle(profile.themeAccent.inkHighlight)
-                                                .clipShape(Capsule())
+                            ForEach(store.profiles) { profile in
+                                Button {
+                                    handleProfileTap(profile)
+                                } label: {
+                                    HStack(spacing: 14) {
+                                        Text(profile.avatarEmoji)
+                                            .font(.system(size: 28))
+                                            .frame(width: 52, height: 52)
+                                            .background(
+                                                Circle()
+                                                    .fill(profile.themeAccent.primary.opacity(0.22))
+                                                    .overlay(Circle().stroke(profile.themeAccent.highlight.opacity(0.5), lineWidth: 1))
+                                            )
+
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            HStack(spacing: 6) {
+                                                Text(profile.displayName)
+                                                    .font(.system(.headline, design: .rounded, weight: .bold))
+                                                    .foregroundStyle(H2Theme.primaryText)
+
+                                                Text(store.l(profile.role.rawValue).uppercased())
+                                                    .font(.system(size: 9, weight: .black, design: .rounded))
+                                                    .padding(.horizontal, 7)
+                                                    .padding(.vertical, 3)
+                                                    .background(profile.themeAccent.primary.opacity(0.24))
+                                                    .foregroundStyle(profile.themeAccent.inkHighlight)
+                                                    .clipShape(Capsule())
+                                            }
+
+                                            Text("@\(profile.username) • \(profile.currency.rawValue) \(store.l(profile.workspaceMode.rawValue)) Vault")
+                                                .font(.system(size: 12, design: .rounded))
+                                                .foregroundStyle(.secondary)
                                         }
 
-                                        Text(
-                                            profile.isSeededWithBlueprint
-                                            ? "@\(profile.username) • Blueprint & Wallet Synced"
-                                            : "@\(profile.username) • \(profile.currency.rawValue) \(store.l(profile.workspaceMode.rawValue)) Vault"
-                                        )
-                                        .font(.system(size: 12, design: .rounded))
-                                        .foregroundStyle(.secondary)
+                                        Spacer()
+
+                                        Image(systemName: profile.passwordHash.isEmpty ? "arrow.right.circle.fill" : "lock.fill")
+                                            .font(.title3)
+                                            .foregroundStyle(profile.themeAccent.inkHighlight)
                                     }
-
-                                    Spacer()
-
-                                    Image(systemName: profile.passwordHash.isEmpty ? "arrow.right.circle.fill" : "lock.fill")
-                                        .font(.title3)
-                                        .foregroundStyle(profile.themeAccent.inkHighlight)
+                                    .padding(14)
+                                    .h2ObsidianCard(cornerRadius: 20, accent: profile.themeAccent, glow: 0.22)
+                                    .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                                 }
-                                .padding(14)
-                                .h2ObsidianCard(cornerRadius: 20, accent: profile.themeAccent, glow: 0.22)
-                                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
 
                     // Password Prompt when selecting a protected account
-                    if let target = selectedProfileForLogin {
+                    if !store.profiles.isEmpty, let target = selectedProfileForLogin {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack {
                                 Text("Unlock \(target.displayName)")
@@ -231,9 +247,10 @@ struct AuthPortalView: View {
                             .padding(.horizontal, 12)
                     }
 
-                    // Actions: Use Face ID, Create Fresh Account & Manual Sign In
+                    // Actions: Use Face ID, Create Account & Manual Sign In
                     VStack(spacing: 12) {
-                        if NotificationAndSecurityService.canUseBiometrics(),
+                        if !store.profiles.isEmpty,
+                           NotificationAndSecurityService.canUseBiometrics(),
                            let preferredProfile = selectedProfileForLogin ?? store.activeProfile ?? store.profiles.first {
                             Button {
                                 authenticateWithBiometrics(for: preferredProfile)
@@ -267,28 +284,33 @@ struct AuthPortalView: View {
                         Button {
                             showingCreateAccount = true
                         } label: {
-                            Label(store.l("Create Fresh Account"), systemImage: "person.badge.plus")
-                                .font(.system(.headline, design: .rounded, weight: .bold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 14)
-                                .foregroundStyle(.white)
-                                .background(H2Theme.accentGradient())
-                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                .shadow(color: H2Theme.royalPurple.opacity(0.45), radius: 14, x: 0, y: 6)
+                            Label(
+                                store.profiles.isEmpty ? store.l("Create Account") : store.l("Create Fresh Account"),
+                                systemImage: "person.badge.plus"
+                            )
+                            .font(.system(.headline, design: .rounded, weight: .bold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .foregroundStyle(.white)
+                            .background(H2Theme.accentGradient())
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .shadow(color: H2Theme.royalPurple.opacity(0.45), radius: 14, x: 0, y: 6)
                         }
                         .buttonStyle(.plain)
 
-                        Button {
-                            withAnimation { showingManualForm.toggle() }
-                        } label: {
-                            Text(showingManualForm ? store.l("Hide Username Login") : store.l("Sign In with Username / Email"))
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                .foregroundStyle(store.activeAccent.inkHighlight)
+                        if !store.profiles.isEmpty {
+                            Button {
+                                withAnimation { showingManualForm.toggle() }
+                            } label: {
+                                Text(showingManualForm ? store.l("Hide Username Login") : store.l("Sign In with Username / Email"))
+                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
 
-                    if showingManualForm {
+                    if !store.profiles.isEmpty && showingManualForm {
                         VStack(spacing: 10) {
                             TextField("Username or Email", text: $usernameInput)
                                 .h2EmailKeyboard()
@@ -321,11 +343,11 @@ struct AuthPortalView: View {
                         .h2ObsidianCard(cornerRadius: 18)
                     }
 
-                    // Cross-Device Sync Status Pill
+                    // Local Storage & Widgets Status Pill
                     HStack(spacing: 8) {
-                        Image(systemName: "icloud.and.arrow.up.fill")
+                        Image(systemName: "internaldrive.fill")
                             .foregroundStyle(H2Theme.orchidGlow)
-                        Text("Encrypted SQLite • iCloud • Watch • Mac • TV Sync")
+                        Text(store.l("On-Device SQLite Storage • Widgets & Live Activities"))
                             .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundStyle(.secondary)
                     }
@@ -352,7 +374,7 @@ struct AuthPortalView: View {
     }
 
     private func handleProfileTap(_ profile: UserAccountProfile) {
-        h2PortalAuthLogger.notice("handleProfileTap profile=\(profile.username, privacy: .public) hasPassword=\(!profile.passwordHash.isEmpty) biometricLock=\(store.isBiometricLockEnabled)")
+        h2PortalAuthLogger.notice("handleProfileTap profile=\(profile.username, privacy: .private) hasPassword=\(!profile.passwordHash.isEmpty) biometricLock=\(store.isBiometricLockEnabled)")
         biometricErrorMessage = nil
         if profile.passwordHash.isEmpty {
             if store.isBiometricLockEnabled {
@@ -370,7 +392,7 @@ struct AuthPortalView: View {
     }
 
     private func authenticateWithBiometrics(for profile: UserAccountProfile) {
-        h2PortalAuthLogger.notice("authenticateWithBiometrics called isAuthenticating=\(isAuthenticatingBiometrics) profile=\(profile.username, privacy: .public)")
+        h2PortalAuthLogger.notice("authenticateWithBiometrics called isAuthenticating=\(isAuthenticatingBiometrics) profile=\(profile.username, privacy: .private)")
         guard !isAuthenticatingBiometrics else { return }
         isAuthenticatingBiometrics = true
         biometricErrorMessage = nil
@@ -381,7 +403,7 @@ struct AuthPortalView: View {
                 reason: "Sign in as \(profile.displayName)"
             )
             isAuthenticatingBiometrics = false
-            h2PortalAuthLogger.notice("authenticateWithBiometrics result succeeded=\(outcome.succeeded) isCanceled=\(outcome.isCanceled) msg=\(outcome.failureMessage ?? "nil", privacy: .public)")
+            h2PortalAuthLogger.notice("authenticateWithBiometrics result succeeded=\(outcome.succeeded) isCanceled=\(outcome.isCanceled) msg=\(outcome.failureMessage ?? "nil", privacy: .private)")
             if outcome.succeeded {
                 selectedProfileForLogin = nil
                 passwordInput = ""

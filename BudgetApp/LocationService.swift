@@ -41,7 +41,7 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
         }
         #elseif os(macOS)
         if manager.authorizationStatus == .notDetermined {
-            manager.requestAlwaysAuthorization()
+            manager.requestWhenInUseAuthorization()
         } else if isAuthorized {
             startLiveTracking()
         }
@@ -70,6 +70,11 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
 
     func captureCurrentPlace() async -> (name: String, latitude: Double, longitude: Double)? {
         requestPermissionIfNeeded()
+        #if !os(tvOS)
+        if authorizationStatus == .denied || authorizationStatus == .restricted {
+            return nil
+        }
+        #endif
         isLocating = true
         defer { isLocating = false }
 
@@ -87,6 +92,9 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     private func requestSingleLocation() async -> CLLocation? {
+        guard authorizationStatus != .denied && authorizationStatus != .restricted else {
+            return nil
+        }
         if let recent = manager.location, abs(recent.timestamp.timeIntervalSinceNow) < 90 {
             return recent
         }

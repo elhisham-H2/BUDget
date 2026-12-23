@@ -457,7 +457,7 @@ final class TVFinanceStore: ObservableObject {
     @Published var isPrivacyMode: Bool = false
     @Published var isP2PSyncActive: Bool = false
     @Published var connectedPeers: [String] = []
-    @Published var syncStatus: String = "iCloud KVS • Wi-Fi Ready"
+    @Published var syncStatus: String = "iCloud KVS"
 
     private var container: ModelContainer?
     private var listener: NWListener?
@@ -469,7 +469,6 @@ final class TVFinanceStore: ObservableObject {
         self.container = try? ModelContainer(for: SDTVVault.self)
         loadInitialState()
         setupICloudObserver()
-        toggleP2PSync(true)
     }
 
     var activeProfile: UserAccountProfile? {
@@ -577,16 +576,11 @@ final class TVFinanceStore: ObservableObject {
     }
 
     func toggleP2PSync(_ enabled: Bool) {
-        if enabled {
-            startNetworkSync()
-            isP2PSyncActive = true
-        } else {
-            stopNetworkSync()
-            isP2PSyncActive = false
-        }
+        stopNetworkSync()
+        isP2PSyncActive = false
     }
 
-    // MARK: - Persistence & Seed Fallback
+    // MARK: - Persistence
 
     private func loadInitialState() {
         pullRemoteSync()
@@ -600,63 +594,6 @@ final class TVFinanceStore: ObservableObject {
                 self.activeAccountId = packet.activeAccountId ?? packet.profiles.first?.id
                 return
             }
-        }
-
-        if profiles.isEmpty {
-            let owner = UserAccountProfile(
-                username: "hisham",
-                displayName: "Hisham Hisham",
-                email: "hisham@h2finance.ca",
-                role: .owner,
-                avatarEmoji: "👑",
-                currency: .cad,
-                themeAccent: .royalPurple,
-                isSeededWithBlueprint: true
-            )
-            let bundle = AccountLedgerBundle(
-                accountId: owner.id,
-                categories: [
-                    BudgetCategory(name: "Shelter & Utilities", budgetLimit: 100, colorHex: "7C3AED", iconName: "house.fill", isEssential: true),
-                    BudgetCategory(name: "Subscriptions & Bills", budgetLimit: 100, colorHex: "A855F7", iconName: "repeat.circle.fill"),
-                    BudgetCategory(name: "Debt Payments", budgetLimit: 100, colorHex: "EF4444", iconName: "creditcard.fill", isEssential: true),
-                    BudgetCategory(name: "Food & Dining", budgetLimit: 100, colorHex: "10B981", iconName: "fork.knife", isEssential: true),
-                    BudgetCategory(name: "Random Expenses", budgetLimit: 100, colorHex: "F59E0B", iconName: "sparkles")
-                ],
-                transactions: [],
-                monthlyBills: [
-                    MonthlyBill(id: UUID(), name: "Sample Bill 1", amount: 100, dayOfMonth: 1, reimbursement: 0, group: "Shelter", isPaidThisMonth: false, iconName: "house.fill", colorHex: "7C3AED"),
-                    MonthlyBill(id: UUID(), name: "Sample Bill 2", amount: 100, dayOfMonth: 1, reimbursement: 10, group: "Subscription", isPaidThisMonth: false, iconName: "antenna.radiowaves.left.and.right", colorHex: "F97316"),
-                    MonthlyBill(id: UUID(), name: "Sample Bill 3", amount: 100, dayOfMonth: 1, reimbursement: 0, group: "Subscription", isPaidThisMonth: false, iconName: "wifi", colorHex: "EF4444"),
-                    MonthlyBill(id: UUID(), name: "Sample Bill 4", amount: 100, dayOfMonth: 1, reimbursement: 10, group: "Subscription", isPaidThisMonth: false, iconName: "music.note", colorHex: "22C55E")
-                ],
-                incomeSources: [
-                    IncomeSource(id: UUID(), name: "Sample Income 1", amount: 100, notes: nil),
-                    IncomeSource(id: UUID(), name: "Sample Income 2", amount: 100, notes: nil)
-                ],
-                debts: [
-                    DebtItem(id: UUID(), name: "Sample Loan 1", monthlyPayment: 100, totalBalance: 100, isPaidThisMonth: false, interestRateAPR: 10),
-                    DebtItem(id: UUID(), name: "Sample Loan 2", monthlyPayment: 100, totalBalance: 100, isPaidThisMonth: false, interestRateAPR: 0),
-                    DebtItem(id: UUID(), name: "Sample Loan 3", monthlyPayment: 100, totalBalance: 100, isPaidThisMonth: false, interestRateAPR: 10),
-                    DebtItem(id: UUID(), name: "Sample Loan 4", monthlyPayment: 100, totalBalance: 100, isPaidThisMonth: false, interestRateAPR: 10)
-                ],
-                savingsGoals: [
-                    SavingsGoal(id: UUID(), name: "Sample Goal 1", targetAmount: 100, currentAmount: 100, iconName: "shield.fill", colorHex: "A855F7"),
-                    SavingsGoal(id: UUID(), name: "Sample Goal 2", targetAmount: 100, currentAmount: 100, iconName: "star.fill", colorHex: "7C3AED")
-                ],
-                cards: [
-                    WalletCard(id: UUID(), nickname: "Sample Card 1", issuer: "Sample Bank", network: .visa, last4: "0000", isCredit: true, creditLimit: 100, currentBalance: 100, apr: 20.99, cashbackPercent: 2.0, isApplePayLinked: true, colorStartHex: "7C3AED", colorEndHex: "140726", dueDayOfMonth: 18),
-                    WalletCard(id: UUID(), nickname: "Sample Card 2", issuer: "Sample Bank", network: .appleCash, last4: "0000", isCredit: false, creditLimit: 0, currentBalance: 100, apr: 0, cashbackPercent: 2.0, isApplePayLinked: true, colorStartHex: "9333EA", colorEndHex: "0B0414", dueDayOfMonth: 1)
-                ],
-                familyMembers: [],
-                billSplits: [],
-                manualAssetsBalance: 0,
-                netWorthHistory: [],
-                updatedAt: Date()
-            )
-            self.profiles = [owner]
-            self.bundles = [bundle]
-            self.activeAccountId = owner.id
-            persistLocally()
         }
     }
 
@@ -693,9 +630,6 @@ final class TVFinanceStore: ObservableObject {
         if compressed.count < 900_000 {
             NSUbiquitousKeyValueStore.default.set(compressed, forKey: TVSharedConstants.icloudKey)
             NSUbiquitousKeyValueStore.default.synchronize()
-        }
-        for conn in connections.values where conn.state == .ready {
-            sendFramedData(compressed, over: conn)
         }
         syncStatus = "Synced • Apple TV"
     }

@@ -18,6 +18,7 @@ struct SettingsAndToolsView: View {
     @State private var showingImporter = false
     @State private var statusBanner: String? = nil
     @State private var showingClearAlert = false
+    @State private var showingDeleteAccountAlert = false
     @State private var showingTipsSheet = false
     @State private var showingCurrencyPicker = false
     @State private var hasLoadedProfile = false
@@ -158,7 +159,7 @@ struct SettingsAndToolsView: View {
                                 themeAccent: selectedAccent,
                                 cycleStartDay: cycleStartDay
                             )
-                            statusBanner = "Profile settings saved and synced."
+                            statusBanner = "Profile settings saved."
                         } label: {
                             Label(store.l("Save Profile Preferences"), systemImage: "checkmark.seal.fill")
                                 .foregroundStyle(store.activeAccent.inkHighlight)
@@ -169,6 +170,14 @@ struct SettingsAndToolsView: View {
                             store.signOut()
                         } label: {
                             Label(store.l("Switch Account / Sign Out"), systemImage: "rectangle.portrait.and.arrow.right")
+                        }
+
+                        if store.activeProfile != nil {
+                            Button(role: .destructive) {
+                                showingDeleteAccountAlert = true
+                            } label: {
+                                Label(store.l("Delete Account"), systemImage: "person.crop.circle.badge.minus")
+                            }
                         }
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
@@ -182,11 +191,20 @@ struct SettingsAndToolsView: View {
 
                         if !locationService.isAuthorized {
                             Button {
-                                locationService.requestPermissionIfNeeded()
-                                statusBanner = "Location permission requested for Spending Map."
+                                if locationService.authorizationStatus == .denied || locationService.authorizationStatus == .restricted {
+                                    statusBanner = "Location is disabled in iPhone Settings. Enable When In Use access to tag purchases."
+                                } else {
+                                    locationService.requestPermissionIfNeeded()
+                                    statusBanner = "Location permission requested for Spending Map."
+                                }
                             } label: {
-                                Label("Grant Location Permission", systemImage: "location.circle")
-                                    .foregroundStyle(store.activeAccent.highlight)
+                                Label(
+                                    (locationService.authorizationStatus == .denied || locationService.authorizationStatus == .restricted)
+                                        ? "Location Disabled in Settings"
+                                        : "Grant Location Permission",
+                                    systemImage: "location.circle"
+                                )
+                                .foregroundStyle(store.activeAccent.highlight)
                             }
                         }
 
@@ -249,47 +267,28 @@ struct SettingsAndToolsView: View {
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
 
-                    // MARK: - Sync, Backups & About (Collapsible)
-                    Section(store.l("Advanced Tools, Sync & Info")) {
+                    // MARK: - Storage, Backups & About (Collapsible)
+                    Section(store.l("Advanced Tools, Storage & Info")) {
                         DisclosureGroup {
                             HStack {
-                                Label("SQLite Vault Accounts", systemImage: "cylinder.split.1x2.fill")
+                                Label("On-Device SQLite Accounts", systemImage: "cylinder.split.1x2.fill")
                                 Spacer()
                                 Text("\(store.profiles.count)")
                                     .foregroundStyle(store.activeAccent.highlight)
                             }
 
-                            Toggle(isOn: Binding(
-                                get: { syncService.isP2PSyncActive },
-                                set: { syncService.toggleP2PSync($0) }
-                            )) {
-                                Label("Local Wi-Fi Sync", systemImage: "wifi.circle.fill")
-                            }
-                            .tint(store.activeAccent.primary)
-
                             Text(syncService.syncStatusText)
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
 
-                            HStack {
-                                Button("Push Sync") {
-                                    store.broadcastCrossDeviceSync()
-                                    statusBanner = "Broadcasted snapshot to linked devices."
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .tint(store.activeAccent.primary)
-
-                                Spacer()
-
-                                Button("Pull Cloud") {
-                                    store.pullRemoteSyncNow()
-                                    statusBanner = "Checked iCloud & device sync inbox."
-                                }
-                                .buttonStyle(.bordered)
-                                .tint(store.activeAccent.highlight)
+                            Button("Refresh Widgets & Live Activity") {
+                                store.syncExternalSurfaces()
+                                statusBanner = "Updated Home Screen & Lock Screen widget snapshot."
                             }
+                            .buttonStyle(.borderedProminent)
+                            .tint(store.activeAccent.primary)
                         } label: {
-                            Label("Multi-Device Sync (iCloud & Wi-Fi)", systemImage: "icloud.and.arrow.up.fill")
+                            Label(store.l("Local Storage & Widgets"), systemImage: "internaldrive.fill")
                         }
 
                         DisclosureGroup {
@@ -301,7 +300,7 @@ struct SettingsAndToolsView: View {
 
                             if let jsonURL = jsonShareURL {
                                 ShareLink(item: jsonURL) {
-                                    Label("Share Full JSON Backup", systemImage: "externaldrive.badge.icloud")
+                                    Label("Share Full JSON Backup", systemImage: "doc.badge.gearshape")
                                 }
                             }
 
@@ -322,20 +321,11 @@ struct SettingsAndToolsView: View {
                                 Label("Start New Billing Month", systemImage: "calendar.badge.plus")
                             }
 
-                            if store.activeProfile?.isSeededWithBlueprint == true {
-                                Button {
-                                    store.resetToExcelBlueprint()
-                                    statusBanner = "Excel blueprint restored."
-                                } label: {
-                                    Label("Reload Excel Blueprint", systemImage: "arrow.counterclockwise")
-                                }
-                            } else {
-                                Button {
-                                    store.resetToFresh()
-                                    statusBanner = "Starter account template restored."
-                                } label: {
-                                    Label("Reset to Starter Template", systemImage: "arrow.counterclockwise")
-                                }
+                            Button {
+                                store.resetToFresh()
+                                statusBanner = "Starter account template restored."
+                            } label: {
+                                Label("Reset to Starter Template", systemImage: "arrow.counterclockwise")
                             }
 
                             Button(role: .destructive) {
@@ -349,7 +339,6 @@ struct SettingsAndToolsView: View {
 
                         DisclosureGroup {
                             ecosystemRow(icon: "rectangle.grid.2x2.fill", color: store.activeAccent.highlight, title: "Home & Lock Screen Widgets", detail: "Pin Safe-to-Spend, Bills & Goals on Home Screen or Lock Screen.")
-                            ecosystemRow(icon: "applewatch.watchface", color: .purple, title: "Watch & TV Companion", detail: "Quick-log on Apple Watch & view Wealth Board on Apple TV.")
                             if let linkURL = URL(string: "https://linktr.ee/elhisham") {
                                 Link(destination: linkURL) {
                                     Label("Developed by Hisham (@elhisham)", systemImage: "link.circle.fill")
@@ -357,7 +346,7 @@ struct SettingsAndToolsView: View {
                                 }
                             }
                         } label: {
-                            Label("Ecosystem & About Developer", systemImage: "info.circle.fill")
+                            Label("Widgets & About Developer", systemImage: "info.circle.fill")
                         }
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
@@ -428,6 +417,22 @@ struct SettingsAndToolsView: View {
             } message: {
                 Text("This permanently clears your logged transactions while keeping your categories, bills, and savings goals.")
             }
+            .alert(store.l("Delete Account?"), isPresented: $showingDeleteAccountAlert) {
+                Button(store.l("Cancel"), role: .cancel) {}
+                Button(store.l("Delete Account"), role: .destructive) {
+                    if let profile = store.activeProfile {
+                        let deletingId = profile.id
+                        dismiss()
+                        store.deleteAccount(id: deletingId)
+                    }
+                }
+            } message: {
+                if let profile = store.activeProfile {
+                    Text("Permanently delete \"\(profile.displayName)\" (@\(profile.username)) and all of its transactions, bills, debts, cards, and settings from this device and widgets? This cannot be undone.")
+                } else {
+                    Text("Permanently delete this account and all of its data from this device and widgets?")
+                }
+            }
             .sheet(isPresented: $showingTipsSheet) {
                 H2TipsAndTricksSheet()
                     .environmentObject(store)
@@ -484,8 +489,8 @@ struct H2TipsAndTricksSheet: View {
         ("lock.iphone", .purple, "Lock Screen, StandBy & Action Button", "Long-press your Lock Screen and add BUDget Circular, Rectangular, or Inline widgets to monitor Safe-to-Spend, Next Due Bill, Category Limits, and Savings Goals without unlocking."),
         ("person.2.circle.fill", .pink, "Family Sharing, Kid Mode & Bill Splits", "Go to Plan & Family -> Family & Splits to add a partner, roommate, or kid profile with a PIN and monthly allowance cap. Split dinner or utility bills and mark e-Transfers settled in one tap."),
         ("map.fill", .teal, "GPS Spending Map & No-Spend Streak", "Open Ledger & Map to see geotagged pins for every purchase. Switch to Calendar to view bill due dots and build your emerald No-Spend Day streak."),
-        ("laptopcomputer.and.iphone", .indigo, "Sync Across iPhone, iPad, Mac, Watch & Apple TV", "Enable Local Wi-Fi Sync in Settings or keep iCloud enabled. Logging a $5 coffee on Apple Watch updates your iPhone widgets, Mac sidebar, and Apple TV Living Room Wealth Board."),
-        ("wand.and.stars", .orange, "Financial Buddy H² & Receipt Scanner", "Tap the sparkles button to chat with H² (your financial buddy), or inside Add Transaction (+) type plain English like 'Spent $18.40 at Chipotle' or scan a receipt to auto-fill everything.")
+        ("internaldrive.fill", .indigo, "Private On-Device Storage & Backups", "Your financial data is stored locally in SQLite on your device. Export a CSV ledger or JSON backup anytime in Command Center."),
+        ("wand.and.stars", .orange, "Financial Buddy H² & Receipt Scanner", "Tap the sparkles button to chat with H² (your financial buddy), or inside Add Transaction (+) type plain English like 'Spent $18.40 at Chipotle' or scan a receipt photo to auto-fill everything.")
     ]
 
     var body: some View {

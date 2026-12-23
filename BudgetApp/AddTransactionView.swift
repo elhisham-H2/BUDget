@@ -66,7 +66,7 @@ struct AddTransactionView: View {
                                 }
 
                                 HStack(spacing: 8) {
-                                    TextField("e.g. \"Tim Hortons 6.75 coffee\"", text: $smartPromptText)
+                                    TextField("e.g. \"Corner Cafe 6.75 coffee\"", text: $smartPromptText)
                                         .font(.system(.subheadline, design: .rounded))
                                         .foregroundStyle(H2Theme.primaryText)
                                         .padding(10)
@@ -217,7 +217,7 @@ struct AddTransactionView: View {
                             HStack {
                                 Image(systemName: "pencil.line")
                                     .foregroundStyle(store.activeAccent.highlight)
-                                TextField(selectedType == .expense ? "e.g. Trader Joe's, Uber, Spotify" : "e.g. Salary, Client Payout", text: $title)
+                                TextField(selectedType == .expense ? "e.g. Trader Joe's, Rideshare, Streaming" : "e.g. Salary, Client Payout", text: $title)
                                     .font(.system(.body, design: .rounded))
                                     .foregroundStyle(H2Theme.primaryText)
                             }

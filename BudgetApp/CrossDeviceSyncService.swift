@@ -13,7 +13,7 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
     static let shared = CrossDeviceSyncService()
 
     @Published var lastSyncDate: Date?
-    @Published var syncStatusText: String = "SQLite • iCloud KVS"
+    @Published var syncStatusText: String = "Local SQLite • App Group Widgets"
     @Published var connectedPeers: [String] = []
     @Published var isP2PSyncActive: Bool = false
     @Published var isWatchPaired: Bool = false
@@ -21,6 +21,8 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
     private let icloudKey = "h2_icloud_sync_packet_v1"
     private let appGroupPacketKey = "h2_shared_sync_packet_v1"
     private let bonjourType = "_h2finance-sync._tcp"
+    private let isICloudKVSEnabled = false
+    private let isWatchConnectivityEnabled = false
 
     var onReceiveRemotePacket: ((H2CrossDeviceSyncPacket) -> Void)?
 
@@ -32,8 +34,12 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
 
     override init() {
         super.init()
-        setupICloudObserver()
-        setupWatchConnectivity()
+        if isICloudKVSEnabled {
+            setupICloudObserver()
+        }
+        if isWatchConnectivityEnabled {
+            setupWatchConnectivity()
+        }
         updateStatusSummary()
     }
 
@@ -66,14 +72,14 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
         let compressed = (try? (rawData as NSData).compressed(using: .lzfse) as Data) ?? rawData
         lastOutgoingPayload = compressed
 
-        if compressed.count < 900_000 {
+        if isICloudKVSEnabled, compressed.count < 900_000 {
             NSUbiquitousKeyValueStore.default.set(compressed, forKey: icloudKey)
             NSUbiquitousKeyValueStore.default.synchronize()
         }
 
         // 3. WatchConnectivity
         #if canImport(WatchConnectivity) && (os(iOS) || os(watchOS))
-        if WCSession.isSupported() {
+        if isWatchConnectivityEnabled && WCSession.isSupported() {
             let session = WCSession.default
             if session.activationState == .activated {
                 try? session.updateApplicationContext(["syncPacket": compressed])
@@ -94,10 +100,12 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
     }
 
     func pullLatestPacketFromCloudOrGroup() -> H2CrossDeviceSyncPacket? {
-        NSUbiquitousKeyValueStore.default.synchronize()
-        if let cloudData = NSUbiquitousKeyValueStore.default.data(forKey: icloudKey),
-           let packet = decodePossiblyCompressedPacket(cloudData) {
-            return packet
+        if isICloudKVSEnabled {
+            NSUbiquitousKeyValueStore.default.synchronize()
+            if let cloudData = NSUbiquitousKeyValueStore.default.data(forKey: icloudKey),
+               let packet = decodePossiblyCompressedPacket(cloudData) {
+                return packet
+            }
         }
         let shared = UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard
         if let localData = shared.data(forKey: appGroupPacketKey),
@@ -120,12 +128,20 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
         return nil
     }
 
+    func clearSyncPacket() {
+        lastOutgoingPayload = nil
+        lastSyncDate = nil
+        let shared = UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard
+        shared.removeObject(forKey: appGroupPacketKey)
+        if isICloudKVSEnabled {
+            NSUbiquitousKeyValueStore.default.removeObject(forKey: icloudKey)
+            NSUbiquitousKeyValueStore.default.synchronize()
+        }
+        updateStatusSummary()
+    }
+
     private func updateStatusSummary() {
-        var channels: [String] = ["SQLite", "iCloud KVS"]
-        if isWatchPaired { channels.append("Watch") }
-        if !connectedPeers.isEmpty { channels.append("\(connectedPeers.count) Device(s)") }
-        else if isP2PSyncActive { channels.append("Wi-Fi Discovery") }
-        syncStatusText = channels.joined(separator: " • ")
+        syncStatusText = "Local SQLite • App Group Widgets"
     }
 
     // MARK: - iCloud KVS Observer
@@ -150,59 +166,17 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
         }
     }
 
-    // MARK: - Local Network Bonjour Sync (Network Framework)
+    // MARK: - Local Network Bonjour Sync (Disabled until secure pairing exists)
 
     func toggleP2PSync(_ enabled: Bool, currentPacket: H2CrossDeviceSyncPacket? = nil) {
-        if enabled {
-            startNetworkSync()
-            isP2PSyncActive = true
-            if let currentPacket {
-                broadcastPacket(currentPacket)
-            }
-        } else {
-            stopNetworkSync()
-            isP2PSyncActive = false
-        }
+        stopNetworkSync()
+        isP2PSyncActive = false
         updateStatusSummary()
     }
 
     private func startNetworkSync() {
-        guard listener == nil else { return }
-        let params = NWParameters.tcp
-        params.includePeerToPeer = true
-
-        if let newListener = try? NWListener(using: params) {
-            let serviceName = String(Self.currentDeviceName.prefix(40))
-            newListener.service = NWListener.Service(name: serviceName, type: bonjourType)
-            newListener.newConnectionHandler = { [weak self] conn in
-                let service = self
-                Task { @MainActor in
-                    service?.registerConnection(conn, peerLabel: "Nearby Apple Device")
-                }
-            }
-            newListener.start(queue: .main)
-            self.listener = newListener
-        }
-
-        let browseDesc = NWBrowser.Descriptor.bonjour(type: bonjourType, domain: nil)
-        let newBrowser = NWBrowser(for: browseDesc, using: params)
-        newBrowser.browseResultsChangedHandler = { [weak self] results, _ in
-            let service = self
-            Task { @MainActor in
-                guard let service else { return }
-                let myName = String(Self.currentDeviceName.prefix(40))
-                for result in results {
-                    if case let .service(name: name, type: _, domain: _, interface: _) = result.endpoint,
-                       name != myName,
-                       !service.peerNames.values.contains(name) {
-                        let conn = NWConnection(to: result.endpoint, using: params)
-                        service.registerConnection(conn, peerLabel: name)
-                    }
-                }
-            }
-        }
-        newBrowser.start(queue: .main)
-        self.browser = newBrowser
+        stopNetworkSync()
+        isP2PSyncActive = false
     }
 
     private func stopNetworkSync() {

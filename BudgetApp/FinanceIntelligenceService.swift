@@ -3,7 +3,7 @@ import FoundationModels
 
 @Generable
 struct ParsedTransactionDraft: Sendable {
-    @Guide(description: "Short clean merchant name or income source, e.g. 'Tim Hortons' or 'Freelance Payout'")
+    @Guide(description: "Short clean merchant name or income source, e.g. 'Corner Cafe' or 'Freelance Payout'")
     var title: String
 
     @Guide(description: "Positive numeric dollar amount extracted from text")
@@ -256,8 +256,8 @@ enum FinanceIntelligenceService {
             lower.contains("got ")
 
         let isRecurring = lower.contains("monthly") || lower.contains("subscription") ||
-            lower.contains("rent") || lower.contains("netflix") ||
-            lower.contains("spotify") || lower.contains("bill")
+            lower.contains("rent") || lower.contains("streaming") ||
+            lower.contains("music") || lower.contains("bill")
 
         // Extract first decimal/integer number
         var extractedAmount = 0.0
@@ -350,17 +350,17 @@ enum FinanceIntelligenceService {
     }
 
     private static func matchCategory(for lowerText: String, categories: [BudgetCategory]) -> String {
-        if lowerText.contains("coffee") || lowerText.contains("tim") || lowerText.contains("starbucks") ||
+        if lowerText.contains("coffee") || lowerText.contains("cafe") || lowerText.contains("starbucks") ||
             lowerText.contains("lunch") || lowerText.contains("dinner") || lowerText.contains("grocer") ||
             lowerText.contains("food") || lowerText.contains("uber eats") || lowerText.contains("restaurant") ||
-            lowerText.contains("pizza") || lowerText.contains("cafe") {
+            lowerText.contains("pizza") || lowerText.contains("chipotle") {
             return categories.first(where: { $0.name.localizedCaseInsensitiveContains("Food") })?.name ?? categories.first?.name ?? "Food & Dining"
         }
         if lowerText.contains("rent") || lowerText.contains("hydro") || lowerText.contains("util") || lowerText.contains("electric") {
             return categories.first(where: { $0.name.localizedCaseInsensitiveContains("Shelter") })?.name ?? categories.first?.name ?? "Shelter & Utilities"
         }
-        if lowerText.contains("netflix") || lowerText.contains("spotify") || lowerText.contains("rogers") ||
-            lowerText.contains("freedom") || lowerText.contains("subscription") || lowerText.contains("apple") {
+        if lowerText.contains("streaming") || lowerText.contains("music") || lowerText.contains("internet") ||
+            lowerText.contains("telecom") || lowerText.contains("subscription") || lowerText.contains("cloud") {
             return categories.first(where: { $0.name.localizedCaseInsensitiveContains("Sub") })?.name ?? categories.first?.name ?? "Subscriptions & Bills"
         }
         if lowerText.contains("visa") || lowerText.contains("loan") || lowerText.contains("debt") || lowerText.contains("credit") {

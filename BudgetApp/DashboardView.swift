@@ -118,12 +118,17 @@ struct DashboardView: View {
         let activeName = store.activeBusinessMemberView?.name
             ?? store.activeFamilyMemberView?.name
             ?? store.activeProfile?.displayName
-            ?? "Hisham"
-        let firstName = activeName.split(separator: " ").first.map(String.init) ?? activeName
+        let firstName = activeName?
+            .split(separator: " ")
+            .first
+            .map(String.init) ?? ""
+        let greetingDisplay = firstName.isEmpty
+            ? store.l(greetingText)
+            : "\(store.l(greetingText)), \(firstName)"
 
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(store.l(greetingText)), \(firstName)")
+                Text(greetingDisplay)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(.secondary)
 
@@ -778,7 +783,7 @@ struct DashboardView: View {
                         Text("No spending logged yet")
                             .font(.system(.subheadline, design: .rounded, weight: .semibold))
                             .foregroundStyle(H2Theme.primaryText)
-                        Text("Log expenses, tap Apple Pay, or use Watch quick-log to see live charts.")
+                        Text("Log expenses, use Quick Log, or scan receipts to see live charts.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

@@ -12,10 +12,10 @@ struct WalletCardsView: View {
 
     @State private var showingAddCard = false
     @State private var cardToEdit: WalletCard?
-    @State private var showingApplePayTestCharge = false
+    @State private var showingApplePayQuickCharge = false
     @State private var selectedCardForTap: WalletCard?
     @State private var tapAmountString = "8.50"
-    @State private var tapMerchant = "Tim Hortons"
+    @State private var tapMerchant = "Corner Cafe"
     @State private var copiedAutomation = false
 
     // Bank Connections & Statement Importer State
@@ -55,7 +55,7 @@ struct WalletCardsView: View {
             AddEditWalletCardSheet(cardToEdit: card)
                 .environmentObject(store)
         }
-        .sheet(isPresented: $showingApplePayTestCharge) {
+        .sheet(isPresented: $showingApplePayQuickCharge) {
             applePayQuickChargeSheet
         }
         .sheet(isPresented: $showingConnectBank) {
@@ -174,7 +174,7 @@ struct WalletCardsView: View {
                                 .contextMenu {
                                     Button {
                                         selectedCardForTap = card
-                                        showingApplePayTestCharge = true
+                                        showingApplePayQuickCharge = true
                                     } label: {
                                         Label("Quick Charge with Apple Pay", systemImage: "wave.3.right")
                                     }
@@ -292,9 +292,9 @@ struct WalletCardsView: View {
 
                 Button {
                     selectedCardForTap = store.cards.first(where: { $0.isApplePayLinked }) ?? store.cards.first
-                    showingApplePayTestCharge = true
+                    showingApplePayQuickCharge = true
                 } label: {
-                    Text("Tap Charge")
+                    Text("Quick Log")
                         .font(.system(size: 12, weight: .bold, design: .rounded))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
@@ -559,7 +559,7 @@ struct WalletCardsView: View {
 
                     Button("Apple Pay") {
                         selectedCardForTap = card
-                        showingApplePayTestCharge = true
+                        showingApplePayQuickCharge = true
                     }
                     .font(.caption.bold())
                     .buttonStyle(.bordered)
@@ -594,7 +594,7 @@ struct WalletCardsView: View {
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { showingApplePayTestCharge = false }
+                    Button("Cancel") { showingApplePayQuickCharge = false }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Authorize") {
@@ -621,7 +621,7 @@ struct WalletCardsView: View {
                                 sourceChannel: .applePay
                             )
                             store.addTransaction(tx)
-                            showingApplePayTestCharge = false
+                            showingApplePayQuickCharge = false
                         }
                     }
                 }

@@ -27,7 +27,7 @@ final class WalletPassService: ObservableObject {
         }
         lastStatusMessage = canMakeApplePayPayments
             ? "Apple Pay Active • Wallet Ready"
-            : "Apple Pay Simulated Mode"
+            : "Shortcuts Automation Ready"
         #elseif canImport(PassKit) && os(macOS)
         canMakeApplePayPayments = PKPaymentAuthorizationController.canMakePayments()
         isWalletLibraryAvailable = false

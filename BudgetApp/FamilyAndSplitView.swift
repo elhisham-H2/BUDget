@@ -231,7 +231,7 @@ struct FamilyAndSplitView: View {
                         Text("No Active Bill Splits")
                             .font(.subheadline.bold())
                             .foregroundStyle(H2Theme.primaryText)
-                        Text("Split Rent, Dinner, Spotify, or Phone Bills evenly or by custom shares.")
+                        Text("Split Rent, Dinner, Streaming, or Internet Bills evenly or by custom shares.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -306,14 +306,14 @@ struct FamilyAndSplitView: View {
                     Text("Share BUDget With Family")
                         .font(.system(.headline, design: .rounded, weight: .bold))
                         .foregroundStyle(H2Theme.primaryText)
-                    Text("Invite your wife, kids, or friends & sync with Buddy H².")
+                    Text("Invite family, roommates, or friends to track and split shared bills.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
             }
 
-            let shareSummary = "Join me on BUDget with H² (our financial buddy)! Track budgets, split bills, and sync across iPhone, iPad, Mac, Watch & Apple TV. Deep link: budgetapp://tab/family"
+            let shareSummary = "Join me on BUDget! Track budgets and split shared bills easily. Deep link: budgetapp://tab/family"
             ShareLink(item: shareSummary) {
                 Label("Share Household Invite", systemImage: "paperplane.fill")
                     .font(.system(.subheadline, design: .rounded, weight: .bold))
@@ -471,7 +471,7 @@ struct CreateBillSplitSheet: View {
         NavigationStack {
             Form {
                 Section("Bill / Expense to Split") {
-                    TextField("Title (e.g. Dinner, Rogers Internet)", text: $title)
+                    TextField("Title (e.g. Dinner, Home Internet)", text: $title)
                     TextField("Total Amount", text: $totalAmountString)
                         .h2DecimalKeyboard()
                     TextField("Names (comma separated, e.g. Sarah, Ali)", text: $participantNamesText)

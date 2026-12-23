@@ -97,7 +97,7 @@ struct BudgetPlanView: View {
                         Button {
                             store.resetToFresh()
                         } label: {
-                            Label(store.activeProfile?.isSeededWithBlueprint == true ? "Reload Excel Blueprint" : "Reload Starter Template", systemImage: "arrow.counterclockwise")
+                            Label("Reset to Starter Template", systemImage: "arrow.counterclockwise")
                         }
 
                         Button {
@@ -738,7 +738,7 @@ struct AddEditDebtSheet: View {
 
                 Form {
                     Section("Debt Account") {
-                        TextField("Account Name (e.g. RBC Visa)", text: $name)
+                        TextField("Account Name (e.g. Rewards Visa)", text: $name)
                         TextField("Total Balance", text: $balanceString)
                             .h2DecimalKeyboard()
                         TextField("Monthly Payment", text: $paymentString)

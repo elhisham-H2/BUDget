@@ -18,16 +18,49 @@ struct ContentView: View {
             )
             .ignoresSafeArea()
 
-            TabView {
-                pulsePage
-                quickLogPage
-                cardsPage
-                billsAndActivityPage
+            if store.activeProfile == nil {
+                emptyWatchState
+            } else {
+                TabView {
+                    pulsePage
+                    quickLogPage
+                    cardsPage
+                    billsAndActivityPage
+                }
+                .tabViewStyle(.verticalPage)
             }
-            .tabViewStyle(.verticalPage)
         }
         .tint(accent.primary)
         .onAppear { store.pullRemoteSync() }
+    }
+
+    private var emptyWatchState: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                Image(systemName: "iphone.and.arrow.forward")
+                    .font(.title2)
+                    .foregroundStyle(accent.highlight)
+
+                Text("BUDget")
+                    .font(.system(.headline, design: .rounded, weight: .heavy))
+                    .foregroundStyle(.white)
+
+                Text("Set up BUDget on your iPhone")
+                    .font(.system(.caption, design: .rounded, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+
+                Button {
+                    store.pullRemoteSync()
+                } label: {
+                    Label("Sync Now", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.caption2.bold())
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(accent.primary)
+            }
+            .padding()
+        }
     }
 
     // MARK: - Page 1: Obsidian Pulse & Gauge

@@ -217,330 +217,419 @@ struct NetBalanceOverviewWidgetView: View {
 
     // MARK: Small
     private var smallView: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("H² PULSE")
-                    .font(.system(size: 10, weight: .black, design: .rounded))
-                    .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
-                    .kerning(1.0)
-                Spacer()
-                Gauge(value: snap.overallProgress) {
-                    EmptyView()
-                } currentValueLabel: {
-                    Text("\(Int(snap.overallProgress * 100))%")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
+        Group {
+            if !snap.hasActiveData {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("H² PULSE")
+                        .font(.system(size: 10, weight: .black, design: .rounded))
+                        .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                        .kerning(1.0)
+                    Spacer(minLength: 0)
+                    Image(systemName: "person.crop.circle.badge.plus")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                    Text("Set Up BUDget")
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
+                    Text("Open app to create an account")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.white.opacity(0.65))
                 }
-                .gaugeStyle(.accessoryCircularCapacity)
-                .tint(snap.overallProgress >= 0.9 ? .red : Color(red: 0.753, green: 0.518, blue: 0.988))
-                .scaleEffect(0.72)
-                .frame(width: 28, height: 28)
-            }
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("H² PULSE")
+                            .font(.system(size: 10, weight: .black, design: .rounded))
+                            .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                            .kerning(1.0)
+                        Spacer()
+                        Gauge(value: snap.overallProgress) {
+                            EmptyView()
+                        } currentValueLabel: {
+                            Text("\(Int(snap.overallProgress * 100))%")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                        }
+                        .gaugeStyle(.accessoryCircularCapacity)
+                        .tint(snap.overallProgress >= 0.9 ? .red : Color(red: 0.753, green: 0.518, blue: 0.988))
+                        .scaleEffect(0.72)
+                        .frame(width: 28, height: 28)
+                    }
 
-            Spacer(minLength: 0)
+                    Spacer(minLength: 0)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.configuration.displayFocus == .cashflowHealth ? "PLAN SAVINGS" : "SAFE TODAY")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.65))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.configuration.displayFocus == .cashflowHealth ? "PLAN SAVINGS" : "SAFE TODAY")
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.65))
 
-                let heroValue = entry.configuration.displayFocus == .cashflowHealth
-                    ? snap.planProjectedSavings
-                    : snap.safeToSpendToday
-                Text(BudgetSharedBridge.formatCurrency(heroValue, privacyHidden: hidden))
-                    .font(.system(size: 22, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-            }
+                        let heroValue = entry.configuration.displayFocus == .cashflowHealth
+                            ? snap.planProjectedSavings
+                            : snap.safeToSpendToday
+                        Text(BudgetSharedBridge.formatCurrency(heroValue, privacyHidden: hidden))
+                            .font(.system(size: 22, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
+                            .minimumScaleFactor(0.7)
+                            .lineLimit(1)
+                    }
 
-            HStack(spacing: 6) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Spent")
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.6))
-                    Text(BudgetSharedBridge.formatCurrency(snap.totalExpense, privacyHidden: hidden, compact: true))
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(.orange)
+                    HStack(spacing: 6) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Spent")
+                                .font(.system(size: 9, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.6))
+                            Text(BudgetSharedBridge.formatCurrency(snap.totalExpense, privacyHidden: hidden, compact: true))
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundStyle(.orange)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text("Net")
+                                .font(.system(size: 9, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.6))
+                            Text(BudgetSharedBridge.formatCurrency(snap.netBalance, privacyHidden: hidden, compact: true))
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundStyle(snap.netBalance >= 0 ? .green : .red)
+                        }
+                    }
+                    .padding(8)
+                    .background(Color.white.opacity(0.10))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text("Net")
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.6))
-                    Text(BudgetSharedBridge.formatCurrency(snap.netBalance, privacyHidden: hidden, compact: true))
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(snap.netBalance >= 0 ? .green : .red)
-                }
             }
-            .padding(8)
-            .background(Color.white.opacity(0.10))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
     }
 
     // MARK: Medium
     private var mediumView: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Text("H² FINANCE")
-                        .font(.system(size: 10, weight: .black, design: .rounded))
+        Group {
+            if !snap.hasActiveData {
+                HStack(spacing: 14) {
+                    Image(systemName: "person.crop.circle.badge.plus")
+                        .font(.system(size: 32, weight: .semibold))
                         .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
-                        .kerning(1.0)
-                    Spacer()
-                }
-
-                Text(BudgetSharedBridge.formatCurrency(snap.netBalance, privacyHidden: hidden))
-                    .font(.system(size: 24, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-                    .minimumScaleFactor(0.75)
-                    .lineLimit(1)
-
-                HStack(spacing: 6) {
-                    Image(systemName: "gauge.with.dots.needle.33percent")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.green)
-                    Text("Safe today: \(BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden))")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 0)
-
-                // Interactive Quick-Log Row
-                HStack(spacing: 6) {
-                    Button(intent: QuickLogExpenseWidgetIntent(title: "Coffee", amount: 5.0, categoryHint: "Food")) {
-                        Label("CA$5", systemImage: "cup.and.saucer.fill")
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("H² FINANCE")
+                            .font(.system(size: 10, weight: .black, design: .rounded))
+                            .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                            .kerning(1.0)
+                        Text("Set Up BUDget")
+                            .font(.system(size: 18, weight: .bold, design: .rounded))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(Color.white.opacity(0.16))
-                            .clipShape(Capsule())
+                        Text("Open the BUDget app on iPhone to create an account and start tracking.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .lineLimit(2)
                     }
-                    .buttonStyle(.plain)
-
-                    Button(intent: QuickLogExpenseWidgetIntent(title: "Lunch", amount: 15.0, categoryHint: "Food")) {
-                        Label("CA$15", systemImage: "fork.knife")
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(Color.white.opacity(0.16))
-                            .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
+                    Spacer(minLength: 0)
                 }
-            }
+            } else {
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            Text("H² FINANCE")
+                                .font(.system(size: 10, weight: .black, design: .rounded))
+                                .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                                .kerning(1.0)
+                            Spacer()
+                        }
 
-            // Right side: 7-day Sparkline or Top Categories
-            VStack(alignment: .leading, spacing: 6) {
-                if entry.configuration.displayFocus == .cashflowHealth {
-                    Text("TOP BUDGETS")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.65))
-                    ForEach(snap.categories.prefix(3)) { cat in
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack {
-                                Text(cat.name)
-                                    .font(.system(size: 10, weight: .semibold))
+                        Text(BudgetSharedBridge.formatCurrency(snap.netBalance, privacyHidden: hidden))
+                            .font(.system(size: 24, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
+                            .minimumScaleFactor(0.75)
+                            .lineLimit(1)
+
+                        HStack(spacing: 6) {
+                            Image(systemName: "gauge.with.dots.needle.33percent")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.green)
+                            Text("Safe today: \(BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden))")
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.85))
+                                .lineLimit(1)
+                        }
+
+                        Spacer(minLength: 0)
+
+                        // Interactive Quick-Log Row
+                        HStack(spacing: 6) {
+                            Button(intent: QuickLogExpenseWidgetIntent(title: "Coffee", amount: 5.0, categoryHint: "Food")) {
+                                Label("CA$5", systemImage: "cup.and.saucer.fill")
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
                                     .foregroundStyle(.white)
-                                    .lineLimit(1)
-                                Spacer()
-                                Text("\(Int(cat.rawPercentage))%")
-                                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                                    .foregroundStyle(cat.progress >= 0.9 ? .red : .cyan)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 5)
+                                    .background(Color.white.opacity(0.16))
+                                    .clipShape(Capsule())
                             }
-                            ProgressView(value: cat.progress)
-                                .tint(cat.progress >= 0.9 ? .red : cat.color)
+                            .buttonStyle(.plain)
+
+                            Button(intent: QuickLogExpenseWidgetIntent(title: "Lunch", amount: 15.0, categoryHint: "Food")) {
+                                Label("CA$15", systemImage: "fork.knife")
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 5)
+                                    .background(Color.white.opacity(0.16))
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
-                } else {
-                    HStack {
-                        Text("7-DAY PACE")
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.65))
-                        Spacer()
-                        Text("Today \(BudgetSharedBridge.formatCurrency(snap.todaySpend, privacyHidden: hidden, compact: true))")
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
-                    }
 
-                    Chart(snap.dailySpendSeries) { point in
-                        BarMark(
-                            x: .value("Day", point.dayLabel + "\(point.dayOffset)"),
-                            y: .value("Spend", point.amount)
-                        )
-                        .foregroundStyle(point.dayOffset == 0 ? Color(red: 0.753, green: 0.518, blue: 0.988) : Color(red: 0.486, green: 0.227, blue: 0.929).opacity(0.75))
-                        .cornerRadius(4)
-                    }
-                    .chartXAxis {
-                        AxisMarks { value in
-                            AxisValueLabel {
-                                if let raw = value.as(String.self), let first = raw.first {
-                                    Text(String(first))
-                                        .font(.system(size: 8, weight: .bold))
-                                        .foregroundStyle(.white.opacity(0.7))
+                    // Right side: 7-day Sparkline or Top Categories
+                    VStack(alignment: .leading, spacing: 6) {
+                        if entry.configuration.displayFocus == .cashflowHealth {
+                            Text("TOP BUDGETS")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.65))
+                            ForEach(snap.categories.prefix(3)) { cat in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack {
+                                        Text(cat.name)
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                            .lineLimit(1)
+                                        Spacer()
+                                        Text("\(Int(cat.rawPercentage))%")
+                                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                                            .foregroundStyle(cat.progress >= 0.9 ? .red : .cyan)
+                                    }
+                                    ProgressView(value: cat.progress)
+                                        .tint(cat.progress >= 0.9 ? .red : cat.color)
                                 }
                             }
+                        } else {
+                            HStack {
+                                Text("7-DAY PACE")
+                                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white.opacity(0.65))
+                                Spacer()
+                                Text("Today \(BudgetSharedBridge.formatCurrency(snap.todaySpend, privacyHidden: hidden, compact: true))")
+                                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                                    .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                            }
+
+                            Chart(snap.dailySpendSeries) { point in
+                                BarMark(
+                                    x: .value("Day", point.dayLabel + "\(point.dayOffset)"),
+                                    y: .value("Spend", point.amount)
+                                )
+                                .foregroundStyle(point.dayOffset == 0 ? Color(red: 0.753, green: 0.518, blue: 0.988) : Color(red: 0.486, green: 0.227, blue: 0.929).opacity(0.75))
+                                .cornerRadius(4)
+                            }
+                            .chartXAxis {
+                                AxisMarks { value in
+                                    AxisValueLabel {
+                                        if let raw = value.as(String.self), let first = raw.first {
+                                            Text(String(first))
+                                                .font(.system(size: 8, weight: .bold))
+                                                .foregroundStyle(.white.opacity(0.7))
+                                        }
+                                    }
+                                }
+                            }
+                            .chartYAxis(.hidden)
                         }
                     }
-                    .chartYAxis(.hidden)
+                    .frame(maxWidth: .infinity)
+                    .padding(10)
+                    .background(Color.white.opacity(0.08))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
             }
-            .frame(maxWidth: .infinity)
-            .padding(10)
-            .background(Color.white.opacity(0.08))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 
     // MARK: Large
     private var largeView: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("H² COMMAND CENTER")
-                        .font(.system(size: 10, weight: .black, design: .rounded))
+        Group {
+            if !snap.hasActiveData {
+                VStack(spacing: 12) {
+                    Spacer()
+                    Image(systemName: "person.crop.circle.badge.plus")
+                        .font(.system(size: 42, weight: .semibold))
                         .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
-                        .kerning(1.1)
-
-                    Text(BudgetSharedBridge.formatCurrency(snap.netBalance, privacyHidden: hidden))
-                        .font(.system(size: 28, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
-
-                    Text("Safe today: \(BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden)) • \(snap.daysRemainingInMonth)d left")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.75))
-                }
-                Spacer()
-
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text("Budget Used")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.65))
-                    Text("\(Int(snap.overallProgress * 100))%")
+                    Text("Welcome to BUDget")
                         .font(.system(size: 20, weight: .heavy, design: .rounded))
-                        .foregroundStyle(snap.overallProgress >= 0.9 ? .red : .green)
+                        .foregroundStyle(.white)
+                    Text("Open BUDget to create an account and view your live net balance, budgets, and upcoming bills here.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .multilineTextAlignment(.center)
+                    Spacer()
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color.white.opacity(0.10))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
+                .frame(maxWidth: .infinity)
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("H² COMMAND CENTER")
+                                .font(.system(size: 10, weight: .black, design: .rounded))
+                                .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                                .kerning(1.1)
 
-            // Category bars
-            VStack(alignment: .leading, spacing: 7) {
-                Text("CATEGORY HEALTH")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.6))
-
-                ForEach(snap.categories.prefix(4)) { cat in
-                    VStack(spacing: 3) {
-                        HStack {
-                            Label(cat.name, systemImage: cat.iconName)
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            Text(BudgetSharedBridge.formatCurrency(snap.netBalance, privacyHidden: hidden))
+                                .font(.system(size: 28, weight: .heavy, design: .rounded))
                                 .foregroundStyle(.white)
-                                .lineLimit(1)
-                            Spacer()
-                            Text("\(BudgetSharedBridge.formatCurrency(cat.spent, privacyHidden: hidden)) / \(BudgetSharedBridge.formatCurrency(cat.budgetLimit, privacyHidden: hidden, compact: true))")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white.opacity(0.85))
-                        }
-                        ProgressView(value: cat.progress)
-                            .tint(cat.progress >= 0.9 ? .red : cat.color)
-                    }
-                }
-            }
-            .padding(12)
-            .background(Color.white.opacity(0.08))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-            // Next Bill + Quick Buttons
-            HStack(spacing: 8) {
-                if let nextBill = snap.nextUnpaidBill {
-                    HStack(spacing: 6) {
-                        Image(systemName: nextBill.iconName)
-                            .foregroundStyle(.cyan)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Next: \(nextBill.name)")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                            Text("Day \(nextBill.dayOfMonth) • \(BudgetSharedBridge.formatCurrency(nextBill.netAmount, privacyHidden: hidden))")
-                                .font(.system(size: 9))
-                                .foregroundStyle(.white.opacity(0.7))
+                            Text("Safe today: \(BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden)) • \(snap.daysRemainingInMonth)d left")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.75))
                         }
-                        Spacer(minLength: 0)
+                        Spacer()
+
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text("Budget Used")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.65))
+                            Text("\(Int(snap.overallProgress * 100))%")
+                                .font(.system(size: 20, weight: .heavy, design: .rounded))
+                                .foregroundStyle(snap.overallProgress >= 0.9 ? .red : .green)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.white.opacity(0.10))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                    .padding(8)
+
+                    // Category bars
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("CATEGORY HEALTH")
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.6))
+
+                        ForEach(snap.categories.prefix(4)) { cat in
+                            VStack(spacing: 3) {
+                                HStack {
+                                    Label(cat.name, systemImage: cat.iconName)
+                                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                        .foregroundStyle(.white)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text("\(BudgetSharedBridge.formatCurrency(cat.spent, privacyHidden: hidden)) / \(BudgetSharedBridge.formatCurrency(cat.budgetLimit, privacyHidden: hidden, compact: true))")
+                                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                                        .foregroundStyle(.white.opacity(0.85))
+                                }
+                                ProgressView(value: cat.progress)
+                                    .tint(cat.progress >= 0.9 ? .red : cat.color)
+                            }
+                        }
+                    }
+                    .padding(12)
                     .background(Color.white.opacity(0.08))
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                Button(intent: QuickLogExpenseWidgetIntent(title: "Coffee", amount: 5.0, categoryHint: "Food")) {
-                    Text("+CA$5")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(Color.cyan.opacity(0.35))
-                        .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
+                    // Next Bill + Quick Buttons
+                    HStack(spacing: 8) {
+                        if let nextBill = snap.nextUnpaidBill {
+                            HStack(spacing: 6) {
+                                Image(systemName: nextBill.iconName)
+                                    .foregroundStyle(.cyan)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Next: \(nextBill.name)")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .lineLimit(1)
+                                    Text("Day \(nextBill.dayOfMonth) • \(BudgetSharedBridge.formatCurrency(nextBill.netAmount, privacyHidden: hidden))")
+                                        .font(.system(size: 9))
+                                        .foregroundStyle(.white.opacity(0.7))
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(8)
+                            .background(Color.white.opacity(0.08))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
 
-                Button(intent: QuickLogExpenseWidgetIntent(title: "Groceries", amount: 25.0, categoryHint: "Food")) {
-                    Text("+CA$25")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(Color.green.opacity(0.35))
-                        .clipShape(Capsule())
+                        Button(intent: QuickLogExpenseWidgetIntent(title: "Coffee", amount: 5.0, categoryHint: "Food")) {
+                            Text("+CA$5")
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(Color.cyan.opacity(0.35))
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button(intent: QuickLogExpenseWidgetIntent(title: "Groceries", amount: 25.0, categoryHint: "Food")) {
+                            Text("+CA$25")
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(Color.green.opacity(0.35))
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .buttonStyle(.plain)
             }
         }
     }
 
     // MARK: Lock Screen Accessory Views
     private var accessoryCircularView: some View {
-        Gauge(value: snap.overallProgress) {
-            Image(systemName: "dollarsign")
-        } currentValueLabel: {
-            Text("\(Int(snap.overallProgress * 100))%")
-                .font(.system(size: 11, weight: .bold, design: .rounded))
+        Group {
+            if !snap.hasActiveData {
+                Image(systemName: "dollarsign.circle")
+                    .font(.title3)
+            } else {
+                Gauge(value: snap.overallProgress) {
+                    Image(systemName: "dollarsign")
+                } currentValueLabel: {
+                    Text("\(Int(snap.overallProgress * 100))%")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                }
+                .gaugeStyle(.accessoryCircular)
+            }
         }
-        .gaugeStyle(.accessoryCircular)
         .widgetURL(URL(string: "budgetapp://tab/dashboard"))
     }
 
     private var accessoryRectangularView: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Image(systemName: "chart.pie.fill")
-                Text("H² SAFE TODAY")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-            }
-            Text(BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden))
-                .font(.system(size: 17, weight: .heavy, design: .rounded))
-            if let bill = snap.nextUnpaidBill {
-                Text("Next: \(bill.name) (Day \(bill.dayOfMonth))")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+        Group {
+            if !snap.hasActiveData {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("BUDget", systemImage: "chart.pie.fill")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                    Text("Set Up Account")
+                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                    Text("Open BUDget to begin")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
             } else {
-                Text("Used: \(Int(snap.overallProgress * 100))% of budget")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Image(systemName: "chart.pie.fill")
+                        Text("H² SAFE TODAY")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                    }
+                    Text(BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden))
+                        .font(.system(size: 17, weight: .heavy, design: .rounded))
+                    if let bill = snap.nextUnpaidBill {
+                        Text("Next: \(bill.name) (Day \(bill.dayOfMonth))")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    } else {
+                        Text("Used: \(Int(snap.overallProgress * 100))% of budget")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
         }
         .widgetURL(URL(string: "budgetapp://tab/dashboard"))
     }
 
     private var accessoryInlineView: some View {
+        if !snap.hasActiveData {
+            return Text("BUDget: Open app to set up")
+        }
         let safe = BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden)
         if let bill = snap.nextUnpaidBill {
             return Text("H²: \(safe)/day • \(bill.name) d\(bill.dayOfMonth)")
@@ -589,39 +678,42 @@ struct CategoryBudgetWidgetView: View {
     }
 
     var body: some View {
-        let cat = entry.resolvedCategory ?? WidgetBudgetSnapshot.placeholder.categories[0]
         let quickAmt = Double(entry.configuration.quickAmount.rawValue)
         let hidden = entry.isPrivacyMode
 
         Group {
-            #if os(iOS)
-            if family == .accessoryCircular {
-                Gauge(value: cat.progress) {
-                    Image(systemName: cat.iconName)
-                } currentValueLabel: {
-                    Text("\(Int(cat.rawPercentage))%")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+            if let cat = entry.resolvedCategory {
+                #if os(iOS)
+                if family == .accessoryCircular {
+                    Gauge(value: cat.progress) {
+                        Image(systemName: cat.iconName)
+                    } currentValueLabel: {
+                        Text("\(Int(cat.rawPercentage))%")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                    }
+                    .gaugeStyle(.accessoryCircularCapacity)
+                    .widgetAccentable()
+                } else if family == .accessoryRectangular {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label(cat.name, systemImage: cat.iconName)
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .lineLimit(1)
+                        Text("\(BudgetSharedBridge.formatCurrency(cat.remaining, privacyHidden: hidden)) left")
+                            .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            .widgetAccentable()
+                        ProgressView(value: cat.progress)
+                    }
+                } else if family == .accessoryInline {
+                    Label("\(cat.name): \(BudgetSharedBridge.formatCurrency(cat.remaining, privacyHidden: hidden, compact: true)) left", systemImage: cat.iconName)
+                } else {
+                    categoryStandardBody(cat: cat, quickAmt: quickAmt, hidden: hidden)
                 }
-                .gaugeStyle(.accessoryCircularCapacity)
-                .widgetAccentable()
-            } else if family == .accessoryRectangular {
-                VStack(alignment: .leading, spacing: 3) {
-                    Label(cat.name, systemImage: cat.iconName)
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .lineLimit(1)
-                    Text("\(BudgetSharedBridge.formatCurrency(cat.remaining, privacyHidden: hidden)) left")
-                        .font(.system(size: 13, weight: .heavy, design: .rounded))
-                        .widgetAccentable()
-                    ProgressView(value: cat.progress)
-                }
-            } else if family == .accessoryInline {
-                Label("\(cat.name): \(BudgetSharedBridge.formatCurrency(cat.remaining, privacyHidden: hidden, compact: true)) left", systemImage: cat.iconName)
-            } else {
+                #else
                 categoryStandardBody(cat: cat, quickAmt: quickAmt, hidden: hidden)
+                #endif
+            } else {
+                categoryEmptyBody
             }
-            #else
-            categoryStandardBody(cat: cat, quickAmt: quickAmt, hidden: hidden)
-            #endif
         }
         .widgetURL(URL(string: "budgetapp://tab/budgets"))
         .containerBackground(for: .widget) {
@@ -635,6 +727,54 @@ struct CategoryBudgetWidgetView: View {
                 )
             }
         }
+    }
+
+    @ViewBuilder
+    private var categoryEmptyBody: some View {
+        #if os(iOS)
+        if family == .accessoryCircular {
+            Image(systemName: "folder.badge.plus")
+                .font(.title3)
+        } else if family == .accessoryRectangular {
+            VStack(alignment: .leading, spacing: 2) {
+                Label("Category Tracker", systemImage: "folder.fill")
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                Text("No Categories Yet")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                Text("Open BUDget")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+        } else if family == .accessoryInline {
+            Label("BUDget: No Categories Yet", systemImage: "folder")
+        } else {
+            VStack(spacing: 6) {
+                Image(systemName: "folder.badge.plus")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                Text("No Categories Yet")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Text("Open BUDget to add categories")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .multilineTextAlignment(.center)
+            }
+        }
+        #else
+        VStack(spacing: 6) {
+            Image(systemName: "folder.badge.plus")
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+            Text("No Categories Yet")
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+            Text("Open BUDget to add categories")
+                .font(.system(size: 10))
+                .foregroundStyle(.white.opacity(0.65))
+                .multilineTextAlignment(.center)
+        }
+        #endif
     }
 
     @ViewBuilder
@@ -788,6 +928,9 @@ struct UpcomingBillsWidgetView: View {
                             .font(.system(size: 10, weight: .heavy, design: .rounded))
                             .widgetAccentable()
                     }
+                } else if entry.snapshot.upcomingBills.isEmpty {
+                    Image(systemName: "calendar.badge.plus")
+                        .font(.title3)
                 } else {
                     Image(systemName: "checkmark.seal.fill")
                         .font(.title3)
@@ -806,6 +949,16 @@ struct UpcomingBillsWidgetView: View {
                             .font(.system(size: 14, weight: .heavy, design: .rounded))
                             .widgetAccentable()
                     }
+                } else if entry.snapshot.upcomingBills.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("Upcoming Bills", systemImage: "calendar")
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                        Text("No Bills Yet")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        Text("Add bills in BUDget Plan")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
                 } else {
                     Label("All Bills Paid", systemImage: "checkmark.seal.fill")
                         .font(.system(size: 13, weight: .bold, design: .rounded))
@@ -813,6 +966,8 @@ struct UpcomingBillsWidgetView: View {
             } else if family == .accessoryInline {
                 if let first = entry.snapshot.nextUnpaidBill {
                     Label("\(first.name): \(BudgetSharedBridge.formatCurrency(first.netAmount, privacyHidden: hidden, compact: true)) (D\(first.dayOfMonth))", systemImage: "calendar.badge.clock")
+                } else if entry.snapshot.upcomingBills.isEmpty {
+                    Label("No Upcoming Bills", systemImage: "calendar")
                 } else {
                     Label("All Bills Paid", systemImage: "checkmark.circle.fill")
                 }
@@ -921,6 +1076,18 @@ struct UpcomingBillsWidgetView: View {
                         }
                     }
                 }
+            } else if entry.snapshot.upcomingBills.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "calendar.badge.plus")
+                        .font(.system(size: 28))
+                        .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                    Text("No Upcoming Bills")
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                    Text("Add bills in BUDget Plan")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
             } else {
                 VStack(spacing: 8) {
                     Image(systemName: "checkmark.seal.fill")
@@ -947,7 +1114,7 @@ struct SavingsGoalsWidget: Widget {
             SavingsGoalsWidgetView(entry: entry)
         }
         .configurationDisplayName("Savings Goals")
-        .description("Track your Emergency Fund & Life Savings progress on Home & Lock Screen and boost with one tap.")
+        .description("Track your Savings Goals progress on Home & Lock Screen and boost with one tap.")
         .supportedFamilies(savingsSupportedFamilies)
     }
 

@@ -11,7 +11,6 @@
 		734EC00A30DAEB6F008D9815 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 734EC00930DAEB6F008D9815 /* SwiftUI.framework */; };
 		734EC01730DAEB72008D9815 /* BudgetWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 734EC00530DAEB6F008D9815 /* BudgetWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		734EC05A30DAF2C3008D9815 /* BudgetWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 734EC05930DAF2C3008D9815 /* BudgetWatch Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		734EC08330DB0235008D9815 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 734EC08230DB0235008D9815 /* README.md */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -402,7 +401,6 @@
 		73E2858A3090194900E7ADB8 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
-				734EC08330DB0235008D9815 /* README.md in Resources */,
 			);
 		};
 /* End PBXResourcesBuildPhase section */
@@ -919,11 +917,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BudgetApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = BUDget;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Scan receipts to automatically extract merchant names and totals into your ledger.";
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Protect your H² Finance budgets, transactions, and balances with Face ID.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "H² Finance discovers your iPhone, iPad, Mac, and Apple TV on your local Wi-Fi to sync budgets securely across devices.";
-				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "H² Finance uses your location to automatically tag merchant neighborhoods and center your spending map.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "H² Finance uses your location to automatically tag merchant neighborhoods and display your spending map.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Protect your BUDget accounts, transactions, and balances with Face ID.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "BUDget uses your location while the app is open to tag purchases and center your spending map.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -973,11 +968,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BudgetApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = BUDget;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Scan receipts to automatically extract merchant names and totals into your ledger.";
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Protect your H² Finance budgets, transactions, and balances with Face ID.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "H² Finance discovers your iPhone, iPad, Mac, and Apple TV on your local Wi-Fi to sync budgets securely across devices.";
-				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "H² Finance uses your location to automatically tag merchant neighborhoods and center your spending map.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "H² Finance uses your location to automatically tag merchant neighborhoods and display your spending map.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Protect your BUDget accounts, transactions, and balances with Face ID.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "BUDget uses your location while the app is open to tag purchases and center your spending map.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
