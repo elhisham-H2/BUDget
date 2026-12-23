@@ -5,7 +5,10 @@ import os
 private let h2PortalAuthLogger = Logger(subsystem: "ca.sheridancollege.BudgetApp", category: "AuthPortal")
 
 struct AuthPortalView: View {
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var store: AppDataStore
+    var isModalSwitcher: Bool = false
+
     @State private var selectedProfileForLogin: UserAccountProfile?
     @State private var selectedProfilePassword: String = ""
     @State private var selectedProfileError: String?
@@ -132,14 +135,18 @@ struct AuthPortalView: View {
                                                     .overlay(Circle().stroke(profile.themeAccent.highlight.opacity(0.5), lineWidth: 1))
                                             )
 
-                                        VStack(alignment: .leading, spacing: 4) {
+                                        VStack(alignment: .leading, spacing: 5) {
                                             HStack(spacing: 6) {
                                                 Text(profile.displayName)
                                                     .font(.system(.headline, design: .rounded, weight: .bold))
                                                     .foregroundStyle(H2Theme.primaryText)
+                                                    .lineLimit(1)
+                                                    .minimumScaleFactor(0.75)
 
                                                 Text(store.l(profile.role.rawValue).uppercased())
                                                     .font(.system(size: 9, weight: .black, design: .rounded))
+                                                    .lineLimit(1)
+                                                    .fixedSize(horizontal: true, vertical: false)
                                                     .padding(.horizontal, 7)
                                                     .padding(.vertical, 3)
                                                     .background(profile.themeAccent.primary.opacity(0.24))
@@ -147,9 +154,28 @@ struct AuthPortalView: View {
                                                     .clipShape(Capsule())
                                             }
 
-                                            Text("@\(profile.username) • \(profile.currency.rawValue) \(store.l(profile.workspaceMode.rawValue)) Vault")
-                                                .font(.system(size: 12, design: .rounded))
-                                                .foregroundStyle(.secondary)
+                                            HStack(spacing: 6) {
+                                                let workspaceColor = Color(hex: profile.workspaceMode.badgeColorHex) ?? profile.themeAccent.primary
+                                                HStack(spacing: 4) {
+                                                    Image(systemName: profile.workspaceMode.iconName)
+                                                        .font(.system(size: 9, weight: .bold))
+                                                    Text(store.l(profile.workspaceMode.rawValue).uppercased())
+                                                        .font(.system(size: 9, weight: .black, design: .rounded))
+                                                        .lineLimit(1)
+                                                }
+                                                .fixedSize(horizontal: true, vertical: false)
+                                                .padding(.horizontal, 7)
+                                                .padding(.vertical, 3)
+                                                .background(workspaceColor.opacity(0.22))
+                                                .foregroundStyle(workspaceColor)
+                                                .clipShape(Capsule())
+
+                                                Text("@\(profile.username) • \(profile.currency.rawValue) Vault")
+                                                    .font(.system(size: 12, design: .rounded))
+                                                    .foregroundStyle(.secondary)
+                                                    .lineLimit(1)
+                                                    .minimumScaleFactor(0.75)
+                                            }
                                         }
 
                                         Spacer()
@@ -164,10 +190,12 @@ struct AuthPortalView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .contextMenu {
-                                    Button(role: .destructive) {
-                                        profilePendingDeletion = profile
-                                    } label: {
-                                        Label("Remove Profile", systemImage: "trash")
+                                    if !["h2", "h2e", "h2b"].contains(profile.username.lowercased()) {
+                                        Button(role: .destructive) {
+                                            profilePendingDeletion = profile
+                                        } label: {
+                                            Label("Remove Profile", systemImage: "trash")
+                                        }
                                     }
                                 }
                             }
@@ -267,8 +295,9 @@ struct AuthPortalView: View {
                                     } else {
                                         Image(systemName: NotificationAndSecurityService.biometrySystemImage())
                                     }
-                                    Text("\(store.l("Use \(NotificationAndSecurityService.biometryDisplayName())")) • \(preferredProfile.displayName)")
+                                    Text("\(store.l("Use \(NotificationAndSecurityService.biometryDisplayName())")) • @\(preferredProfile.username) (\(store.l(preferredProfile.workspaceMode.rawValue)))")
                                         .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
                                 }
                                 .font(.system(.subheadline, design: .rounded, weight: .bold))
                                 .frame(maxWidth: .infinity)
@@ -343,6 +372,13 @@ struct AuthPortalView: View {
         .preferredColorScheme(store.preferredColorScheme)
         .environment(\.locale, store.activeAppLocale)
         .environment(\.layoutDirection, store.activeLayoutDirection)
+        .onChange(of: store.activeProfileId) { oldId, newId in
+            if isModalSwitcher, newId != oldId, store.isSignedIn {
+                showingExistingAccountLogin = false
+                showingCreateAccount = false
+                dismiss()
+            }
+        }
         .sheet(isPresented: $showingExistingAccountLogin) {
             SignInExistingAccountSheet()
                 .environmentObject(store)
@@ -391,6 +427,7 @@ struct AuthPortalView: View {
             selectedProfilePassword = ""
             selectedProfileError = nil
             biometricErrorMessage = nil
+            if isModalSwitcher { dismiss() }
         } else {
             selectedProfileError = store.l("Incorrect password or PIN.")
         }
@@ -404,6 +441,7 @@ struct AuthPortalView: View {
                 authenticateWithBiometrics(for: profile)
             } else {
                 store.quickSignIn(profile: profile)
+                if isModalSwitcher { dismiss() }
             }
         } else {
             withAnimation {
@@ -432,6 +470,7 @@ struct AuthPortalView: View {
                 selectedProfilePassword = ""
                 store.quickSignIn(profile: profile)
                 h2PortalAuthLogger.notice("quickSignIn completed isSignedIn=\(store.isSignedIn)")
+                if isModalSwitcher { dismiss() }
             } else {
                 let message = outcome.failureMessage ?? "Face ID verification failed. Try again."
                 biometricErrorMessage = message
@@ -490,7 +529,7 @@ struct SignInExistingAccountSheet: View {
                                         Text(profile.displayName)
                                             .font(.subheadline.bold())
                                             .foregroundStyle(H2Theme.primaryText)
-                                        Text("@\(profile.username)\(profile.email.isEmpty ? "" : " • \(profile.email)")")
+                                        Text("@\(profile.username) • \(store.l(profile.workspaceMode.rawValue))\(profile.email.isEmpty ? "" : " • \(profile.email)")")
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }
@@ -705,8 +744,8 @@ struct CreateFreshAccountSheet: View {
         NavigationStack {
             Form {
                 Section("Profile Identity") {
-                    TextField("Full Name (e.g. Sarah)", text: $displayName)
-                    TextField("Username (e.g. sarah)", text: $username)
+                    TextField("Full Name", text: $displayName)
+                    TextField("Username", text: $username)
                         .h2EmailKeyboard()
                     TextField("Email (optional)", text: $email)
                         .h2EmailKeyboard()

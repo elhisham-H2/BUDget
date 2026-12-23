@@ -22,6 +22,11 @@ final class AppDataStore: ObservableObject {
         return profiles.first(where: { $0.id == activeProfileId }) ?? profiles.first
     }
 
+    var canDeleteActiveProfile: Bool {
+        guard let activeProfile else { return false }
+        return !seedDefaultOwnerAccounts || !Self.isHishamOwnerUsername(activeProfile.username)
+    }
+
     var activeAccent: H2ThemeAccent {
         activeProfile?.themeAccent ?? .royalPurple
     }
@@ -209,10 +214,15 @@ final class AppDataStore: ObservableObject {
     private let appearanceModeKey = "app_appearance_mode_v1"
     private let appLanguageKey = "app_language_v1"
     private let deletedAccountIdsKey = "app_deleted_account_ids_v1"
+    private let ownerAccountsSeededVersionKey = "h2_owner_accounts_seeded_v1"
+    private let purgedFakeProfilesVersionKey = "h2_purged_fake_profiles_v1"
 
     private let database: BudgetDatabase
     private let defaults: UserDefaults
     private let enableExternalSyncEffects: Bool
+    private let seedDefaultOwnerAccounts: Bool
+    /// Tests only. Without it, owner accounts already on the device are kept but never created.
+    private let ownerSeedPassword: String?
     private var accountUpdatedAt: Date = Date()
     private var isHydrating = true
 
@@ -221,17 +231,26 @@ final class AppDataStore: ObservableObject {
     }
 
     convenience init() {
-        self.init(database: .shared, defaults: .standard, enableExternalSyncEffects: true)
+        self.init(
+            database: .shared,
+            defaults: .standard,
+            enableExternalSyncEffects: true,
+            seedDefaultOwnerAccounts: true
+        )
     }
 
     init(
         database: BudgetDatabase,
         defaults: UserDefaults = .standard,
-        enableExternalSyncEffects: Bool = true
+        enableExternalSyncEffects: Bool = true,
+        seedDefaultOwnerAccounts: Bool? = nil,
+        ownerSeedPassword: String? = nil
     ) {
         self.database = database
         self.defaults = defaults
         self.enableExternalSyncEffects = enableExternalSyncEffects
+        self.seedDefaultOwnerAccounts = seedDefaultOwnerAccounts ?? (enableExternalSyncEffects && !Self.isRunningUnitTests)
+        self.ownerSeedPassword = ownerSeedPassword
         bootstrapAccountsAndDatabase()
         isHydrating = false
         if enableExternalSyncEffects {
@@ -247,6 +266,40 @@ final class AppDataStore: ObservableObject {
     }
 
     // MARK: - Bootstrap, Migration & Multi-Account Persistence
+
+    private struct OwnerAccountSpec {
+        let id: UUID
+        let username: String
+        let displayName: String
+        let workspaceMode: WorkspaceMode
+    }
+
+    private static let hishamOwnerSpecs: [OwnerAccountSpec] = [
+        OwnerAccountSpec(
+            id: UUID(uuidString: "11111111-2222-4333-8444-000000000002")!,
+            username: "h2",
+            displayName: "Hisham Hisham",
+            workspaceMode: .personal
+        ),
+        OwnerAccountSpec(
+            id: UUID(uuidString: "11111111-2222-4333-8444-00000000002E")!,
+            username: "h2e",
+            displayName: "Hisham Hisham",
+            workspaceMode: .family
+        ),
+        OwnerAccountSpec(
+            id: UUID(uuidString: "11111111-2222-4333-8444-00000000002B")!,
+            username: "h2b",
+            displayName: "Hisham Hisham",
+            workspaceMode: .business
+        )
+    ]
+
+    private static let hishamOwnerUsernames: Set<String> = Set(hishamOwnerSpecs.map(\.username))
+
+    private static func isHishamOwnerUsername(_ username: String) -> Bool {
+        hishamOwnerUsernames.contains(username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
 
     private static func isKnownAutomatedTestProfile(_ profile: UserAccountProfile) -> Bool {
         let email = profile.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -273,20 +326,35 @@ final class AppDataStore: ObservableObject {
         if username == "customuser" && displayName == "taylor morgan" {
             return true
         }
+        if username == "sarah" {
+            return true
+        }
         return false
+    }
+
+    private static func isLegacyBlueprintOrFakeProfile(_ profile: UserAccountProfile) -> Bool {
+        let username = profile.username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if isHishamOwnerUsername(username) {
+            return false
+        }
+        let email = profile.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if profile.isSeededWithBlueprint || username == "hisham" || email == "hisham@h2finance.ca" || username == "primary" {
+            return true
+        }
+        return isKnownAutomatedTestProfile(profile) || isGenericTestOrDemoProfile(profile)
     }
 
     private static func isGenericTestOrDemoProfile(_ profile: UserAccountProfile) -> Bool {
         let username = profile.username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let displayName = profile.displayName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let testTokens = ["test", "testing", "demo", "dummy", "sample"]
+        let testTokens = ["test", "testing", "demo", "dummy", "sample", "fake"]
         if testTokens.contains(username) || testTokens.contains(displayName) {
             return true
         }
-        if username.hasPrefix("test") || username.hasSuffix("test") || username.hasPrefix("demo") {
+        if username.hasPrefix("test") || username.hasSuffix("test") || username.hasPrefix("demo") || username.hasPrefix("fake") {
             return true
         }
-        if displayName.hasPrefix("test ") || displayName.hasSuffix(" test") || displayName.hasPrefix("demo ") || displayName.hasSuffix(" demo") {
+        if displayName.hasPrefix("test ") || displayName.hasSuffix(" test") || displayName.hasPrefix("demo ") || displayName.hasSuffix(" demo") || displayName.hasPrefix("fake ") {
             return true
         }
         return false
@@ -321,17 +389,21 @@ final class AppDataStore: ObservableObject {
            !Self.isRunningUnitTests,
            let cloudPacket = CrossDeviceSyncService.shared.pullLatestPacketFromCloudOrGroup(),
            !cloudPacket.profiles.isEmpty {
-            loadedProfiles = cloudPacket.profiles
-            for p in cloudPacket.profiles {
+            let candidateProfiles = seedDefaultOwnerAccounts
+                ? cloudPacket.profiles.filter { !Self.isLegacyBlueprintOrFakeProfile($0) }
+                : cloudPacket.profiles
+            loadedProfiles = candidateProfiles
+            for p in candidateProfiles {
                 database.saveProfile(p)
             }
-            for b in cloudPacket.bundles {
+            let keptCloudIds = Set(candidateProfiles.map(\.id))
+            for b in cloudPacket.bundles where keptCloudIds.contains(b.accountId) {
                 database.saveBundle(b)
             }
         }
 
         // 2. Migrate genuine legacy v2 UserDefaults data once (never seed personal defaults)
-        if loadedProfiles.isEmpty, !defaults.bool(forKey: legacyMigrationCompletedKey) {
+        if !seedDefaultOwnerAccounts, loadedProfiles.isEmpty, !defaults.bool(forKey: legacyMigrationCompletedKey) {
             if let migrated = migrateLegacyUserDefaultsIfPresent() {
                 database.saveProfile(migrated.profile)
                 database.saveBundle(migrated.bundle)
@@ -340,9 +412,33 @@ final class AppDataStore: ObservableObject {
             defaults.set(true, forKey: legacyMigrationCompletedKey)
         }
 
-        // 3. Remove any leaked automated/manual test profiles so only real user account(s) remain
-        var didPurgeTestProfiles = false
-        if enableExternalSyncEffects && !Self.isRunningUnitTests && !loadedProfiles.isEmpty {
+        // 3. Remove any fake, automated test, or legacy demo profiles so only Hisham's real accounts remain
+        var didPurgeProfiles = false
+        let initialSavedId = defaults.string(forKey: activeProfileStorageKey).flatMap(UUID.init(uuidString:))
+
+        if seedDefaultOwnerAccounts && !loadedProfiles.isEmpty {
+            let shouldRunInitialPurge = !defaults.bool(forKey: purgedFakeProfilesVersionKey)
+            let filtered = loadedProfiles.filter { profile in
+                let cleanUsername = profile.username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if Self.isHishamOwnerUsername(cleanUsername) {
+                    return true
+                }
+                if shouldRunInitialPurge {
+                    return false
+                }
+                return !Self.isLegacyBlueprintOrFakeProfile(profile)
+            }
+            if filtered.count != loadedProfiles.count {
+                let keptIds = Set(filtered.map(\.id))
+                for removed in loadedProfiles where !keptIds.contains(removed.id) {
+                    markAccountDeleted(removed.id)
+                    database.deleteProfile(id: removed.id)
+                }
+                loadedProfiles = filtered
+                didPurgeProfiles = true
+            }
+            defaults.set(true, forKey: purgedFakeProfilesVersionKey)
+        } else if enableExternalSyncEffects && !Self.isRunningUnitTests && !loadedProfiles.isEmpty {
             let nonTestCandidates = loadedProfiles.filter {
                 !Self.isKnownAutomatedTestProfile($0) && !Self.isGenericTestOrDemoProfile($0)
             }
@@ -362,8 +458,17 @@ final class AppDataStore: ObservableObject {
                     database.deleteProfile(id: removed.id)
                 }
                 loadedProfiles = filtered
-                didPurgeTestProfiles = true
+                didPurgeProfiles = true
             }
+        }
+
+        // 4. Seed & persist Hisham Hisham's owner accounts (h2 Personal, h2e Family, h2b Business) in SQLite
+        var didMutateOwnerProfiles = false
+        if seedDefaultOwnerAccounts {
+            didMutateOwnerProfiles = ensureHishamOwnerAccountsPersisted(&loadedProfiles)
+            defaults.set(true, forKey: legacyMigrationCompletedKey)
+            defaults.set(true, forKey: purgedFakeProfilesVersionKey)
+            defaults.set(true, forKey: ownerAccountsSeededVersionKey)
         }
 
         self.profiles = loadedProfiles
@@ -374,25 +479,154 @@ final class AppDataStore: ObservableObject {
             defaults.removeObject(forKey: activeProfileStorageKey)
             defaults.set(false, forKey: sessionSignedInKey)
             resetInMemoryCollectionsToEmpty()
-            if didPurgeTestProfiles && enableExternalSyncEffects && !Self.isRunningUnitTests {
+            if didPurgeProfiles && enableExternalSyncEffects && !Self.isRunningUnitTests {
                 CrossDeviceSyncService.shared.clearSyncPacket()
             }
         } else {
-            let savedId = defaults.string(forKey: activeProfileStorageKey).flatMap(UUID.init(uuidString:))
-            let targetId = savedId.flatMap { id in loadedProfiles.first(where: { $0.id == id })?.id } ?? loadedProfiles.first?.id
+            let savedStillExists = initialSavedId.flatMap { id in loadedProfiles.first(where: { $0.id == id })?.id }
+            let targetId = savedStillExists ?? loadedProfiles.first?.id
             self.activeProfileId = targetId
             if let targetId {
                 defaults.set(targetId.uuidString, forKey: activeProfileStorageKey)
             }
-            self.isSignedIn = defaults.bool(forKey: sessionSignedInKey)
+            if savedStillExists == nil {
+                self.isSignedIn = false
+                defaults.set(false, forKey: sessionSignedInKey)
+            } else {
+                self.isSignedIn = defaults.bool(forKey: sessionSignedInKey)
+            }
 
             if let targetId {
                 loadAccountBundle(for: targetId)
             }
-            if didPurgeTestProfiles && enableExternalSyncEffects && !Self.isRunningUnitTests {
+            if (didPurgeProfiles || didMutateOwnerProfiles) && enableExternalSyncEffects && !Self.isRunningUnitTests {
                 CrossDeviceSyncService.shared.broadcastPacket(buildSyncPacket())
             }
         }
+    }
+
+    private func ensureHishamOwnerAccountsPersisted(_ loadedProfiles: inout [UserAccountProfile]) -> Bool {
+        var didMutate = false
+        var resolvedByUsername: [String: UserAccountProfile] = [:]
+
+        // Deduplicate if multiple records share an owner username, keeping the record with the most data
+        for spec in Self.hishamOwnerSpecs {
+            let matches = loadedProfiles.filter {
+                $0.username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == spec.username
+            }
+            if let primary = matches.max(by: { lhs, rhs in
+                let lCount = database.fetchBundle(for: lhs.id)?.transactions.count ?? -1
+                let rCount = database.fetchBundle(for: rhs.id)?.transactions.count ?? -1
+                return lCount < rCount
+            }) {
+                resolvedByUsername[spec.username] = primary
+                for duplicate in matches where duplicate.id != primary.id {
+                    database.deleteProfile(id: duplicate.id)
+                    didMutate = true
+                }
+            }
+        }
+
+        // Rebuild canonical list: h2, h2e, h2b first, followed by any non-owner accounts
+        var canonicalOwners: [UserAccountProfile] = []
+        for spec in Self.hishamOwnerSpecs {
+            if var existing = resolvedByUsername[spec.username] {
+                unmarkAccountDeleted(existing.id)
+                var changed = false
+
+                if existing.username != spec.username {
+                    existing.username = spec.username
+                    changed = true
+                }
+                if existing.displayName != spec.displayName {
+                    existing.displayName = spec.displayName
+                    changed = true
+                }
+                if existing.role != .owner {
+                    existing.role = .owner
+                    changed = true
+                }
+                if existing.workspaceMode != spec.workspaceMode {
+                    existing.workspaceMode = spec.workspaceMode
+                    changed = true
+                }
+                if existing.avatarEmoji.isEmpty {
+                    existing.avatarEmoji = "👑"
+                    changed = true
+                }
+                if existing.isSeededWithBlueprint {
+                    existing.isSeededWithBlueprint = false
+                    changed = true
+                }
+                if let seedPassword = ownerSeedPassword,
+                   existing.passwordHash.isEmpty || !existing.verifyPassword(seedPassword) {
+                    let salt = UUID().uuidString
+                    existing.salt = salt
+                    existing.passwordHash = UserAccountProfile.hashPassword(seedPassword, salt: salt)
+                    changed = true
+                }
+
+                if changed {
+                    database.saveProfile(existing)
+                    didMutate = true
+                }
+
+                if var existingBundle = database.fetchBundle(for: existing.id) {
+                    if existingBundle.workspaceMode != spec.workspaceMode {
+                        existingBundle.workspaceMode = spec.workspaceMode
+                        existingBundle.updatedAt = Date()
+                        database.saveBundle(existingBundle)
+                    }
+                } else {
+                    let freshBundle = makeFreshBundle(
+                        for: existing.id,
+                        includeStarterCategories: true,
+                        workspaceMode: spec.workspaceMode
+                    )
+                    database.saveBundle(freshBundle)
+                    didMutate = true
+                }
+
+                canonicalOwners.append(existing)
+            } else if let seedPassword = ownerSeedPassword {
+                let salt = UUID().uuidString
+                let hash = UserAccountProfile.hashPassword(seedPassword, salt: salt)
+                let newOwner = UserAccountProfile(
+                    id: spec.id,
+                    username: spec.username,
+                    displayName: spec.displayName,
+                    email: "",
+                    passwordHash: hash,
+                    salt: salt,
+                    role: .owner,
+                    workspaceMode: spec.workspaceMode,
+                    avatarEmoji: "👑",
+                    currency: .cad,
+                    themeAccent: .royalPurple,
+                    cycleStartDay: 1,
+                    monthlyAllowanceCap: nil,
+                    isSeededWithBlueprint: false
+                )
+                unmarkAccountDeleted(newOwner.id)
+                database.saveProfile(newOwner)
+
+                let bundle = makeFreshBundle(
+                    for: newOwner.id,
+                    includeStarterCategories: true,
+                    workspaceMode: spec.workspaceMode
+                )
+                database.saveBundle(bundle)
+
+                canonicalOwners.append(newOwner)
+                didMutate = true
+            }
+        }
+
+        let extraProfiles = loadedProfiles.filter {
+            !Self.isHishamOwnerUsername($0.username)
+        }
+        loadedProfiles = canonicalOwners + extraProfiles
+        return didMutate
     }
 
     private func migrateLegacyUserDefaultsIfPresent() -> (profile: UserAccountProfile, bundle: AccountLedgerBundle)? {
@@ -618,8 +852,13 @@ final class AppDataStore: ObservableObject {
 
     @discardableResult
     func signIn(usernameOrEmail: String, password: String) -> Bool {
-        guard let match = matchingProfile(forUsernameOrEmail: usernameOrEmail),
-              match.verifyPassword(password) else {
+        guard let match = matchingProfile(forUsernameOrEmail: usernameOrEmail) else {
+            return false
+        }
+        let trimmedPassword = password.trimmingCharacters(in: .whitespacesAndNewlines)
+        let passwordValid = match.verifyPassword(password)
+            || (!trimmedPassword.isEmpty && trimmedPassword != password && match.verifyPassword(trimmedPassword))
+        guard passwordValid else {
             return false
         }
 
@@ -897,6 +1136,11 @@ final class AppDataStore: ObservableObject {
     }
 
     func deleteAccount(id: UUID) {
+        if seedDefaultOwnerAccounts,
+           let target = profiles.first(where: { $0.id == id }),
+           Self.isHishamOwnerUsername(target.username) {
+            return
+        }
         let wasActive = (activeProfileId == id)
         markAccountDeleted(id)
         profiles.removeAll { $0.id == id }
@@ -1008,6 +1252,9 @@ final class AppDataStore: ObservableObject {
         let tombstones = deletedAccountIDs
         let validProfiles = packet.profiles.filter { profile in
             guard !tombstones.contains(profile.id) else { return false }
+            if seedDefaultOwnerAccounts && Self.isLegacyBlueprintOrFakeProfile(profile) {
+                return false
+            }
             if enableExternalSyncEffects && !Self.isRunningUnitTests && Self.isKnownAutomatedTestProfile(profile) {
                 return false
             }
@@ -1027,7 +1274,12 @@ final class AppDataStore: ObservableObject {
         defer { isHydrating = false }
 
         for remoteProfile in validProfiles {
-            if !profiles.contains(where: { $0.id == remoteProfile.id }) {
+            let remoteUsername = remoteProfile.username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let alreadyExists = profiles.contains(where: {
+                $0.id == remoteProfile.id
+                    || (Self.isHishamOwnerUsername(remoteUsername) && $0.username.lowercased() == remoteUsername)
+            })
+            if !alreadyExists {
                 profiles.append(remoteProfile)
                 database.saveProfile(remoteProfile)
             }

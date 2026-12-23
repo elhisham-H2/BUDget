@@ -354,7 +354,7 @@ struct AddEditFamilyMemberSheet: View {
         NavigationStack {
             Form {
                 Section("Family Member") {
-                    TextField("Name (e.g. Sarah, Adam)", text: $name)
+                    TextField("Member Name", text: $name)
                     Picker("Role", selection: $role) {
                         Text("Spouse / Partner").tag(AccountRole.spouse)
                         Text("Kid / Teen").tag(AccountRole.kid)
@@ -474,7 +474,7 @@ struct CreateBillSplitSheet: View {
                     TextField("Title (e.g. Dinner, Home Internet)", text: $title)
                     TextField("Total Amount", text: $totalAmountString)
                         .h2DecimalKeyboard()
-                    TextField("Names (comma separated, e.g. Sarah, Ali)", text: $participantNamesText)
+                    TextField("Names (comma separated)", text: $participantNamesText)
                     Toggle("Include Yourself in Split", isOn: $includeSelfInSplit)
                         .tint(store.activeAccent.primary)
                     Toggle("Also Log Expense in Ledger", isOn: $logToLedger)

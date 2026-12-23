@@ -1089,4 +1089,105 @@ struct BudgetAppCoreTests {
         #expect(freshStore.categories.count == sourceStore.categories.count)
         #expect(freshStore.monthlyBills.count == sourceStore.monthlyBills.count)
     }
+
+    @Test func ownerAccountsSeedPersistAcrossLaunchesAndPurgeFakeProfiles() throws {
+        let (db, defaults, suiteName) = makeTestSuite()
+        defer { cleanupTestSuite(suiteName) }
+
+        // Simulate legacy/fake profiles alongside a pre-existing incomplete h2 account with custom data
+        let fakeBlueprint = UserAccountProfile(
+            username: "hisham",
+            displayName: "Hisham Hisham",
+            email: "hisham@h2finance.ca",
+            passwordHash: "",
+            role: .owner,
+            isSeededWithBlueprint: true
+        )
+        let fakeSarah = UserAccountProfile(
+            username: "sarah",
+            displayName: "Sarah",
+            email: "sarah@example.com",
+            passwordHash: "",
+            role: .personal
+        )
+        let existingH2 = UserAccountProfile(
+            username: "h2",
+            displayName: "Hisham",
+            email: "",
+            passwordHash: "",
+            role: .personal,
+            workspaceMode: .personal
+        )
+        let customCat = BudgetCategory(name: "Custom Coffee", budgetLimit: 120, colorHex: "7C3AED", iconName: "cup.and.saucer.fill")
+        let customTx = AppTransaction(title: "Latte", amount: 6.50, type: .expense, categoryId: customCat.id)
+        let existingH2Bundle = AccountLedgerBundle(
+            accountId: existingH2.id,
+            workspaceMode: .personal,
+            categories: [customCat],
+            transactions: [customTx]
+        )
+
+        db.saveProfile(fakeBlueprint)
+        db.saveProfile(fakeSarah)
+        db.saveProfile(existingH2)
+        db.saveBundle(existingH2Bundle)
+
+        let store = AppDataStore(
+            database: db,
+            defaults: defaults,
+            enableExternalSyncEffects: false,
+            seedDefaultOwnerAccounts: true,
+            ownerSeedPassword: "test-owner-password"
+        )
+
+        // Only h2 (personal), h2e (family), and h2b (business) remain
+        #expect(store.profiles.map(\.username) == ["h2", "h2e", "h2b"])
+        #expect(db.fetchProfiles().count == 3)
+
+        let h2 = try #require(store.matchingProfile(forUsernameOrEmail: "h2"))
+        let h2e = try #require(store.matchingProfile(forUsernameOrEmail: "h2e"))
+        let h2b = try #require(store.matchingProfile(forUsernameOrEmail: "h2b"))
+
+        #expect(h2.id == existingH2.id)
+        #expect(h2.displayName == "Hisham Hisham")
+        #expect(h2.role == .owner)
+        #expect(h2.workspaceMode == .personal)
+
+        #expect(h2e.displayName == "Hisham Hisham")
+        #expect(h2e.role == .owner)
+        #expect(h2e.workspaceMode == .family)
+
+        #expect(h2b.displayName == "Hisham Hisham")
+        #expect(h2b.role == .owner)
+        #expect(h2b.workspaceMode == .business)
+
+        // Wrong password rejected; "test-owner-password" (and accidental trailing spaces) unlocks all 3 owner accounts
+        #expect(store.signIn(usernameOrEmail: "h2", password: "wrong") == false)
+        #expect(store.signIn(usernameOrEmail: "h2", password: "test-owner-password") == true)
+        #expect(store.workspaceMode == .personal)
+        #expect(store.transactions.map(\.title) == ["Latte"])
+        #expect(store.canDeleteActiveProfile == false)
+        store.deleteAccount(id: h2.id)
+        #expect(store.profiles.count == 3)
+
+        #expect(store.signIn(usernameOrEmail: "@h2e", password: " test-owner-password ") == true)
+        #expect(store.workspaceMode == .family)
+
+        #expect(store.signIn(usernameOrEmail: "h2b", password: "test-owner-password") == true)
+        #expect(store.workspaceMode == .business)
+
+        // Relaunching against the same SQLite database keeps all 3 accounts and credentials intact
+        let relaunched = AppDataStore(
+            database: db,
+            defaults: defaults,
+            enableExternalSyncEffects: false,
+            seedDefaultOwnerAccounts: true,
+            ownerSeedPassword: "test-owner-password"
+        )
+        #expect(relaunched.profiles.map(\.username) == ["h2", "h2e", "h2b"])
+        #expect(relaunched.signIn(usernameOrEmail: "h2", password: "test-owner-password") == true)
+        #expect(relaunched.transactions.map(\.title) == ["Latte"])
+        #expect(relaunched.signIn(usernameOrEmail: "h2e", password: "test-owner-password") == true)
+        #expect(relaunched.signIn(usernameOrEmail: "h2b", password: "test-owner-password") == true)
+    }
 }

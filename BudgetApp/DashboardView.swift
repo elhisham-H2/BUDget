@@ -90,7 +90,7 @@ struct DashboardView: View {
                     .environment(\.layoutDirection, store.activeLayoutDirection)
             }
             .sheet(isPresented: $showingAccountSwitcher) {
-                AuthPortalView()
+                AuthPortalView(isModalSwitcher: true)
                     .environmentObject(store)
                     .preferredColorScheme(store.preferredColorScheme)
                     .environment(\.locale, store.activeAppLocale)
@@ -970,22 +970,34 @@ struct DashboardView: View {
 
             if store.isLiveActivityActive {
                 HStack(spacing: 10) {
-                    Image(systemName: "dollarsign.circle.fill")
-                        .foregroundStyle(store.activeAccent.highlight)
+                    ZStack {
+                        Circle()
+                            .fill(store.activeAccent.primary.opacity(0.28))
+                        Image(systemName: "dollarsign")
+                            .font(.system(size: 10, weight: .heavy, design: .rounded))
+                            .foregroundStyle(store.activeAccent.highlight)
+                    }
+                    .frame(width: 22, height: 22)
+
                     Text("Safe Today: \(store.safeToSpendToday.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
                         .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .foregroundStyle(.green)
 
-                    Spacer()
+                    Spacer(minLength: 8)
 
                     let usedPct = store.totalBudgetLimit > 0 ? Int(min(max(store.totalExpense / store.totalBudgetLimit, 0), 1) * 100) : 0
                     Text("\(usedPct)% Used")
                         .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(usedPct >= 90 ? .red : .white.opacity(0.85))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .foregroundStyle(usedPct >= 90 ? .red : .white.opacity(0.88))
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(Color.black.opacity(0.88))
+                .background(Color.black.opacity(0.92))
                 .clipShape(Capsule())
                 .overlay(Capsule().stroke(store.activeAccent.highlight.opacity(0.35), lineWidth: 1))
             }

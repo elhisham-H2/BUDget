@@ -172,7 +172,7 @@ struct SettingsAndToolsView: View {
                             Label(store.l("Switch Account / Sign Out"), systemImage: "rectangle.portrait.and.arrow.right")
                         }
 
-                        if store.activeProfile != nil {
+                        if store.canDeleteActiveProfile {
                             Button(role: .destructive) {
                                 showingDeleteAccountAlert = true
                             } label: {

@@ -208,6 +208,14 @@ final class BudgetDatabase {
         if let vault = try? context.fetch(vaultDesc).first {
             context.delete(vault)
         }
+        let txDesc = FetchDescriptor<SDTransactionRecord>(predicate: #Predicate { $0.accountId == targetId })
+        if let txRecords = try? context.fetch(txDesc) {
+            for item in txRecords { context.delete(item) }
+        }
+        let cardDesc = FetchDescriptor<SDWalletCardRecord>(predicate: #Predicate { $0.accountId == targetId })
+        if let cardRecords = try? context.fetch(cardDesc) {
+            for card in cardRecords { context.delete(card) }
+        }
         try? context.save()
     }
 

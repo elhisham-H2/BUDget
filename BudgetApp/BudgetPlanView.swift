@@ -157,8 +157,10 @@ struct BudgetPlanView: View {
             .onAppear {
                 if store.isBusinessWorkspace || store.isEmployeeRestrictedMode {
                     topHubMode = 2
-                } else if store.isKidRestrictedMode {
+                } else if store.workspaceMode == .family || store.isKidRestrictedMode {
                     topHubMode = 1
+                } else {
+                    topHubMode = 0
                 }
             }
         }

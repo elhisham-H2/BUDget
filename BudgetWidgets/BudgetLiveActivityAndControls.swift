@@ -52,44 +52,84 @@ struct BudgetCycleLiveActivity: Widget {
             let accentPurple = Color(red: 0.753, green: 0.518, blue: 0.988)
             let accentFill = Color(red: 0.486, green: 0.227, blue: 0.929)
             let statusColor: Color = context.state.progress >= 0.9 ? .red : .green
+            let progressClamped = min(max(context.state.progress, 0), 1)
+            let usedPercent = Int((progressClamped * 100).rounded())
 
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("SAFE TODAY")
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .foregroundStyle(accentPurple)
-                            .lineLimit(1)
-                        Text(BudgetSharedBridge.formatCurrency(context.state.safeToSpendToday, privacyHidden: isPrivacy))
-                            .font(.system(size: 17, weight: .heavy, design: .rounded))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
+                    HStack(spacing: 6) {
+                        ZStack {
+                            Circle()
+                                .fill(accentFill.opacity(0.32))
+                            Image(systemName: "chart.pie.fill")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(accentPurple)
+                        }
+                        .frame(width: 22, height: 22)
+
+                        Text("BUDget")
+                            .font(.system(size: 13, weight: .heavy, design: .rounded))
                             .foregroundStyle(.white)
+                            .lineLimit(1)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, 4)
+                    .frame(height: 24)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("BUDGET USED")
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        Text("\(Int(context.state.progress * 100))%")
-                            .font(.system(size: 17, weight: .heavy, design: .rounded))
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(statusColor)
+                            .frame(width: 6, height: 6)
+                        Text("\(usedPercent)% used")
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
                             .monospacedDigit()
+                            .foregroundStyle(.white.opacity(0.92))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .foregroundStyle(statusColor)
                     }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding(.trailing, 4)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(accentFill.opacity(0.22))
+                    .clipShape(Capsule())
+                    .frame(height: 24)
+                }
+                DynamicIslandExpandedRegion(.center) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("SAFE TODAY")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .foregroundStyle(accentPurple)
+                                .tracking(0.6)
+                                .lineLimit(1)
+                            Text(BudgetSharedBridge.formatCurrency(context.state.safeToSpendToday, privacyHidden: isPrivacy))
+                                .font(.system(size: 22, weight: .heavy, design: .rounded))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .foregroundStyle(.white)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("BUDGET LEFT")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .foregroundStyle(.secondary)
+                                .tracking(0.6)
+                                .lineLimit(1)
+                            Text(BudgetSharedBridge.formatCurrency(max(0, context.state.remainingBudget), privacyHidden: isPrivacy))
+                                .font(.system(size: 15, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .foregroundStyle(statusColor)
+                        }
+                    }
+                    .padding(.top, 4)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 8) {
-                        ProgressView(value: context.state.progress)
+                        ProgressView(value: progressClamped)
                             .tint(context.state.progress >= 0.9 ? .red : accentPurple)
+
                         HStack(spacing: 8) {
                             Text("Today: \(BudgetSharedBridge.formatCurrency(context.state.todaySpend, privacyHidden: isPrivacy))")
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
@@ -97,7 +137,9 @@ struct BudgetCycleLiveActivity: Widget {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.75)
                                 .foregroundStyle(.white.opacity(0.82))
+
                             Spacer(minLength: 6)
+
                             if let bill = context.state.nextBillName, let days = context.state.nextBillDays {
                                 Text("\(bill) • \(max(0, days))d")
                                     .font(.system(size: 10, weight: .bold, design: .rounded))
@@ -106,50 +148,55 @@ struct BudgetCycleLiveActivity: Widget {
                                     .foregroundStyle(.orange)
                                 Spacer(minLength: 6)
                             }
-                            Text("Left: \(BudgetSharedBridge.formatCurrency(max(0, context.state.remainingBudget), privacyHidden: isPrivacy))")
+
+                            Text("Spent: \(BudgetSharedBridge.formatCurrency(context.state.totalSpent, privacyHidden: isPrivacy))")
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.75)
-                                .foregroundStyle(.green)
+                                .foregroundStyle(.white.opacity(0.72))
                         }
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.top, 4)
-                    .padding(.bottom, 2)
+                    .padding(.top, 6)
                 }
             } compactLeading: {
                 ZStack {
-                    ContainerRelativeShape()
-                        .fill(accentFill.opacity(0.28))
+                    Circle()
+                        .fill(accentFill.opacity(0.32))
                     Image(systemName: "dollarsign")
-                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .font(.system(size: 10.5, weight: .heavy, design: .rounded))
                         .foregroundStyle(accentPurple)
                 }
-                .aspectRatio(1, contentMode: .fit)
-                .frame(width: 22, height: 22)
+                .frame(width: 20, height: 20)
             } compactTrailing: {
                 Text(Self.compactIslandCurrency(context.state.safeToSpendToday, privacyHidden: isPrivacy))
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.75)
                     .foregroundStyle(statusColor)
-                    .padding(.horizontal, 2)
             } minimal: {
-                Gauge(value: context.state.progress) {
+                ZStack {
+                    Circle()
+                        .stroke(Color.white.opacity(0.18), lineWidth: 2.5)
+                    Circle()
+                        .trim(from: 0, to: max(0.05, progressClamped))
+                        .stroke(
+                            context.state.progress >= 0.9 ? Color.red : accentPurple,
+                            style: StrokeStyle(lineWidth: 2.5, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
                     Image(systemName: "dollarsign")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .font(.system(size: 9, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
                 }
-                .gaugeStyle(.accessoryCircularCapacity)
-                .tint(context.state.progress >= 0.9 ? .red : accentPurple)
-                .padding(2)
+                .frame(width: 22, height: 22)
             }
-            .contentMargins([.leading, .trailing], 16, for: .expanded)
-            .contentMargins([.top, .bottom], 12, for: .expanded)
-            .contentMargins([.leading, .top, .bottom], 4, for: .compactLeading)
-            .contentMargins([.trailing, .top, .bottom], 6, for: .compactTrailing)
-            .contentMargins(.all, 4, for: .minimal)
+            .contentMargins([.leading, .trailing], 14, for: .expanded)
+            .contentMargins(.bottom, 12, for: .expanded)
+            .contentMargins([.leading, .trailing], 5, for: .compactLeading)
+            .contentMargins([.leading, .trailing], 6, for: .compactTrailing)
+            .contentMargins(.all, 2, for: .minimal)
             .widgetURL(URL(string: "budgetapp://tab/dashboard"))
             .keylineTint(accentPurple)
         }
@@ -186,7 +233,7 @@ struct BudgetCycleLiveActivity: Widget {
         if absVal >= 10 || absVal == absVal.rounded() {
             return "\(sign)\(prefix)\(Int(absVal.rounded()))"
         }
-        return "\(sign)\(prefix)\(String(format: "%.1f", absVal))"
+        return "\(sign)\(prefix)\(String(format: "%.2f", absVal))"
     }
 }
 #endif
