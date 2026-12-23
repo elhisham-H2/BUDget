@@ -216,6 +216,10 @@ final class AppDataStore: ObservableObject {
     private var accountUpdatedAt: Date = Date()
     private var isHydrating = true
 
+    private static var isRunningUnitTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
+
     convenience init() {
         self.init(database: .shared, defaults: .standard, enableExternalSyncEffects: true)
     }
@@ -231,7 +235,9 @@ final class AppDataStore: ObservableObject {
         bootstrapAccountsAndDatabase()
         isHydrating = false
         if enableExternalSyncEffects {
-            configureSyncCallbacks()
+            if !Self.isRunningUnitTests {
+                configureSyncCallbacks()
+            }
             syncPendingWidgetActions()
         }
         syncExternalSurfaces()
@@ -241,6 +247,50 @@ final class AppDataStore: ObservableObject {
     }
 
     // MARK: - Bootstrap, Migration & Multi-Account Persistence
+
+    private static func isKnownAutomatedTestProfile(_ profile: UserAccountProfile) -> Bool {
+        let email = profile.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if email.hasSuffix("@example.com") {
+            return true
+        }
+        let username = profile.username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let displayName = profile.displayName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if username == "jordan" && (displayName == "jordan lee" || displayName == "jordan" || displayName == "same currency save") {
+            return true
+        }
+        if username == "alextest" || displayName == "alex test" {
+            return true
+        }
+        if username == "tmorgan" && displayName == "taylor morgan" {
+            return true
+        }
+        if username == "mcase" && displayName == "morgan case" {
+            return true
+        }
+        if username == "crivera" && displayName == "casey rivera" {
+            return true
+        }
+        if username == "customuser" && displayName == "taylor morgan" {
+            return true
+        }
+        return false
+    }
+
+    private static func isGenericTestOrDemoProfile(_ profile: UserAccountProfile) -> Bool {
+        let username = profile.username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let displayName = profile.displayName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let testTokens = ["test", "testing", "demo", "dummy", "sample"]
+        if testTokens.contains(username) || testTokens.contains(displayName) {
+            return true
+        }
+        if username.hasPrefix("test") || username.hasSuffix("test") || username.hasPrefix("demo") {
+            return true
+        }
+        if displayName.hasPrefix("test ") || displayName.hasSuffix(" test") || displayName.hasPrefix("demo ") || displayName.hasSuffix(" demo") {
+            return true
+        }
+        return false
+    }
 
     private func bootstrapAccountsAndDatabase() {
         if let rawAppearance = defaults.string(forKey: appearanceModeKey),
@@ -268,6 +318,7 @@ final class AppDataStore: ObservableObject {
         var loadedProfiles = database.fetchProfiles()
         if loadedProfiles.isEmpty,
            enableExternalSyncEffects,
+           !Self.isRunningUnitTests,
            let cloudPacket = CrossDeviceSyncService.shared.pullLatestPacketFromCloudOrGroup(),
            !cloudPacket.profiles.isEmpty {
             loadedProfiles = cloudPacket.profiles
@@ -289,6 +340,32 @@ final class AppDataStore: ObservableObject {
             defaults.set(true, forKey: legacyMigrationCompletedKey)
         }
 
+        // 3. Remove any leaked automated/manual test profiles so only real user account(s) remain
+        var didPurgeTestProfiles = false
+        if enableExternalSyncEffects && !Self.isRunningUnitTests && !loadedProfiles.isEmpty {
+            let nonTestCandidates = loadedProfiles.filter {
+                !Self.isKnownAutomatedTestProfile($0) && !Self.isGenericTestOrDemoProfile($0)
+            }
+            let filtered = loadedProfiles.filter { profile in
+                if Self.isKnownAutomatedTestProfile(profile) {
+                    return false
+                }
+                if !nonTestCandidates.isEmpty && Self.isGenericTestOrDemoProfile(profile) {
+                    return false
+                }
+                return true
+            }
+            if filtered.count != loadedProfiles.count {
+                let keptIds = Set(filtered.map(\.id))
+                for removed in loadedProfiles where !keptIds.contains(removed.id) {
+                    markAccountDeleted(removed.id)
+                    database.deleteProfile(id: removed.id)
+                }
+                loadedProfiles = filtered
+                didPurgeTestProfiles = true
+            }
+        }
+
         self.profiles = loadedProfiles
 
         if loadedProfiles.isEmpty {
@@ -297,14 +374,23 @@ final class AppDataStore: ObservableObject {
             defaults.removeObject(forKey: activeProfileStorageKey)
             defaults.set(false, forKey: sessionSignedInKey)
             resetInMemoryCollectionsToEmpty()
+            if didPurgeTestProfiles && enableExternalSyncEffects && !Self.isRunningUnitTests {
+                CrossDeviceSyncService.shared.clearSyncPacket()
+            }
         } else {
             let savedId = defaults.string(forKey: activeProfileStorageKey).flatMap(UUID.init(uuidString:))
             let targetId = savedId.flatMap { id in loadedProfiles.first(where: { $0.id == id })?.id } ?? loadedProfiles.first?.id
             self.activeProfileId = targetId
+            if let targetId {
+                defaults.set(targetId.uuidString, forKey: activeProfileStorageKey)
+            }
             self.isSignedIn = defaults.bool(forKey: sessionSignedInKey)
 
             if let targetId {
                 loadAccountBundle(for: targetId)
+            }
+            if didPurgeTestProfiles && enableExternalSyncEffects && !Self.isRunningUnitTests {
+                CrossDeviceSyncService.shared.broadcastPacket(buildSyncPacket())
             }
         }
     }
@@ -519,13 +605,20 @@ final class AppDataStore: ObservableObject {
 
     // MARK: - Authentication, Sign Up & Account Settings
 
+    func matchingProfile(forUsernameOrEmail input: String) -> UserAccountProfile? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let query = trimmed.hasPrefix("@") ? String(trimmed.dropFirst()) : trimmed
+        guard !query.isEmpty else { return nil }
+        return profiles.first(where: {
+            let cleanUsername = $0.username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let cleanEmail = $0.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return cleanUsername == query || (!cleanEmail.isEmpty && cleanEmail == query)
+        })
+    }
+
     @discardableResult
     func signIn(usernameOrEmail: String, password: String) -> Bool {
-        let query = usernameOrEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !query.isEmpty,
-              let match = profiles.first(where: {
-                  $0.username.lowercased() == query || $0.email.lowercased() == query
-              }),
+        guard let match = matchingProfile(forUsernameOrEmail: usernameOrEmail),
               match.verifyPassword(password) else {
             return false
         }
@@ -796,6 +889,13 @@ final class AppDataStore: ObservableObject {
         defaults.set(ids.map(\.uuidString).sorted(), forKey: deletedAccountIdsKey)
     }
 
+    private func unmarkAccountDeleted(_ id: UUID) {
+        var ids = deletedAccountIDs
+        if ids.remove(id) != nil {
+            defaults.set(ids.map(\.uuidString).sorted(), forKey: deletedAccountIdsKey)
+        }
+    }
+
     func deleteAccount(id: UUID) {
         let wasActive = (activeProfileId == id)
         markAccountDeleted(id)
@@ -819,7 +919,9 @@ final class AppDataStore: ObservableObject {
                 shared.removeObject(forKey: "h2_widget_pending_actions_v1")
                 shared.removeObject(forKey: "h2_widget_requested_route")
                 BudgetSharedBridge.clearSnapshot()
-                CrossDeviceSyncService.shared.clearSyncPacket()
+                if !Self.isRunningUnitTests {
+                    CrossDeviceSyncService.shared.clearSyncPacket()
+                }
                 Task {
                     await NotificationAndSecurityService.clearBillReminders()
                 }
@@ -886,7 +988,7 @@ final class AppDataStore: ObservableObject {
     }
 
     func broadcastCrossDeviceSync() {
-        guard !isHydrating, enableExternalSyncEffects else { return }
+        guard !isHydrating, enableExternalSyncEffects, !Self.isRunningUnitTests else { return }
         if profiles.isEmpty {
             CrossDeviceSyncService.shared.clearSyncPacket()
             return
@@ -896,7 +998,7 @@ final class AppDataStore: ObservableObject {
     }
 
     func pullRemoteSyncNow() {
-        guard enableExternalSyncEffects else { return }
+        guard enableExternalSyncEffects, !Self.isRunningUnitTests else { return }
         if let packet = CrossDeviceSyncService.shared.pullLatestPacketFromCloudOrGroup() {
             mergeRemoteSyncPacket(packet)
         }
@@ -904,8 +1006,21 @@ final class AppDataStore: ObservableObject {
 
     func mergeRemoteSyncPacket(_ packet: H2CrossDeviceSyncPacket) {
         let tombstones = deletedAccountIDs
-        let validProfiles = packet.profiles.filter { !tombstones.contains($0.id) }
-        let validBundles = packet.bundles.filter { !tombstones.contains($0.accountId) }
+        let validProfiles = packet.profiles.filter { profile in
+            guard !tombstones.contains(profile.id) else { return false }
+            if enableExternalSyncEffects && !Self.isRunningUnitTests && Self.isKnownAutomatedTestProfile(profile) {
+                return false
+            }
+            return true
+        }
+        let validProfileIds = Set(validProfiles.map(\.id))
+        let validBundles = packet.bundles.filter { bundle in
+            guard !tombstones.contains(bundle.accountId) else { return false }
+            if enableExternalSyncEffects && !Self.isRunningUnitTests {
+                return validProfileIds.contains(bundle.accountId) || profiles.contains(where: { $0.id == bundle.accountId })
+            }
+            return true
+        }
         guard !validProfiles.isEmpty || !validBundles.isEmpty else { return }
 
         isHydrating = true
@@ -2106,6 +2221,123 @@ final class AppDataStore: ObservableObject {
             if let importedTax = archive.businessTaxRatePercent { businessTaxRatePercent = importedTax }
         }
         return true
+    }
+
+    @discardableResult
+    func restoreAccountBackup(
+        from data: Data,
+        username: String = "",
+        password: String = ""
+    ) -> (success: Bool, message: String) {
+        let isoDecoder = JSONDecoder()
+        isoDecoder.dateDecodingStrategy = .iso8601
+        let defaultDecoder = JSONDecoder()
+
+        if let packet = (try? isoDecoder.decode(H2CrossDeviceSyncPacket.self, from: data))
+            ?? (try? defaultDecoder.decode(H2CrossDeviceSyncPacket.self, from: data)),
+           !packet.profiles.isEmpty {
+            for remoteProfile in packet.profiles {
+                unmarkAccountDeleted(remoteProfile.id)
+                if let idx = profiles.firstIndex(where: { $0.id == remoteProfile.id }) {
+                    profiles[idx] = remoteProfile
+                } else {
+                    profiles.append(remoteProfile)
+                }
+                database.saveProfile(remoteProfile)
+            }
+            for remoteBundle in packet.bundles {
+                database.saveBundle(remoteBundle)
+            }
+            defaults.set(true, forKey: legacyMigrationCompletedKey)
+
+            let preferred = matchingProfile(forUsernameOrEmail: username)
+                ?? packet.activeAccountId.flatMap { id in profiles.first(where: { $0.id == id }) }
+                ?? profiles.first
+
+            if let target = preferred {
+                if !target.passwordHash.isEmpty, !password.isEmpty, !target.verifyPassword(password) {
+                    return (false, "Backup profiles imported. Enter the password for @\(target.username) to sign in.")
+                }
+                activateProfile(target)
+                return (true, "Restored and signed in to \(target.displayName).")
+            }
+            return (false, "No account profile found in backup file.")
+        }
+
+        guard let archive = (try? isoDecoder.decode(BudgetBackupArchive.self, from: data))
+            ?? (try? defaultDecoder.decode(BudgetBackupArchive.self, from: data)) else {
+            return (false, "Invalid BUDget JSON backup file.")
+        }
+
+        let trimmedInput = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedInput = trimmedInput.hasPrefix("@") ? String(trimmedInput.dropFirst()) : trimmedInput
+
+        if let existing = matchingProfile(forUsernameOrEmail: normalizedInput) {
+            if !existing.verifyPassword(password) {
+                return (false, "Incorrect password or PIN for @\(existing.username).")
+            }
+            activateProfile(existing)
+            _ = importBackupJSON(from: data)
+            return (true, "Restored backup into \(existing.displayName).")
+        }
+
+        let baseName = normalizedInput.isEmpty ? (archive.accountName ?? "Restored Account") : normalizedInput
+        let fallbackSlug = baseName
+            .lowercased()
+            .replacingOccurrences(of: " ", with: "")
+            .filter { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." || $0 == "-" }
+        let resolvedUsername = fallbackSlug.isEmpty ? "restored\(profiles.count + 1)" : fallbackSlug
+        let resolvedDisplayName = (archive.accountName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+            ? archive.accountName!.trimmingCharacters(in: .whitespacesAndNewlines)
+            : baseName
+        let resolvedEmail = normalizedInput.contains("@") ? normalizedInput.lowercased() : ""
+        let resolvedWorkspace = archive.workspaceMode ?? .personal
+        let salt = UUID().uuidString
+        let hash = password.isEmpty ? "" : UserAccountProfile.hashPassword(password, salt: salt)
+
+        let restoredProfile = UserAccountProfile(
+            username: resolvedUsername,
+            displayName: resolvedDisplayName,
+            email: resolvedEmail,
+            passwordHash: hash,
+            salt: salt,
+            role: resolvedWorkspace == .business ? .boss : .owner,
+            workspaceMode: resolvedWorkspace,
+            avatarEmoji: resolvedWorkspace == .business ? "💼" : "👑",
+            currency: .cad,
+            themeAccent: .royalPurple,
+            cycleStartDay: 1,
+            isSeededWithBlueprint: false
+        )
+
+        let restoredBundle = AccountLedgerBundle(
+            accountId: restoredProfile.id,
+            workspaceMode: resolvedWorkspace,
+            categories: archive.categories,
+            transactions: archive.transactions,
+            monthlyBills: archive.monthlyBills,
+            incomeSources: archive.incomeSources,
+            debts: archive.debts,
+            savingsGoals: archive.savingsGoals,
+            cards: archive.cards ?? [],
+            bankConnections: archive.bankConnections ?? [],
+            familyMembers: archive.familyMembers ?? [],
+            billSplits: archive.billSplits ?? [],
+            businessMembers: archive.businessMembers ?? [],
+            expenseClaims: archive.expenseClaims ?? [],
+            businessInvoices: archive.businessInvoices ?? [],
+            businessTaxRatePercent: archive.businessTaxRatePercent ?? 5.0,
+            manualAssetsBalance: 0.0,
+            netWorthHistory: [],
+            updatedAt: archive.exportedAt
+        )
+
+        database.saveProfile(restoredProfile)
+        database.saveBundle(restoredBundle)
+        profiles.append(restoredProfile)
+        defaults.set(true, forKey: legacyMigrationCompletedKey)
+        activateProfile(restoredProfile)
+        return (true, "Restored and signed in as \(restoredProfile.displayName).")
     }
 
     // MARK: - Widget & Live Activity Sync

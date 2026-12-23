@@ -1062,4 +1062,31 @@ struct BudgetAppCoreTests {
         #expect(store.incomeSources.first(where: { $0.id == income.id })?.amount == expectedSalaryOMR)
         #expect(store.bankConnections.first(where: { $0.id == bank.id })?.currentBalance == expectedBankOMR)
     }
+
+    @Test func signInSupportsAtPrefixAndBackupRestoreOnEmptyDevice() throws {
+        let (sourceStore, sourceSuite) = makeCleanStore(enableExternalSyncEffects: false, seedSamplePlan: true)
+        defer { cleanupTestSuite(sourceSuite) }
+
+        sourceStore.signOut()
+        #expect(sourceStore.isSignedIn == false)
+        #expect(sourceStore.signIn(usernameOrEmail: "@jordan", password: "WrongPassword") == false)
+        #expect(sourceStore.signIn(usernameOrEmail: "  @JORDAN  ", password: "TestPassword123") == true)
+        #expect(sourceStore.isSignedIn == true)
+        #expect(sourceStore.activeProfile?.username == "jordan")
+
+        let backupData = try #require(sourceStore.exportBackupJSON())
+
+        let (freshDB, freshDefaults, freshSuite) = makeTestSuite()
+        defer { cleanupTestSuite(freshSuite) }
+        let freshStore = AppDataStore(database: freshDB, defaults: freshDefaults, enableExternalSyncEffects: false)
+        #expect(freshStore.profiles.isEmpty)
+
+        let restoreResult = freshStore.restoreAccountBackup(from: backupData, username: "@jordan", password: "TestPassword123")
+        #expect(restoreResult.success == true)
+        #expect(freshStore.isSignedIn == true)
+        #expect(freshStore.profiles.count == 1)
+        #expect(freshStore.activeProfile?.username == "jordan")
+        #expect(freshStore.categories.count == sourceStore.categories.count)
+        #expect(freshStore.monthlyBills.count == sourceStore.monthlyBills.count)
+    }
 }

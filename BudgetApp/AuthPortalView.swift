@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import os
 
 private let h2PortalAuthLogger = Logger(subsystem: "ca.sheridancollege.BudgetApp", category: "AuthPortal")
@@ -6,13 +7,13 @@ private let h2PortalAuthLogger = Logger(subsystem: "ca.sheridancollege.BudgetApp
 struct AuthPortalView: View {
     @EnvironmentObject var store: AppDataStore
     @State private var selectedProfileForLogin: UserAccountProfile?
-    @State private var usernameInput: String = ""
-    @State private var passwordInput: String = ""
-    @State private var errorMessage: String?
+    @State private var selectedProfilePassword: String = ""
+    @State private var selectedProfileError: String?
     @State private var showingCreateAccount = false
-    @State private var showingManualForm = false
+    @State private var showingExistingAccountLogin = false
     @State private var isAuthenticatingBiometrics = false
     @State private var biometricErrorMessage: String? = nil
+    @State private var profilePendingDeletion: UserAccountProfile? = nil
 
     var body: some View {
         ZStack {
@@ -162,6 +163,13 @@ struct AuthPortalView: View {
                                     .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        profilePendingDeletion = profile
+                                    } label: {
+                                        Label("Remove Profile", systemImage: "trash")
+                                    }
+                                }
                             }
                         }
                     }
@@ -176,34 +184,31 @@ struct AuthPortalView: View {
                                 Spacer()
                                 Button(store.l("Cancel")) {
                                     selectedProfileForLogin = nil
-                                    passwordInput = ""
-                                    errorMessage = nil
+                                    selectedProfilePassword = ""
+                                    selectedProfileError = nil
                                 }
                                 .font(.caption)
                                 .foregroundStyle(store.activeAccent.inkHighlight)
                             }
 
-                            SecureField("Enter Password or PIN", text: $passwordInput)
+                            SecureField("Enter Password or PIN", text: $selectedProfilePassword)
+                                .submitLabel(.go)
+                                .onSubmit {
+                                    signInSelectedProfile(target)
+                                }
                                 .padding(12)
                                 .background(H2Theme.obsidianElevated)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .foregroundStyle(H2Theme.primaryText)
 
-                            if let errorMessage {
-                                Text(errorMessage)
+                            if let selectedProfileError {
+                                Text(selectedProfileError)
                                     .font(.caption)
                                     .foregroundStyle(.red)
                             }
 
                             Button {
-                                if store.signIn(usernameOrEmail: target.username, password: passwordInput) {
-                                    selectedProfileForLogin = nil
-                                    passwordInput = ""
-                                    errorMessage = nil
-                                    biometricErrorMessage = nil
-                                } else {
-                                    errorMessage = "Incorrect password or PIN."
-                                }
+                                signInSelectedProfile(target)
                             } label: {
                                 Text(store.l("Sign In to Vault"))
                                     .font(.headline.bold())
@@ -247,7 +252,7 @@ struct AuthPortalView: View {
                             .padding(.horizontal, 12)
                     }
 
-                    // Actions: Use Face ID, Create Account & Manual Sign In
+                    // Actions: Use Face ID, Sign In to Existing Account & Create Account
                     VStack(spacing: 12) {
                         if !store.profiles.isEmpty,
                            NotificationAndSecurityService.canUseBiometrics(),
@@ -282,6 +287,24 @@ struct AuthPortalView: View {
                         }
 
                         Button {
+                            showingExistingAccountLogin = true
+                        } label: {
+                            Label(store.l("Sign In to Existing Account"), systemImage: "person.crop.circle.badge.checkmark")
+                                .font(.system(.subheadline, design: .rounded, weight: .bold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 13)
+                                .foregroundStyle(H2Theme.primaryText)
+                                .background(H2Theme.obsidianSurface)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                        .stroke(store.activeAccent.highlight.opacity(0.65), lineWidth: 1.2)
+                                )
+                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
                             showingCreateAccount = true
                         } label: {
                             Label(
@@ -297,50 +320,6 @@ struct AuthPortalView: View {
                             .shadow(color: H2Theme.royalPurple.opacity(0.45), radius: 14, x: 0, y: 6)
                         }
                         .buttonStyle(.plain)
-
-                        if !store.profiles.isEmpty {
-                            Button {
-                                withAnimation { showingManualForm.toggle() }
-                            } label: {
-                                Text(showingManualForm ? store.l("Hide Username Login") : store.l("Sign In with Username / Email"))
-                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(store.activeAccent.inkHighlight)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    if !store.profiles.isEmpty && showingManualForm {
-                        VStack(spacing: 10) {
-                            TextField("Username or Email", text: $usernameInput)
-                                .h2EmailKeyboard()
-                                .padding(12)
-                                .background(H2Theme.obsidianElevated)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                            SecureField("Password (optional if none set)", text: $passwordInput)
-                                .padding(12)
-                                .background(H2Theme.obsidianElevated)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                            if let errorMessage {
-                                Text(errorMessage)
-                                    .font(.caption)
-                                    .foregroundStyle(.red)
-                            }
-
-                            Button("Authenticate") {
-                                if !store.signIn(usernameOrEmail: usernameInput, password: passwordInput) {
-                                    errorMessage = "Account not found or invalid password."
-                                } else {
-                                    errorMessage = nil
-                                }
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(H2Theme.royalPurple)
-                        }
-                        .padding(16)
-                        .h2ObsidianCard(cornerRadius: 18)
                     }
 
                     // Local Storage & Widgets Status Pill
@@ -364,12 +343,56 @@ struct AuthPortalView: View {
         .preferredColorScheme(store.preferredColorScheme)
         .environment(\.locale, store.activeAppLocale)
         .environment(\.layoutDirection, store.activeLayoutDirection)
+        .sheet(isPresented: $showingExistingAccountLogin) {
+            SignInExistingAccountSheet()
+                .environmentObject(store)
+                .preferredColorScheme(store.preferredColorScheme)
+                .environment(\.locale, store.activeAppLocale)
+                .environment(\.layoutDirection, store.activeLayoutDirection)
+        }
         .sheet(isPresented: $showingCreateAccount) {
             CreateFreshAccountSheet()
                 .environmentObject(store)
                 .preferredColorScheme(store.preferredColorScheme)
                 .environment(\.locale, store.activeAppLocale)
                 .environment(\.layoutDirection, store.activeLayoutDirection)
+        }
+        .alert(
+            "Remove Profile?",
+            isPresented: Binding(
+                get: { profilePendingDeletion != nil },
+                set: { if !$0 { profilePendingDeletion = nil } }
+            )
+        ) {
+            Button(store.l("Cancel"), role: .cancel) {
+                profilePendingDeletion = nil
+            }
+            Button("Remove", role: .destructive) {
+                if let target = profilePendingDeletion {
+                    if selectedProfileForLogin?.id == target.id {
+                        selectedProfileForLogin = nil
+                        selectedProfilePassword = ""
+                        selectedProfileError = nil
+                    }
+                    store.deleteAccount(id: target.id)
+                    profilePendingDeletion = nil
+                }
+            }
+        } message: {
+            if let target = profilePendingDeletion {
+                Text("Remove @\(target.username) (\(target.displayName)) from this device?")
+            }
+        }
+    }
+
+    private func signInSelectedProfile(_ target: UserAccountProfile) {
+        if store.signIn(usernameOrEmail: target.username, password: selectedProfilePassword) {
+            selectedProfileForLogin = nil
+            selectedProfilePassword = ""
+            selectedProfileError = nil
+            biometricErrorMessage = nil
+        } else {
+            selectedProfileError = store.l("Incorrect password or PIN.")
         }
     }
 
@@ -385,8 +408,8 @@ struct AuthPortalView: View {
         } else {
             withAnimation {
                 selectedProfileForLogin = profile
-                passwordInput = ""
-                errorMessage = nil
+                selectedProfilePassword = ""
+                selectedProfileError = nil
             }
         }
     }
@@ -396,7 +419,7 @@ struct AuthPortalView: View {
         guard !isAuthenticatingBiometrics else { return }
         isAuthenticatingBiometrics = true
         biometricErrorMessage = nil
-        errorMessage = nil
+        selectedProfileError = nil
 
         Task {
             let outcome = await NotificationAndSecurityService.authenticateDetailed(
@@ -406,15 +429,243 @@ struct AuthPortalView: View {
             h2PortalAuthLogger.notice("authenticateWithBiometrics result succeeded=\(outcome.succeeded) isCanceled=\(outcome.isCanceled) msg=\(outcome.failureMessage ?? "nil", privacy: .private)")
             if outcome.succeeded {
                 selectedProfileForLogin = nil
-                passwordInput = ""
+                selectedProfilePassword = ""
                 store.quickSignIn(profile: profile)
                 h2PortalAuthLogger.notice("quickSignIn completed isSignedIn=\(store.isSignedIn)")
             } else {
                 let message = outcome.failureMessage ?? "Face ID verification failed. Try again."
                 biometricErrorMessage = message
                 if selectedProfileForLogin != nil {
-                    errorMessage = message
+                    selectedProfileError = message
                 }
+            }
+        }
+    }
+}
+
+struct SignInExistingAccountSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+
+    @State private var usernameOrEmail: String = ""
+    @State private var password: String = ""
+    @State private var statusError: String? = nil
+    @State private var statusInfo: String? = nil
+    @State private var showingBackupImporter: Bool = false
+    @State private var isAuthenticatingBiometrics: Bool = false
+
+    private var matchingSavedProfile: UserAccountProfile? {
+        store.matchingProfile(forUsernameOrEmail: usernameOrEmail)
+    }
+
+    private var preferredBiometricProfile: UserAccountProfile? {
+        matchingSavedProfile ?? store.activeProfile ?? store.profiles.first
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if !store.profiles.isEmpty {
+                    Section(store.l("Saved Local Accounts")) {
+                        ForEach(store.profiles) { profile in
+                            let isSelected = matchingSavedProfile?.id == profile.id
+                            Button {
+                                statusError = nil
+                                statusInfo = nil
+                                usernameOrEmail = profile.username
+                                password = ""
+                                if profile.passwordHash.isEmpty && !store.isBiometricLockEnabled {
+                                    store.quickSignIn(profile: profile)
+                                    dismiss()
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Text(profile.avatarEmoji)
+                                        .font(.title3)
+                                        .frame(width: 36, height: 36)
+                                        .background(profile.themeAccent.primary.opacity(0.22))
+                                        .clipShape(Circle())
+
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(profile.displayName)
+                                            .font(.subheadline.bold())
+                                            .foregroundStyle(H2Theme.primaryText)
+                                        Text("@\(profile.username)\(profile.email.isEmpty ? "" : " • \(profile.email)")")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+
+                                    Spacer()
+
+                                    if isSelected {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(store.activeAccent.inkHighlight)
+                                    } else {
+                                        Image(systemName: profile.passwordHash.isEmpty ? "arrow.right.circle" : "lock.fill")
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .listRowBackground(H2Theme.obsidianSurface)
+                }
+
+                Section(store.l("Existing Account Sign In")) {
+                    TextField(store.l("Username or Email"), text: $usernameOrEmail)
+                        .h2EmailKeyboard()
+                        .autocorrectionDisabled(true)
+                        .submitLabel(.next)
+
+                    SecureField(store.l("Password / PIN (optional if none set)"), text: $password)
+                        .submitLabel(.go)
+                        .onSubmit {
+                            attemptSignIn()
+                        }
+
+                    if let statusError {
+                        Text(statusError)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+
+                    if let statusInfo {
+                        Text(statusInfo)
+                            .font(.caption)
+                            .foregroundStyle(.green)
+                    }
+
+                    Button {
+                        attemptSignIn()
+                    } label: {
+                        Text(store.l("Sign In to Account"))
+                            .font(.headline.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(H2Theme.royalPurple)
+
+                    if NotificationAndSecurityService.canUseBiometrics(),
+                       let bioProfile = preferredBiometricProfile {
+                        Button {
+                            authenticateBiometrics(for: bioProfile)
+                        } label: {
+                            HStack(spacing: 8) {
+                                if isAuthenticatingBiometrics {
+                                    ProgressView()
+                                } else {
+                                    Image(systemName: NotificationAndSecurityService.biometrySystemImage())
+                                }
+                                Text("\(store.l("Use \(NotificationAndSecurityService.biometryDisplayName())")) • \(bioProfile.displayName)")
+                            }
+                            .font(.subheadline.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(store.activeAccent.inkHighlight)
+                        .disabled(isAuthenticatingBiometrics)
+                    }
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section(store.l("Restore Account from Backup")) {
+                    Text("Accounts are saved locally on this device. Import an exported BUDget JSON backup to restore and sign in.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    Button {
+                        statusError = nil
+                        statusInfo = nil
+                        showingBackupImporter = true
+                    } label: {
+                        Label(store.l("Import Account Backup (.json)"), systemImage: "arrow.down.doc.fill")
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                    }
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+            }
+            .h2HideScrollBackground()
+            .h2InteractiveKeyboardDismiss()
+            .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
+            .navigationTitle(store.l("Sign In to Existing Account"))
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(store.l("Cancel")) { dismiss() }
+                }
+            }
+            .fileImporter(
+                isPresented: $showingBackupImporter,
+                allowedContentTypes: [.json],
+                allowsMultipleSelection: false
+            ) { result in
+                guard case .success(let urls) = result,
+                      let url = urls.first else { return }
+                let accessing = url.startAccessingSecurityScopedResource()
+                defer {
+                    if accessing { url.stopAccessingSecurityScopedResource() }
+                }
+                guard let data = try? Data(contentsOf: url) else {
+                    statusError = "Could not read the selected backup file."
+                    return
+                }
+                let outcome = store.restoreAccountBackup(from: data, username: usernameOrEmail, password: password)
+                if outcome.success {
+                    dismiss()
+                } else {
+                    statusError = outcome.message
+                }
+            }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+        .environment(\.locale, store.activeAppLocale)
+        .environment(\.layoutDirection, store.activeLayoutDirection)
+    }
+
+    private func attemptSignIn() {
+        statusError = nil
+        statusInfo = nil
+        let trimmed = usernameOrEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            statusError = store.l("Enter your username or email.")
+            return
+        }
+        guard let matched = store.matchingProfile(forUsernameOrEmail: trimmed) else {
+            if store.profiles.isEmpty {
+                statusError = "No account is saved on this device yet. Create an account or import a JSON backup below."
+            } else {
+                statusError = "No saved account matching \"\(trimmed)\" on this device. Select one above or import a JSON backup below."
+            }
+            return
+        }
+        if store.signIn(usernameOrEmail: matched.username, password: password) {
+            usernameOrEmail = ""
+            password = ""
+            dismiss()
+        } else {
+            statusError = store.l("Incorrect password or PIN.")
+        }
+    }
+
+    private func authenticateBiometrics(for profile: UserAccountProfile) {
+        guard !isAuthenticatingBiometrics else { return }
+        isAuthenticatingBiometrics = true
+        statusError = nil
+
+        Task {
+            let outcome = await NotificationAndSecurityService.authenticateDetailed(
+                reason: "Sign in as \(profile.displayName)"
+            )
+            isAuthenticatingBiometrics = false
+            if outcome.succeeded {
+                store.quickSignIn(profile: profile)
+                dismiss()
+            } else {
+                statusError = outcome.failureMessage ?? "Face ID verification failed. Try again."
             }
         }
     }
