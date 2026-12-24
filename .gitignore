@@ -1,0 +1,21 @@
+# macOS
+.DS_Store
+
+# Xcode user state & build products
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+*.xcresult
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Secrets
+*.p12
+*.mobileprovision
+.env
