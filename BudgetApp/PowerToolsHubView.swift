@@ -93,7 +93,9 @@ struct PowerToolDestination: View {
 }
 
 /// Horizontal strip of tool tiles for the Plan tab.
+/// Place full-width (no outer horizontal padding); the strip insets itself to match screen content.
 struct PowerToolsStrip: View {
+    static let edgeInset: CGFloat = 16
     @EnvironmentObject var store: AppDataStore
     @State private var activeTool: PowerTool?
 
@@ -107,6 +109,7 @@ struct PowerToolsStrip: View {
                 .font(.system(size: 11, weight: .bold, design: .rounded))
                 .foregroundStyle(store.activeAccent.highlight)
                 .kerning(1.2)
+                .padding(.horizontal, Self.edgeInset)
             if let outing = store.liveOuting {
                 Button { activeTool = .friends } label: {
                     let left = outing.budget - store.outingSpent(outing)
@@ -124,9 +127,11 @@ struct PowerToolsStrip: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
+                .padding(.horizontal, Self.edgeInset)
             }
+            // Tiles scroll edge-to-edge but rest aligned with the cards above and below.
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
                     ForEach(tools) { tool in
                         Button { activeTool = tool } label: {
                             PowerToolTile(tool: tool, compact: true)
@@ -134,7 +139,9 @@ struct PowerToolsStrip: View {
                         .buttonStyle(.plain)
                     }
                 }
+                .padding(.vertical, 2)
             }
+            .contentMargins(.horizontal, Self.edgeInset, for: .scrollContent)
         }
         .sheet(item: $activeTool) { tool in
             PowerToolDestination(tool: tool)
@@ -162,10 +169,11 @@ struct PowerToolTile: View {
             Text(tool.subtitle)
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
-                .lineLimit(2)
+                .lineLimit(2, reservesSpace: true)
                 .multilineTextAlignment(.leading)
         }
-        .frame(width: compact ? 140 : nil, alignment: .leading)
+        // Every tile reserves two subtitle lines, so they're all the same height.
+        .frame(width: compact ? 140 : nil, alignment: .topLeading)
         .frame(maxWidth: compact ? nil : .infinity, alignment: .leading)
         .padding(12)
         .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
