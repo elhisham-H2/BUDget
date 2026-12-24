@@ -33,8 +33,15 @@
 - **Restricted Employee View**: Hides company net profit, bank balances, and approval controls when viewing as an Employee.
 - **Client Invoices & VAT Reserve**: Track `Draft`, `Sent`, `Paid`, and `Overdue` invoices with automatic VAT/Tax reserve calculation and revenue auto-posting when settled.
 
-### 3. Meet H² — Your Financial Buddy
+### 3. Meet H² — Your Financial Buddy (now an agent that *does* things)
 - Powered by deterministic analytics + on-device Apple Intelligence (`FinanceIntelligenceService`), **Buddy H²** checks affordability in real time, runs Debt Payoff simulations (**Avalanche** vs. **Snowball**), answers money questions using your live numbers, and pulses your daily Safe-to-Spend pace directly to Dynamic Island & Lock Screen.
+- **One-tap actions (`CoachActionEngine.swift`)**: H² understands requests with a `@Generable` FoundationModels plan (with a deterministic parser fallback when the on-device model is unavailable) and answers with buttons you can tap to execute:
+  - *"Move $100 from Lifestyle to Housing"* → moves budget between categories
+  - *"Log $18 Chipotle lunch"* → logs the expense (merchant rules applied)
+  - *"Build a 50/30/20 budget from $4,000"* → previews and applies Needs / Wants / Savings
+  - *"What if I cancel Netflix?"* / *"What if my income drops to $3,000?"* → what-if simulations
+  - *"Show my subscriptions"*, *"Plan a $80 night out"*, mark bills paid, boost goals
+- Actions are disabled in Kid / Employee preview modes.
 
 ### 4. Family Sharing, Kid Mode & Bill Splitting
 - Add **Spouse / Partner**, **Kid / Teen** (with PIN lock & monthly allowance cap that hides household debt/income), or **Roommate** profiles in **Plan → Family**.
@@ -47,10 +54,14 @@
      ```text
      budgetapp://add?amount=14.50&title=Coffee%20Shop&card=1234&autolocate=1
      ```
-     Opens a pre-filled sheet matching your card by last-4 digits and capturing GPS coordinates.
+     Opens a pre-filled sheet matching your card by last-4 digits and capturing GPS coordinates. Amounts like `$12.50`, `CA$1,234.50`, `12,50` and `1.234,50` are understood; a missing or zero amount is never saved — you get a clear message instead.
+  3. **Per-card Shortcuts recipe (`ApplePayShortcutRecipeView`)**: pick a card, copy its base link, and follow the in-app steps. Shortcuts does not fill in text placeholders, so the recipe shows exactly how to insert **Magic Variables**: **Get Numbers from Input** (Shortcut Input → Amount) for `amount=` and **URL Encode** (Shortcut Input → Merchant) for `title=`.
 - **Direct Bank Connections & Statement Parser (`BankFeedService.swift`)**:
-  - Connect bank accounts (Open Banking / Plaid / Teller / FDX / Manual Balance API endpoints) with running balance reconciliation and automatic deduplication (`bankReferenceId`).
-  - Import real **CSV**, **OFX**, and **QFX** bank statements directly from Files.
+  - Connect bank accounts (Open Banking / Plaid / Teller / FDX / Manual Balance API endpoints) with running balance reconciliation and automatic deduplication (`bankReferenceId`). Presets include **KOHO, Scotiabank, RBC, TD, BMO, CIBC, Tangerine, Simplii, National Bank, Desjardins, EQ Bank, Neo Financial, Wealthsimple**.
+  - **Real data only**: if a bank has no feed URL, an invalid URL, or the request fails, *nothing* is added and the reason is shown. The Connect sheet starts blank, and "Pull Enriched Bank Feed Immediately" is off by default and only enabled once a valid feed URL is entered.
+  - Import real **CSV**, **OFX**, and **QFX** bank statements directly from Files with a **preview before import**: every row is shown with duplicates flagged and unticked, and merchant rules applied.
+  - **Bank account detail page**: balance, recent transactions, sync status, and step-by-step "how to export a statement" guides for KOHO, Scotiabank, RBC, TD, BMO, CIBC, Tangerine and Wealthsimple.
+- **Merchant Auto-Rules (`MerchantRulesView`)**: "When the merchant contains `UBER` → rename to *Uber*, category *Transport*, split 50/50 with Sam". Rules run on manual entries, Apple Pay links, widgets, bank feeds and statement imports. Suggested rules are generated from your history.
 - **Wallet Cards & PassKit**: Manage Visa, Mastercard, Amex, Interac Debit, Apple Cash, and Cash Wallet cards with utilization meters, APR, cashback percentages, and automatic balance deltas.
 
 ### 6. Location Services, Live GPS Spending Map & Financial Calendar
@@ -69,12 +80,42 @@ All 4 Royal Obsidian widgets sync bidirectionally via App Group (`group.ca.sheri
 
 Plus **Dynamic Island / Lock Screen Live Activity** and **Control Center / Action Button** controls (`Log CA$5 Coffee`, `Add Transaction`, `H² Privacy Mode`).
 
+The **Live Activity is interactive** (`LiveActivityIntents.swift`): tap **☕ Coffee** to log $5 or **Hide / Show** to toggle privacy straight from the Dynamic Island or Lock Screen, and it is tinted with your chosen accent colour.
+
 ### 8. Cross-Device Real-Time Sync
-Uses LZFSE-compressed `H2CrossDeviceSyncPacket` sync over three active channels (`updatedAt` newer-wins conflict resolution):
+Uses LZFSE-compressed `H2CrossDeviceSyncPacket` sync over three channels (`updatedAt` newer-wins conflict resolution):
 1. **Shared App Group Container** (`group.ca.sheridancollege.BudgetApp`)
-2. **iCloud Key-Value Store** (`NSUbiquitousKeyValueStore`)
-3. **Apple Watch** (`WatchConnectivity` `WCSession`)
+2. **iCloud Key-Value Store** (`NSUbiquitousKeyValueStore`) — requires the `com.apple.developer.ubiquity-kvstore-identifier` entitlement on each target
+3. **Apple Watch** (`WatchConnectivity` `WCSession`) — requires the Watch app to be paired as a companion of the iPhone app (`WKCompanionAppBundleIdentifier`)
+
+Safety rules: only the owner profiles are synced (old test profiles are never resurrected), and packets from Apple Watch / Apple TV are **merged additively** — they can add new transactions and bill-paid toggles but can never wipe business data, vault data or items you deleted on the iPhone.
 *(Local Wi-Fi Bonjour Peer-to-Peer discovery is currently disabled until authenticated device pairing is added.)*
+
+### 9. H² Power Tools Hub
+A swipeable **Power Tools** strip on **Home** and **Plan** (and **Settings → H² Power Tools**) opens every new tool below. Siri / Shortcuts / Action Button can open them directly too ("Open my vault in BUDget", "Start a night out in BUDget").
+
+### 10. Card & ID Vault 🔐 (`SecureVaultStore.swift`, `CardVaultView.swift`)
+- Store **membership & loyalty cards** (Scene+, PC Optimum, Costco, gym…), **debit & credit cards**, **driver's licence**, **health card**, **passport**, ID, insurance, gift cards and tickets.
+- Add **front/back photos**, **barcodes and QR codes** (QR, Code 128, PDF417, Aztec) — scan live with the camera (VisionKit), or auto-detect the barcode from a photo (Vision).
+- Card view boosts screen brightness for scanning at the till; copying a number clears the clipboard after 60 seconds.
+- **Encrypted with AES-GCM** (CryptoKit), key in the Keychain (this device only, never backed up), file protected with complete data protection and excluded from backups. Unlocks with **Face ID / passcode** and auto-locks after 5 minutes or when the app leaves the screen. Payment cards store only the last 4 digits.
+- **Credit health panel**: utilization per card and overall, interest estimate, and a credit-score log.
+
+### 11. Nearby Card Suggestions 📍 (`NearbyCardService.swift`)
+Link a vault card to places (Scene+ → Cineplex, Rec Room, Sobeys…). Using `CLMonitor` geofences around the nearest locations, BUDget shows a banner on Home and sends a notification when you arrive — tap it to open the card with its barcode ready.
+
+### 12. Friends, Split the Bill & Night-Out Budget 🍻 (`FriendsAndOutingsView.swift`)
+- Add friends with their Interac e-Transfer email/phone.
+- **Split the bill** with tax and tip, rounded to the cent; the full payment is logged and each friend's share is tracked as "owed to you".
+- **Easy e-Transfer connector**: send a ready-to-go request by SMS, email, share sheet or clipboard, and jump straight into your bank's app (KOHO, Scotiabank, RBC, TD, BMO, CIBC, Tangerine, Simplii, National Bank, Desjardins, EQ Bank, Neo). *BUDget never moves money itself — it prepares the request and opens your bank.*
+- **Going-out budget**: start a night out with a budget; every expense during it counts toward a live progress pill on Home.
+
+### 13. Subscription Radar 📡 (`SubscriptionRadarService.swift`)
+Detects recurring charges (Netflix, Spotify, Crave, Disney+, Canadian telecoms, gyms, and any merchant that repeats monthly/weekly/yearly), flags **price hikes** and **overlapping services**, shows the yearly cost, and converts any subscription into a tracked monthly bill in one tap (or **Track All**).
+
+### 14. Monthly PDF Report & Security Center
+- **Branded monthly PDF report** (`ImageRenderer`) with income, spending, top categories, budgets, bills and goals — preview it and share via `ShareLink`.
+- **Security Center**: change your password in-app (minimum 8 characters, strength meter), reset family/team PINs, and manage app lock and privacy mode.
 
 ---
 
@@ -82,7 +123,9 @@ Uses LZFSE-compressed `H2CrossDeviceSyncPacket` sync over three active channels 
 
 1. **Switch Workspaces in 1 Tap**: Tap the **Personal / Family / Business** pill right next to **BUDget** on Home (or open **Settings → Quick Preferences**) to switch views cleanly.
 2. **Tap the `$` / `H²` Logo Anywhere**: Opens **Command Center** Settings (or long-press on Home for Account Switching and Live Pulse).
-3. **Automate Apple Pay in 30 Seconds**: Open iPhone **Shortcuts → Automation → + → Transaction**, choose any card, and add the **Log Apple Pay Tap** action or **Open URL** (`budgetapp://add?amount=AMOUNT&title=MERCHANT&autolocate=1`).
+3. **Automate Apple Pay**: Open **Wallet → Apple Pay Shortcut**, pick your card, copy the link and follow the steps — in Shortcuts, add **Get Numbers from Input** (Amount) and **URL Encode** (Merchant), then insert those variables into the **Open URL** link as Magic Variables.
+8. **Find Your Cards Fast**: Open **Home → Power Tools → Vault**, link Scene+ to Cineplex, and allow location "Always" — your card pops up when you arrive.
+9. **Teach BUDget Your Merchants**: Add a merchant rule once and every future `AMZN MKTP CA*2K…` shows up as *Amazon* in the right category.
 4. **Customize Your Lock Screen**: Long-press your iPhone Lock Screen, tap **Customize → Lock Screen**, and drop in **BUDget • H² Pulse**, **Upcoming Bills**, **Category Budget Tracker**, and **Savings Goals** widgets.
 5. **Explore Cards, Goals & Breakdown on Demand**: Home keeps only the essentials visible by default — tap **Show Cards, Goals & Breakdown** at the bottom of Home whenever you want charts and card previews right there.
 6. **Protect Team & Kids' Privacy**: Preview **Kid / Teen** or **Employee** roles in **Plan** with PIN verification so household debt or company net profit/approvals stay hidden.
@@ -92,7 +135,7 @@ Uses LZFSE-compressed `H2CrossDeviceSyncPacket` sync over three active channels 
 
 ## Testing
 
-Unit tests are written with the modern Swift **Testing** framework (`import Testing`) in `BudgetAppTests/BudgetAppTests.swift` (**25 tests**):
+Unit tests are written with the modern Swift **Testing** framework (`import Testing`) — **69 tests, all passing** — in `BudgetAppTests.swift`, `BankFeedAndDeepLinkFixTests.swift` and `PowerToolsTests.swift`:
 - Fresh install empty vault & Create Account onboarding state
 - Blank new account verification & `$0`-limit generic starter categories
 - Preserving existing saved SwiftData SQLite profiles & vaults unchanged
@@ -113,6 +156,15 @@ Unit tests are written with the modern Swift **Testing** framework (`import Test
 - Direct Bank connections, rich CSV & OFX/QFX statement parsing with deduplication
 - Business workspace roles (`Boss`, `Manager`, `Employee`), restricted preview, expense claim approvals & VAT invoicing
 - `AppAppearanceMode` (`Auto`, `Light`, `Dark`), `AppLanguage` English/Arabic RTL layout & safe `AccountRole` decoding
+- Bank feeds add nothing (and explain why) with no URL, an invalid URL, HTTP errors, network failures or unreadable responses; real feeds import exactly what was returned
+- Connect Bank form starts blank with immediate feed pull off and gated on a valid URL
+- Deep-link amount parsing (`$12.50`, `CA$1,234.50`, `1.234,50`, …) and rejection of missing / zero / placeholder amounts
+- Subscription detection, price hikes and one-time bill tracking
+- Merchant rules (rename, category, auto-split) including Apple Pay links
+- Bill-split tax/tip rounding, friend splits and night-out windows
+- H² coach command parsing, budget moves and 50/30/20
+- Password change validation and persistence across relaunch
+- Watch/TV companion packets only add data and never resurrect deleted items
 
 ---
 

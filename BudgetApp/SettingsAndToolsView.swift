@@ -22,6 +22,7 @@ struct SettingsAndToolsView: View {
     @State private var showingTipsSheet = false
     @State private var showingCurrencyPicker = false
     @State private var hasLoadedProfile = false
+    @State private var showingPowerTools = false
 
     var body: some View {
         NavigationStack {
@@ -36,6 +37,19 @@ struct SettingsAndToolsView: View {
                         }
                         .listRowBackground(H2Theme.obsidianSurface)
                     }
+
+                    Section {
+                        Button {
+                            showingPowerTools = true
+                        } label: {
+                            Label("H² Power Tools", systemImage: "bolt.circle.fill")
+                                .font(.system(.body, design: .rounded, weight: .bold))
+                                .foregroundStyle(store.activeAccent.highlight)
+                        }
+                    } footer: {
+                        Text("Buddy H² agent, subscriptions, rules, splits, night-out budgets, card vault, reports and security.")
+                    }
+                    .listRowBackground(H2Theme.obsidianSurface)
 
                     // MARK: - Quick Preferences (Appearance, Language & Workspace)
                     Section(store.l("Quick Preferences")) {
@@ -433,6 +447,10 @@ struct SettingsAndToolsView: View {
                     Text("Permanently delete this account and all of its data from this device and widgets?")
                 }
             }
+            .sheet(isPresented: $showingPowerTools) {
+                PowerToolsHubView()
+                    .environmentObject(store)
+            }
             .sheet(isPresented: $showingTipsSheet) {
                 H2TipsAndTricksSheet()
                     .environmentObject(store)
@@ -485,7 +503,7 @@ struct H2TipsAndTricksSheet: View {
     @EnvironmentObject var store: AppDataStore
 
     private let tips: [(icon: String, color: Color, title: String, subtitle: String)] = [
-        ("applelogo", Color(red: 0.753, green: 0.518, blue: 0.988), "Auto-Log Every Apple Pay Purchase", "In the iPhone Shortcuts app, create a Transaction Automation that opens budgetapp://add?amount=AMOUNT&title=MERCHANT&card=1234&autolocate=1. BUDget opens pre-filled with GPS location and updates your card balance automatically."),
+        ("applelogo", Color(red: 0.753, green: 0.518, blue: 0.988), "Auto-Log Every Apple Pay Purchase", "In Shortcuts, create a Transaction automation: add Get Numbers from Input (Shortcut Input → Amount), URL Encode (Shortcut Input → Merchant), then Open URLs with budgetapp://add?amount=&title=&autolocate=1. Insert the \"Numbers\" variable after amount= and \"URL Encoded Text\" after title= — typed placeholders are never filled in. Full steps: Plan → Apple Pay Setup or Wallet."),
         ("lock.iphone", .purple, "Lock Screen, StandBy & Action Button", "Long-press your Lock Screen and add BUDget Circular, Rectangular, or Inline widgets to monitor Safe-to-Spend, Next Due Bill, Category Limits, and Savings Goals without unlocking."),
         ("person.2.circle.fill", .pink, "Family Sharing, Kid Mode & Bill Splits", "Go to Plan & Family -> Family & Splits to add a partner, roommate, or kid profile with a PIN and monthly allowance cap. Split dinner or utility bills and mark e-Transfers settled in one tap."),
         ("map.fill", .teal, "GPS Spending Map & No-Spend Streak", "Open Ledger & Map to see geotagged pins for every purchase. Switch to Calendar to view bill due dots and build your emerald No-Spend Day streak."),

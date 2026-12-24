@@ -1,0 +1,948 @@
+import SwiftUI
+import PhotosUI
+import Vision
+#if canImport(UIKit)
+import UIKit
+#endif
+#if canImport(VisionKit) && os(iOS)
+import VisionKit
+#endif
+
+// MARK: - Vault Home
+
+struct CardVaultView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+    @ObservedObject private var vault = SecureVaultStore.shared
+    @ObservedObject private var nearby = NearbyCardService.shared
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// Item to open right after unlocking (e.g. from a nearby notification).
+    var initialItemId: UUID? = nil
+
+    @State private var editingItem: VaultItem?
+    @State private var viewingItem: VaultItem?
+    @State private var searchText = ""
+    @State private var isUnlocking = false
+
+    private var filtered: [VaultItem] {
+        let query = searchText.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return vault.items }
+        return vault.items.filter {
+            $0.title.localizedCaseInsensitiveContains(query) || $0.issuer.localizedCaseInsensitiveContains(query)
+                || $0.kind.rawValue.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                H2Theme.obsidianBackdrop(accent: store.activeAccent)
+                if vault.isUnlocked {
+                    unlockedContent
+                } else {
+                    lockedContent
+                }
+            }
+            .navigationTitle("Card & ID Vault")
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") {
+                        vault.lock()
+                        dismiss()
+                    }
+                }
+                if vault.isUnlocked {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu {
+                            ForEach(VaultItemKind.allCases) { kind in
+                                Button {
+                                    editingItem = VaultItem(kind: kind, title: kind == .membership ? "" : kind.rawValue)
+                                } label: {
+                                    Label(kind.rawValue, systemImage: kind.icon)
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                        }
+                    }
+                }
+            }
+            .sheet(item: $editingItem) { item in
+                VaultItemEditor(item: item)
+                    .environmentObject(store)
+            }
+            .sheet(item: $viewingItem) { item in
+                VaultItemDetailView(itemId: item.id) { toEdit in
+                    viewingItem = nil
+                    editingItem = toEdit
+                }
+                .environmentObject(store)
+            }
+            .onChange(of: scenePhase) { _, phase in
+                // Never leave IDs decrypted in the app switcher.
+                if phase != .active { vault.lock() }
+            }
+            .task {
+                if !vault.isUnlocked { await unlock() }
+            }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+    }
+
+    private func unlock() async {
+        guard !isUnlocking else { return }
+        isUnlocking = true
+        defer { isUnlocking = false }
+        if await vault.unlock(), let initialItemId, let item = vault.items.first(where: { $0.id == initialItemId }) {
+            viewingItem = item
+        }
+    }
+
+    private var lockedContent: some View {
+        VStack(spacing: 18) {
+            Image(systemName: NotificationAndSecurityService.biometrySystemImage())
+                .font(.system(size: 54))
+                .foregroundStyle(store.activeAccent.highlight)
+            Text("Your vault is locked")
+                .font(.system(.title3, design: .rounded, weight: .bold))
+                .foregroundStyle(H2Theme.primaryText)
+            Text("Cards, IDs and passport details are encrypted on this iPhone only. They're never synced, backed up, or shared with widgets.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 30)
+            Button {
+                Task { await unlock() }
+            } label: {
+                Label("Unlock with \(NotificationAndSecurityService.biometryDisplayName())", systemImage: "lock.open.fill")
+                    .font(.headline)
+                    .padding(.horizontal, 8)
+            }
+            .buttonStyle(.glassProminent)
+            .tint(store.activeAccent.primary)
+            .disabled(isUnlocking)
+            if let error = vault.lastError {
+                Text(error).font(.caption).foregroundStyle(.red)
+            }
+        }
+    }
+
+    private var unlockedContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if !nearby.suggestions.isEmpty {
+                    nearbySection
+                }
+                if vault.items.isEmpty {
+                    emptyState
+                } else {
+                    let favorites = filtered.filter(\.isFavorite)
+                    if !favorites.isEmpty {
+                        section(title: "FAVOURITES", items: favorites)
+                    }
+                    ForEach(VaultItemKind.allCases) { kind in
+                        let items = filtered.filter { $0.kind == kind && !$0.isFavorite }
+                        if !items.isEmpty {
+                            section(title: kind.rawValue.uppercased(), items: items)
+                        }
+                    }
+                }
+                CreditHealthPanel()
+                nearbySettings
+            }
+            .padding()
+        }
+        .searchable(text: $searchText, prompt: "Search cards & IDs")
+    }
+
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Add your first card")
+                .font(.system(.headline, design: .rounded, weight: .bold))
+                .foregroundStyle(H2Theme.primaryText)
+            Text("Snap a photo, scan its barcode or QR code, and BUDget keeps it ready at the checkout.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
+                quickAdd(.membership, title: "Scene+", places: VaultPlacePresets.suggestions(for: "Scene+"))
+                quickAdd(.driversLicense, title: "Driver's Licence")
+                quickAdd(.healthCard, title: "Health Card")
+                quickAdd(.passport, title: "Passport")
+                quickAdd(.creditCard, title: "Credit Card")
+                quickAdd(.membership, title: "PC Optimum", places: VaultPlacePresets.suggestions(for: "PC Optimum"))
+            }
+        }
+        .padding(16)
+        .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+    }
+
+    private func quickAdd(_ kind: VaultItemKind, title: String, places: [String] = []) -> some View {
+        Button {
+            var item = VaultItem(kind: kind, title: title)
+            item.linkedPlaces = places
+            if kind == .membership { item.barcodeFormat = .code128 }
+            editingItem = item
+        } label: {
+            Label(title, systemImage: kind.icon)
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Color(hex: kind.defaultColorHex)?.opacity(0.35) ?? H2Theme.obsidianElevated)
+                .foregroundStyle(.white)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func section(title: String, items: [VaultItem]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.system(size: 11, weight: .black, design: .rounded))
+                .foregroundStyle(store.activeAccent.highlight)
+                .kerning(1.1)
+            ForEach(items) { item in
+                Button { viewingItem = item } label: {
+                    VaultCardFace(item: item, compact: true)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var nearbySection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("NEARBY", systemImage: "location.fill")
+                .font(.system(size: 11, weight: .black, design: .rounded))
+                .foregroundStyle(.green)
+            ForEach(nearby.suggestions) { suggestion in
+                if let item = vault.items.first(where: { $0.id == suggestion.itemId }) {
+                    Button { viewingItem = item } label: {
+                        HStack {
+                            Text("Use \(item.title) at \(suggestion.placeName)")
+                                .font(.system(.subheadline, design: .rounded, weight: .bold))
+                            Spacer()
+                            Text("\(Int(suggestion.distanceMeters)) m")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(12)
+                        .background(Color.green.opacity(0.15))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var nearbySettings: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: Binding(
+                get: { nearby.isEnabled },
+                set: { newValue in Task { newValue ? await nearby.enable() : await nearby.disable() } }
+            )) {
+                Label("Suggest cards near linked places", systemImage: "location.circle.fill")
+                    .font(.system(.subheadline, design: .rounded, weight: .bold))
+            }
+            .tint(store.activeAccent.primary)
+            Text(nearby.isEnabled ? nearby.statusText : "Link places to a card (Scene+ → Cineplex, Rec Room) and BUDget reminds you to use it when you arrive. Choose \"Always\" location access so it works with the app closed.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if nearby.isEnabled {
+                Button("Refresh nearby places") { Task { await nearby.refresh() } }
+                    .font(.caption.weight(.bold))
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+}
+
+// MARK: - Card Face
+
+struct VaultCardFace: View {
+    let item: VaultItem
+    var compact: Bool = false
+
+    var body: some View {
+        let base = Color(hex: item.colorHex) ?? .gray
+        ZStack(alignment: .topLeading) {
+            if let photo = Image(vaultData: item.frontImageData), !compact {
+                photo.resizable().scaledToFill()
+            } else {
+                LinearGradient(colors: [base, base.opacity(0.55), .black.opacity(0.85)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Image(systemName: item.kind.icon)
+                    Text(item.issuer.isEmpty ? item.kind.rawValue : item.issuer)
+                        .lineLimit(1)
+                    Spacer()
+                    if item.isFavorite { Image(systemName: "star.fill").foregroundStyle(.yellow) }
+                    if item.frontImageData != nil { Image(systemName: "photo.fill").opacity(0.8) }
+                    if item.barcodeFormat != .none { Image(systemName: item.barcodeFormat == .qr ? "qrcode" : "barcode").opacity(0.8) }
+                }
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                Spacer(minLength: compact ? 4 : 18)
+                Text(item.title.isEmpty ? item.kind.rawValue : item.title)
+                    .font(.system(size: compact ? 18 : 22, weight: .heavy, design: .rounded))
+                    .lineLimit(1)
+                HStack {
+                    Text(item.maskedNumber)
+                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    Spacer()
+                    if let status = item.expiryStatus {
+                        Text(status.text)
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(.black.opacity(0.35))
+                            .clipShape(Capsule())
+                            .foregroundStyle(status.color == .secondary ? .white.opacity(0.85) : status.color)
+                    }
+                }
+            }
+            .foregroundStyle(.white)
+            .padding(16)
+        }
+        .frame(height: compact ? 118 : 200)
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(.white.opacity(0.15)))
+        .shadow(color: base.opacity(0.35), radius: 10, y: 6)
+    }
+}
+
+// MARK: - Detail (checkout mode)
+
+struct VaultItemDetailView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+    @ObservedObject private var vault = SecureVaultStore.shared
+    let itemId: UUID
+    var onEdit: (VaultItem) -> Void
+
+    @State private var showBack = false
+    @State private var revealNumber = false
+    @State private var copiedField: String?
+    @State private var showingDeleteConfirm = false
+    #if canImport(UIKit) && os(iOS)
+    @State private var previousBrightness: CGFloat?
+    #endif
+
+    private var item: VaultItem? { vault.items.first(where: { $0.id == itemId }) }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                H2Theme.obsidianBackdrop(accent: store.activeAccent)
+                if let item {
+                    ScrollView {
+                        VStack(spacing: 16) {
+                            photoOrFace(item)
+                            if let cg = VaultBarcodeService.image(for: item.barcodeValue, format: item.barcodeFormat) {
+                                VStack(spacing: 8) {
+                                    Image(decorative: cg, scale: 1)
+                                        .interpolation(.none)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(maxHeight: item.barcodeFormat == .qr || item.barcodeFormat == .aztec ? 240 : 130)
+                                        .padding(18)
+                                        .background(.white)
+                                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    Text(item.barcodeValue)
+                                        .font(.system(.footnote, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .textSelection(.enabled)
+                                }
+                            }
+                            fields(item)
+                        }
+                        .padding()
+                    }
+                } else {
+                    ContentUnavailableView("Locked", systemImage: "lock.fill", description: Text("Unlock the vault to view this card."))
+                }
+            }
+            .navigationTitle(item?.title ?? "Card")
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                if let item {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu {
+                            Button { onEdit(item) } label: { Label("Edit", systemImage: "pencil") }
+                            Button {
+                                var copy = item
+                                copy.isFavorite.toggle()
+                                vault.upsert(copy)
+                            } label: { Label(item.isFavorite ? "Unfavourite" : "Favourite", systemImage: "star") }
+                            Button(role: .destructive) { showingDeleteConfirm = true } label: { Label("Delete", systemImage: "trash") }
+                        } label: { Image(systemName: "ellipsis.circle") }
+                    }
+                }
+            }
+            .confirmationDialog("Delete this card?", isPresented: $showingDeleteConfirm, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) {
+                    vault.delete(id: itemId)
+                    dismiss()
+                }
+            } message: {
+                Text("It's removed from this iPhone permanently.")
+            }
+            #if canImport(UIKit) && os(iOS)
+            .onAppear {
+                // Max brightness helps scanners read barcodes at the till.
+                if item?.barcodeFormat != VaultBarcodeFormat.none {
+                    previousBrightness = currentScreen?.brightness
+                    currentScreen?.brightness = 1.0
+                }
+            }
+            .onDisappear {
+                if let previousBrightness { currentScreen?.brightness = previousBrightness }
+            }
+            #endif
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+    }
+
+    #if canImport(UIKit) && os(iOS)
+    private var currentScreen: UIScreen? {
+        (UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene)?.screen
+    }
+    #endif
+
+    @ViewBuilder
+    private func photoOrFace(_ item: VaultItem) -> some View {
+        let hasPhotos = item.frontImageData != nil || item.backImageData != nil
+        if hasPhotos {
+            VStack(spacing: 8) {
+                let data = showBack ? (item.backImageData ?? item.frontImageData) : (item.frontImageData ?? item.backImageData)
+                if let image = Image(vaultData: data) {
+                    image.resizable().scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .onTapGesture { withAnimation { showBack.toggle() } }
+                }
+                if item.frontImageData != nil && item.backImageData != nil {
+                    Picker("Side", selection: $showBack) {
+                        Text("Front").tag(false)
+                        Text("Back").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                }
+            }
+        } else {
+            VaultCardFace(item: item)
+        }
+    }
+
+    private func fields(_ item: VaultItem) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !item.number.isEmpty {
+                fieldRow(item.kind.numberLabel, value: revealNumber ? item.number : item.maskedNumber, copyValue: item.number, trailing: AnyView(
+                    Button { revealNumber.toggle() } label: { Image(systemName: revealNumber ? "eye.slash" : "eye") }
+                ))
+            }
+            if let label = item.kind.secondaryLabel, !item.secondaryValue.isEmpty {
+                fieldRow(label, value: item.secondaryValue, copyValue: item.secondaryValue)
+            }
+            if !item.holderName.isEmpty { fieldRow("Name", value: item.holderName, copyValue: item.holderName) }
+            if !item.issuer.isEmpty { fieldRow("Issuer", value: item.issuer, copyValue: item.issuer) }
+            if let issued = item.issueDate { fieldRow("Issued", value: issued.formatted(date: .long, time: .omitted), copyValue: nil) }
+            if let expiry = item.expiryDate { fieldRow("Expires", value: expiry.formatted(date: .long, time: .omitted), copyValue: nil) }
+            if !item.linkedPlaces.isEmpty { fieldRow("Suggested at", value: item.linkedPlaces.joined(separator: ", "), copyValue: nil) }
+            if !item.notes.isEmpty { fieldRow("Notes", value: item.notes, copyValue: item.notes) }
+        }
+        .padding(.horizontal, 14)
+        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+
+    private func fieldRow(_ label: String, value: String, copyValue: String?, trailing: AnyView? = nil) -> some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label.uppercased())
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(.secondary)
+                Text(value)
+                    .font(.system(.body, design: .rounded))
+                    .foregroundStyle(H2Theme.primaryText)
+            }
+            Spacer()
+            if let trailing { trailing }
+            if let copyValue {
+                Button {
+                    #if canImport(UIKit) && !os(tvOS)
+                    // Expires from the clipboard after 60 seconds so IDs don't linger.
+                    UIPasteboard.general.setItems([[UIPasteboard.typeAutomatic: copyValue]], options: [.expirationDate: Date().addingTimeInterval(60), .localOnly: true])
+                    #endif
+                    copiedField = label
+                } label: {
+                    Image(systemName: copiedField == label ? "checkmark" : "doc.on.doc")
+                }
+            }
+        }
+        .padding(.vertical, 10)
+    }
+}
+
+// MARK: - Editor
+
+struct VaultItemEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+    @ObservedObject private var vault = SecureVaultStore.shared
+
+    @State var item: VaultItem
+    @State private var frontPick: PhotosPickerItem?
+    @State private var backPick: PhotosPickerItem?
+    @State private var hasIssueDate = false
+    @State private var hasExpiry = false
+    @State private var newPlace = ""
+    @State private var scanMessage: String?
+    @State private var cameraTarget: CameraTarget?
+    @State private var showingLiveScanner = false
+
+    enum CameraTarget: String, Identifiable { case front, back; var id: String { rawValue } }
+
+    init(item: VaultItem) {
+        _item = State(initialValue: item)
+        _hasIssueDate = State(initialValue: item.issueDate != nil)
+        _hasExpiry = State(initialValue: item.expiryDate != nil)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    VaultCardFace(item: item, compact: true)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+
+                Section("Card") {
+                    Picker("Type", selection: $item.kind) {
+                        ForEach(VaultItemKind.allCases) { Label($0.rawValue, systemImage: $0.icon).tag($0) }
+                    }
+                    TextField("Name (e.g. Scene+, Ontario Licence)", text: $item.title)
+                    TextField("Issuer (e.g. Cineplex, ServiceOntario)", text: $item.issuer)
+                    TextField("Name on card", text: $item.holderName)
+                        .textContentType(.name)
+                    TextField(item.kind.numberLabel, text: $item.number)
+                        .autocorrectionDisabled()
+                        .onChange(of: item.number) { _, value in
+                            // Payment cards: never store more than the last 4 digits (and never a CVV).
+                            if item.kind.isPaymentCard {
+                                let digits = value.filter(\.isNumber)
+                                if digits.count > 4 || digits != value { item.number = String(digits.suffix(4)) }
+                            }
+                        }
+                    if let secondary = item.kind.secondaryLabel {
+                        TextField(secondary, text: $item.secondaryValue)
+                    }
+                    if item.kind.isPaymentCard {
+                        Text("For your security BUDget stores only the last 4 digits — never the full number or CVV. Balances, limits and APR live in Wallet → Cards.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section("Dates") {
+                    Toggle("Issue date", isOn: $hasIssueDate)
+                    if hasIssueDate {
+                        DatePicker("Issued", selection: Binding(get: { item.issueDate ?? Date() }, set: { item.issueDate = $0 }), displayedComponents: .date)
+                    }
+                    Toggle("Expiry date", isOn: $hasExpiry)
+                    if hasExpiry {
+                        DatePicker("Expires", selection: Binding(get: { item.expiryDate ?? Date() }, set: { item.expiryDate = $0 }), displayedComponents: .date)
+                    }
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section {
+                    photoRow(title: "Front photo", data: item.frontImageData, pick: $frontPick, target: .front) { item.frontImageData = nil }
+                    photoRow(title: "Back photo", data: item.backImageData, pick: $backPick, target: .back) { item.backImageData = nil }
+                } header: {
+                    Text("Photos")
+                } footer: {
+                    Text("Barcodes and QR codes in your photos are detected automatically.")
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section("Barcode / QR") {
+                    Picker("Format", selection: $item.barcodeFormat) {
+                        ForEach(VaultBarcodeFormat.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    if item.barcodeFormat != .none {
+                        TextField("Barcode value", text: $item.barcodeValue)
+                            .autocorrectionDisabled()
+                            .font(.system(.body, design: .monospaced))
+                        if let cg = VaultBarcodeService.image(for: item.barcodeValue, format: item.barcodeFormat) {
+                            Image(decorative: cg, scale: 1).interpolation(.none).resizable().scaledToFit()
+                                .frame(maxHeight: 120).padding(8).background(.white)
+                        }
+                    }
+                    #if canImport(VisionKit) && os(iOS)
+                    if DataScannerViewController.isSupported {
+                        Button { showingLiveScanner = true } label: {
+                            Label("Scan barcode with camera", systemImage: "barcode.viewfinder")
+                        }
+                    }
+                    #endif
+                    if let scanMessage {
+                        Text(scanMessage).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section {
+                    ForEach(item.linkedPlaces, id: \.self) { place in
+                        Label(place, systemImage: "mappin.circle.fill")
+                    }
+                    .onDelete { item.linkedPlaces.remove(atOffsets: $0) }
+                    HStack {
+                        TextField("Add place (e.g. Rec Room)", text: $newPlace)
+                        Button("Add") {
+                            let trimmed = newPlace.trimmingCharacters(in: .whitespaces)
+                            if !trimmed.isEmpty && !item.linkedPlaces.contains(trimmed) { item.linkedPlaces.append(trimmed) }
+                            newPlace = ""
+                        }
+                        .disabled(newPlace.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                    let presets = VaultPlacePresets.suggestions(for: item.title + " " + item.issuer).filter { !item.linkedPlaces.contains($0) }
+                    if !presets.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack {
+                                ForEach(presets, id: \.self) { preset in
+                                    Button("+ \(preset)") { item.linkedPlaces.append(preset) }
+                                        .font(.caption.weight(.bold))
+                                        .buttonStyle(.bordered)
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Suggest this card near…")
+                } footer: {
+                    Text("When you arrive at one of these places, BUDget reminds you to use this card.")
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section("Style & Notes") {
+                    ColorPicker("Card colour", selection: Binding(
+                        get: { Color(hex: item.colorHex) ?? .gray },
+                        set: { item.colorHex = $0.toHex() ?? item.colorHex }
+                    ), supportsOpacity: false)
+                    Toggle("Favourite", isOn: $item.isFavorite)
+                    TextField("Notes", text: $item.notes, axis: .vertical)
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+            }
+            .h2HideScrollBackground()
+            .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
+            .navigationTitle(vault.items.contains(where: { $0.id == item.id }) ? "Edit Card" : "New Card")
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if !hasIssueDate { item.issueDate = nil }
+                        if !hasExpiry { item.expiryDate = nil }
+                        if item.title.trimmingCharacters(in: .whitespaces).isEmpty { item.title = item.kind.rawValue }
+                        vault.upsert(item)
+                        Task { await NearbyCardService.shared.refresh() }
+                        dismiss()
+                    }
+                    .fontWeight(.bold)
+                    .disabled(!vault.isUnlocked)
+                }
+            }
+            .onChange(of: frontPick) { _, pick in Task { await load(pick, isFront: true) } }
+            .onChange(of: backPick) { _, pick in Task { await load(pick, isFront: false) } }
+            #if canImport(UIKit) && os(iOS)
+            .fullScreenCover(item: $cameraTarget) { target in
+                CameraCaptureView { data in
+                    Task { await ingestPhoto(data, isFront: target == .front) }
+                }
+                .ignoresSafeArea()
+            }
+            #endif
+            #if canImport(VisionKit) && os(iOS)
+            .sheet(isPresented: $showingLiveScanner) {
+                LiveBarcodeScannerView { value, format in
+                    item.barcodeValue = value
+                    item.barcodeFormat = format
+                    scanMessage = "Scanned \(format.rawValue)."
+                    showingLiveScanner = false
+                }
+                .ignoresSafeArea()
+            }
+            #endif
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+    }
+
+    private func photoRow(title: String, data: Data?, pick: Binding<PhotosPickerItem?>, target: CameraTarget, remove: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            if let image = Image(vaultData: data) {
+                image.resizable().scaledToFill().frame(width: 64, height: 42).clipShape(RoundedRectangle(cornerRadius: 6))
+            } else {
+                RoundedRectangle(cornerRadius: 6).fill(H2Theme.obsidianElevated).frame(width: 64, height: 42)
+                    .overlay(Image(systemName: "photo").foregroundStyle(.secondary))
+            }
+            Text(title)
+            Spacer()
+            #if canImport(UIKit) && os(iOS)
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button { cameraTarget = target } label: { Image(systemName: "camera.fill") }
+                    .buttonStyle(.borderless)
+            }
+            #endif
+            PhotosPicker(selection: pick, matching: .images) { Image(systemName: "photo.on.rectangle") }
+                .buttonStyle(.borderless)
+            if data != nil {
+                Button(role: .destructive, action: remove) { Image(systemName: "trash") }
+                    .buttonStyle(.borderless)
+            }
+        }
+    }
+
+    private func load(_ pick: PhotosPickerItem?, isFront: Bool) async {
+        guard let pick, let data = try? await pick.loadTransferable(type: Data.self) else { return }
+        await ingestPhoto(data, isFront: isFront)
+    }
+
+    private func ingestPhoto(_ data: Data, isFront: Bool) async {
+        let compressed = VaultBarcodeService.compressedPhoto(data) ?? data
+        if isFront { item.frontImageData = compressed } else { item.backImageData = compressed }
+        if item.barcodeValue.isEmpty, let found = await VaultBarcodeService.detectBarcode(in: data) {
+            item.barcodeValue = found.value
+            item.barcodeFormat = found.format
+            scanMessage = "Found a \(found.format.rawValue) in your photo."
+        }
+    }
+}
+
+// MARK: - Camera & Live Scanner (iOS)
+
+#if canImport(UIKit) && os(iOS)
+struct CameraCaptureView: UIViewControllerRepresentable {
+    var onCapture: (Data) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let parent: CameraCaptureView
+        init(_ parent: CameraCaptureView) { self.parent = parent }
+
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let image = info[.originalImage] as? UIImage, let data = image.jpegData(compressionQuality: 0.9) {
+                parent.onCapture(data)
+            }
+            parent.dismiss()
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            parent.dismiss()
+        }
+    }
+}
+#endif
+
+#if canImport(VisionKit) && os(iOS)
+struct LiveBarcodeScannerView: UIViewControllerRepresentable {
+    var onFound: (String, VaultBarcodeFormat) -> Void
+
+    func makeUIViewController(context: Context) -> DataScannerViewController {
+        let controller = DataScannerViewController(
+            recognizedDataTypes: [.barcode()],
+            qualityLevel: .accurate,
+            isHighlightingEnabled: true
+        )
+        controller.delegate = context.coordinator
+        try? controller.startScanning()
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: DataScannerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(onFound: onFound) }
+
+    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+        let onFound: (String, VaultBarcodeFormat) -> Void
+        private var didFind = false
+        init(onFound: @escaping (String, VaultBarcodeFormat) -> Void) { self.onFound = onFound }
+
+        func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
+            guard !didFind else { return }
+            for item in addedItems {
+                if case let .barcode(barcode) = item, let value = barcode.payloadStringValue {
+                    didFind = true
+                    dataScanner.stopScanning()
+                    onFound(value, VaultBarcodeService.format(for: barcode.observation.symbology))
+                    return
+                }
+            }
+        }
+    }
+}
+#endif
+
+// MARK: - Credit Health
+
+struct CreditScoreEntry: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var score: Int
+    var bureau: String
+    var date: Date
+}
+
+/// Utilization, due dates and interest cost across Wallet credit cards, plus a private credit score log.
+struct CreditHealthPanel: View {
+    @EnvironmentObject var store: AppDataStore
+    @AppStorage("h2_credit_scores_v1") private var scoresData: Data = Data()
+    @State private var newScore = ""
+    @State private var bureau = "Equifax"
+
+    private var scores: [CreditScoreEntry] {
+        (try? JSONDecoder().decode([CreditScoreEntry].self, from: scoresData)) ?? []
+    }
+
+    private var creditCards: [WalletCard] { store.cards.filter(\.isCredit) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("CREDIT HEALTH", systemImage: "gauge.with.dots.needle.67percent")
+                .font(.system(size: 11, weight: .black, design: .rounded))
+                .foregroundStyle(store.activeAccent.highlight)
+
+            if creditCards.isEmpty {
+                Text("Add credit cards in Wallet → Cards to see utilization, due dates and interest cost here.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                let limit = creditCards.reduce(0) { $0 + $1.creditLimit }
+                let balance = creditCards.reduce(0) { $0 + $1.currentBalance }
+                let utilization = limit > 0 ? balance / limit : 0
+                let monthlyInterest = creditCards.reduce(0) { $0 + $1.currentBalance * $1.apr / 100 / 12 }
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text("\(Int((utilization * 100).rounded()))% used")
+                            .font(.system(.title3, design: .rounded, weight: .heavy))
+                            .foregroundStyle(utilization > 0.3 ? .orange : .green)
+                        Text("\(balance.formattedCurrency(privacyHidden: store.isPrivacyMode)) of \(limit.formattedCurrency(privacyHidden: store.isPrivacyMode))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing) {
+                        Text("~\(monthlyInterest.formattedCurrency(privacyHidden: store.isPrivacyMode))/mo")
+                            .font(.system(.subheadline, design: .rounded, weight: .bold))
+                        Text("interest if unpaid").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                ProgressView(value: min(utilization, 1)).tint(utilization > 0.3 ? .orange : .green)
+                Text(utilization > 0.3
+                     ? "Keeping utilization under 30% usually helps your score. Paying \(max(0, balance - limit * 0.3).formattedCurrency(privacyHidden: store.isPrivacyMode)) gets you there."
+                     : "Under 30% utilization — nice.")
+                    .font(.caption).foregroundStyle(.secondary)
+                ForEach(creditCards) { card in
+                    HStack {
+                        Text("\(card.nickname) ••\(card.last4)").font(.caption.weight(.semibold))
+                        Spacer()
+                        Text("\(Int((card.utilization * 100).rounded()))% • due day \(card.dueDayOfMonth) • \(String(format: "%.2f", card.apr))% APR")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            Divider().overlay(H2Theme.subtleStroke)
+
+            HStack {
+                TextField("Credit score", text: $newScore)
+                    .h2DecimalKeyboard()
+                    .frame(maxWidth: 110)
+                Picker("Bureau", selection: $bureau) {
+                    Text("Equifax").tag("Equifax")
+                    Text("TransUnion").tag("TransUnion")
+                }
+                .pickerStyle(.menu)
+                Button("Log") {
+                    guard let value = Int(newScore), (300...900).contains(value) else { return }
+                    var list = scores
+                    list.insert(CreditScoreEntry(score: value, bureau: bureau, date: Date()), at: 0)
+                    scoresData = (try? JSONEncoder().encode(list)) ?? scoresData
+                    newScore = ""
+                }
+                .buttonStyle(.bordered)
+                .disabled(Int(newScore).map { !(300...900).contains($0) } ?? true)
+            }
+            if let latest = scores.first {
+                let previous = scores.dropFirst().first(where: { $0.bureau == latest.bureau })
+                HStack {
+                    Text("\(latest.score)")
+                        .font(.system(.title2, design: .rounded, weight: .heavy))
+                        .foregroundStyle(latest.score >= 725 ? .green : (latest.score >= 650 ? .orange : .red))
+                    Text("\(latest.bureau) • \(latest.date.formatted(date: .abbreviated, time: .omitted))")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    if let previous {
+                        let delta = latest.score - previous.score
+                        Text(delta >= 0 ? "+\(delta)" : "\(delta)")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(delta >= 0 ? .green : .red)
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+}
+
+// MARK: - Home banner
+
+/// Small Home-screen banner shown when you're near a place linked to a vault card.
+struct NearbyCardBanner: View {
+    @EnvironmentObject var store: AppDataStore
+    @ObservedObject private var nearby = NearbyCardService.shared
+    @State private var showingVault = false
+
+    var body: some View {
+        if let suggestion = nearby.suggestions.first, !store.isKidRestrictedMode {
+            Button { showingVault = true } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "wallet.pass.fill")
+                        .font(.title3)
+                        .foregroundStyle(.green)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("You're near \(suggestion.placeName)")
+                            .font(.system(.subheadline, design: .rounded, weight: .bold))
+                            .foregroundStyle(H2Theme.primaryText)
+                        Text("Tap to show your \(suggestion.cardTitle) card")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                }
+                .padding(14)
+                .background(Color.green.opacity(0.14))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .sheet(isPresented: $showingVault) {
+                CardVaultView(initialItemId: suggestion.itemId)
+                    .environmentObject(store)
+            }
+        }
+    }
+}

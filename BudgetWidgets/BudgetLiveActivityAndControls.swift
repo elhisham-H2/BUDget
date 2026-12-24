@@ -10,12 +10,14 @@ struct BudgetCycleLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: BudgetCycleAttributes.self) { context in
             let isPrivacy = BudgetSharedBridge.isPrivacyModeEnabled()
+            let bannerGlow = context.state.accentGlowHex.flatMap { Color(hexString: $0) }
+                ?? Color(red: 0.753, green: 0.518, blue: 0.988)
             // Lock Screen / StandBy Live Activity Banner
             VStack(spacing: 10) {
                 HStack {
                     HStack(spacing: 6) {
                         Image(systemName: "chart.pie.fill")
-                            .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                            .foregroundStyle(bannerGlow)
                         Text("H² \(context.attributes.monthTitle)")
                             .font(.system(size: 13, weight: .bold, design: .rounded))
                             .foregroundStyle(.white)
@@ -28,7 +30,7 @@ struct BudgetCycleLiveActivity: Widget {
                 }
 
                 ProgressView(value: context.state.progress)
-                    .tint(context.state.progress >= 0.9 ? .red : Color(red: 0.753, green: 0.518, blue: 0.988))
+                    .tint(context.state.progress >= 0.9 ? .red : bannerGlow)
 
                 HStack {
                     Text("Spent \(BudgetSharedBridge.formatCurrency(context.state.totalSpent, privacyHidden: isPrivacy)) of \(BudgetSharedBridge.formatCurrency(context.state.totalBudgetLimit, privacyHidden: isPrivacy))")
@@ -42,6 +44,8 @@ struct BudgetCycleLiveActivity: Widget {
                             .foregroundStyle(.orange)
                     }
                 }
+
+                Self.quickActionRow(isPrivacy: isPrivacy, accent: bannerGlow)
             }
             .padding()
             .activityBackgroundTint(Color(red: 0.05, green: 0.02, blue: 0.11))
@@ -49,8 +53,11 @@ struct BudgetCycleLiveActivity: Widget {
             .widgetURL(URL(string: "budgetapp://tab/dashboard"))
         } dynamicIsland: { context in
             let isPrivacy = BudgetSharedBridge.isPrivacyModeEnabled()
-            let accentPurple = Color(red: 0.753, green: 0.518, blue: 0.988)
-            let accentFill = Color(red: 0.486, green: 0.227, blue: 0.929)
+            // Follow the active account's theme accent; fall back to Royal Purple for older states.
+            let accentPurple = context.state.accentGlowHex.flatMap { Color(hexString: $0) }
+                ?? Color(red: 0.753, green: 0.518, blue: 0.988)
+            let accentFill = context.state.accentHex.flatMap { Color(hexString: $0) }
+                ?? Color(red: 0.486, green: 0.227, blue: 0.929)
             let statusColor: Color = context.state.progress >= 0.9 ? .red : .green
             let progressClamped = min(max(context.state.progress, 0), 1)
             let usedPercent = Int((progressClamped * 100).rounded())
@@ -72,7 +79,8 @@ struct BudgetCycleLiveActivity: Widget {
                             .foregroundStyle(.white)
                             .lineLimit(1)
                     }
-                    .frame(height: 24)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(height: 26)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     HStack(spacing: 5) {
@@ -85,48 +93,47 @@ struct BudgetCycleLiveActivity: Widget {
                             .foregroundStyle(.white.opacity(0.92))
                             .lineLimit(1)
                     }
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(accentFill.opacity(0.22))
                     .clipShape(Capsule())
-                    .frame(height: 24)
-                }
-                DynamicIslandExpandedRegion(.center) {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("SAFE TODAY")
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
-                                .foregroundStyle(accentPurple)
-                                .tracking(0.6)
-                                .lineLimit(1)
-                            Text(BudgetSharedBridge.formatCurrency(context.state.safeToSpendToday, privacyHidden: isPrivacy))
-                                .font(.system(size: 22, weight: .heavy, design: .rounded))
-                                .monospacedDigit()
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                                .foregroundStyle(.white)
-                        }
-
-                        Spacer(minLength: 8)
-
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text("BUDGET LEFT")
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
-                                .foregroundStyle(.secondary)
-                                .tracking(0.6)
-                                .lineLimit(1)
-                            Text(BudgetSharedBridge.formatCurrency(max(0, context.state.remainingBudget), privacyHidden: isPrivacy))
-                                .font(.system(size: 15, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                                .foregroundStyle(statusColor)
-                        }
-                    }
-                    .padding(.top, 4)
+                    .frame(height: 26)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 8) {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("SAFE TODAY")
+                                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                                    .foregroundStyle(accentPurple)
+                                    .tracking(0.6)
+                                    .lineLimit(1)
+                                Text(BudgetSharedBridge.formatCurrency(context.state.safeToSpendToday, privacyHidden: isPrivacy))
+                                    .font(.system(size: 21, weight: .heavy, design: .rounded))
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                    .foregroundStyle(.white)
+                            }
+
+                            Spacer(minLength: 8)
+
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text("BUDGET LEFT")
+                                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.secondary)
+                                    .tracking(0.6)
+                                    .lineLimit(1)
+                                Text(BudgetSharedBridge.formatCurrency(max(0, context.state.remainingBudget), privacyHidden: isPrivacy))
+                                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                    .foregroundStyle(statusColor)
+                            }
+                        }
+
                         ProgressView(value: progressClamped)
                             .tint(context.state.progress >= 0.9 ? .red : accentPurple)
 
@@ -156,8 +163,10 @@ struct BudgetCycleLiveActivity: Widget {
                                 .minimumScaleFactor(0.75)
                                 .foregroundStyle(.white.opacity(0.72))
                         }
+
+                        Self.quickActionRow(isPrivacy: isPrivacy, accent: accentPurple)
                     }
-                    .padding(.top, 6)
+                    .padding(.top, 4)
                 }
             } compactLeading: {
                 ZStack {
@@ -192,14 +201,37 @@ struct BudgetCycleLiveActivity: Widget {
                 }
                 .frame(width: 22, height: 22)
             }
-            .contentMargins([.leading, .trailing], 14, for: .expanded)
-            .contentMargins(.bottom, 12, for: .expanded)
+            .contentMargins([.leading, .trailing], 20, for: .expanded)
+            .contentMargins(.bottom, 18, for: .expanded)
             .contentMargins([.leading, .trailing], 5, for: .compactLeading)
             .contentMargins([.leading, .trailing], 6, for: .compactTrailing)
             .contentMargins(.all, 2, for: .minimal)
             .widgetURL(URL(string: "budgetapp://tab/dashboard"))
             .keylineTint(accentPurple)
         }
+    }
+
+    /// Interactive buttons shared by the expanded Dynamic Island and the Lock Screen banner.
+    /// Both run LiveActivityIntents, which execute in the app process and update the activity in place.
+    private static func quickActionRow(isPrivacy: Bool, accent: Color) -> some View {
+        HStack(spacing: 8) {
+            Button(intent: LiveActivityQuickLogIntent(title: "Coffee", amount: 5.0, categoryHint: "Food")) {
+                Label("Log \(compactIslandCurrency(5, privacyHidden: false)) Coffee", systemImage: "cup.and.saucer.fill")
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity)
+            }
+            .tint(accent)
+
+            Button(intent: LiveActivityPrivacyToggleIntent()) {
+                Label(isPrivacy ? "Show" : "Hide", systemImage: isPrivacy ? "eye.fill" : "eye.slash.fill")
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+            }
+            .tint(.white.opacity(0.85))
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
     }
 
     private static func compactIslandCurrency(_ value: Double, privacyHidden: Bool) -> String {

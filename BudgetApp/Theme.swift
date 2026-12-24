@@ -199,6 +199,16 @@ extension View {
     }
 
     @ViewBuilder
+    func h2URLKeyboard() -> some View {
+        #if os(iOS)
+        self.keyboardType(.URL)
+            .textInputAutocapitalization(.never)
+        #else
+        self
+        #endif
+    }
+
+    @ViewBuilder
     func h2EmailKeyboard() -> some View {
         #if os(iOS)
         self.keyboardType(.emailAddress)
@@ -581,5 +591,29 @@ struct H2CurrencyPickerSheet: View {
             }
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Accent Hex (shared with Live Activity / widgets)
+
+extension H2ThemeAccent {
+    /// Hex of `primary`, used to tint surfaces rendered outside the app (Dynamic Island, PDF reports).
+    var primaryHex: String {
+        switch self {
+        case .royalPurple: return "7C3AED"
+        case .amethystNeon: return "A855F7"
+        case .midnightViolet: return "6366F1"
+        case .emeraldObsidian: return "10B981"
+        }
+    }
+
+    /// Hex of `highlight`.
+    var highlightHex: String {
+        switch self {
+        case .royalPurple: return "C084FC"
+        case .amethystNeon: return "E879F9"
+        case .midnightViolet: return "818CF8"
+        case .emeraldObsidian: return "34D399"
+        }
     }
 }

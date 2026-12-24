@@ -9,6 +9,8 @@ import AppKit
 struct WalletCardsView: View {
     @EnvironmentObject var store: AppDataStore
     @StateObject private var walletPassService = WalletPassService.shared
+    @State private var statementPreview: AppDataStore.StatementImportPreview?
+    @State private var bankDetail: BankConnection?
 
     @State private var showingAddCard = false
     @State private var cardToEdit: WalletCard?
@@ -16,7 +18,6 @@ struct WalletCardsView: View {
     @State private var selectedCardForTap: WalletCard?
     @State private var tapAmountString = "8.50"
     @State private var tapMerchant = "Corner Cafe"
-    @State private var copiedAutomation = false
 
     // Bank Connections & Statement Importer State
     @State private var showingConnectBank = false
@@ -55,6 +56,19 @@ struct WalletCardsView: View {
             AddEditWalletCardSheet(cardToEdit: card)
                 .environmentObject(store)
         }
+        .sheet(item: $statementPreview) { preview in
+            StatementImportPreviewView(preview: preview) { message in
+                connectionFeedback = message
+            }
+            .environmentObject(store)
+        }
+        .sheet(item: $bankDetail) { bank in
+            BankAccountDetailView(bankId: bank.id) { bankId in
+                bankToImportFor = bankId
+                showingStatementImporter = true
+            }
+            .environmentObject(store)
+        }
         .sheet(isPresented: $showingApplePayQuickCharge) {
             applePayQuickChargeSheet
         }
@@ -80,8 +94,13 @@ struct WalletCardsView: View {
             switch result {
             case .success(let urls):
                 guard let url = urls.first else { return }
-                let outcome = store.importBankStatement(url: url, connectionId: bankToImportFor)
-                connectionFeedback = outcome.message
+                // Preview first: duplicates and rule clean-ups are reviewed before anything is added.
+                switch store.previewBankStatement(url: url, connectionId: bankToImportFor) {
+                case .success(let preview):
+                    statementPreview = preview
+                case .failure(let error):
+                    connectionFeedback = error.localizedDescription
+                }
             case .failure(let error):
                 connectionFeedback = "Import failed: \(error.localizedDescription)"
             }
@@ -316,32 +335,11 @@ struct WalletCardsView: View {
             .background(store.activeAccent.primary.opacity(0.14))
             .clipShape(Capsule())
 
-            Text("Set up iOS Shortcuts → Personal Automation → Transaction (When I tap my card with Apple Pay) → Open URL below. BUDget logs Amount + Card + GPS automatically.")
+            Text("Set up Shortcuts → Automation → Transaction, then pass the real Amount and Merchant into BUDget with Get Numbers from Input and URL Encode.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            HStack {
-                Text(walletPassService.shortcutsWebhookTemplate(for: store.cards.first(where: { $0.isApplePayLinked })))
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(store.activeAccent.highlight)
-                    .lineLimit(2)
-
-                Spacer()
-
-                Button {
-                    let urlStr = walletPassService.shortcutsWebhookTemplate(for: store.cards.first(where: { $0.isApplePayLinked }))
-                    copyToClipboard(urlStr)
-                    copiedAutomation = true
-                } label: {
-                    Label(copiedAutomation ? "Copied" : "Copy URL", systemImage: copiedAutomation ? "checkmark" : "doc.on.doc")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                }
-                .buttonStyle(.bordered)
-                .tint(store.activeAccent.highlight)
-            }
-            .padding(10)
-            .background(H2Theme.obsidianElevated)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            ApplePayShortcutRecipeView(showsSteps: false)
         }
         .padding(16)
         .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
@@ -393,7 +391,7 @@ struct WalletCardsView: View {
             .background(Color.cyan.opacity(0.12))
             .clipShape(Capsule())
 
-            Text("Connect Bank Muscat, NBO, RBC, TD, Chase, or custom Open Banking endpoints — or import real CSV / OFX / QFX bank statements for full posted/pending & balance metadata.")
+            Text("Connect KOHO, Scotiabank, RBC, TD, BMO, CIBC, Tangerine, Wealthsimple, Bank Muscat, NBO, Chase, or custom Open Banking endpoints — or import real CSV / OFX / QFX bank statements for full posted/pending & balance metadata.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -485,7 +483,7 @@ struct WalletCardsView: View {
                                             .scaleEffect(0.7)
                                             .frame(maxWidth: .infinity)
                                     } else {
-                                        Label("Sync Rich Feed", systemImage: "arrow.triangle.2.circlepath")
+                                        Label(BankFeedService.isValidFeedURL(bank.endpointURLString) ? "Sync Feed" : "Sync (needs URL)", systemImage: "arrow.triangle.2.circlepath")
                                             .font(.system(size: 11, weight: .bold, design: .rounded))
                                             .frame(maxWidth: .infinity)
                                     }
@@ -504,6 +502,15 @@ struct WalletCardsView: View {
                                 }
                                 .buttonStyle(.bordered)
                                 .tint(store.activeAccent.highlight)
+
+                                Button {
+                                    bankDetail = bank
+                                } label: {
+                                    Image(systemName: "info.circle")
+                                        .font(.system(size: 11, weight: .bold))
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(.cyan)
 
                                 Button(role: .destructive) {
                                     store.deleteBankConnection(id: bank.id)
@@ -761,16 +768,33 @@ struct ConnectBankSheet: View {
 
     var onConnected: (BankConnection, Bool) -> Void
 
+    /// Starting values for the form. Account details start blank so no sample numbers can be saved,
+    /// and the immediate feed pull is off until the user opts in with a real feed URL.
+    enum FormDefaults {
+        static let accountMask = ""
+        static let currentBalance = ""
+        static let pullFeedImmediately = false
+    }
+
+    /// The immediate pull only runs when it was requested *and* a usable feed URL was entered.
+    static func shouldPullFeedImmediately(requested: Bool, endpointURLString: String) -> Bool {
+        requested && BankFeedService.isValidFeedURL(endpointURLString)
+    }
+
     @State private var selectedPreset: BankDirectoryPreset = BankDirectoryPreset.presets[0]
     @State private var customBankName = ""
     @State private var accountNickname = "Primary Checking"
     @State private var accountType: BankAccountType = .checking
-    @State private var accountMask = "9041"
-    @State private var provider: BankConnectionProvider = .omanOpenBanking
-    @State private var currentBalance = "1420.500"
+    @State private var accountMask = FormDefaults.accountMask
+    @State private var provider: BankConnectionProvider = BankDirectoryPreset.presets[0].defaultProvider
+    @State private var currentBalance = FormDefaults.currentBalance
     @State private var endpointURLString = ""
-    @State private var syncInitialBatch = true
+    @State private var syncInitialBatch = FormDefaults.pullFeedImmediately
     @State private var alsoCreateWalletCard = true
+
+    private var hasValidFeedURL: Bool {
+        BankFeedService.isValidFeedURL(endpointURLString)
+    }
 
     var body: some View {
         NavigationStack {
@@ -808,13 +832,21 @@ struct ConnectBankSheet: View {
                 }
                 .listRowBackground(H2Theme.obsidianSurface)
 
-                Section("Live Open Banking Webhook (Optional)") {
+                Section {
                     TextField("https://your-bank-bridge.example/transactions.json", text: $endpointURLString)
                         .autocorrectionDisabled()
+                        .h2URLKeyboard()
                     Toggle("Pull Enriched Bank Feed Immediately", isOn: $syncInitialBatch)
                         .tint(.cyan)
+                        .disabled(!hasValidFeedURL)
                     Toggle("Also Mirror Account in Wallet Cards", isOn: $alsoCreateWalletCard)
                         .tint(store.activeAccent.primary)
+                } header: {
+                    Text("Live Open Banking Webhook (Optional)")
+                } footer: {
+                    Text(hasValidFeedURL
+                         ? "Transactions are pulled from this URL. Nothing is added if the request fails."
+                         : "Enter an http(s) feed URL to enable pulling transactions. Without one, import a CSV, OFX or QFX statement instead.")
                 }
                 .listRowBackground(H2Theme.obsidianSurface)
 
@@ -847,10 +879,10 @@ struct ConnectBankSheet: View {
             }
             .onChange(of: selectedPreset) { _, newValue in
                 provider = newValue.defaultProvider
-                if newValue.defaultCurrency == "OMR" {
-                    currentBalance = "1420.500"
-                } else {
-                    currentBalance = "2840.00"
+            }
+            .onChange(of: endpointURLString) { _, newValue in
+                if !BankFeedService.isValidFeedURL(newValue) {
+                    syncInitialBatch = false
                 }
             }
         }
@@ -879,13 +911,13 @@ struct ConnectBankSheet: View {
             currentBalance: Double(currentBalance) ?? 0.0,
             routingHint: selectedPreset.swiftOrRoutingHint,
             endpointURLString: endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines),
-            lastSyncedAt: Date(),
+            lastSyncedAt: nil,
             isAutoSyncEnabled: true,
             accentHex: selectedPreset.accentHex
         )
 
         store.addBankConnection(connection, alsoCreateWalletCard: alsoCreateWalletCard)
-        onConnected(connection, syncInitialBatch)
+        onConnected(connection, Self.shouldPullFeedImmediately(requested: syncInitialBatch, endpointURLString: endpointURLString))
         dismiss()
     }
 }

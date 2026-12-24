@@ -439,6 +439,9 @@ nonisolated struct BudgetCycleAttributes: ActivityAttributes, Sendable {
         var nextBillName: String?
         var nextBillDays: Int?
         var updatedAt: Date
+        /// Active account accent (fill + glow) so the Dynamic Island follows account / theme switches.
+        var accentHex: String? = nil
+        var accentGlowHex: String? = nil
 
         var progress: Double {
             guard totalBudgetLimit > 0 else { return 0 }

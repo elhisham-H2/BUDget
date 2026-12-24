@@ -1566,12 +1566,15 @@ struct AccountLedgerBundle: Codable, Sendable {
     var businessTaxRatePercent: Double
     var manualAssetsBalance: Double
     var netWorthHistory: [NetWorthSnapshot]
+    var merchantRules: [MerchantRule]
+    var friends: [FriendContact]
+    var outings: [OutingBudget]
     var updatedAt: Date
 
     enum CodingKeys: String, CodingKey {
         case accountId, workspaceMode, categories, transactions, monthlyBills, incomeSources, debts, savingsGoals, cards, bankConnections, familyMembers, billSplits
         case businessMembers, expenseClaims, businessInvoices, businessTaxRatePercent
-        case manualAssetsBalance, netWorthHistory, updatedAt
+        case manualAssetsBalance, netWorthHistory, merchantRules, friends, outings, updatedAt
     }
 
     init(
@@ -1593,9 +1596,15 @@ struct AccountLedgerBundle: Codable, Sendable {
         businessTaxRatePercent: Double = 5.0,
         manualAssetsBalance: Double = 0.0,
         netWorthHistory: [NetWorthSnapshot] = [],
+        merchantRules: [MerchantRule] = [],
+        friends: [FriendContact] = [],
+        outings: [OutingBudget] = [],
         updatedAt: Date = Date()
     ) {
         self.accountId = accountId
+        self.merchantRules = merchantRules
+        self.friends = friends
+        self.outings = outings
         self.workspaceMode = workspaceMode
         self.categories = categories
         self.transactions = transactions
@@ -1636,6 +1645,9 @@ struct AccountLedgerBundle: Codable, Sendable {
         businessTaxRatePercent = try container.decodeIfPresent(Double.self, forKey: .businessTaxRatePercent) ?? 5.0
         manualAssetsBalance = try container.decodeIfPresent(Double.self, forKey: .manualAssetsBalance) ?? 0.0
         netWorthHistory = try container.decodeIfPresent([NetWorthSnapshot].self, forKey: .netWorthHistory) ?? []
+        merchantRules = try container.decodeIfPresent([MerchantRule].self, forKey: .merchantRules) ?? []
+        friends = try container.decodeIfPresent([FriendContact].self, forKey: .friends) ?? []
+        outings = try container.decodeIfPresent([OutingBudget].self, forKey: .outings) ?? []
         updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
     }
 }

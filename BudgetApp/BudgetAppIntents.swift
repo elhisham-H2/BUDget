@@ -127,6 +127,69 @@ struct OpenH2ScreenAppIntent: AppIntent {
     }
 }
 
+// MARK: - Power Tool Intents
+
+enum H2PowerToolDestination: String, AppEnum {
+    case vault
+    case subscriptions
+    case friends
+    case rules
+    case report
+    case security
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "BUDget Tool"
+    static var caseDisplayRepresentations: [H2PowerToolDestination: DisplayRepresentation] = [
+        .vault: "Card & ID Vault",
+        .subscriptions: "Subscription Radar",
+        .friends: "Friends & Going Out",
+        .rules: "Merchant Rules",
+        .report: "Monthly Report",
+        .security: "Security Center"
+    ]
+}
+
+struct OpenPowerToolAppIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open BUDget Tool"
+    static var description = IntentDescription("Open your Card & ID Vault, Subscription Radar, Friends & Going Out and more.")
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Tool", default: .vault)
+    var tool: H2PowerToolDestination
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        UserDefaults.standard.set(tool.rawValue, forKey: "h2_pending_power_tool")
+        return .result()
+    }
+}
+
+struct StartNightOutAppIntent: AppIntent {
+    static var title: LocalizedStringResource = "Start a Night Out Budget"
+    static var description = IntentDescription("Start a live going-out budget in BUDget. Every expense you log counts until you end it.")
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Budget")
+    var budget: Double
+
+    @Parameter(title: "Name", default: "Night Out")
+    var name: String
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Start \(\.$name) with \(\.$budget)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard budget > 0 else {
+            return .result(dialog: "Please give a budget greater than zero.")
+        }
+        UserDefaults.standard.set(budget, forKey: "h2_pending_outing_budget")
+        UserDefaults.standard.set(name, forKey: "h2_pending_outing_title")
+        UserDefaults.standard.set("friends", forKey: "h2_pending_power_tool")
+        return .result(dialog: "Started \(name) with \(BudgetSharedBridge.formatCurrency(budget)). Have fun!")
+    }
+}
+
 struct BudgetAppShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -147,6 +210,25 @@ struct BudgetAppShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Log Transaction",
             systemImageName: "plus.circle.fill"
+        )
+        AppShortcut(
+            intent: OpenPowerToolAppIntent(),
+            phrases: [
+                "Show my cards in \(.applicationName)",
+                "Open my vault in \(.applicationName)",
+                "Open \(\.$tool) in \(.applicationName)"
+            ],
+            shortTitle: "Card & ID Vault",
+            systemImageName: "wallet.pass.fill"
+        )
+        AppShortcut(
+            intent: StartNightOutAppIntent(),
+            phrases: [
+                "Start a night out in \(.applicationName)",
+                "I'm going out with \(.applicationName)"
+            ],
+            shortTitle: "Night Out",
+            systemImageName: "party.popper.fill"
         )
         AppShortcut(
             intent: OpenH2ScreenAppIntent(),

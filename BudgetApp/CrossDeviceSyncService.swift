@@ -21,8 +21,25 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
     private let icloudKey = "h2_icloud_sync_packet_v1"
     private let appGroupPacketKey = "h2_shared_sync_packet_v1"
     private let bonjourType = "_h2finance-sync._tcp"
-    private let isICloudKVSEnabled = false
-    private let isWatchConnectivityEnabled = false
+    // iCloud KVS becomes a live channel as soon as the target carries the
+    // `com.apple.developer.ubiquity-kvstore-identifier` entitlement; without it the calls are harmless no-ops.
+    private let isICloudKVSEnabled = true
+    // WatchConnectivity reaches BudgetWatch once the watch target declares this app as its companion.
+    private let isWatchConnectivityEnabled = true
+
+    /// Only the seeded owner vaults (h2 Personal, h2e Family, h2b Business) ever travel between devices,
+    /// so stale automated-test or demo profiles can never be resurrected from another device.
+    static let syncableOwnerUsernames: Set<String> = ["h2", "h2e", "h2b"]
+
+    static func isSyncableOwner(_ username: String) -> Bool {
+        syncableOwnerUsernames.contains(username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+
+    /// Companion devices (Watch / TV) carry a reduced ledger schema, so their packets are merged
+    /// field-by-field instead of replacing the iPhone's full bundle.
+    static func isCompanionSource(_ deviceName: String) -> Bool {
+        deviceName == "Apple Watch" || deviceName == "Apple TV"
+    }
 
     var onReceiveRemotePacket: ((H2CrossDeviceSyncPacket) -> Void)?
 
@@ -141,7 +158,12 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
     }
 
     private func updateStatusSummary() {
-        syncStatusText = "Local SQLite • App Group Widgets"
+        var channels = ["SQLite", "App Group"]
+        if isICloudKVSEnabled { channels.append("iCloud") }
+        #if canImport(WatchConnectivity) && (os(iOS) || os(watchOS))
+        if isWatchConnectivityEnabled && isWatchPaired { channels.append("Apple Watch") }
+        #endif
+        syncStatusText = channels.joined(separator: " • ")
     }
 
     // MARK: - iCloud KVS Observer
@@ -278,6 +300,10 @@ extension CrossDeviceSyncService: WCSessionDelegate {
         Task { @MainActor in
             self.isWatchPaired = paired
             self.updateStatusSummary()
+            // Hand the freshest owner snapshot to the Watch as soon as the session is live.
+            if activationState == .activated, let payload = self.lastOutgoingPayload {
+                try? session.updateApplicationContext(["syncPacket": payload])
+            }
         }
     }
 

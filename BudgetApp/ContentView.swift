@@ -13,6 +13,9 @@ struct ContentView: View {
     @State private var selectedTab = 0
     @State private var showSplashScreen = true
     @State private var showingAddTransactionSheet = false
+    @State private var showingVaultFromLink = false
+    @State private var vaultLaunchItemId: UUID?
+    @State private var pendingPowerTool: PowerTool?
     @State private var isUnlocked = true
     @State private var isAuthenticatingBiometrics = false
     @State private var biometricErrorMessage: String? = nil
@@ -47,7 +50,39 @@ struct ContentView: View {
         .environment(\.locale, store.activeAppLocale)
         .environment(\.layoutDirection, store.activeLayoutDirection)
         .onOpenURL { url in
-            store.handleIncomingURL(url)
+            if url.host == "tool", let tool = PowerTool(rawValue: url.lastPathComponent) {
+                pendingPowerTool = tool
+            } else if url.host == "vault" {
+                vaultLaunchItemId = UUID(uuidString: url.lastPathComponent)
+                showingVaultFromLink = true
+            } else {
+                store.handleIncomingURL(url)
+            }
+        }
+        .sheet(item: $pendingPowerTool) { tool in
+            PowerToolDestination(tool: tool)
+        }
+        .sheet(isPresented: $showingVaultFromLink) {
+            CardVaultView(initialItemId: vaultLaunchItemId)
+                .environmentObject(store)
+        }
+        .task {
+            NearbyCardService.shared.onOpenVaultItem = { id in
+                vaultLaunchItemId = id
+                showingVaultFromLink = true
+            }
+            await NearbyCardService.shared.refresh()
+        }
+        .alert(
+            "Nothing Was Logged",
+            isPresented: Binding(
+                get: { store.deepLinkErrorMessage != nil },
+                set: { if !$0 { store.deepLinkErrorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { store.deepLinkErrorMessage = nil }
+        } message: {
+            Text(store.deepLinkErrorMessage ?? "")
         }
         .sheet(item: $store.pendingIncomingTransaction) { tx in
             IncomingApplePaySheet(incomingTx: tx)
@@ -339,6 +374,21 @@ struct ContentView: View {
             UserDefaults.standard.removeObject(forKey: "h2_pending_open_ai_coach")
             store.shouldOpenAICoach = true
         }
+
+        // Siri / Shortcuts: start a night-out budget, then show it.
+        let pendingOutingBudget = UserDefaults.standard.double(forKey: "h2_pending_outing_budget")
+        if pendingOutingBudget > 0 {
+            UserDefaults.standard.removeObject(forKey: "h2_pending_outing_budget")
+            let title = UserDefaults.standard.string(forKey: "h2_pending_outing_title") ?? "Night Out"
+            UserDefaults.standard.removeObject(forKey: "h2_pending_outing_title")
+            store.startOuting(title: title, budget: pendingOutingBudget)
+        }
+
+        // Siri / Shortcuts: open a Power Tool (vault, subscriptions, friends…).
+        if let raw = UserDefaults.standard.string(forKey: "h2_pending_power_tool"), let tool = PowerTool(rawValue: raw) {
+            UserDefaults.standard.removeObject(forKey: "h2_pending_power_tool")
+            pendingPowerTool = tool
+        }
     }
 }
 
@@ -410,6 +460,7 @@ struct IncomingApplePaySheet: View {
 
                     Section {
                         Button {
+                            guard amount > 0 else { return }
                             let finalTx = AppTransaction(
                                 title: title.isEmpty ? "Apple Pay Expense" : title,
                                 amount: amount,
@@ -424,7 +475,8 @@ struct IncomingApplePaySheet: View {
                                 paymentMethod: .applePay,
                                 cardId: selectedCardId
                             )
-                            store.addTransaction(finalTx)
+                            // Merchant rules can auto-split Apple Pay purchases with family or friends.
+                            store.addTransactionApplyingRuleSplits(finalTx)
                             store.pendingIncomingTransaction = nil
                             dismiss()
                         } label: {
@@ -437,6 +489,7 @@ struct IncomingApplePaySheet: View {
                         }
                         .foregroundStyle(.white)
                         .listRowBackground(store.activeAccent.primary)
+                        .disabled(amount <= 0)
                     }
                 }
                 .h2HideScrollBackground()

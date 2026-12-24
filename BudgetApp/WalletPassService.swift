@@ -39,11 +39,71 @@ final class WalletPassService: ObservableObject {
         #endif
     }
 
-    func shortcutsWebhookTemplate(for card: WalletCard? = nil) -> String {
-        if let card {
-            return "budgetapp://add?amount=[ShortcutInput.Amount]&merchant=[ShortcutInput.Merchant]&card=\(card.last4)&autolocate=1"
+    // MARK: - Shortcuts Transaction Automation Recipe
+
+    /// Names of the Shortcuts variables the user inserts (they are *not* typed as text).
+    static let amountVariableName = "Numbers"
+    static let merchantVariableName = "URL Encoded Text"
+
+    /// Copyable base URL with empty `amount=` / `title=` slots. Shortcuts never fills in literal
+    /// placeholder text, so the user places the cursor in each slot and inserts the variable.
+    func shortcutsBaseURL(for card: WalletCard? = nil) -> String {
+        var url = "budgetapp://add?amount=&title="
+        if let card, !card.last4.isEmpty {
+            url += "&card=\(card.last4)"
         }
-        return "budgetapp://add?amount=[ShortcutInput.Amount]&merchant=[ShortcutInput.Merchant]&card=[ShortcutInput.Card]&autolocate=1"
+        return url + "&autolocate=1"
+    }
+
+    /// Human-readable preview showing where each variable goes, e.g.
+    /// `budgetapp://add?amount=⟨Numbers⟩&title=⟨URL Encoded Text⟩&card=1234&autolocate=1`.
+    func shortcutsURLPreview(for card: WalletCard? = nil) -> String {
+        shortcutsBaseURL(for: card)
+            .replacingOccurrences(of: "amount=&", with: "amount=⟨\(Self.amountVariableName)⟩&")
+            .replacingOccurrences(of: "title=&", with: "title=⟨\(Self.merchantVariableName)⟩&")
+    }
+
+    struct ShortcutRecipeStep: Identifiable, Hashable {
+        let id: Int
+        let title: String
+        let detail: String
+    }
+
+    /// Step-by-step recipe for a Wallet "Transaction" automation that passes real values to BUDget.
+    func shortcutsRecipeSteps(for card: WalletCard? = nil) -> [ShortcutRecipeStep] {
+        let cardText = card.map { "your \($0.nickname) card (••\($0.last4))" } ?? "the card(s) you want to track"
+        return [
+            ShortcutRecipeStep(
+                id: 1,
+                title: "Create the automation",
+                detail: "Open Shortcuts → Automation → + → Transaction. Choose \(cardText), pick \"Run Immediately\", then tap Next → New Blank Automation."
+            ),
+            ShortcutRecipeStep(
+                id: 2,
+                title: "Add \"Get Numbers from Input\"",
+                detail: "Search for Get Numbers from Input and add it. Tap its input and choose Shortcut Input, then tap Shortcut Input again and pick Amount. This turns \"CA$12.50\" into a plain number."
+            ),
+            ShortcutRecipeStep(
+                id: 3,
+                title: "Add \"URL Encode\"",
+                detail: "Add URL Encode. Tap its input, choose Shortcut Input, then pick Merchant. This makes names like \"Tim Hortons #123\" safe inside a link."
+            ),
+            ShortcutRecipeStep(
+                id: 4,
+                title: "Add \"Open URLs\" and paste the link",
+                detail: "Add Open URLs and paste the copied link: \(shortcutsBaseURL(for: card))"
+            ),
+            ShortcutRecipeStep(
+                id: 5,
+                title: "Insert the variables",
+                detail: "Put the cursor right after amount= and tap the \"\(Self.amountVariableName)\" variable in the bar above the keyboard. Then put it right after title= and insert \"\(Self.merchantVariableName)\". Don't type the names — they must appear as blue variable bubbles."
+            ),
+            ShortcutRecipeStep(
+                id: 6,
+                title: "Test it",
+                detail: "Tap the play button at the bottom. BUDget opens with the amount and merchant filled in. If the amount is missing or zero, nothing is logged and BUDget tells you why."
+            )
+        ]
     }
 
     func buildQuickTapURL(amount: Double, merchant: String, cardLast4: String?, location: String?) -> URL? {

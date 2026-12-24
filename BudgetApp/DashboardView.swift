@@ -54,6 +54,10 @@ struct DashboardView: View {
 
                         heroBalanceCard
                         quickActionsRow
+                        NearbyCardBanner()
+                            .padding(.horizontal)
+                        PowerToolsStrip()
+                            .padding(.horizontal)
                         if store.isBusinessWorkspace {
                             businessQuickTile
                         } else if store.workspaceMode == .family || store.totalOwedToYouFromSplits > 0 || !store.familyMembers.isEmpty {

@@ -7,14 +7,20 @@ struct AICoachView: View {
     @State private var report: FinancialCoachReport?
     @State private var isGeneratingReport = false
     @State private var questionText = ""
-    @State private var chatHistory: [(id: UUID, question: String, reply: CoachChatReply)] = []
+    @State private var chatHistory: [CoachTurn] = []
     @State private var isAsking = false
+    /// Actions already executed, with the confirmation message shown in place of the button.
+    @State private var completedActions: [UUID: String] = [:]
 
     private let quickPrompts = [
-        "Can I afford CA$120 tonight?",
-        "How do I pay off debt faster?",
-        "What bills are due next?",
-        "How is my savings pace?"
+        "Show my subscriptions",
+        "Build a 50/30/20 budget",
+        "Log $18 Chipotle lunch",
+        "Move $50 from Random to Food",
+        "What if I get a $300 raise?",
+        "Plan a $80 night out",
+        "Can I afford $120 tonight?",
+        "What bills are due next?"
     ]
 
     var body: some View {
@@ -93,7 +99,7 @@ struct AICoachView: View {
                             }
 
                             HStack(spacing: 8) {
-                                TextField("Ask about affordability, bills, debt…", text: $questionText)
+                                TextField("Ask, or tell H² what to do…", text: $questionText)
                                     .textFieldStyle(.plain)
                                     .foregroundStyle(H2Theme.primaryText)
                                     .padding(12)
@@ -116,7 +122,7 @@ struct AICoachView: View {
                                 .disabled(questionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isAsking)
                             }
 
-                            ForEach(chatHistory, id: \.id) { item in
+                            ForEach(chatHistory) { item in
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(item.question)
                                         .font(.system(.subheadline, design: .rounded, weight: .bold))
@@ -133,6 +139,10 @@ struct AICoachView: View {
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .background(Color.orange.opacity(0.14))
                                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                                    ForEach(item.actions) { action in
+                                        actionButton(action)
+                                    }
                                 }
                                 .padding(14)
                                 .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
@@ -197,6 +207,33 @@ struct AICoachView: View {
         .h2ObsidianCard(cornerRadius: 22, accent: store.activeAccent, glow: 0.24)
     }
 
+    @ViewBuilder
+    private func actionButton(_ action: CoachAction) -> some View {
+        if let done = completedActions[action.id] {
+            Label(done, systemImage: "checkmark.seal.fill")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.green)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.green.opacity(0.14))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        } else {
+            Button {
+                let message = store.perform(action)
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                    completedActions[action.id] = message
+                }
+            } label: {
+                Label(action.title, systemImage: action.icon)
+                    .font(.system(.subheadline, design: .rounded, weight: .bold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.glassProminent)
+            .tint(store.activeAccent.primary)
+            .disabled(store.isKidRestrictedMode || store.isEmployeeRestrictedMode)
+        }
+    }
+
     private func bulletSection(title: String, icon: String, color: Color, items: [String]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
@@ -230,8 +267,8 @@ struct AICoachView: View {
         guard !q.isEmpty else { return }
         isAsking = true
         questionText = ""
-        let reply = await FinanceIntelligenceService.askCoach(question: q, store: store)
-        chatHistory.insert((id: UUID(), question: q, reply: reply), at: 0)
+        let turn = await CoachActionEngine.respond(to: q, store: store)
+        chatHistory.insert(turn, at: 0)
         isAsking = false
     }
 }

@@ -1,0 +1,440 @@
+import Foundation
+import SwiftUI
+import Combine
+import CryptoKit
+import Security
+import Vision
+import CoreImage
+import CoreImage.CIFilterBuiltins
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
+
+// MARK: - Vault Models
+
+enum VaultItemKind: String, CaseIterable, Identifiable, Codable, Sendable {
+    case membership = "Membership & Rewards"
+    case creditCard = "Credit Card"
+    case debitCard = "Debit Card"
+    case driversLicense = "Driver's Licence"
+    case healthCard = "Health Card"
+    case passport = "Passport"
+    case idCard = "ID Card"
+    case insurance = "Insurance"
+    case giftCard = "Gift Card"
+    case ticket = "Ticket & Pass"
+    case other = "Other"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .membership: return "star.circle.fill"
+        case .creditCard: return "creditcard.fill"
+        case .debitCard: return "creditcard"
+        case .driversLicense: return "car.fill"
+        case .healthCard: return "cross.case.fill"
+        case .passport: return "globe.americas.fill"
+        case .idCard: return "person.text.rectangle.fill"
+        case .insurance: return "shield.lefthalf.filled"
+        case .giftCard: return "gift.fill"
+        case .ticket: return "ticket.fill"
+        case .other: return "wallet.pass.fill"
+        }
+    }
+
+    var defaultColorHex: String {
+        switch self {
+        case .membership: return "1F2937"
+        case .creditCard: return "7C3AED"
+        case .debitCard: return "0EA5E9"
+        case .driversLicense: return "2563EB"
+        case .healthCard: return "059669"
+        case .passport: return "1E3A8A"
+        case .idCard: return "475569"
+        case .insurance: return "0D9488"
+        case .giftCard: return "DB2777"
+        case .ticket: return "F59E0B"
+        case .other: return "6B7280"
+        }
+    }
+
+    /// Government IDs and payment cards hold the most sensitive data.
+    var isHighlySensitive: Bool {
+        switch self {
+        case .creditCard, .debitCard, .driversLicense, .healthCard, .passport, .idCard: return true
+        default: return false
+        }
+    }
+
+    var isPaymentCard: Bool { self == .creditCard || self == .debitCard }
+
+    var numberLabel: String {
+        switch self {
+        case .creditCard, .debitCard: return "Last 4 digits"
+        case .driversLicense: return "Licence number"
+        case .healthCard: return "Health card number"
+        case .passport: return "Passport number"
+        case .idCard: return "ID number"
+        case .insurance: return "Policy / member ID"
+        case .membership: return "Member number"
+        case .giftCard: return "Card number"
+        case .ticket: return "Booking / ticket number"
+        case .other: return "Number"
+        }
+    }
+
+    var secondaryLabel: String? {
+        switch self {
+        case .healthCard: return "Version code"
+        case .passport: return "Nationality"
+        case .driversLicense: return "Class"
+        case .insurance: return "Group number"
+        case .giftCard: return "PIN"
+        case .membership: return "Points balance"
+        default: return nil
+        }
+    }
+}
+
+enum VaultBarcodeFormat: String, CaseIterable, Identifiable, Codable, Sendable {
+    case none = "None"
+    case qr = "QR Code"
+    case code128 = "Code 128"
+    case pdf417 = "PDF417"
+    case aztec = "Aztec"
+
+    var id: String { rawValue }
+}
+
+struct VaultItem: Identifiable, Hashable, Codable, Sendable {
+    var id: UUID = UUID()
+    var kind: VaultItemKind
+    var title: String
+    var issuer: String = ""
+    var holderName: String = ""
+    var number: String = ""
+    var secondaryValue: String = ""
+    var issueDate: Date?
+    var expiryDate: Date?
+    var notes: String = ""
+    var barcodeValue: String = ""
+    var barcodeFormat: VaultBarcodeFormat = .none
+    var frontImageData: Data?
+    var backImageData: Data?
+    var colorHex: String
+    /// Place keywords (e.g. "Cineplex", "Rec Room") that trigger a "use this card" suggestion nearby.
+    var linkedPlaces: [String] = []
+    var isFavorite: Bool = false
+    var createdAt: Date = Date()
+    var updatedAt: Date = Date()
+
+    init(kind: VaultItemKind, title: String) {
+        self.kind = kind
+        self.title = title
+        self.colorHex = kind.defaultColorHex
+    }
+
+    var maskedNumber: String {
+        let clean = number.trimmingCharacters(in: .whitespaces)
+        guard clean.count > 4 else { return clean.isEmpty ? "" : "••\(clean)" }
+        return "•••• " + String(clean.suffix(4))
+    }
+
+    var expiryStatus: (text: String, color: Color)? {
+        guard let expiryDate else { return nil }
+        let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: Date()), to: expiryDate).day ?? 0
+        if days < 0 { return ("Expired \(expiryDate.formatted(date: .abbreviated, time: .omitted))", .red) }
+        if days <= 60 { return ("Expires in \(days) day\(days == 1 ? "" : "s")", .orange) }
+        return ("Expires \(expiryDate.formatted(.dateTime.month(.abbreviated).year()))", .secondary)
+    }
+}
+
+/// Suggested place links for popular Canadian programs (user can edit).
+enum VaultPlacePresets {
+    static func suggestions(for title: String) -> [String] {
+        let lower = title.lowercased()
+        if lower.contains("scene") { return ["Cineplex", "Rec Room", "Playdium", "Sobeys", "Safeway", "FreshCo", "Foodland", "IGA", "Home Hardware"] }
+        if lower.contains("pc optimum") || lower.contains("optimum") { return ["Shoppers Drug Mart", "Loblaws", "No Frills", "Real Canadian Superstore", "Zehrs", "Fortinos", "Esso"] }
+        if lower.contains("air miles") || lower.contains("airmiles") { return ["Metro", "Rexall", "Shell"] }
+        if lower.contains("triangle") || lower.contains("canadian tire") { return ["Canadian Tire", "Sport Chek", "Mark's", "Party City", "Gas+"] }
+        if lower.contains("tim") { return ["Tim Hortons"] }
+        if lower.contains("starbucks") { return ["Starbucks"] }
+        if lower.contains("costco") { return ["Costco"] }
+        if lower.contains("aeroplan") { return ["Air Canada"] }
+        if lower.contains("petro") { return ["Petro-Canada"] }
+        if lower.contains("indigo") || lower.contains("plum") { return ["Indigo", "Chapters", "Coles"] }
+        if lower.contains("cineplex") { return ["Cineplex", "Rec Room"] }
+        return []
+    }
+}
+
+// MARK: - Encrypted Vault Store
+
+@MainActor
+final class SecureVaultStore: ObservableObject {
+    static let shared = SecureVaultStore()
+
+    @Published private(set) var items: [VaultItem] = []
+    @Published private(set) var isUnlocked = false
+    @Published private(set) var lastError: String?
+
+    private let keychainService = "ca.sheridancollege.BudgetApp.vault"
+    private let keychainAccount = "vault-key-v1"
+    private var autoLockTask: Task<Void, Never>?
+
+    private var vaultURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("H2Vault", isDirectory: true)
+        return base.appendingPathComponent("vault.sealed")
+    }
+
+    private init() {}
+
+    // MARK: Lock / Unlock
+
+    /// Requires Face ID / Touch ID / passcode, then decrypts the vault into memory.
+    func unlock() async -> Bool {
+        let outcome = await NotificationAndSecurityService.authenticateDetailed(reason: "Unlock your Card & ID Vault")
+        guard outcome.succeeded else {
+            lastError = "Authentication was cancelled or failed."
+            return false
+        }
+        load()
+        isUnlocked = true
+        scheduleAutoLock()
+        return true
+    }
+
+    /// Clears decrypted data from memory.
+    func lock() {
+        items = []
+        isUnlocked = false
+        autoLockTask?.cancel()
+    }
+
+    /// Re-locks after 5 minutes of the vault being open.
+    private func scheduleAutoLock() {
+        autoLockTask?.cancel()
+        autoLockTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(300))
+            guard !Task.isCancelled else { return }
+            self?.lock()
+        }
+    }
+
+    // MARK: CRUD
+
+    func upsert(_ item: VaultItem) {
+        guard isUnlocked else { return }
+        var copy = item
+        copy.updatedAt = Date()
+        if let idx = items.firstIndex(where: { $0.id == item.id }) {
+            items[idx] = copy
+        } else {
+            items.insert(copy, at: 0)
+        }
+        save()
+        scheduleAutoLock()
+    }
+
+    func delete(id: UUID) {
+        guard isUnlocked else { return }
+        items.removeAll { $0.id == id }
+        save()
+    }
+
+    /// Place-linked items readable without unlocking (titles + keywords only), used for nearby suggestions.
+    func placeLinkIndex() -> [(id: UUID, title: String, places: [String])] {
+        let source = isUnlocked ? items : (try? decryptFromDisk()) ?? []
+        return source.filter { !$0.linkedPlaces.isEmpty }.map { ($0.id, $0.title, $0.linkedPlaces) }
+    }
+
+    // MARK: Persistence
+
+    private func load() {
+        do {
+            items = try decryptFromDisk() ?? []
+            lastError = nil
+        } catch {
+            items = []
+            lastError = "Couldn't open the vault: \(error.localizedDescription)"
+        }
+    }
+
+    private func decryptFromDisk() throws -> [VaultItem]? {
+        guard FileManager.default.fileExists(atPath: vaultURL.path) else { return [] }
+        let sealedData = try Data(contentsOf: vaultURL)
+        let box = try AES.GCM.SealedBox(combined: sealedData)
+        let plain = try AES.GCM.open(box, using: try vaultKey())
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode([VaultItem].self, from: plain)
+    }
+
+    private func save() {
+        do {
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            let plain = try encoder.encode(items)
+            guard let sealed = try AES.GCM.seal(plain, using: try vaultKey()).combined else { return }
+            let dir = vaultURL.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            #if os(iOS) || os(visionOS)
+            try sealed.write(to: vaultURL, options: [.atomic, .completeFileProtection])
+            #else
+            try sealed.write(to: vaultURL, options: [.atomic])
+            #endif
+            // The key is device-only, so a backup copy would be unreadable anyway — keep it out of backups.
+            var url = vaultURL
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? url.setResourceValues(values)
+            lastError = nil
+        } catch {
+            lastError = "Couldn't save the vault: \(error.localizedDescription)"
+        }
+    }
+
+    /// 256-bit key stored in the Keychain, available only while unlocked and never synced or migrated.
+    private func vaultKey() throws -> SymmetricKey {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecSuccess, let data = result as? Data {
+            return SymmetricKey(data: data)
+        }
+        guard status == errSecItemNotFound else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+        let key = SymmetricKey(size: .bits256)
+        let keyData = key.withUnsafeBytes { Data($0) }
+        let add: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            kSecAttrSynchronizable as String: false,
+            kSecValueData as String: keyData
+        ]
+        let addStatus = SecItemAdd(add as CFDictionary, nil)
+        guard addStatus == errSecSuccess else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(addStatus))
+        }
+        return key
+    }
+}
+
+// MARK: - Barcodes & Images
+
+enum VaultBarcodeService {
+    private static let context = CIContext()
+
+    /// Renders a crisp barcode image (nearest-neighbour scaled) for display at the checkout.
+    static func image(for value: String, format: VaultBarcodeFormat) -> CGImage? {
+        guard !value.isEmpty, format != .none else { return nil }
+        let data = Data(value.utf8)
+        let output: CIImage?
+        switch format {
+        case .qr:
+            let filter = CIFilter.qrCodeGenerator()
+            filter.message = data
+            filter.correctionLevel = "M"
+            output = filter.outputImage
+        case .code128:
+            let filter = CIFilter.code128BarcodeGenerator()
+            filter.message = Data(value.utf8)
+            filter.quietSpace = 10
+            output = filter.outputImage
+        case .pdf417:
+            let filter = CIFilter.pdf417BarcodeGenerator()
+            filter.message = data
+            output = filter.outputImage
+        case .aztec:
+            let filter = CIFilter.aztecCodeGenerator()
+            filter.message = data
+            output = filter.outputImage
+        case .none:
+            output = nil
+        }
+        guard let output else { return nil }
+        let scaled = output.transformed(by: CGAffineTransform(scaleX: 12, y: 12))
+        return context.createCGImage(scaled, from: scaled.extent)
+    }
+
+    /// Finds the first barcode / QR code in a photo of a card.
+    static func detectBarcode(in imageData: Data) async -> (value: String, format: VaultBarcodeFormat)? {
+        guard let cgImage = cgImage(from: imageData) else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            let request = VNDetectBarcodesRequest()
+            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+            try? handler.perform([request])
+            guard let first = (request.results ?? []).first(where: { $0.payloadStringValue?.isEmpty == false }),
+                  let payload = first.payloadStringValue else { return nil }
+            return (payload, format(for: first.symbology))
+        }.value
+    }
+
+    nonisolated static func format(for symbology: VNBarcodeSymbology) -> VaultBarcodeFormat {
+        switch symbology {
+        case .qr, .microQR: return .qr
+        case .pdf417, .microPDF417: return .pdf417
+        case .aztec: return .aztec
+        default: return .code128
+        }
+    }
+
+    nonisolated static func cgImage(from data: Data) -> CGImage? {
+        #if canImport(UIKit)
+        return UIImage(data: data)?.cgImage
+        #elseif canImport(AppKit)
+        guard let image = NSImage(data: data) else { return nil }
+        var rect = NSRect(origin: .zero, size: image.size)
+        return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+        #else
+        return nil
+        #endif
+    }
+
+    /// Downscales and JPEG-compresses card photos so the encrypted vault stays small.
+    static func compressedPhoto(_ data: Data, maxDimension: CGFloat = 1600) -> Data? {
+        #if canImport(UIKit)
+        guard let image = UIImage(data: data) else { return nil }
+        let longest = max(image.size.width, image.size.height)
+        let scale = min(1, maxDimension / max(longest, 1))
+        let target = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let resized = UIGraphicsImageRenderer(size: target, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: target))
+        }
+        return resized.jpegData(compressionQuality: 0.72)
+        #else
+        return data
+        #endif
+    }
+}
+
+extension Image {
+    /// Builds a SwiftUI image from stored photo data on any platform.
+    init?(vaultData: Data?) {
+        guard let vaultData else { return nil }
+        #if canImport(UIKit)
+        guard let image = UIImage(data: vaultData) else { return nil }
+        self.init(uiImage: image)
+        #elseif canImport(AppKit)
+        guard let image = NSImage(data: vaultData) else { return nil }
+        self.init(nsImage: image)
+        #else
+        return nil
+        #endif
+    }
+}

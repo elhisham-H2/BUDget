@@ -1,0 +1,192 @@
+import Foundation
+
+/// A recurring charge spotted in the ledger.
+struct DetectedSubscription: Identifiable, Hashable, Sendable {
+    enum Cadence: String, Sendable {
+        case weekly = "Weekly"
+        case monthly = "Monthly"
+        case yearly = "Yearly"
+        case unknown = "Recurring"
+
+        /// Multiplier that converts one charge into a monthly-equivalent cost.
+        var monthlyFactor: Double {
+            switch self {
+            case .weekly: return 52.0 / 12.0
+            case .monthly, .unknown: return 1
+            case .yearly: return 1.0 / 12.0
+            }
+        }
+    }
+
+    var id: String { merchantKey }
+    let merchantKey: String
+    let displayName: String
+    let serviceFamily: String?
+    let latestAmount: Double
+    let previousAmount: Double?
+    let occurrences: Int
+    let lastChargeDate: Date
+    let nextExpectedDate: Date?
+    let cadence: Cadence
+    let isKnownService: Bool
+    /// Same merchant charged more than once inside one cycle (≤ 5 days apart).
+    let hasDuplicateCharge: Bool
+    let isTrackedAsBill: Bool
+    let iconName: String
+
+    var dayOfMonth: Int { Calendar.current.component(.day, from: lastChargeDate) }
+
+    var priceChange: Double {
+        guard let previousAmount else { return 0 }
+        return latestAmount - previousAmount
+    }
+
+    /// Price went up by more than 2% and at least 50¢ versus the previous charge.
+    var isPriceHike: Bool {
+        guard let previousAmount, previousAmount > 0 else { return false }
+        return priceChange >= 0.5 && priceChange / previousAmount > 0.02
+    }
+
+    var monthlyEquivalent: Double { latestAmount * cadence.monthlyFactor }
+    var annualCost: Double { monthlyEquivalent * 12 }
+}
+
+enum SubscriptionRadarService {
+    private struct KnownService {
+        let keywords: [String]
+        let name: String
+        let family: String
+        let icon: String
+    }
+
+    private static let knownServices: [KnownService] = [
+        KnownService(keywords: ["netflix"], name: "Netflix", family: "Video Streaming", icon: "play.tv.fill"),
+        KnownService(keywords: ["disney"], name: "Disney+", family: "Video Streaming", icon: "play.tv.fill"),
+        KnownService(keywords: ["crave"], name: "Crave", family: "Video Streaming", icon: "play.tv.fill"),
+        KnownService(keywords: ["prime video", "amazon prime", "amzn prime"], name: "Amazon Prime", family: "Video Streaming", icon: "shippingbox.fill"),
+        KnownService(keywords: ["hulu"], name: "Hulu", family: "Video Streaming", icon: "play.tv.fill"),
+        KnownService(keywords: ["paramount"], name: "Paramount+", family: "Video Streaming", icon: "play.tv.fill"),
+        KnownService(keywords: ["crunchyroll"], name: "Crunchyroll", family: "Video Streaming", icon: "play.tv.fill"),
+        KnownService(keywords: ["youtube premium", "youtube"], name: "YouTube Premium", family: "Video Streaming", icon: "play.rectangle.fill"),
+        KnownService(keywords: ["apple tv"], name: "Apple TV+", family: "Video Streaming", icon: "appletv.fill"),
+        KnownService(keywords: ["spotify"], name: "Spotify", family: "Music Streaming", icon: "music.note"),
+        KnownService(keywords: ["apple music"], name: "Apple Music", family: "Music Streaming", icon: "music.note"),
+        KnownService(keywords: ["tidal"], name: "Tidal", family: "Music Streaming", icon: "music.note"),
+        KnownService(keywords: ["icloud", "apple com bill", "apple one"], name: "Apple iCloud+/One", family: "Cloud Storage", icon: "icloud.fill"),
+        KnownService(keywords: ["google storage", "google one"], name: "Google One", family: "Cloud Storage", icon: "externaldrive.fill.badge.icloud"),
+        KnownService(keywords: ["dropbox"], name: "Dropbox", family: "Cloud Storage", icon: "externaldrive.fill"),
+        KnownService(keywords: ["chatgpt", "openai"], name: "ChatGPT", family: "AI Assistants", icon: "sparkles"),
+        KnownService(keywords: ["claude", "anthropic"], name: "Claude", family: "AI Assistants", icon: "sparkles"),
+        KnownService(keywords: ["adobe"], name: "Adobe", family: "Creative Software", icon: "paintbrush.fill"),
+        KnownService(keywords: ["microsoft", "xbox"], name: "Microsoft / Xbox", family: "Software & Gaming", icon: "gamecontroller.fill"),
+        KnownService(keywords: ["playstation", "psn"], name: "PlayStation Plus", family: "Software & Gaming", icon: "gamecontroller.fill"),
+        KnownService(keywords: ["goodlife", "planet fitness", "fit4less", "anytime fitness", "gym", "ymca"], name: "Gym Membership", family: "Fitness", icon: "dumbbell.fill"),
+        KnownService(keywords: ["rogers", "bell", "telus", "fido", "koodo", "virgin plus", "freedom mobile", "public mobile", "chatr", "lucky mobile", "videotron", "omantel", "ooredoo"], name: "Mobile / Internet", family: "Telecom", icon: "antenna.radiowaves.left.and.right"),
+        KnownService(keywords: ["uber one", "doordash dashpass", "skip plus"], name: "Delivery Membership", family: "Delivery", icon: "bag.fill"),
+        KnownService(keywords: ["costco membership", "costco annual"], name: "Costco Membership", family: "Memberships", icon: "cart.fill")
+    ]
+
+    private static func knownService(for normalized: String) -> KnownService? {
+        knownServices.first { service in
+            service.keywords.contains { normalized.contains($0) }
+        }
+    }
+
+    /// Finds recurring charges: a known service seen at least once, or any merchant charged 2+ times at a
+    /// regular (weekly / monthly / yearly) interval with a similar amount.
+    static func detect(
+        transactions: [AppTransaction],
+        bills: [MonthlyBill],
+        now: Date = Date()
+    ) -> [DetectedSubscription] {
+        let calendar = Calendar.current
+        let expenses = transactions.filter { $0.type == .expense && $0.amount > 0 && $0.splitId == nil }
+        let grouped = Dictionary(grouping: expenses) { MerchantNormalizer.merchantKey($0.title) }
+        let billKeys = Set(bills.map { MerchantNormalizer.merchantKey($0.name) })
+        let billNames = bills.map { MerchantNormalizer.normalize($0.name) }
+
+        var results: [DetectedSubscription] = []
+        for (key, txs) in grouped where !key.isEmpty {
+            let sorted = txs.sorted { $0.date < $1.date }
+            guard let latest = sorted.last else { continue }
+            let normalized = MerchantNormalizer.normalize(latest.title)
+            let known = knownService(for: normalized)
+
+            // Intervals between consecutive charges, in days.
+            let intervals = zip(sorted, sorted.dropFirst()).map { pair in
+                pair.1.date.timeIntervalSince(pair.0.date) / 86_400
+            }
+            let regularIntervals = intervals.filter { $0 > 5 }
+            let medianInterval = regularIntervals.sorted().dropFirst(regularIntervals.count / 2).first
+
+            let cadence: DetectedSubscription.Cadence = {
+                guard let medianInterval else { return known != nil || latest.isRecurring ? .monthly : .unknown }
+                switch medianInterval {
+                case 5...9: return .weekly
+                case 25...35: return .monthly
+                case 350...380: return .yearly
+                default: return .unknown
+                }
+            }()
+
+            // Amounts should be in the same ballpark for a subscription (within 35% of the latest).
+            let similarAmounts = sorted.filter { abs($0.amount - latest.amount) <= max(latest.amount * 0.35, 1) }
+            let isRegularRepeat = similarAmounts.count >= 2 && cadence != .unknown
+            guard known != nil || isRegularRepeat else { continue }
+
+            let previous = sorted.dropLast().last(where: { !(calendar.isDate($0.date, inSameDayAs: latest.date)) })
+            let hasDuplicate = intervals.contains { $0 <= 5 } && cadence != .weekly
+
+            let nextExpected: Date? = {
+                switch cadence {
+                case .weekly: return calendar.date(byAdding: .day, value: 7, to: latest.date)
+                case .monthly: return calendar.date(byAdding: .month, value: 1, to: latest.date)
+                case .yearly: return calendar.date(byAdding: .year, value: 1, to: latest.date)
+                case .unknown: return nil
+                }
+            }()
+
+            let tracked = billKeys.contains(key)
+                || billNames.contains { !$0.isEmpty && (normalized.contains($0) || $0.contains(key)) }
+
+            results.append(
+                DetectedSubscription(
+                    merchantKey: key,
+                    displayName: known?.name ?? latest.title,
+                    serviceFamily: known?.family,
+                    latestAmount: latest.amount,
+                    previousAmount: previous?.amount,
+                    occurrences: sorted.count,
+                    lastChargeDate: latest.date,
+                    nextExpectedDate: nextExpected,
+                    cadence: cadence,
+                    isKnownService: known != nil,
+                    hasDuplicateCharge: hasDuplicate,
+                    isTrackedAsBill: tracked,
+                    iconName: known?.icon ?? "repeat.circle.fill"
+                )
+            )
+        }
+        return results.sorted { lhs, rhs in
+            if lhs.isTrackedAsBill != rhs.isTrackedAsBill { return !lhs.isTrackedAsBill }
+            return lhs.monthlyEquivalent > rhs.monthlyEquivalent
+        }
+    }
+
+    /// Service families with more than one active subscription (e.g. Netflix + Crave + Disney+).
+    static func overlappingFamilies(in subscriptions: [DetectedSubscription]) -> [String: [DetectedSubscription]] {
+        let byFamily = Dictionary(grouping: subscriptions.filter { $0.serviceFamily != nil }) { $0.serviceFamily ?? "" }
+        return byFamily.filter { $0.value.count > 1 && $0.key != "Telecom" }
+    }
+
+    static func makeBill(from subscription: DetectedSubscription) -> MonthlyBill {
+        MonthlyBill(
+            name: subscription.displayName,
+            amount: subscription.monthlyEquivalent.roundedToCents,
+            dayOfMonth: min(max(subscription.dayOfMonth, 1), 28),
+            group: subscription.serviceFamily == "Telecom" ? "Utility" : "Subscription",
+            iconName: subscription.iconName,
+            colorHex: "A855F7"
+        )
+    }
+}

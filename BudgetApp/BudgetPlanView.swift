@@ -169,6 +169,8 @@ struct BudgetPlanView: View {
     private var blueprintContent: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 20) {
+                PowerToolsStrip()
+
                 // Master Totals Card
                 VStack(spacing: 16) {
                     HStack {
@@ -860,7 +862,6 @@ struct AddEditIncomeSheet: View {
 struct ApplePayShortcutsGuideView: View {
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var store: AppDataStore
-    @State private var copied = false
 
     var body: some View {
         NavigationStack {
@@ -888,51 +889,11 @@ struct ApplePayShortcutsGuideView: View {
                         .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
 
                         VStack(alignment: .leading, spacing: 16) {
-                            Text("3-MINUTE SETUP")
+                            Text("SETUP")
                                 .font(.system(size: 12, weight: .bold, design: .rounded))
                                 .foregroundStyle(store.activeAccent.highlight)
 
-                            StepRow(number: "1", title: "Open Shortcuts App", description: "Open Apple's Shortcuts app and tap the 'Automation' tab.", accent: store.activeAccent)
-                            StepRow(number: "2", title: "Tap + New Automation", description: "Select 'Transaction' (Card Payment). Choose 'Any Card' or your specific credit/debit card.", accent: store.activeAccent)
-                            StepRow(number: "3", title: "Select 'Run Immediately'", description: "Enable 'Run Immediately' for zero-friction capture.", accent: store.activeAccent)
-                            StepRow(number: "4", title: "Add 'Open URL' Action", description: "Paste the URL Scheme below with your card & autolocate query parameters.", accent: store.activeAccent)
-                        }
-                        .padding()
-                        .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
-
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("YOUR APP URL SCHEME")
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
-                                .foregroundStyle(store.activeAccent.highlight)
-
-                            let template = WalletPassService.shared.shortcutsWebhookTemplate()
-                            Text(template)
-                                .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(H2Theme.primaryText)
-                                .padding()
-                                .background(H2Theme.obsidianElevated)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                            Button {
-                                #if canImport(UIKit)
-                                UIPasteboard.general.string = template
-                                #elseif canImport(AppKit)
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(template, forType: .string)
-                                #endif
-                                copied = true
-                            } label: {
-                                HStack {
-                                    Image(systemName: copied ? "checkmark" : "doc.on.doc.fill")
-                                    Text(copied ? "Copied to Clipboard!" : "Copy Shortcuts URL Scheme")
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding()
-                                .background(store.activeAccent.primary)
-                                .foregroundStyle(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
+                            ApplePayShortcutRecipeView(showsSteps: true)
                         }
                         .padding()
                         .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)

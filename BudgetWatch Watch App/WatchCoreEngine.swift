@@ -634,9 +634,8 @@ final class WatchFinanceStore: NSObject, ObservableObject {
             let ctx = container.mainContext
             if let saved = try? ctx.fetch(FetchDescriptor<SDWatchVault>()).first,
                let packet = decodePacket(saved.packetData) {
-                self.profiles = packet.profiles
-                self.bundles = packet.bundles
-                self.activeAccountId = packet.activeAccountId ?? packet.profiles.first?.id
+                // Reuse the owner-only merge so a cached vault can't revive stale test profiles.
+                mergeRemotePacket(packet)
                 return
             }
         }
@@ -697,10 +696,19 @@ final class WatchFinanceStore: NSObject, ObservableObject {
     }
 
     func mergeRemotePacket(_ packet: H2CrossDeviceSyncPacket) {
-        for p in packet.profiles where !profiles.contains(where: { $0.id == p.id }) {
-            profiles.append(p)
+        // Only the owner vaults (h2 / h2e / h2b) are mirrored on companion devices. The iPhone is the
+        // source of truth for the account list, so stale test or demo profiles are dropped instead of merged.
+        let ownerUsernames: Set<String> = ["h2", "h2e", "h2b"]
+        let incomingOwners = packet.profiles.filter {
+            ownerUsernames.contains($0.username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
         }
-        for remote in packet.bundles {
+        guard !incomingOwners.isEmpty else { return }
+
+        profiles = incomingOwners
+        let allowedIds = Set(incomingOwners.map(\.id))
+        bundles.removeAll { !allowedIds.contains($0.accountId) }
+
+        for remote in packet.bundles where allowedIds.contains(remote.accountId) {
             if let idx = bundles.firstIndex(where: { $0.accountId == remote.accountId }) {
                 if remote.updatedAt > bundles[idx].updatedAt {
                     bundles[idx] = remote
@@ -709,8 +717,8 @@ final class WatchFinanceStore: NSObject, ObservableObject {
                 bundles.append(remote)
             }
         }
-        if activeAccountId == nil {
-            activeAccountId = packet.activeAccountId ?? profiles.first?.id
+        if activeAccountId == nil || !allowedIds.contains(activeAccountId ?? UUID()) {
+            activeAccountId = packet.activeAccountId.flatMap { allowedIds.contains($0) ? $0 : nil } ?? profiles.first?.id
         }
         lastSyncAt = Date()
         syncStatus = "Synced from \(packet.sourceDeviceName)"

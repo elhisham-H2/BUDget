@@ -21,6 +21,14 @@ struct BankDirectoryPreset: Identifiable, Hashable, Sendable {
         BankDirectoryPreset(name: "Scotiabank", region: "Canada", defaultCurrency: "CAD", defaultProvider: .flinksCanada, accentHex: "E11D48", swiftOrRoutingHint: "NOSCCATT"),
         BankDirectoryPreset(name: "BMO Bank of Montreal", region: "Canada", defaultCurrency: "CAD", defaultProvider: .flinksCanada, accentHex: "0284C7", swiftOrRoutingHint: "BOFMCAM2"),
         BankDirectoryPreset(name: "Wealthsimple Cash", region: "Canada", defaultCurrency: "CAD", defaultProvider: .openBanking, accentHex: "9333EA", swiftOrRoutingHint: "WSCACATT"),
+        BankDirectoryPreset(name: "KOHO", region: "Canada", defaultCurrency: "CAD", defaultProvider: .openBanking, accentHex: "2B2BFF", swiftOrRoutingHint: "KOHO"),
+        BankDirectoryPreset(name: "CIBC", region: "Canada", defaultCurrency: "CAD", defaultProvider: .flinksCanada, accentHex: "B91C1C", swiftOrRoutingHint: "CIBCCATT"),
+        BankDirectoryPreset(name: "Tangerine", region: "Canada", defaultCurrency: "CAD", defaultProvider: .flinksCanada, accentHex: "F97316", swiftOrRoutingHint: "TANGERINE"),
+        BankDirectoryPreset(name: "Simplii Financial", region: "Canada", defaultCurrency: "CAD", defaultProvider: .flinksCanada, accentHex: "DB2777", swiftOrRoutingHint: "SIMPLII"),
+        BankDirectoryPreset(name: "National Bank", region: "Canada", defaultCurrency: "CAD", defaultProvider: .flinksCanada, accentHex: "DC2626", swiftOrRoutingHint: "BNDCCAMM"),
+        BankDirectoryPreset(name: "Desjardins", region: "Canada", defaultCurrency: "CAD", defaultProvider: .flinksCanada, accentHex: "15803D", swiftOrRoutingHint: "CCDQCAMM"),
+        BankDirectoryPreset(name: "EQ Bank", region: "Canada", defaultCurrency: "CAD", defaultProvider: .openBanking, accentHex: "7C3AED", swiftOrRoutingHint: "EQBANK"),
+        BankDirectoryPreset(name: "Neo Financial", region: "Canada", defaultCurrency: "CAD", defaultProvider: .openBanking, accentHex: "111827", swiftOrRoutingHint: "NEO"),
         // US & Global
         BankDirectoryPreset(name: "Chase", region: "United States", defaultCurrency: "USD", defaultProvider: .openBanking, accentHex: "2563EB", swiftOrRoutingHint: "CHASUS33"),
         BankDirectoryPreset(name: "Bank of America", region: "United States", defaultCurrency: "USD", defaultProvider: .openBanking, accentHex: "DC2626", swiftOrRoutingHint: "BOFAUS3N"),
@@ -33,25 +41,55 @@ struct ParsedBankBatch: Sendable {
     var transactions: [AppTransaction]
     var reportedBalance: Double?
     var summaryMessage: String
+    /// Set when the feed couldn't be used; the batch is then empty and must not touch the ledger.
+    var failureReason: String? = nil
+
+    static func failure(_ reason: String) -> ParsedBankBatch {
+        ParsedBankBatch(transactions: [], reportedBalance: nil, summaryMessage: reason, failureReason: reason)
+    }
 }
 
 enum BankFeedService {
 
-    // MARK: - Live Endpoint or Enriched Sandbox Feed
+    // MARK: - Live Endpoint Feed
 
+    /// A feed URL is usable only when it is an absolute http(s) URL with a host.
+    static func isValidFeedURL(_ raw: String?) -> Bool {
+        validatedFeedURL(raw) != nil
+    }
+
+    static func validatedFeedURL(_ raw: String?) -> URL? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty,
+              let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              let host = url.host, !host.isEmpty else {
+            return nil
+        }
+        return url
+    }
+
+    /// Pulls transactions from the connection's feed URL. Never invents data: when there is no
+    /// usable URL or the request fails, the batch is empty and `failureReason` explains why.
     static func syncConnection(
         _ connection: BankConnection,
         categories: [BudgetCategory],
-        categoryResolver: (String) -> BudgetCategory?
+        categoryResolver: (String) -> BudgetCategory?,
+        fetcher: (URLRequest) async throws -> (Data, URLResponse) = { try await URLSession.shared.data(for: $0) }
     ) async -> ParsedBankBatch {
-        if let rawURL = connection.endpointURLString?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !rawURL.isEmpty,
-           let url = URL(string: rawURL) {
-            if let remote = await fetchRemoteWebhookFeed(url: url, connection: connection, categories: categories, categoryResolver: categoryResolver) {
-                return remote
-            }
+        let raw = connection.endpointURLString?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !raw.isEmpty else {
+            return .failure("\(connection.institutionName) has no feed URL, so nothing was synced. Add a feed URL to this connection, or import a CSV, OFX or QFX statement instead.")
         }
-        return generateEnrichedBankFeedBatch(for: connection, categories: categories, categoryResolver: categoryResolver)
+        guard let url = validatedFeedURL(raw) else {
+            return .failure("The feed URL for \(connection.institutionName) isn't a valid http(s) address, so nothing was synced.")
+        }
+        return await fetchRemoteWebhookFeed(
+            url: url,
+            connection: connection,
+            categories: categories,
+            categoryResolver: categoryResolver,
+            fetcher: fetcher
+        )
     }
 
     private struct RemoteBankTransactionDTO: Decodable {
@@ -79,14 +117,18 @@ enum BankFeedService {
         url: URL,
         connection: BankConnection,
         categories: [BudgetCategory],
-        categoryResolver: (String) -> BudgetCategory?
-    ) async -> ParsedBankBatch? {
+        categoryResolver: (String) -> BudgetCategory?,
+        fetcher: (URLRequest) async throws -> (Data, URLResponse)
+    ) async -> ParsedBankBatch {
         do {
             var request = URLRequest(url: url)
             request.timeoutInterval = 10
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                return nil
+            let (data, response) = try await fetcher(request)
+            guard let http = response as? HTTPURLResponse else {
+                return .failure("\(connection.institutionName) feed didn't return an HTTP response, so nothing was synced.")
+            }
+            guard (200...299).contains(http.statusCode) else {
+                return .failure("\(connection.institutionName) feed returned HTTP \(http.statusCode), so nothing was synced.")
             }
 
             let decoder = JSONDecoder()
@@ -99,7 +141,7 @@ enum BankFeedService {
                 dtos = directArray
                 balance = nil
             } else {
-                return nil
+                return .failure("\(connection.institutionName) feed response wasn't in a recognised JSON format, so nothing was synced.")
             }
 
             let mapped = dtos.compactMap { dto -> AppTransaction? in
@@ -137,82 +179,8 @@ enum BankFeedService {
                 summaryMessage: "Fetched \(mapped.count) enriched entries from \(connection.institutionName) endpoint."
             )
         } catch {
-            return nil
+            return .failure("Couldn't reach the \(connection.institutionName) feed (\(error.localizedDescription)), so nothing was synced.")
         }
-    }
-
-    static func generateEnrichedBankFeedBatch(
-        for connection: BankConnection,
-        categories: [BudgetCategory],
-        categoryResolver: (String) -> BudgetCategory?
-    ) -> ParsedBankBatch {
-        let now = Date()
-        let isOman = connection.currencyCode == "OMR" || connection.provider == .omanOpenBanking
-        let seedBalance = connection.currentBalance > 0 ? connection.currentBalance : (isOman ? 1420.500 : 2840.00)
-
-        struct SampleItem {
-            let title: String
-            let descriptor: String
-            let amount: Double
-            let isIncome: Bool
-            let mcc: String
-            let status: String
-            let daysAgo: Double
-            let method: PaymentMethod
-            let location: String
-        }
-
-        let items: [SampleItem] = isOman ? [
-            SampleItem(title: "Lulu Hypermarket", descriptor: "POS PURCHASE LULU HYPERMARKET MUSCAT OMN", amount: 18.450, isIncome: false, mcc: "5411 • Supermarkets & Grocery", status: "Posted", daysAgo: 0.2, method: .debit, location: "Bawshar, Muscat"),
-            SampleItem(title: "OmanOil Fuel Station", descriptor: "OOMCO AL KHUWAIR PUMP 04 OMR AUTH", amount: 5.200, isIncome: false, mcc: "5541 • Service Stations", status: "Posted", daysAgo: 1.0, method: .debit, location: "Al Khuwair, Muscat"),
-            SampleItem(title: "Omantel Fiber", descriptor: "DIRECT DEBIT OMANTEL FIBER HOME #8821", amount: 29.400, isIncome: false, mcc: "4814 • Telecom & Fiber", status: "Pending", daysAgo: 0.05, method: .eTransfer, location: "Muscat, Oman"),
-            SampleItem(title: "Salary Credit / Transfer", descriptor: "ACH CREDIT PAYROLL WAGE TRANSFER OMN", amount: 450.000, isIncome: true, mcc: "8999 • Direct Deposit", status: "Posted", daysAgo: 2.0, method: .eTransfer, location: "Muscat, Oman")
-        ] : [
-            SampleItem(title: "Loblaws Market", descriptor: "POS DEB LOBLAWS #1042 OAKVILLE ON", amount: 64.35, isIncome: false, mcc: "5411 • Supermarkets & Grocery", status: "Posted", daysAgo: 0.2, method: .debit, location: "Oakville, ON"),
-            SampleItem(title: "Morning Brew Cafe", descriptor: "VISA DEBIT MORNING BREW CAFE #1024", amount: 6.85, isIncome: false, mcc: "5814 • Coffee & Quick Service", status: "Pending", daysAgo: 0.05, method: .debit, location: "Oakville, ON"),
-            SampleItem(title: "Hydro One Utility", descriptor: "PAD AUTOPAY HYDRO ONE NETWORKS BILL", amount: 112.40, isIncome: false, mcc: "4900 • Electric & Utilities", status: "Posted", daysAgo: 1.4, method: .eTransfer, location: "Ontario, Canada"),
-            SampleItem(title: "Direct Deposit Payroll", descriptor: "EFT CREDIT PAYROLL DEPOSIT #9041", amount: 950.00, isIncome: true, mcc: "8999 • Direct Deposit", status: "Posted", daysAgo: 2.0, method: .eTransfer, location: "Toronto, ON")
-        ]
-
-        var running = seedBalance
-        var generated: [AppTransaction] = []
-        let dayFmt = DateFormatter()
-        dayFmt.dateFormat = "yyyyMMdd"
-
-        for (index, item) in items.enumerated() {
-            let date = now.addingTimeInterval(-item.daysAgo * 86_400)
-            let cat = categoryResolver(item.title) ?? categories.first
-            let ref = "\(connection.institutionName.prefix(4).uppercased())-\(connection.accountMask)-\(dayFmt.string(from: date))-\(index + 1)"
-
-            let tx = AppTransaction(
-                title: item.title,
-                amount: item.amount,
-                type: item.isIncome ? .income : .expense,
-                categoryId: cat?.id ?? UUID(),
-                date: date,
-                locationName: item.location,
-                notes: "\(connection.institutionName) ••\(connection.accountMask) • \(item.status)",
-                isRecurring: item.mcc.contains("4814") || item.mcc.contains("4900"),
-                paymentMethod: item.method,
-                cardId: connection.linkedCardId,
-                sourceChannel: .bankFeed,
-                bankConnectionId: connection.id,
-                institutionName: connection.institutionName,
-                statementDescriptor: item.descriptor,
-                merchantCategoryCode: item.mcc,
-                bankReferenceId: ref,
-                clearingStatus: item.status,
-                runningAccountBalance: running
-            )
-            generated.append(tx)
-            running += item.isIncome ? -item.amount : item.amount
-        }
-
-        return ParsedBankBatch(
-            transactions: generated,
-            reportedBalance: seedBalance,
-            summaryMessage: "Synced \(generated.count) bank transactions with descriptors, MCC & running balances from \(connection.institutionName)."
-        )
     }
 
     // MARK: - Real CSV / OFX / QFX Bank Statement Parser

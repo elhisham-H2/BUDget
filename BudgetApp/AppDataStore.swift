@@ -145,6 +145,18 @@ final class AppDataStore: ObservableObject {
         didSet { persistActiveAccountState() }
     }
 
+    @Published var merchantRules: [MerchantRule] = [] {
+        didSet { persistActiveAccountState() }
+    }
+
+    @Published var friends: [FriendContact] = [] {
+        didSet { persistActiveAccountState() }
+    }
+
+    @Published var outings: [OutingBudget] = [] {
+        didSet { persistActiveAccountState() }
+    }
+
     // MARK: - Security, Sync & UI Preferences
 
     @Published var appearanceMode: AppAppearanceMode = .auto {
@@ -193,6 +205,7 @@ final class AppDataStore: ObservableObject {
 
     // Deep link & Modal routing
     @Published var pendingIncomingTransaction: AppTransaction? = nil
+    @Published var deepLinkErrorMessage: String? = nil
     @Published var requestedTabIndex: Int? = nil
     @Published var shouldOpenAddTransaction: Bool = false
     @Published var shouldOpenAICoach: Bool = false
@@ -256,6 +269,7 @@ final class AppDataStore: ObservableObject {
         if enableExternalSyncEffects {
             if !Self.isRunningUnitTests {
                 configureSyncCallbacks()
+                observeLiveActivityActions()
             }
             syncPendingWidgetActions()
         }
@@ -558,8 +572,10 @@ final class AppDataStore: ObservableObject {
                     existing.isSeededWithBlueprint = false
                     changed = true
                 }
+                // Respect a password the owner changed in Settings; only reseed when never customised.
+                let passwordCustomized = defaults.bool(forKey: Self.passwordCustomizedKey(for: existing.id))
                 if let seedPassword = ownerSeedPassword,
-                   existing.passwordHash.isEmpty || !existing.verifyPassword(seedPassword) {
+                   existing.passwordHash.isEmpty || (!passwordCustomized && !existing.verifyPassword(seedPassword)) {
                     let salt = UUID().uuidString
                     existing.salt = salt
                     existing.passwordHash = UserAccountProfile.hashPassword(seedPassword, salt: salt)
@@ -712,6 +728,9 @@ final class AppDataStore: ObservableObject {
         businessTaxRatePercent = 5.0
         manualAssetsBalance = 0.0
         netWorthHistory = []
+        merchantRules = []
+        friends = []
+        outings = []
         activeFamilyMemberView = nil
         activeBusinessMemberView = nil
     }
@@ -752,6 +771,9 @@ final class AppDataStore: ObservableObject {
         self.businessTaxRatePercent = bundle.businessTaxRatePercent
         self.manualAssetsBalance = bundle.manualAssetsBalance
         self.netWorthHistory = bundle.netWorthHistory
+        self.merchantRules = bundle.merchantRules
+        self.friends = bundle.friends
+        self.outings = bundle.outings
         self.accountUpdatedAt = bundle.updatedAt
     }
 
@@ -823,6 +845,9 @@ final class AppDataStore: ObservableObject {
             businessTaxRatePercent: businessTaxRatePercent,
             manualAssetsBalance: manualAssetsBalance,
             netWorthHistory: netWorthHistory,
+            merchantRules: merchantRules,
+            friends: friends,
+            outings: outings,
             updatedAt: accountUpdatedAt
         )
     }
@@ -1205,6 +1230,75 @@ final class AppDataStore: ObservableObject {
         activeBusinessMemberView = nil
     }
 
+    // MARK: - Password Management
+
+    static func passwordCustomizedKey(for accountId: UUID) -> String {
+        "h2_password_customized_\(accountId.uuidString)"
+    }
+
+    enum PasswordChangeError: LocalizedError, Equatable {
+        case notSignedIn
+        case currentPasswordIncorrect
+        case tooShort
+        case mismatch
+        case sameAsCurrent
+
+        var errorDescription: String? {
+            switch self {
+            case .notSignedIn: return "Sign in to change your password."
+            case .currentPasswordIncorrect: return "Your current password is incorrect."
+            case .tooShort: return "Use at least 8 characters."
+            case .mismatch: return "The new passwords don't match."
+            case .sameAsCurrent: return "Choose a password different from your current one."
+            }
+        }
+    }
+
+    /// Changes the active account's password after verifying the current one. Owner accounts keep the
+    /// new password across launches (the seeding step no longer resets it).
+    func changeActivePassword(current: String, new newPassword: String, confirm: String) -> Result<Void, PasswordChangeError> {
+        guard let activeProfileId, let idx = profiles.firstIndex(where: { $0.id == activeProfileId }) else {
+            return .failure(.notSignedIn)
+        }
+        let profile = profiles[idx]
+        guard profile.verifyPassword(current) else { return .failure(.currentPasswordIncorrect) }
+        guard newPassword.count >= 8 else { return .failure(.tooShort) }
+        guard newPassword == confirm else { return .failure(.mismatch) }
+        guard !profile.verifyPassword(newPassword) || profile.passwordHash.isEmpty else { return .failure(.sameAsCurrent) }
+
+        let salt = UUID().uuidString
+        profiles[idx].salt = salt
+        profiles[idx].passwordHash = UserAccountProfile.hashPassword(newPassword, salt: salt)
+        database.saveProfile(profiles[idx])
+        defaults.set(true, forKey: Self.passwordCustomizedKey(for: activeProfileId))
+        broadcastCrossDeviceSync()
+        return .success(())
+    }
+
+    // MARK: - Live Activity Button Handling
+
+    private var liveActivityObserver: NSObjectProtocol?
+
+    /// Dynamic Island buttons (LiveActivityIntent) run in this process; apply their queued work immediately.
+    private func observeLiveActivityActions() {
+        liveActivityObserver = NotificationCenter.default.addObserver(
+            forName: H2LiveActivityEvents.actionQueued,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            // Delivered on the main queue, so we are already on the main actor.
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let sharedPrivacy = BudgetSharedBridge.isPrivacyModeEnabled()
+                if self.isPrivacyMode != sharedPrivacy {
+                    self.isPrivacyMode = sharedPrivacy
+                }
+                self.syncPendingWidgetActions()
+                self.syncExternalSurfaces()
+            }
+        }
+    }
+
     // MARK: - Cross-Device Sync Integration
 
     private func configureSyncCallbacks() {
@@ -1215,17 +1309,24 @@ final class AppDataStore: ObservableObject {
 
     func buildSyncPacket() -> H2CrossDeviceSyncPacket {
         var bundles: [AccountLedgerBundle] = []
-        for profile in profiles {
+        // Only owner vaults leave this device when the owner accounts are seeded (production builds).
+        let outgoingProfiles = seedDefaultOwnerAccounts
+            ? profiles.filter { CrossDeviceSyncService.isSyncableOwner($0.username) }
+            : profiles
+        for profile in outgoingProfiles {
             if profile.id == activeProfileId, let active = currentBundleSnapshot() {
                 bundles.append(active)
             } else if let stored = database.fetchBundle(for: profile.id) {
                 bundles.append(stored)
             }
         }
+        let outgoingActiveId = outgoingProfiles.contains(where: { $0.id == activeProfileId })
+            ? activeProfileId
+            : outgoingProfiles.first?.id
         return H2CrossDeviceSyncPacket(
-            profiles: profiles,
+            profiles: outgoingProfiles,
             bundles: bundles,
-            activeAccountId: activeProfileId,
+            activeAccountId: outgoingActiveId,
             lastSyncedAt: Date(),
             sourceDeviceName: CrossDeviceSyncService.currentDeviceName
         )
@@ -1249,9 +1350,16 @@ final class AppDataStore: ObservableObject {
     }
 
     func mergeRemoteSyncPacket(_ packet: H2CrossDeviceSyncPacket) {
+        if CrossDeviceSyncService.isCompanionSource(packet.sourceDeviceName) {
+            mergeCompanionSyncPacket(packet)
+            return
+        }
         let tombstones = deletedAccountIDs
         let validProfiles = packet.profiles.filter { profile in
             guard !tombstones.contains(profile.id) else { return false }
+            if seedDefaultOwnerAccounts && !CrossDeviceSyncService.isSyncableOwner(profile.username) {
+                return false
+            }
             if seedDefaultOwnerAccounts && Self.isLegacyBlueprintOrFakeProfile(profile) {
                 return false
             }
@@ -1310,11 +1418,96 @@ final class AppDataStore: ObservableObject {
                     self.businessTaxRatePercent = remoteBundle.businessTaxRatePercent
                     self.manualAssetsBalance = remoteBundle.manualAssetsBalance
                     self.netWorthHistory = remoteBundle.netWorthHistory
+                    self.merchantRules = remoteBundle.merchantRules
+                    self.friends = remoteBundle.friends
+                    self.outings = remoteBundle.outings
                     self.accountUpdatedAt = remoteBundle.updatedAt
                 }
             }
         }
         syncExternalSurfaces()
+    }
+
+    // MARK: - Companion (Watch / TV) Merge
+
+    private let importedCompanionTxIdsKey = "h2_companion_imported_tx_ids_v1"
+
+    /// IDs of companion-created transactions already imported, so a transaction deleted on the
+    /// iPhone is never resurrected by an older Watch snapshot.
+    private var importedCompanionTransactionIDs: Set<UUID> {
+        get {
+            let raw = defaults.stringArray(forKey: importedCompanionTxIdsKey) ?? []
+            return Set(raw.compactMap(UUID.init(uuidString:)))
+        }
+        set {
+            // Cap the history so the defaults entry stays small.
+            defaults.set(Array(newValue.map(\.uuidString).suffix(2000)), forKey: importedCompanionTxIdsKey)
+        }
+    }
+
+    /// Watch and TV packets use a reduced schema (no business, bank or workspace data). Instead of
+    /// replacing whole bundles, pull in only the deltas those devices can create: new quick-logged
+    /// transactions and bill paid toggles.
+    func mergeCompanionSyncPacket(_ packet: H2CrossDeviceSyncPacket) {
+        let tombstones = deletedAccountIDs
+        var seen = importedCompanionTransactionIDs
+        var didChangeAnything = false
+
+        for remote in packet.bundles {
+            guard !tombstones.contains(remote.accountId),
+                  let profile = profiles.first(where: { $0.id == remote.accountId }) else { continue }
+            if seedDefaultOwnerAccounts && !CrossDeviceSyncService.isSyncableOwner(profile.username) { continue }
+
+            let isActive = remote.accountId == activeProfileId
+            guard var local = isActive ? currentBundleSnapshot() : database.fetchBundle(for: remote.accountId) else { continue }
+
+            let localIds = Set(local.transactions.map(\.id))
+            let newTransactions = remote.transactions.filter { !localIds.contains($0.id) && !seen.contains($0.id) }
+            let remoteIsNewer = remote.updatedAt > local.updatedAt
+            var paidOverrides: [UUID: Bool] = [:]
+            if remoteIsNewer {
+                for bill in remote.monthlyBills {
+                    if let localBill = local.monthlyBills.first(where: { $0.id == bill.id }),
+                       localBill.isPaidThisMonth != bill.isPaidThisMonth {
+                        paidOverrides[bill.id] = bill.isPaidThisMonth
+                    }
+                }
+            }
+            guard !newTransactions.isEmpty || !paidOverrides.isEmpty else { continue }
+            didChangeAnything = true
+            newTransactions.forEach { seen.insert($0.id) }
+
+            if isActive {
+                // Route through the normal mutators so card balances, widgets and SQLite all update.
+                for tx in newTransactions.sorted(by: { $0.date < $1.date }) {
+                    addTransaction(tx)
+                }
+                for (billId, paid) in paidOverrides {
+                    if let idx = monthlyBills.firstIndex(where: { $0.id == billId }) {
+                        monthlyBills[idx].isPaidThisMonth = paid
+                    }
+                }
+            } else {
+                for tx in newTransactions.sorted(by: { $0.date < $1.date }) {
+                    local.transactions.insert(tx, at: 0)
+                    Self.applyCardBalanceDelta(for: tx, multiplier: 1.0, cards: &local.cards)
+                }
+                for (billId, paid) in paidOverrides {
+                    if let idx = local.monthlyBills.firstIndex(where: { $0.id == billId }) {
+                        local.monthlyBills[idx].isPaidThisMonth = paid
+                    }
+                }
+                local.updatedAt = Date()
+                database.saveBundle(local)
+            }
+        }
+
+        importedCompanionTransactionIDs = seen
+        if didChangeAnything {
+            CrossDeviceSyncService.shared.lastSyncDate = Date()
+            syncExternalSurfaces()
+            broadcastCrossDeviceSync()
+        }
     }
 
     // MARK: - Plan Aggregations
@@ -1753,19 +1946,25 @@ final class AppDataStore: ObservableObject {
     }
 
     @discardableResult
+    /// True when the ledger already holds this bank entry (same reference ID, or same amount, title and time on this connection).
+    func isDuplicateBankEntry(_ item: AppTransaction, connectionId: UUID) -> Bool {
+        transactions.contains { existing in
+            if let refA = existing.bankReferenceId, let refB = item.bankReferenceId, !refA.isEmpty, refA == refB {
+                return true
+            }
+            let sameAmount = abs(existing.amount - item.amount) < 0.0005
+            let closeDate = abs(existing.date.timeIntervalSince(item.date)) < 90
+            let sameTitle = existing.title.caseInsensitiveCompare(item.title) == .orderedSame
+                || (existing.statementDescriptor ?? "").caseInsensitiveCompare(item.statementDescriptor ?? item.title) == .orderedSame
+            return sameAmount && closeDate && sameTitle && existing.bankConnectionId == connectionId
+        }
+    }
+
     func ingestBankTransactions(_ incoming: [AppTransaction], for connectionId: UUID, updatedBalance: Double? = nil) -> Int {
         var addedCount = 0
-        for item in incoming {
-            let alreadyExists = transactions.contains { existing in
-                if let refA = existing.bankReferenceId, let refB = item.bankReferenceId, !refA.isEmpty, refA == refB {
-                    return true
-                }
-                let sameAmount = abs(existing.amount - item.amount) < 0.0005
-                let closeDate = abs(existing.date.timeIntervalSince(item.date)) < 90
-                let sameTitle = existing.title.caseInsensitiveCompare(item.title) == .orderedSame
-                return sameAmount && closeDate && sameTitle && existing.bankConnectionId == connectionId
-            }
-            guard !alreadyExists else { continue }
+        for rawItem in incoming {
+            guard !isDuplicateBankEntry(rawItem, connectionId: connectionId) else { continue }
+            let item = applyingMerchantRules(to: rawItem)
 
             var enriched = item
             enriched.bankConnectionId = connectionId
@@ -1790,19 +1989,151 @@ final class AppDataStore: ObservableObject {
         return addedCount
     }
 
-    func syncBankConnectionNow(_ connection: BankConnection) async -> (added: Int, message: String) {
+    func syncBankConnectionNow(
+        _ connection: BankConnection,
+        fetcher: (URLRequest) async throws -> (Data, URLResponse) = { try await URLSession.shared.data(for: $0) }
+    ) async -> (added: Int, message: String) {
         let batch = await BankFeedService.syncConnection(
             connection,
             categories: categories,
             categoryResolver: { [weak self] title in
                 self?.suggestedCategory(forTitle: title)
-            }
+            },
+            fetcher: fetcher
         )
+        // A failed or unconfigured feed adds nothing and leaves the connection's sync date untouched.
+        if let failure = batch.failureReason {
+            return (0, failure)
+        }
         let added = ingestBankTransactions(batch.transactions, for: connection.id, updatedBalance: batch.reportedBalance)
         if added == 0 {
             return (0, "\(connection.institutionName) is up to date — no duplicate entries added.")
         }
         return (added, "\(batch.summaryMessage) (\(added) new)")
+    }
+
+    // MARK: - Statement Import Preview
+
+    struct StatementPreviewRow: Identifiable, Hashable {
+        var id: UUID { transaction.id }
+        var transaction: AppTransaction
+        let originalTitle: String
+        let isDuplicate: Bool
+        let ruleName: String?
+        var isSelected: Bool
+    }
+
+    struct StatementImportPreview: Identifiable {
+        let id = UUID()
+        let connection: BankConnection
+        let createsConnection: Bool
+        var rows: [StatementPreviewRow]
+        let reportedBalance: Double?
+        let summary: String
+    }
+
+    /// Parses a statement file without touching the ledger, flagging duplicates and showing rule clean-ups.
+    func previewBankStatement(url: URL, connectionId: UUID? = nil) -> Result<StatementImportPreview, StatementImportError> {
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url),
+              let rawText = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
+            return .failure(.unreadable)
+        }
+
+        let connection: BankConnection
+        let creates: Bool
+        if let connectionId, let existing = bankConnections.first(where: { $0.id == connectionId }) {
+            connection = existing
+            creates = false
+        } else if let first = bankConnections.first {
+            connection = first
+            creates = false
+        } else {
+            connection = BankConnection(
+                institutionName: "Imported Bank Statement",
+                accountNickname: url.deletingPathExtension().lastPathComponent,
+                accountType: .checking,
+                accountMask: "FILE",
+                provider: .statementUpload,
+                currencyCode: activeProfile?.currency.rawValue ?? "CAD",
+                currentBalance: 0,
+                lastSyncedAt: nil
+            )
+            creates = true
+        }
+
+        let batch = BankFeedService.parseStatementData(
+            rawText,
+            fileExtension: url.pathExtension,
+            connection: connection,
+            categories: categories,
+            categoryResolver: { [weak self] title in self?.suggestedCategory(forTitle: title) }
+        )
+        guard !batch.transactions.isEmpty else { return .failure(.noTransactions(batch.summaryMessage)) }
+
+        // Duplicates within the file itself count too.
+        var seenInFile: [AppTransaction] = []
+        let rows = batch.transactions.map { tx -> StatementPreviewRow in
+            let rule = matchingRule(for: tx.title)
+            let inFileDuplicate = seenInFile.contains { other in
+                (other.bankReferenceId != nil && other.bankReferenceId == tx.bankReferenceId)
+                    || (abs(other.amount - tx.amount) < 0.0005 && abs(other.date.timeIntervalSince(tx.date)) < 90 && other.title == tx.title)
+            }
+            seenInFile.append(tx)
+            let duplicate = inFileDuplicate || isDuplicateBankEntry(tx, connectionId: connection.id)
+            return StatementPreviewRow(
+                transaction: applyingMerchantRules(to: tx),
+                originalTitle: tx.title,
+                isDuplicate: duplicate,
+                ruleName: rule?.matchText,
+                isSelected: !duplicate
+            )
+        }
+        return .success(StatementImportPreview(connection: connection, createsConnection: creates, rows: rows, reportedBalance: batch.reportedBalance, summary: batch.summaryMessage))
+    }
+
+    enum StatementImportError: LocalizedError, Equatable {
+        case unreadable
+        case noTransactions(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .unreadable: return "Unable to read the statement file."
+            case .noTransactions(let detail): return "No transactions found. \(detail)"
+            }
+        }
+    }
+
+    /// Imports only the selected preview rows. Returns how many were added.
+    @discardableResult
+    func commitStatementImport(_ preview: StatementImportPreview) -> Int {
+        if preview.createsConnection {
+            addBankConnection(preview.connection)
+        }
+        let chosen = preview.rows.filter(\.isSelected).map(\.transaction)
+        var added = 0
+        for tx in chosen {
+            var enriched = tx
+            enriched.bankConnectionId = preview.connection.id
+            if !categories.contains(where: { $0.id == enriched.categoryId }) {
+                enriched.categoryId = (suggestedCategory(forTitle: enriched.title) ?? categories.first)?.id ?? UUID()
+            }
+            transactions.insert(enriched, at: 0)
+            added += 1
+        }
+        if let idx = bankConnections.firstIndex(where: { $0.id == preview.connection.id }) {
+            bankConnections[idx].lastSyncedAt = Date()
+            if let balance = preview.reportedBalance {
+                bankConnections[idx].currentBalance = balance
+                if let cardId = bankConnections[idx].linkedCardId,
+                   let cIdx = cards.firstIndex(where: { $0.id == cardId }) {
+                    cards[cIdx].currentBalance = balance
+                }
+            }
+        }
+        transactions.sort { $0.date > $1.date }
+        return added
     }
 
     func importBankStatement(url: URL, connectionId: UUID? = nil) -> (added: Int, message: String) {
@@ -2307,6 +2638,10 @@ final class AppDataStore: ObservableObject {
     }
 
     private func applyCardBalanceDelta(for tx: AppTransaction, multiplier: Double) {
+        Self.applyCardBalanceDelta(for: tx, multiplier: multiplier, cards: &cards)
+    }
+
+    static func applyCardBalanceDelta(for tx: AppTransaction, multiplier: Double, cards: inout [WalletCard]) {
         guard let cardId = tx.cardId,
               let idx = cards.firstIndex(where: { $0.id == cardId }) else { return }
         let delta = tx.amount * multiplier
@@ -2372,6 +2707,9 @@ final class AppDataStore: ObservableObject {
             businessTaxRatePercent = 5.0
             manualAssetsBalance = 0.0
             netWorthHistory = []
+            merchantRules = []
+            friends = []
+            outings = []
         }
         isHydrating = false
         persistActiveAccountState()
@@ -2626,7 +2964,10 @@ final class AppDataStore: ObservableObject {
                     paymentMethod: .applePay,
                     cardId: cards.first(where: { $0.isApplePayLinked })?.id
                 )
-                if !transactions.contains(where: { $0.id == tx.id }) {
+                // Siri / Dynamic Island logs (no explicit category) follow merchant auto-rules.
+                let ruled = action.categoryId == nil ? applyingMerchantRules(to: tx) : tx
+                if !transactions.contains(where: { $0.id == ruled.id }) {
+                    let tx = ruled
                     transactions.insert(tx, at: 0)
                     applyCardBalanceDelta(for: tx, multiplier: 1.0)
                 }
@@ -2839,7 +3180,9 @@ final class AppDataStore: ObservableObject {
             netBalance: netBalance,
             nextBillName: nextBill?.name,
             nextBillDays: nextBill?.daysUntilDue(),
-            updatedAt: Date()
+            updatedAt: Date(),
+            accentHex: activeAccent.primaryHex,
+            accentGlowHex: activeAccent.highlightHex
         )
     }
     #endif
@@ -2881,7 +3224,7 @@ final class AppDataStore: ObservableObject {
         // budgetapp://add?amount=12.50&title=Coffee%20Shop&location=Oakville&card=1234
         guard host == "add" || path == "/add" else { return }
 
-        var amount: Double = 0.0
+        var amount: Double? = nil
         var title: String = "Apple Pay Purchase"
         var location: String? = nil
         var cardHint: String? = nil
@@ -2889,8 +3232,8 @@ final class AppDataStore: ObservableObject {
         var lng: Double? = nil
 
         for item in components.queryItems ?? [] {
-            if item.name == "amount", let val = item.value, let dVal = Double(val) {
-                amount = dVal
+            if item.name == "amount" {
+                amount = Self.parseIncomingAmount(item.value)
             } else if item.name == "title" || item.name == "merchant" || item.name == "name", let val = item.value {
                 title = val
             } else if item.name == "location" || item.name == "place", let val = item.value {
@@ -2902,6 +3245,12 @@ final class AppDataStore: ObservableObject {
             } else if item.name == "lng" || item.name == "lon" || item.name == "longitude", let val = item.value, let dVal = Double(val) {
                 lng = dVal
             }
+        }
+
+        // Never stage a transaction without a real, positive amount (e.g. an unfilled Shortcuts variable).
+        guard let amount else {
+            deepLinkErrorMessage = "The link didn't include a valid amount, so nothing was logged. In Shortcuts, insert the \"Numbers\" variable from Get Numbers from Input after amount=."
+            return
         }
 
         let targetCategory = suggestedCategory(forTitle: title) ?? categories.first
@@ -2925,6 +3274,48 @@ final class AppDataStore: ObservableObject {
             sourceChannel: .applePay
         )
 
-        self.pendingIncomingTransaction = pending
+        self.pendingIncomingTransaction = applyingMerchantRules(to: pending)
+    }
+
+    /// Parses amounts as Shortcuts and banks send them: "12.50", "$12.50", "CA$1,234.50", "﷼ 3.250",
+    /// "12,50" (comma decimal). Returns nil for missing, unparseable, zero or negative-zero values.
+    nonisolated static func parseIncomingAmount(_ raw: String?) -> Double? {
+        guard let raw else { return nil }
+        // Keep digits and separators only; currency codes/symbols and spaces are dropped.
+        var cleaned = String(raw.unicodeScalars.filter { CharacterSet.decimalDigits.contains($0) || $0 == "." || $0 == "," }.map(Character.init))
+        guard cleaned.contains(where: \.isNumber) else { return nil }
+
+        let lastDot = cleaned.lastIndex(of: ".")
+        let lastComma = cleaned.lastIndex(of: ",")
+        switch (lastDot, lastComma) {
+        case let (dot?, comma?):
+            if dot > comma {
+                // 1,234.50 → commas are thousands separators
+                cleaned.removeAll { $0 == "," }
+            } else {
+                // 1.234,50 → dots are thousands separators, comma is the decimal mark
+                cleaned.removeAll { $0 == "." }
+                cleaned = cleaned.replacingOccurrences(of: ",", with: ".")
+            }
+        case (nil, let comma?):
+            let fractionDigits = cleaned.distance(from: comma, to: cleaned.endIndex) - 1
+            let commaCount = cleaned.filter { $0 == "," }.count
+            if commaCount == 1 && fractionDigits != 3 {
+                // 12,50 → comma decimal mark
+                cleaned = cleaned.replacingOccurrences(of: ",", with: ".")
+            } else {
+                // 1,234 or 1,234,567 → thousands separators
+                cleaned.removeAll { $0 == "," }
+            }
+        default:
+            break
+        }
+        // Multiple dots left over (e.g. "1.234.567") are thousands separators.
+        if cleaned.filter({ $0 == "." }).count > 1 {
+            cleaned.removeAll { $0 == "." }
+        }
+
+        guard let value = Double(cleaned), value.isFinite, value > 0 else { return nil }
+        return value
     }
 }
