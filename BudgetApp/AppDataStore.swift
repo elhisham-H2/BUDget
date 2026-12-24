@@ -206,6 +206,8 @@ final class AppDataStore: ObservableObject {
     // Deep link & Modal routing
     @Published var pendingIncomingTransaction: AppTransaction? = nil
     @Published var deepLinkErrorMessage: String? = nil
+    /// Set after a correct password when the account has 2FA on; cleared on success or expiry.
+    private(set) var pendingTwoFactorChallenge: TwoFactorChallenge?
     @Published var requestedTabIndex: Int? = nil
     @Published var shouldOpenAddTransaction: Bool = false
     @Published var shouldOpenAICoach: Bool = false
@@ -574,8 +576,10 @@ final class AppDataStore: ObservableObject {
                 }
                 // Respect a password the owner changed in Settings; only reseed when never customised.
                 let passwordCustomized = defaults.bool(forKey: Self.passwordCustomizedKey(for: existing.id))
+                // A PBKDF2 hash was written by this seeding step, a sign-in upgrade or a password change,
+                // so skip the (deliberately slow) re-verification on every launch.
                 if let seedPassword = ownerSeedPassword,
-                   existing.passwordHash.isEmpty || (!passwordCustomized && !existing.verifyPassword(seedPassword)) {
+                   existing.passwordHash.isEmpty || (!passwordCustomized && !existing.hasModernPasswordHash && !existing.verifyPassword(seedPassword)) {
                     let salt = UUID().uuidString
                     existing.salt = salt
                     existing.passwordHash = UserAccountProfile.hashPassword(seedPassword, salt: salt)
@@ -875,20 +879,10 @@ final class AppDataStore: ObservableObject {
         })
     }
 
+    /// Convenience wrapper: true only when the account is fully signed in (no 2FA step pending).
     @discardableResult
     func signIn(usernameOrEmail: String, password: String) -> Bool {
-        guard let match = matchingProfile(forUsernameOrEmail: usernameOrEmail) else {
-            return false
-        }
-        let trimmedPassword = password.trimmingCharacters(in: .whitespacesAndNewlines)
-        let passwordValid = match.verifyPassword(password)
-            || (!trimmedPassword.isEmpty && trimmedPassword != password && match.verifyPassword(trimmedPassword))
-        guard passwordValid else {
-            return false
-        }
-
-        activateProfile(match)
-        return true
+        attemptSignIn(usernameOrEmail: usernameOrEmail, password: password) == .success
     }
 
     func quickSignIn(profile: UserAccountProfile) {
@@ -1269,8 +1263,10 @@ final class AppDataStore: ObservableObject {
         let salt = UUID().uuidString
         profiles[idx].salt = salt
         profiles[idx].passwordHash = UserAccountProfile.hashPassword(newPassword, salt: salt)
+        profiles[idx].passwordChangedAt = Date()
         database.saveProfile(profiles[idx])
         defaults.set(true, forKey: Self.passwordCustomizedKey(for: activeProfileId))
+        logSecurityEvent(.passwordChanged, accountId: activeProfileId)
         broadcastCrossDeviceSync()
         return .success(())
     }
@@ -2819,6 +2815,13 @@ final class AppDataStore: ObservableObject {
         username: String = "",
         password: String = ""
     ) -> (success: Bool, message: String) {
+        var data = data
+        if EncryptedBackupEnvelope.isEncrypted(data) {
+            guard let opened = try? EncryptedBackupEnvelope.open(data, password: password) else {
+                return (false, "This backup is encrypted. Type its backup password in the Password field, then import again.")
+            }
+            data = opened
+        }
         let isoDecoder = JSONDecoder()
         isoDecoder.dateDecodingStrategy = .iso8601
         let defaultDecoder = JSONDecoder()
@@ -2845,10 +2848,15 @@ final class AppDataStore: ObservableObject {
                 ?? profiles.first
 
             if let target = preferred {
-                if !target.passwordHash.isEmpty, !password.isEmpty, !target.verifyPassword(password) {
+                // Never sign in without the account's own password (an empty password used to slip through).
+                if !target.passwordHash.isEmpty, !target.verifyPassword(password) {
                     return (false, "Backup profiles imported. Enter the password for @\(target.username) to sign in.")
                 }
+                if target.isTwoFactorEnabled {
+                    return (false, "Backup imported. Sign in to @\(target.username) with your password and 2FA code.")
+                }
                 activateProfile(target)
+                logSecurityEvent(.backupImported, accountId: target.id)
                 return (true, "Restored and signed in to \(target.displayName).")
             }
             return (false, "No account profile found in backup file.")
@@ -2866,7 +2874,11 @@ final class AppDataStore: ObservableObject {
             if !existing.verifyPassword(password) {
                 return (false, "Incorrect password or PIN for @\(existing.username).")
             }
+            if existing.isTwoFactorEnabled {
+                return (false, "@\(existing.username) has two-factor on. Sign in first, then import the backup from Settings.")
+            }
             activateProfile(existing)
+            logSecurityEvent(.backupImported, accountId: existing.id)
             _ = importBackupJSON(from: data)
             return (true, "Restored backup into \(existing.displayName).")
         }
@@ -3317,5 +3329,665 @@ final class AppDataStore: ObservableObject {
 
         guard let value = Double(cleaned), value.isFinite, value > 0 else { return nil }
         return value
+    }
+}
+
+
+// MARK: - Merchant Auto-Rules
+
+extension AppDataStore {
+    func addMerchantRule(_ rule: MerchantRule) {
+        merchantRules.insert(rule, at: 0)
+    }
+
+    func updateMerchantRule(_ rule: MerchantRule) {
+        if let idx = merchantRules.firstIndex(where: { $0.id == rule.id }) {
+            merchantRules[idx] = rule
+        }
+    }
+
+    func deleteMerchantRule(id: UUID) {
+        merchantRules.removeAll { $0.id == id }
+    }
+
+    /// First enabled rule whose match text appears in the title (rules listed first win).
+    func matchingRule(for title: String) -> MerchantRule? {
+        merchantRules.first { $0.matches(title) }
+    }
+
+    /// Returns the transaction with the rule's clean name and category applied (if a rule matches).
+    func applyingMerchantRules(to tx: AppTransaction) -> AppTransaction {
+        guard let rule = matchingRule(for: tx.title) else { return tx }
+        var updated = tx
+        if let clean = rule.cleanName?.trimmingCharacters(in: .whitespacesAndNewlines), !clean.isEmpty {
+            if updated.statementDescriptor == nil {
+                updated.statementDescriptor = tx.title
+            }
+            updated.title = clean
+        }
+        if let categoryId = rule.categoryId, categories.contains(where: { $0.id == categoryId }) {
+            updated.categoryId = categoryId
+        }
+        if !updated.tags.contains("rule") {
+            updated.tags.append("rule")
+        }
+        return updated
+    }
+
+    /// Adds the transaction and, if a matching rule asks for it, creates an equal split with family/friends.
+    func addTransactionApplyingRuleSplits(_ tx: AppTransaction) {
+        guard tx.type == .expense, let rule = matchingRule(for: tx.statementDescriptor ?? tx.title) ?? matchingRule(for: tx.title), rule.hasSplit else {
+            addTransaction(tx)
+            return
+        }
+        var participants: [(id: UUID, name: String)] = []
+        if rule.splitWithFamily {
+            participants += familyMembers.map { ($0.id, $0.name) }
+        }
+        participants += friends.filter { rule.splitFriendIds.contains($0.id) }.map { ($0.id, $0.name) }
+        guard !participants.isEmpty else {
+            addTransaction(tx)
+            return
+        }
+
+        let splitId = UUID()
+        let perPerson = (tx.amount / Double(participants.count + 1)).roundedToCents
+        let split = SharedBillSplit(
+            id: splitId,
+            title: tx.title,
+            totalAmount: tx.amount,
+            paidByName: "You",
+            date: tx.date,
+            categoryName: category(for: tx.categoryId)?.name ?? "Shared Bill",
+            notes: "Auto-split by merchant rule \"\(rule.matchText)\"",
+            shares: participants.map { BillSplitShare(memberId: $0.id, memberName: $0.name, shareAmount: perPerson) },
+            linkedTransactionId: tx.id
+        )
+        var linked = tx
+        linked.splitId = splitId
+        addTransaction(linked)
+        billSplits.insert(split, at: 0)
+    }
+}
+
+// MARK: - Subscription Radar
+
+extension AppDataStore {
+    var detectedSubscriptions: [DetectedSubscription] {
+        SubscriptionRadarService.detect(transactions: transactions, bills: monthlyBills)
+    }
+
+    /// Converts a detected subscription into a tracked monthly bill (no-op if it's already tracked).
+    @discardableResult
+    func trackSubscriptionAsBill(_ subscription: DetectedSubscription) -> MonthlyBill? {
+        guard !subscription.isTrackedAsBill else { return nil }
+        let bill = SubscriptionRadarService.makeBill(from: subscription)
+        addBill(bill)
+        return bill
+    }
+}
+
+// MARK: - Buddy H² Executable Actions
+
+extension AppDataStore {
+    /// Moves budget limit between categories. Returns the amount actually moved (capped at the source limit).
+    @discardableResult
+    func moveBudget(from sourceId: UUID, to destinationId: UUID, amount: Double) -> Double {
+        guard amount > 0, sourceId != destinationId,
+              let fromIdx = categories.firstIndex(where: { $0.id == sourceId }),
+              let toIdx = categories.firstIndex(where: { $0.id == destinationId }) else { return 0 }
+        let moved = min(amount, categories[fromIdx].budgetLimit)
+        guard moved > 0 else { return 0 }
+        var updated = categories
+        updated[fromIdx].budgetLimit -= moved
+        updated[toIdx].budgetLimit += moved
+        categories = updated
+        return moved
+    }
+
+    struct BudgetRulePlan: Equatable {
+        let needs: Double
+        let wants: Double
+        let savings: Double
+        let limits: [UUID: Double]
+    }
+
+    /// 50/30/20: essentials share 50% of income, non-essentials 30% (each split in proportion to current
+    /// limits, or evenly when they're all zero), and 20% is earmarked for savings.
+    func plan503020(income: Double) -> BudgetRulePlan {
+        let needsPool = (income * 0.5).roundedToCents
+        let wantsPool = (income * 0.3).roundedToCents
+        let savingsPool = (income * 0.2).roundedToCents
+        var limits: [UUID: Double] = [:]
+
+        func distribute(_ pool: Double, over cats: [BudgetCategory]) {
+            guard !cats.isEmpty else { return }
+            let currentTotal = cats.reduce(0) { $0 + $1.budgetLimit }
+            for cat in cats {
+                let weight = currentTotal > 0 ? cat.budgetLimit / currentTotal : 1.0 / Double(cats.count)
+                limits[cat.id] = (pool * weight).roundedToCents
+            }
+        }
+        distribute(needsPool, over: categories.filter(\.isEssential))
+        distribute(wantsPool, over: categories.filter { !$0.isEssential })
+        return BudgetRulePlan(needs: needsPool, wants: wantsPool, savings: savingsPool, limits: limits)
+    }
+
+    func apply503020(income: Double) {
+        guard income > 0 else { return }
+        let plan = plan503020(income: income)
+        categories = categories.map { cat in
+            var copy = cat
+            if let limit = plan.limits[cat.id] { copy.budgetLimit = limit }
+            return copy
+        }
+        if let idx = savingsGoals.firstIndex(where: { $0.name == "50/30/20 Savings" }) {
+            savingsGoals[idx].targetAmount = max(savingsGoals[idx].targetAmount, plan.savings * 12)
+        } else {
+            addSavingsGoal(SavingsGoal(name: "50/30/20 Savings", targetAmount: plan.savings * 12, currentAmount: 0, iconName: "banknote.fill", colorHex: "10B981"))
+        }
+    }
+
+    func perform(_ action: CoachAction) -> String {
+        switch action.kind {
+        case let .logTransaction(title, amount, isIncome, categoryId):
+            let tx = applyingMerchantRules(to: AppTransaction(
+                title: title,
+                amount: amount,
+                type: isIncome ? .income : .expense,
+                categoryId: categoryId,
+                notes: "Logged by Buddy H²"
+            ))
+            addTransactionApplyingRuleSplits(tx)
+            return "Logged \(amount.formattedCurrency) for \(tx.title)."
+        case let .moveBudget(fromId, toId, amount):
+            let moved = moveBudget(from: fromId, to: toId, amount: amount)
+            let fromName = category(for: fromId)?.name ?? "source"
+            let toName = category(for: toId)?.name ?? "destination"
+            return moved > 0 ? "Moved \(moved.formattedCurrency) from \(fromName) to \(toName)." : "\(fromName) has no budget left to move."
+        case let .applyBudgetRule(income):
+            apply503020(income: income)
+            return "Built a 50/30/20 budget from \(income.formattedCurrency)/mo income."
+        case let .trackSubscription(merchantKey):
+            if let sub = detectedSubscriptions.first(where: { $0.merchantKey == merchantKey }), trackSubscriptionAsBill(sub) != nil {
+                return "Now tracking \(sub.displayName) as a monthly bill."
+            }
+            return "That subscription is already tracked."
+        case let .markBillPaid(billId):
+            guard let bill = monthlyBills.first(where: { $0.id == billId }) else { return "Bill not found." }
+            if !bill.isPaidThisMonth { toggleBillPaid(bill) }
+            return "Marked \(bill.name) paid."
+        case let .boostGoal(goalId, amount):
+            contributeToGoal(id: goalId, amount: amount)
+            let name = savingsGoals.first(where: { $0.id == goalId })?.name ?? "goal"
+            return "Added \(amount.formattedCurrency) to \(name)."
+        case let .startOuting(title, budget):
+            startOuting(title: title, budget: budget)
+            return "Started \"\(title)\" with a \(budget.formattedCurrency) budget."
+        }
+    }
+}
+
+// MARK: - Going-Out Budgets
+
+extension AppDataStore {
+    var liveOuting: OutingBudget? {
+        outings.first(where: \.isLive)
+    }
+
+    func startOuting(title: String, budget: Double, emoji: String = "🎉", friendIds: [UUID] = []) {
+        // Only one live outing at a time.
+        let now = Date()
+        outings = outings.map { outing in
+            var copy = outing
+            if copy.isLive { copy.endedAt = now }
+            return copy
+        }
+        outings.insert(OutingBudget(title: title, emoji: emoji, budget: max(0, budget), startedAt: now, friendIds: friendIds), at: 0)
+    }
+
+    func endOuting(id: UUID) {
+        if let idx = outings.firstIndex(where: { $0.id == id }) {
+            outings[idx].endedAt = Date()
+        }
+    }
+
+    func deleteOuting(id: UUID) {
+        outings.removeAll { $0.id == id }
+    }
+
+    func outingTransactions(_ outing: OutingBudget) -> [AppTransaction] {
+        let now = Date()
+        return transactions.filter { $0.type == .expense && outing.contains($0.date, now: now) }
+    }
+
+    func outingSpent(_ outing: OutingBudget) -> Double {
+        outingTransactions(outing).reduce(0) { $0 + $1.amount }
+    }
+}
+
+// MARK: - Friends & Friend Splits
+
+extension AppDataStore {
+    func addFriend(_ friend: FriendContact) {
+        friends.append(friend)
+    }
+
+    func updateFriend(_ friend: FriendContact) {
+        if let idx = friends.firstIndex(where: { $0.id == friend.id }) {
+            friends[idx] = friend
+        }
+    }
+
+    func deleteFriend(id: UUID) {
+        friends.removeAll { $0.id == id }
+        merchantRules = merchantRules.map { rule in
+            var copy = rule
+            copy.splitFriendIds.removeAll { $0 == id }
+            return copy
+        }
+    }
+
+    /// Creates a split with friends (tip/tax included), logs your full payment, and returns the split.
+    @discardableResult
+    func createFriendSplit(
+        title: String,
+        subtotal: Double,
+        taxPercent: Double,
+        tipPercent: Double,
+        friendIds: [UUID],
+        categoryId: UUID?
+    ) -> SharedBillSplit? {
+        let chosen = friends.filter { friendIds.contains($0.id) }
+        guard subtotal > 0, !chosen.isEmpty else { return nil }
+        let result = BillSplitCalculator.split(subtotal: subtotal, taxPercent: taxPercent, tipPercent: tipPercent, people: chosen.count + 1)
+        let catId = categoryId ?? suggestedCategory(forTitle: title)?.id ?? categories.first?.id ?? UUID()
+        let splitId = UUID()
+        let tx = AppTransaction(
+            title: title,
+            amount: result.total,
+            type: .expense,
+            categoryId: catId,
+            notes: "Split with \(chosen.map(\.name).joined(separator: ", "))",
+            paymentMethod: .card,
+            splitId: splitId
+        )
+        let split = SharedBillSplit(
+            id: splitId,
+            title: title,
+            totalAmount: result.total,
+            paidByName: "You",
+            categoryName: category(for: catId)?.name ?? "Going Out",
+            notes: "Subtotal \(subtotal.formattedCurrency) • tax \(result.tax.formattedCurrency) • tip \(result.tip.formattedCurrency)",
+            shares: chosen.map { BillSplitShare(memberId: $0.id, memberName: $0.name, shareAmount: result.perPerson) },
+            linkedTransactionId: tx.id
+        )
+        addTransaction(tx)
+        billSplits.insert(split, at: 0)
+        return split
+    }
+
+    /// Outstanding amount a given friend owes across all splits.
+    func amountOwed(byFriend friendId: UUID) -> Double {
+        billSplits.flatMap(\.shares).filter { $0.memberId == friendId && !$0.isPaid }.reduce(0) { $0 + $1.shareAmount }
+    }
+
+    var friendSplits: [SharedBillSplit] {
+        let friendIds = Set(friends.map(\.id))
+        return billSplits.filter { split in split.shares.contains { friendIds.contains($0.memberId) } }
+    }
+}
+
+// MARK: - Account Security: sign-in, lockout, 2FA, recovery & password reset
+
+struct TwoFactorChallenge: Equatable, Sendable {
+    let accountId: UUID
+    let expiresAt: Date
+}
+
+enum SignInOutcome: Equatable {
+    case success
+    case needsTwoFactor(accountId: UUID)
+    case invalidCredentials(remainingAttempts: Int)
+    case lockedOut(until: Date)
+    case noSuchAccount
+
+    /// Human-readable message for the sign-in screens.
+    var message: String? {
+        switch self {
+        case .success, .needsTwoFactor:
+            return nil
+        case .invalidCredentials(let remaining):
+            if remaining <= 0 { return "Incorrect password or code." }
+            return remaining == 1
+                ? "Incorrect password or code. 1 attempt left before a temporary lock."
+                : "Incorrect password or code. \(remaining) attempts left before a temporary lock."
+        case .lockedOut(let until):
+            let seconds = max(1, Int(until.timeIntervalSinceNow.rounded(.up)))
+            let wait = seconds >= 60 ? "\(Int((Double(seconds) / 60).rounded(.up))) min" : "\(seconds) s"
+            return "Too many attempts. Try again in \(wait), or reset your password."
+        case .noSuchAccount:
+            return "No account with that username or email on this device."
+        }
+    }
+}
+
+enum PasswordResetError: LocalizedError, Equatable {
+    case accountNotFound
+    case invalidRecoveryCode
+    case deviceResetNotAllowed
+    case twoFactorRequired
+    case invalidTwoFactorCode
+    case tooShort
+    case mismatch
+    case lockedOut(until: Date)
+
+    var errorDescription: String? {
+        switch self {
+        case .accountNotFound: return "No account with that username or email on this device."
+        case .invalidRecoveryCode: return "That recovery code is incorrect or was already used."
+        case .deviceResetNotAllowed: return "Face ID reset is turned off for this account. Use a recovery code."
+        case .twoFactorRequired: return "This account has two-factor on. Enter a code from your authenticator app."
+        case .invalidTwoFactorCode: return "That 2FA code is incorrect."
+        case .tooShort: return "Use at least 8 characters."
+        case .mismatch: return "The new passwords don't match."
+        case .lockedOut(let until): return SignInOutcome.lockedOut(until: until).message
+        }
+    }
+}
+
+struct SecurityCheckItem: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let detail: String
+    let isPassing: Bool
+    let weight: Int
+}
+
+extension AppDataStore {
+    static let twoFactorChallengeLifetime: TimeInterval = 5 * 60
+    static let securityLogLimit = 60
+
+    // MARK: Sign-in
+
+    func attemptSignIn(usernameOrEmail: String, password: String, now: Date = Date()) -> SignInOutcome {
+        guard let match = matchingProfile(forUsernameOrEmail: usernameOrEmail) else { return .noSuchAccount }
+        var throttle = SignInThrottle.load(for: match.id, defaults: defaults)
+        if throttle.isLocked(now: now), let until = throttle.lockedUntil { return .lockedOut(until: until) }
+
+        let trimmedPassword = password.trimmingCharacters(in: .whitespacesAndNewlines)
+        var verifiedPassword: String?
+        if match.verifyPassword(password) {
+            verifiedPassword = password
+        } else if !trimmedPassword.isEmpty, trimmedPassword != password, match.verifyPassword(trimmedPassword) {
+            verifiedPassword = trimmedPassword
+        }
+
+        guard let verifiedPassword else {
+            throttle.recordFailure(now: now)
+            throttle.save(for: match.id, defaults: defaults)
+            if throttle.isLocked(now: now), let until = throttle.lockedUntil {
+                logSecurityEvent(.lockedOut, accountId: match.id, date: now)
+                return .lockedOut(until: until)
+            }
+            logSecurityEvent(.signInFailed, accountId: match.id, date: now)
+            return .invalidCredentials(remainingAttempts: throttle.remainingFreeAttempts)
+        }
+
+        upgradePasswordHashIfNeeded(accountId: match.id, password: verifiedPassword)
+
+        if match.isTwoFactorEnabled {
+            pendingTwoFactorChallenge = TwoFactorChallenge(accountId: match.id, expiresAt: now.addingTimeInterval(Self.twoFactorChallengeLifetime))
+            return .needsTwoFactor(accountId: match.id)
+        }
+
+        SignInThrottle().save(for: match.id, defaults: defaults)
+        logSecurityEvent(.signIn, accountId: match.id, date: now)
+        activateProfile(match)
+        return .success
+    }
+
+    /// Second step after a correct password. Accepts a 6-digit authenticator code or a recovery code.
+    func completeTwoFactorSignIn(code: String, now: Date = Date()) -> SignInOutcome {
+        guard let challenge = pendingTwoFactorChallenge, challenge.expiresAt > now,
+              let profile = profiles.first(where: { $0.id == challenge.accountId }) else {
+            pendingTwoFactorChallenge = nil
+            return .invalidCredentials(remainingAttempts: 0)
+        }
+        var throttle = SignInThrottle.load(for: profile.id, defaults: defaults)
+        if throttle.isLocked(now: now), let until = throttle.lockedUntil { return .lockedOut(until: until) }
+
+        guard verifySecondFactor(code, for: profile.id, now: now) else {
+            throttle.recordFailure(now: now)
+            throttle.save(for: profile.id, defaults: defaults)
+            logSecurityEvent(.twoFactorFailed, accountId: profile.id, date: now)
+            if throttle.isLocked(now: now), let until = throttle.lockedUntil {
+                pendingTwoFactorChallenge = nil
+                return .lockedOut(until: until)
+            }
+            return .invalidCredentials(remainingAttempts: throttle.remainingFreeAttempts)
+        }
+
+        pendingTwoFactorChallenge = nil
+        SignInThrottle().save(for: profile.id, defaults: defaults)
+        logSecurityEvent(.signIn, accountId: profile.id, date: now, detail: "with 2FA")
+        if let refreshed = profiles.first(where: { $0.id == profile.id }) { activateProfile(refreshed) }
+        return .success
+    }
+
+    func cancelTwoFactorSignIn() {
+        pendingTwoFactorChallenge = nil
+    }
+
+    /// Face ID / passcode sign-in: the device owner check counts as a trusted-device login.
+    func signInWithDeviceOwnerAuthentication(profile: UserAccountProfile) {
+        SignInThrottle().save(for: profile.id, defaults: defaults)
+        logSecurityEvent(.biometricSignIn, accountId: profile.id)
+        quickSignIn(profile: profile)
+    }
+
+    func signInLockout(for profile: UserAccountProfile, now: Date = Date()) -> Date? {
+        let throttle = SignInThrottle.load(for: profile.id, defaults: defaults)
+        return throttle.isLocked(now: now) ? throttle.lockedUntil : nil
+    }
+
+    /// TOTP code (±30 s) or an unused recovery code, which is consumed.
+    private func verifySecondFactor(_ input: String, for accountId: UUID, now: Date) -> Bool {
+        guard let idx = profiles.firstIndex(where: { $0.id == accountId }) else { return false }
+        if let secret = profiles[idx].twoFactorSecret, TOTP.verify(input, secret: secret, at: now) {
+            return true
+        }
+        return consumeRecoveryCode(input, at: idx)
+    }
+
+    private func consumeRecoveryCode(_ input: String, at idx: Int) -> Bool {
+        guard RecoveryCodes.normalize(input).count == 8,
+              let match = RecoveryCodes.match(input, salt: profiles[idx].salt, hashes: profiles[idx].recoveryCodeHashes) else {
+            return false
+        }
+        profiles[idx].recoveryCodeHashes.remove(at: match)
+        database.saveProfile(profiles[idx])
+        logSecurityEvent(.recoveryCodeUsed, accountId: profiles[idx].id, detail: "\(profiles[idx].recoveryCodeHashes.count) left")
+        return true
+    }
+
+    private func upgradePasswordHashIfNeeded(accountId: UUID, password: String) {
+        guard let idx = profiles.firstIndex(where: { $0.id == accountId }),
+              !profiles[idx].passwordHash.isEmpty, !profiles[idx].hasModernPasswordHash else { return }
+        profiles[idx].passwordHash = PasswordHasher.hash(password, salt: profiles[idx].salt)
+        database.saveProfile(profiles[idx])
+    }
+
+    // MARK: Two-factor management (active account)
+
+    /// Starts enrolment; nothing is saved until `confirmTwoFactorEnrollment` verifies a code.
+    func beginTwoFactorEnrollment() -> (secret: String, url: URL?)? {
+        guard let profile = activeProfile else { return nil }
+        let secret = TOTP.generateSecret()
+        return (secret, TOTP.provisioningURL(secret: secret, account: profile.username))
+    }
+
+    /// Verifies the first code from the authenticator app, turns 2FA on and returns fresh recovery codes (shown once).
+    func confirmTwoFactorEnrollment(secret: String, code: String) -> [String]? {
+        guard let activeProfileId, let idx = profiles.firstIndex(where: { $0.id == activeProfileId }),
+              TOTP.verify(code, secret: secret) else { return nil }
+        let codes = RecoveryCodes.generate()
+        profiles[idx].twoFactorSecret = secret
+        profiles[idx].recoveryCodeHashes = codes.map { RecoveryCodes.hash($0, salt: profiles[idx].salt) }
+        database.saveProfile(profiles[idx])
+        logSecurityEvent(.twoFactorEnabled, accountId: activeProfileId)
+        broadcastCrossDeviceSync()
+        return codes
+    }
+
+    /// Requires the password plus a current 2FA or recovery code.
+    func disableTwoFactor(password: String, code: String) -> Bool {
+        guard let activeProfileId, let idx = profiles.firstIndex(where: { $0.id == activeProfileId }),
+              profiles[idx].isTwoFactorEnabled,
+              profiles[idx].verifyPassword(password),
+              verifySecondFactor(code, for: activeProfileId, now: Date()) else { return false }
+        profiles[idx].twoFactorSecret = nil
+        database.saveProfile(profiles[idx])
+        logSecurityEvent(.twoFactorDisabled, accountId: activeProfileId)
+        broadcastCrossDeviceSync()
+        return true
+    }
+
+    /// Replaces all recovery codes (old ones stop working). Requires the account password.
+    func regenerateRecoveryCodes(password: String) -> [String]? {
+        guard let activeProfileId, let idx = profiles.firstIndex(where: { $0.id == activeProfileId }),
+              profiles[idx].verifyPassword(password) else { return nil }
+        let codes = RecoveryCodes.generate()
+        profiles[idx].recoveryCodeHashes = codes.map { RecoveryCodes.hash($0, salt: profiles[idx].salt) }
+        database.saveProfile(profiles[idx])
+        logSecurityEvent(.recoveryCodesRegenerated, accountId: activeProfileId)
+        broadcastCrossDeviceSync()
+        return codes
+    }
+
+    func setDeviceOwnerPasswordReset(_ allowed: Bool) {
+        guard let activeProfileId, let idx = profiles.firstIndex(where: { $0.id == activeProfileId }) else { return }
+        profiles[idx].allowsDeviceOwnerPasswordReset = allowed
+        database.saveProfile(profiles[idx])
+    }
+
+    // MARK: Forgot password
+
+    func resetPasswordWithRecoveryCode(usernameOrEmail: String, recoveryCode: String, newPassword: String, confirm: String, now: Date = Date()) -> Result<Void, PasswordResetError> {
+        guard let profile = matchingProfile(forUsernameOrEmail: usernameOrEmail),
+              let idx = profiles.firstIndex(where: { $0.id == profile.id }) else { return .failure(.accountNotFound) }
+        if let error = validateNewPassword(newPassword, confirm: confirm) { return .failure(error) }
+        var throttle = SignInThrottle.load(for: profile.id, defaults: defaults)
+        if throttle.isLocked(now: now), let until = throttle.lockedUntil { return .failure(.lockedOut(until: until)) }
+        guard consumeRecoveryCode(recoveryCode, at: idx) else {
+            throttle.recordFailure(now: now)
+            throttle.save(for: profile.id, defaults: defaults)
+            return .failure(.invalidRecoveryCode)
+        }
+        applyResetPassword(newPassword, at: idx, via: "recovery code")
+        return .success(())
+    }
+
+    /// Call only after Face ID / device passcode succeeded. Accounts with 2FA also need a current code.
+    func resetPasswordAfterDeviceOwnerAuthentication(accountId: UUID, twoFactorCode: String?, newPassword: String, confirm: String, now: Date = Date()) -> Result<Void, PasswordResetError> {
+        guard let idx = profiles.firstIndex(where: { $0.id == accountId }) else { return .failure(.accountNotFound) }
+        guard profiles[idx].allowsDeviceOwnerPasswordReset else { return .failure(.deviceResetNotAllowed) }
+        if let error = validateNewPassword(newPassword, confirm: confirm) { return .failure(error) }
+        if profiles[idx].isTwoFactorEnabled {
+            guard let code = twoFactorCode, !code.isEmpty else { return .failure(.twoFactorRequired) }
+            guard verifySecondFactor(code, for: accountId, now: now) else { return .failure(.invalidTwoFactorCode) }
+        }
+        applyResetPassword(newPassword, at: idx, via: NotificationAndSecurityService.biometryDisplayName())
+        return .success(())
+    }
+
+    private func validateNewPassword(_ password: String, confirm: String) -> PasswordResetError? {
+        if password.count < 8 { return .tooShort }
+        if password != confirm { return .mismatch }
+        return nil
+    }
+
+    private func applyResetPassword(_ password: String, at idx: Int, via method: String) {
+        let salt = profiles[idx].salt
+        profiles[idx].passwordHash = PasswordHasher.hash(password, salt: salt)
+        profiles[idx].passwordChangedAt = Date()
+        database.saveProfile(profiles[idx])
+        defaults.set(true, forKey: Self.passwordCustomizedKey(for: profiles[idx].id))
+        SignInThrottle().save(for: profiles[idx].id, defaults: defaults)
+        logSecurityEvent(.passwordReset, accountId: profiles[idx].id, detail: "via \(method)")
+        broadcastCrossDeviceSync()
+    }
+
+    // MARK: Activity log
+
+    private static func securityLogKey(for accountId: UUID) -> String { "h2_security_log_\(accountId.uuidString)" }
+
+    func securityLog(for accountId: UUID? = nil) -> [SecurityEvent] {
+        guard let id = accountId ?? activeProfileId,
+              let data = defaults.data(forKey: Self.securityLogKey(for: id)),
+              let events = try? JSONDecoder().decode([SecurityEvent].self, from: data) else { return [] }
+        return events
+    }
+
+    func logSecurityEvent(_ kind: SecurityEvent.Kind, accountId: UUID, date: Date = Date(), detail: String? = nil) {
+        var events = securityLog(for: accountId)
+        events.insert(SecurityEvent(kind: kind, date: date, detail: detail), at: 0)
+        if events.count > Self.securityLogLimit { events.removeLast(events.count - Self.securityLogLimit) }
+        if let data = try? JSONEncoder().encode(events) {
+            defaults.set(data, forKey: Self.securityLogKey(for: accountId))
+        }
+        objectWillChange.send()
+    }
+
+    // MARK: Encrypted backups
+
+    func exportEncryptedBackup(password: String) throws -> Data {
+        guard let plain = exportBackupJSON() else { throw EncryptedBackupEnvelope.EnvelopeError.notEncrypted }
+        let sealed = try EncryptedBackupEnvelope.seal(plain, password: password)
+        if let activeProfileId { logSecurityEvent(.backupExported, accountId: activeProfileId) }
+        return sealed
+    }
+
+    /// Imports a plain or encrypted backup into the signed-in account.
+    func importBackupFile(_ data: Data, password: String?) -> Result<Void, EncryptedBackupEnvelope.EnvelopeError> {
+        var payload = data
+        if EncryptedBackupEnvelope.isEncrypted(data) {
+            do {
+                payload = try EncryptedBackupEnvelope.open(data, password: password ?? "")
+            } catch let error as EncryptedBackupEnvelope.EnvelopeError {
+                return .failure(error)
+            } catch {
+                return .failure(.wrongPassword)
+            }
+        }
+        guard importBackupJSON(from: payload) else { return .failure(.notEncrypted) }
+        if let activeProfileId { logSecurityEvent(.backupImported, accountId: activeProfileId) }
+        return .success(())
+    }
+
+    // MARK: Security checkup
+
+    func securityCheckup(hidesInAppSwitcher: Bool) -> [SecurityCheckItem] {
+        guard let profile = activeProfile else { return [] }
+        return [
+            SecurityCheckItem(id: "password", title: "Password set",
+                              detail: profile.passwordHash.isEmpty ? "Anyone with this phone can open the account." : "Stored as a PBKDF2 hash — never as text.",
+                              isPassing: !profile.passwordHash.isEmpty, weight: 25),
+            SecurityCheckItem(id: "2fa", title: "Two-factor authentication",
+                              detail: profile.isTwoFactorEnabled ? "Authenticator code required with your password." : "Add a code from an authenticator app.",
+                              isPassing: profile.isTwoFactorEnabled, weight: 25),
+            SecurityCheckItem(id: "recovery", title: "Recovery codes",
+                              detail: profile.recoveryCodeHashes.isEmpty ? "Generate codes so you can reset a forgotten password." : "\(profile.recoveryCodeHashes.count) unused codes.",
+                              isPassing: !profile.recoveryCodeHashes.isEmpty, weight: 15),
+            SecurityCheckItem(id: "applock", title: "\(NotificationAndSecurityService.biometryDisplayName()) app lock",
+                              detail: isBiometricLockEnabled ? "Required to open BUDget." : "Lock the app when you leave it.",
+                              isPassing: isBiometricLockEnabled, weight: 20),
+            SecurityCheckItem(id: "switcher", title: "Hidden in App Switcher",
+                              detail: hidesInAppSwitcher ? "Balances are covered when you switch apps." : "Your balances show in the App Switcher.",
+                              isPassing: hidesInAppSwitcher, weight: 10),
+            SecurityCheckItem(id: "hash", title: "Modern password hashing",
+                              detail: profile.passwordHash.isEmpty || profile.hasModernPasswordHash ? "Up to date." : "Sign out and back in once to upgrade.",
+                              isPassing: profile.passwordHash.isEmpty || profile.hasModernPasswordHash, weight: 5)
+        ]
     }
 }

@@ -20,6 +20,9 @@ struct ContentView: View {
     @State private var isAuthenticatingBiometrics = false
     @State private var biometricErrorMessage: String? = nil
     @State private var shouldAutoPromptOnForeground = false
+    @State private var lastBackgroundedAt: Date?
+    @AppStorage(H2SecurityPreferences.privacyShieldKey) private var hidesInAppSwitcher = true
+    @AppStorage(H2SecurityPreferences.relockGraceKey) private var relockGraceSeconds = 0
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -139,8 +142,17 @@ struct ContentView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
+            // Cover balances before iOS takes the App Switcher snapshot (also covers open sheets).
+            PrivacyShieldController.shared.setVisible(phase != .active && hidesInAppSwitcher && store.isSignedIn)
             switch phase {
             case .active:
+                // Short trips away (within the chosen grace period) don't re-trigger Face ID.
+                if let lastBackgroundedAt, store.isBiometricLockEnabled, !isUnlocked,
+                   Date().timeIntervalSince(lastBackgroundedAt) < Double(relockGraceSeconds) {
+                    isUnlocked = true
+                    shouldAutoPromptOnForeground = false
+                }
+                lastBackgroundedAt = nil
                 store.syncPendingWidgetActions()
                 consumePendingControlRoutes()
                 store.pullRemoteSyncNow()
@@ -150,6 +162,7 @@ struct ContentView: View {
                 }
             case .background:
                 isAuthenticatingBiometrics = false
+                if isUnlocked { lastBackgroundedAt = Date() }
                 if store.isSignedIn && store.isBiometricLockEnabled {
                     isUnlocked = false
                     biometricErrorMessage = nil

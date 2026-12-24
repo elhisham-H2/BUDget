@@ -317,105 +317,283 @@ struct MonthlyReportView: View {
 struct SecurityCenterView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var store: AppDataStore
+    @AppStorage(H2SecurityPreferences.privacyShieldKey) private var hidesInAppSwitcher = true
+    @AppStorage(H2SecurityPreferences.relockGraceKey) private var relockGraceSeconds = 0
 
     @State private var current = ""
     @State private var newPassword = ""
     @State private var confirm = ""
     @State private var message: (text: String, isError: Bool)?
     @State private var memberPins: [UUID: String] = [:]
+    @State private var showingTwoFactorSetup = false
+    @State private var showingDisableTwoFactor = false
+    @State private var showingRegenerateCodes = false
+    @State private var showingEncryptedBackup = false
+    @State private var revealedCodes: RevealedRecoveryCodes?
 
-    private var strength: (label: String, color: Color, score: Double) {
-        var score = 0
-        if newPassword.count >= 8 { score += 1 }
-        if newPassword.count >= 12 { score += 1 }
-        if newPassword.rangeOfCharacter(from: .decimalDigits) != nil { score += 1 }
-        if newPassword.rangeOfCharacter(from: .uppercaseLetters) != nil && newPassword.rangeOfCharacter(from: .lowercaseLetters) != nil { score += 1 }
-        if newPassword.rangeOfCharacter(from: CharacterSet.alphanumerics.inverted) != nil { score += 1 }
-        switch score {
-        case 0...1: return ("Weak", .red, 0.2)
-        case 2...3: return ("OK", .orange, 0.55)
-        default: return ("Strong", .green, 1)
-        }
+    private var checkup: [SecurityCheckItem] { store.securityCheckup(hidesInAppSwitcher: hidesInAppSwitcher) }
+
+    private var score: Int {
+        let total = checkup.reduce(0) { $0 + $1.weight }
+        guard total > 0 else { return 0 }
+        return Int((Double(checkup.filter(\.isPassing).reduce(0) { $0 + $1.weight }) / Double(total) * 100).rounded())
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    SecureField("Current password", text: $current)
-                        .textContentType(.password)
-                    SecureField("New password (8+ characters)", text: $newPassword)
-                        .textContentType(.newPassword)
-                    SecureField("Confirm new password", text: $confirm)
-                        .textContentType(.newPassword)
-                    if !newPassword.isEmpty {
-                        HStack {
-                            ProgressView(value: strength.score).tint(strength.color)
-                            Text(strength.label).font(.caption.weight(.bold)).foregroundStyle(strength.color)
-                        }
-                    }
-                    Button("Change Password") {
-                        switch store.changeActivePassword(current: current, new: newPassword, confirm: confirm) {
-                        case .success:
-                            message = ("Password updated for @\(store.activeProfile?.username ?? "account").", false)
-                            current = ""; newPassword = ""; confirm = ""
-                        case .failure(let error):
-                            message = (error.localizedDescription, true)
-                        }
-                    }
-                    .fontWeight(.bold)
-                    .disabled(current.isEmpty || newPassword.isEmpty || confirm.isEmpty)
-                    if let message {
-                        Label(message.text, systemImage: message.isError ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
-                            .font(.caption)
-                            .foregroundStyle(message.isError ? .red : .green)
-                    }
-                } header: {
-                    Text("Account password — @\(store.activeProfile?.username ?? "")")
-                } footer: {
-                    Text("Your password is stored only as a salted SHA-256 hash. The new password stays in effect across launches.")
-                }
-                .listRowBackground(H2Theme.obsidianSurface)
-
-                if !store.familyMembers.isEmpty {
-                    Section("Family member PINs") {
-                        ForEach(store.familyMembers) { member in
-                            pinRow(name: "\(member.avatarEmoji) \(member.name)", id: member.id) { pin in
-                                var updated = member
-                                updated.pinCode = pin
-                                store.updateFamilyMember(updated)
-                            }
-                        }
-                    }
-                    .listRowBackground(H2Theme.obsidianSurface)
-                }
-
-                if !store.businessMembers.isEmpty {
-                    Section("Team member PINs") {
-                        ForEach(store.businessMembers) { member in
-                            pinRow(name: "\(member.avatarEmoji) \(member.name)", id: member.id) { pin in
-                                var updated = member
-                                updated.pinCode = pin
-                                store.updateBusinessMember(updated)
-                            }
-                        }
-                    }
-                    .listRowBackground(H2Theme.obsidianSurface)
-                }
-
-                Section("App lock") {
-                    Toggle("Require \(NotificationAndSecurityService.biometryDisplayName()) to open", isOn: $store.isBiometricLockEnabled)
-                    Toggle("Privacy Mode (hide amounts)", isOn: $store.isPrivacyMode)
-                }
-                .listRowBackground(H2Theme.obsidianSurface)
+                checkupSection
+                passwordSection
+                twoFactorSection
+                appLockSection
+                backupSection
+                pinSections
+                activitySection
             }
             .h2HideScrollBackground()
             .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
             .navigationTitle("Security Center")
             .h2InlineNavigationTitle()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .sheet(isPresented: $showingTwoFactorSetup) {
+                TwoFactorSetupSheet { codes in revealedCodes = RevealedRecoveryCodes(codes: codes) }
+                    .environmentObject(store)
+            }
+            .sheet(isPresented: $showingDisableTwoFactor) {
+                PasswordAndCodeSheet(title: "Turn Off Two-Factor", needsCode: true, actionTitle: "Turn Off") { password, code in
+                    guard store.disableTwoFactor(password: password, code: code) else {
+                        return "Password or code is incorrect."
+                    }
+                    message = ("Two-factor authentication is off.", false)
+                    return nil
+                }
+            }
+            .sheet(isPresented: $showingRegenerateCodes) {
+                PasswordAndCodeSheet(title: "New Recovery Codes", needsCode: false, actionTitle: "Generate") { password, _ in
+                    guard let codes = store.regenerateRecoveryCodes(password: password) else {
+                        return "Password is incorrect."
+                    }
+                    // Present after this sheet closes.
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(450))
+                        revealedCodes = RevealedRecoveryCodes(codes: codes)
+                    }
+                    return nil
+                }
+            }
+            .sheet(item: $revealedCodes) { item in
+                RecoveryCodesSheet(codes: item.codes)
+            }
+            .sheet(isPresented: $showingEncryptedBackup) {
+                EncryptedBackupSheet().environmentObject(store)
+            }
         }
         .preferredColorScheme(store.preferredColorScheme)
+    }
+
+    // MARK: Sections
+
+    private var checkupSection: some View {
+        Section {
+            HStack(spacing: 16) {
+                ZStack {
+                    Circle().stroke(.white.opacity(0.12), lineWidth: 8)
+                    Circle()
+                        .trim(from: 0, to: Double(score) / 100)
+                        .stroke(scoreColor, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Text("\(score)")
+                        .font(.system(.title2, design: .rounded, weight: .black))
+                }
+                .frame(width: 68, height: 68)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(score >= 90 ? "Locked down" : score >= 60 ? "Good — a few to go" : "Needs attention")
+                        .font(.headline)
+                    Text("\(checkup.filter(\.isPassing).count) of \(checkup.count) protections on")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 4)
+            ForEach(checkup) { item in
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: item.isPassing ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                        .foregroundStyle(item.isPassing ? .green : .orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.title).font(.subheadline.weight(.semibold))
+                        Text(item.detail).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        } header: {
+            Text("Security checkup — @\(store.activeProfile?.username ?? "")")
+        }
+        .listRowBackground(H2Theme.obsidianSurface)
+    }
+
+    private var scoreColor: Color { score >= 90 ? .green : score >= 60 ? .orange : .red }
+
+    private var passwordSection: some View {
+        Section {
+            SecureField("Current password", text: $current)
+                .textContentType(.password)
+            SecureField("New password (8+ characters)", text: $newPassword)
+                .textContentType(.newPassword)
+            SecureField("Confirm new password", text: $confirm)
+                .textContentType(.newPassword)
+            if !newPassword.isEmpty {
+                let strength = PasswordStrength.evaluate(newPassword)
+                HStack {
+                    ProgressView(value: strength.score).tint(strength.color)
+                    Text(strength.label).font(.caption.weight(.bold)).foregroundStyle(strength.color)
+                }
+            }
+            Button("Change Password") {
+                switch store.changeActivePassword(current: current, new: newPassword, confirm: confirm) {
+                case .success:
+                    message = ("Password updated for @\(store.activeProfile?.username ?? "account").", false)
+                    current = ""; newPassword = ""; confirm = ""
+                case .failure(let error):
+                    message = (error.localizedDescription, true)
+                }
+            }
+            .fontWeight(.bold)
+            .disabled(current.isEmpty || newPassword.isEmpty || confirm.isEmpty)
+            if let message {
+                Label(message.text, systemImage: message.isError ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
+                    .font(.caption)
+                    .foregroundStyle(message.isError ? .red : .green)
+            }
+            Toggle("Allow \(NotificationAndSecurityService.biometryDisplayName()) password reset", isOn: Binding(
+                get: { store.activeProfile?.allowsDeviceOwnerPasswordReset ?? true },
+                set: { store.setDeviceOwnerPasswordReset($0) }
+            ))
+        } header: {
+            Text("Password")
+        } footer: {
+            Text("Passwords are stored only as a salted PBKDF2-SHA512 hash (210,000 rounds) and are never saved as text. After 5 wrong attempts sign-in locks for 30 seconds, doubling up to 15 minutes. \(store.activeProfile?.passwordChangedAt.map { "Last changed \($0.formatted(date: .abbreviated, time: .omitted))." } ?? "")")
+        }
+        .listRowBackground(H2Theme.obsidianSurface)
+    }
+
+    private var twoFactorSection: some View {
+        Section {
+            if store.activeProfile?.isTwoFactorEnabled == true {
+                Label("Two-factor is on", systemImage: "checkmark.shield.fill")
+                    .foregroundStyle(.green)
+                Button("Turn Off Two-Factor", role: .destructive) { showingDisableTwoFactor = true }
+            } else {
+                Button {
+                    showingTwoFactorSetup = true
+                } label: {
+                    Label("Set Up Authenticator App", systemImage: "lock.rotation")
+                        .fontWeight(.bold)
+                }
+            }
+            HStack {
+                Text("Recovery codes")
+                Spacer()
+                Text("\(store.activeProfile?.recoveryCodeHashes.count ?? 0) left")
+                    .foregroundStyle(.secondary)
+            }
+            Button("Generate New Recovery Codes") { showingRegenerateCodes = true }
+        } header: {
+            Text("Two-factor authentication (2FA)")
+        } footer: {
+            Text("After your password, BUDget asks for a 6-digit code from an authenticator app (iOS Passwords, Google Authenticator, Microsoft Authenticator, Authy or 1Password). Recovery codes work once each, and let you sign in or reset your password if you lose your phone.")
+        }
+        .listRowBackground(H2Theme.obsidianSurface)
+    }
+
+    private var appLockSection: some View {
+        Section {
+            Toggle("Require \(NotificationAndSecurityService.biometryDisplayName()) to open", isOn: $store.isBiometricLockEnabled)
+            Picker("Lock again", selection: $relockGraceSeconds) {
+                ForEach(H2SecurityPreferences.relockGraceOptions, id: \.seconds) { option in
+                    Text(option.label).tag(option.seconds)
+                }
+            }
+            .disabled(!store.isBiometricLockEnabled)
+            Toggle("Hide in App Switcher", isOn: $hidesInAppSwitcher)
+            Toggle("Privacy Mode (hide amounts)", isOn: $store.isPrivacyMode)
+        } header: {
+            Text("App lock & privacy")
+        } footer: {
+            Text("Hide in App Switcher covers your balances, cards and IDs whenever you leave the app. Your card vault is encrypted separately and always needs \(NotificationAndSecurityService.biometryDisplayName()).")
+        }
+        .listRowBackground(H2Theme.obsidianSurface)
+    }
+
+    private var backupSection: some View {
+        Section {
+            Button {
+                showingEncryptedBackup = true
+            } label: {
+                Label("Export Encrypted Backup", systemImage: "lock.doc.fill")
+            }
+        } header: {
+            Text("Backups")
+        } footer: {
+            Text("Encrypted backups use AES-256-GCM with a key derived from a password you choose. Without that password the file can't be read, even by us.")
+        }
+        .listRowBackground(H2Theme.obsidianSurface)
+    }
+
+    @ViewBuilder
+    private var pinSections: some View {
+        if !store.familyMembers.isEmpty {
+            Section("Family member PINs") {
+                ForEach(store.familyMembers) { member in
+                    pinRow(name: "\(member.avatarEmoji) \(member.name)", id: member.id) { pin in
+                        var updated = member
+                        updated.pinCode = pin
+                        store.updateFamilyMember(updated)
+                    }
+                }
+            }
+            .listRowBackground(H2Theme.obsidianSurface)
+        }
+
+        if !store.businessMembers.isEmpty {
+            Section("Team member PINs") {
+                ForEach(store.businessMembers) { member in
+                    pinRow(name: "\(member.avatarEmoji) \(member.name)", id: member.id) { pin in
+                        var updated = member
+                        updated.pinCode = pin
+                        store.updateBusinessMember(updated)
+                    }
+                }
+            }
+            .listRowBackground(H2Theme.obsidianSurface)
+        }
+    }
+
+    private var activitySection: some View {
+        Section {
+            let events = store.securityLog()
+            if events.isEmpty {
+                Text("No security events yet.").foregroundStyle(.secondary)
+            }
+            ForEach(events.prefix(20)) { event in
+                HStack(spacing: 10) {
+                    Image(systemName: event.kind.icon)
+                        .foregroundStyle(event.kind.isWarning ? .orange : store.activeAccent.inkHighlight)
+                        .frame(width: 22)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(event.kind.title + (event.detail.map { " · \($0)" } ?? ""))
+                            .font(.subheadline)
+                        Text(event.date.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        } header: {
+            Text("Recent security activity")
+        } footer: {
+            Text("Wrong passwords, 2FA changes and recovery-code use show here so you can spot anything you didn't do.")
+        }
+        .listRowBackground(H2Theme.obsidianSurface)
     }
 
     private func pinRow(name: String, id: UUID, save: @escaping (String) -> Void) -> some View {
@@ -438,5 +616,485 @@ struct SecurityCenterView: View {
             }
             .disabled((memberPins[id] ?? "").count != 4)
         }
+    }
+}
+
+// MARK: - Password strength
+
+enum PasswordStrength {
+    static func evaluate(_ password: String) -> (label: String, color: Color, score: Double) {
+        var score = 0
+        if password.count >= 8 { score += 1 }
+        if password.count >= 12 { score += 1 }
+        if password.rangeOfCharacter(from: .decimalDigits) != nil { score += 1 }
+        if password.rangeOfCharacter(from: .uppercaseLetters) != nil && password.rangeOfCharacter(from: .lowercaseLetters) != nil { score += 1 }
+        if password.rangeOfCharacter(from: CharacterSet.alphanumerics.inverted) != nil { score += 1 }
+        switch score {
+        case 0...1: return ("Weak", .red, 0.2)
+        case 2...3: return ("OK", .orange, 0.55)
+        default: return ("Strong", .green, 1)
+        }
+    }
+}
+
+// MARK: - 2FA setup
+
+struct RevealedRecoveryCodes: Identifiable {
+    let id = UUID()
+    let codes: [String]
+}
+
+struct TwoFactorSetupSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @EnvironmentObject var store: AppDataStore
+    var onEnabled: ([String]) -> Void
+
+    @State private var secret = ""
+    @State private var setupURL: URL?
+    @State private var code = ""
+    @State private var error: String?
+    @State private var copied = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text("1. Scan this QR code with your authenticator app, or tap “Open in Authenticator”.")
+                        .font(.subheadline)
+                    if let setupURL, let cg = VaultBarcodeService.image(for: setupURL.absoluteString, format: .qr) {
+                        Image(decorative: cg, scale: 1)
+                            .interpolation(.none)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: 220)
+                            .padding(12)
+                            .background(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .frame(maxWidth: .infinity)
+                    }
+                    if let setupURL {
+                        Button {
+                            openURL(setupURL)
+                        } label: {
+                            Label("Open in Authenticator", systemImage: "arrow.up.forward.app.fill")
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Or enter this key manually").font(.caption).foregroundStyle(.secondary)
+                        Text(TOTP.formattedSecret(secret))
+                            .font(.system(.callout, design: .monospaced, weight: .semibold))
+                            .textSelection(.enabled)
+                    }
+                    Button(copied ? "Copied" : "Copy Key") {
+                        H2Clipboard.copy(secret, expiresAfter: 120)
+                        copied = true
+                    }
+                } header: {
+                    Text("Add BUDget to your authenticator")
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section {
+                    TextField("6-digit code", text: $code)
+                        .h2DecimalKeyboard()
+                        .textContentType(.oneTimeCode)
+                        .font(.system(.title3, design: .monospaced, weight: .bold))
+                    if let error {
+                        Text(error).font(.caption).foregroundStyle(.red)
+                    }
+                    Button("Verify & Turn On") {
+                        if let codes = store.confirmTwoFactorEnrollment(secret: secret, code: code) {
+                            dismiss()
+                            Task { @MainActor in
+                                try? await Task.sleep(for: .milliseconds(450))
+                                onEnabled(codes)
+                            }
+                        } else {
+                            error = "That code didn't match. Check your phone's time is set automatically and try the newest code."
+                        }
+                    }
+                    .fontWeight(.bold)
+                    .disabled(code.filter(\.isNumber).count != 6)
+                } header: {
+                    Text("2. Enter the code it shows")
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+            }
+            .h2HideScrollBackground()
+            .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
+            .navigationTitle("Two-Factor Setup")
+            .h2InlineNavigationTitle()
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .onAppear {
+                if secret.isEmpty, let enrollment = store.beginTwoFactorEnrollment() {
+                    secret = enrollment.secret
+                    setupURL = enrollment.url
+                }
+            }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+    }
+}
+
+struct RecoveryCodesSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let codes: [String]
+    @State private var copied = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                        ForEach(codes, id: \.self) { code in
+                            Text(code)
+                                .font(.system(.body, design: .monospaced, weight: .bold))
+                                .textSelection(.enabled)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    Button(copied ? "Copied" : "Copy All") {
+                        H2Clipboard.copy(codes.joined(separator: "\n"), expiresAfter: 120)
+                        copied = true
+                    }
+                    ShareLink(item: "BUDget recovery codes (each works once):\n" + codes.joined(separator: "\n")) {
+                        Label("Save to Notes / Files", systemImage: "square.and.arrow.up")
+                    }
+                } header: {
+                    Text("Save these somewhere safe")
+                } footer: {
+                    Text("This is the only time they're shown. Each code works once to sign in without your authenticator or to reset a forgotten password. BUDget keeps only a hash of them.")
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+            }
+            .h2HideScrollBackground()
+            .background(H2Theme.obsidianBackdrop(accent: .royalPurple))
+            .navigationTitle("Recovery Codes")
+            .h2InlineNavigationTitle()
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("I Saved Them") { dismiss() } } }
+        }
+        .interactiveDismissDisabled()
+    }
+}
+
+/// Small reusable "confirm with password (and code)" form.
+struct PasswordAndCodeSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let needsCode: Bool
+    let actionTitle: String
+    /// Returns an error message, or nil on success.
+    let action: (String, String) -> String?
+
+    @State private var password = ""
+    @State private var code = ""
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    SecureField("Account password", text: $password)
+                        .textContentType(.password)
+                    if needsCode {
+                        TextField("2FA code or recovery code", text: $code)
+                            .textContentType(.oneTimeCode)
+                            .autocorrectionDisabled(true)
+                    }
+                    if let error {
+                        Text(error).font(.caption).foregroundStyle(.red)
+                    }
+                    Button(actionTitle) {
+                        if let message = action(password, code) {
+                            error = message
+                        } else {
+                            dismiss()
+                        }
+                    }
+                    .fontWeight(.bold)
+                    .disabled(password.isEmpty || (needsCode && code.isEmpty))
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+            }
+            .h2HideScrollBackground()
+            .background(H2Theme.obsidianBackdrop(accent: .royalPurple))
+            .navigationTitle(title)
+            .h2InlineNavigationTitle()
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
+    }
+}
+
+// MARK: - Sign-in second step
+
+struct TwoFactorPromptSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+    var onSuccess: () -> Void
+
+    @State private var code = ""
+    @State private var error: String?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("123456", text: $code)
+                        .textContentType(.oneTimeCode)
+                        .autocorrectionDisabled(true)
+                        .font(.system(.title2, design: .monospaced, weight: .bold))
+                        .focused($focused)
+                        .onSubmit(verify)
+                    if let error {
+                        Text(error).font(.caption).foregroundStyle(.red)
+                    }
+                    Button("Verify", action: verify)
+                        .fontWeight(.bold)
+                        .disabled(code.trimmingCharacters(in: .whitespaces).count < 6)
+                } header: {
+                    Text("Enter the code from your authenticator app")
+                } footer: {
+                    Text("Lost your phone? Enter one of your recovery codes (like K7QH-2MXD) instead.")
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+            }
+            .h2HideScrollBackground()
+            .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
+            .navigationTitle("Two-Factor Check")
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        store.cancelTwoFactorSignIn()
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear { focused = true }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+        .interactiveDismissDisabled()
+    }
+
+    private func verify() {
+        let outcome = store.completeTwoFactorSignIn(code: code)
+        if outcome == .success {
+            dismiss()
+            onSuccess()
+        } else {
+            code = ""
+            error = store.pendingTwoFactorChallenge == nil
+                ? (outcome.message ?? "This sign-in expired. Enter your password again.")
+                : outcome.message
+            if store.pendingTwoFactorChallenge == nil, case .invalidCredentials = outcome {
+                error = "This sign-in expired. Close and enter your password again."
+            }
+        }
+    }
+}
+
+// MARK: - Forgot password
+
+struct ForgotPasswordTarget: Identifiable {
+    let id = UUID()
+    let username: String
+}
+
+struct ForgotPasswordSheet: View {
+    enum Method: String, CaseIterable, Identifiable {
+        case device = "Face ID"
+        case recoveryCode = "Recovery Code"
+        var id: String { rawValue }
+    }
+
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+    let initialUsername: String
+
+    @State private var username = ""
+    @State private var method: Method = .device
+    @State private var recoveryCode = ""
+    @State private var twoFactorCode = ""
+    @State private var newPassword = ""
+    @State private var confirm = ""
+    @State private var error: String?
+    @State private var success: String?
+    @State private var isWorking = false
+
+    private var profile: UserAccountProfile? { store.matchingProfile(forUsernameOrEmail: username) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Username or email", text: $username)
+                        .h2EmailKeyboard()
+                        .autocorrectionDisabled(true)
+                    Picker("Verify with", selection: $method) {
+                        Text(NotificationAndSecurityService.biometryDisplayName()).tag(Method.device)
+                        Text("Recovery Code").tag(Method.recoveryCode)
+                    }
+                    .pickerStyle(.segmented)
+                    if method == .recoveryCode {
+                        TextField("Recovery code (e.g. K7QH-2MXD)", text: $recoveryCode)
+                            .autocorrectionDisabled(true)
+                            .font(.system(.body, design: .monospaced))
+                    } else if profile?.isTwoFactorEnabled == true {
+                        TextField("Code from authenticator app", text: $twoFactorCode)
+                            .textContentType(.oneTimeCode)
+                            .h2DecimalKeyboard()
+                    }
+                } header: {
+                    Text("Prove it's you")
+                } footer: {
+                    Text(method == .device
+                         ? "Uses this iPhone's \(NotificationAndSecurityService.biometryDisplayName()) or passcode. Accounts with two-factor also need an authenticator code."
+                         : "Each recovery code works once. Create them in Security Center → Two-factor.")
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section {
+                    SecureField("New password (8+ characters)", text: $newPassword)
+                        .textContentType(.newPassword)
+                    SecureField("Confirm new password", text: $confirm)
+                        .textContentType(.newPassword)
+                    if !newPassword.isEmpty {
+                        let strength = PasswordStrength.evaluate(newPassword)
+                        HStack {
+                            ProgressView(value: strength.score).tint(strength.color)
+                            Text(strength.label).font(.caption.weight(.bold)).foregroundStyle(strength.color)
+                        }
+                    }
+                    if let error {
+                        Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.red)
+                    }
+                    if let success {
+                        Label(success, systemImage: "checkmark.seal.fill").font(.caption).foregroundStyle(.green)
+                    }
+                    Button {
+                        reset()
+                    } label: {
+                        if isWorking { ProgressView() } else { Text("Reset Password").fontWeight(.bold) }
+                    }
+                    .disabled(isWorking || username.isEmpty || newPassword.isEmpty || confirm.isEmpty || (method == .recoveryCode && recoveryCode.isEmpty))
+                } header: {
+                    Text("New password")
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+            }
+            .h2HideScrollBackground()
+            .h2InteractiveKeyboardDismiss()
+            .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
+            .navigationTitle("Reset Password")
+            .h2InlineNavigationTitle()
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(success == nil ? "Cancel" : "Done") { dismiss() } } }
+            .onAppear {
+                if username.isEmpty { username = initialUsername }
+                if !NotificationAndSecurityService.canUseBiometrics() { method = .recoveryCode }
+            }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+    }
+
+    private func reset() {
+        error = nil
+        success = nil
+        guard let profile else {
+            error = PasswordResetError.accountNotFound.errorDescription
+            return
+        }
+        switch method {
+        case .recoveryCode:
+            handle(store.resetPasswordWithRecoveryCode(usernameOrEmail: username, recoveryCode: recoveryCode, newPassword: newPassword, confirm: confirm), profile: profile)
+        case .device:
+            guard profile.allowsDeviceOwnerPasswordReset else {
+                error = PasswordResetError.deviceResetNotAllowed.errorDescription
+                return
+            }
+            isWorking = true
+            Task {
+                let auth = await NotificationAndSecurityService.authenticateDetailed(reason: "Reset the password for @\(profile.username)")
+                isWorking = false
+                guard auth.succeeded else {
+                    error = auth.failureMessage ?? "Verification failed."
+                    return
+                }
+                handle(store.resetPasswordAfterDeviceOwnerAuthentication(accountId: profile.id, twoFactorCode: twoFactorCode, newPassword: newPassword, confirm: confirm), profile: profile)
+            }
+        }
+    }
+
+    private func handle(_ result: Result<Void, PasswordResetError>, profile: UserAccountProfile) {
+        switch result {
+        case .success:
+            success = "Password reset for @\(profile.username). Sign in with your new password."
+            newPassword = ""; confirm = ""; recoveryCode = ""; twoFactorCode = ""
+        case .failure(let failure):
+            error = failure.errorDescription
+        }
+    }
+}
+
+// MARK: - Encrypted backup export
+
+struct EncryptedBackupSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+    @State private var password = ""
+    @State private var confirm = ""
+    @State private var fileURL: URL?
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    SecureField("Backup password (8+ characters)", text: $password)
+                        .textContentType(.newPassword)
+                    SecureField("Confirm backup password", text: $confirm)
+                        .textContentType(.newPassword)
+                    if let error {
+                        Text(error).font(.caption).foregroundStyle(.red)
+                    }
+                    Button("Encrypt Backup") { encrypt() }
+                        .fontWeight(.bold)
+                        .disabled(password.count < 8 || password != confirm)
+                    if let fileURL {
+                        ShareLink(item: fileURL) {
+                            Label("Save or Share Encrypted Backup", systemImage: "square.and.arrow.up.fill")
+                        }
+                    }
+                } footer: {
+                    Text("Restore it from Settings → Import Backup or the sign-in screen; you'll need this password. If you forget it, the backup can't be opened.")
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+            }
+            .h2HideScrollBackground()
+            .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
+            .navigationTitle("Encrypted Backup")
+            .h2InlineNavigationTitle()
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { cleanup(); dismiss() } } }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+    }
+
+    private func encrypt() {
+        error = nil
+        do {
+            let data = try store.exportEncryptedBackup(password: password)
+            let stamp = Date().formatted(.iso8601.year().month().day())
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("BUDget-Encrypted-Backup-\(stamp).json")
+            try data.write(to: url, options: [.atomic, .completeFileProtection])
+            fileURL = url
+            password = ""; confirm = ""
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func cleanup() {
+        if let fileURL { try? FileManager.default.removeItem(at: fileURL) }
     }
 }

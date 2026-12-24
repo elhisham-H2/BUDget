@@ -571,9 +571,19 @@ struct UserAccountProfile: Identifiable, Hashable, Codable, Sendable {
     var monthlyAllowanceCap: Double?
     var isSeededWithBlueprint: Bool
     var createdAt: Date
+    /// Base32 TOTP secret when two-factor authentication is on (nil = off).
+    var twoFactorSecret: String?
+    /// Hashes of unused single-use recovery codes (see `RecoveryCodes`).
+    var recoveryCodeHashes: [String]
+    /// Lets the device owner (Face ID / passcode) reset a forgotten password on this device.
+    var allowsDeviceOwnerPasswordReset: Bool
+    var passwordChangedAt: Date?
+
+    var isTwoFactorEnabled: Bool { !(twoFactorSecret ?? "").isEmpty }
 
     enum CodingKeys: String, CodingKey {
         case id, username, displayName, email, passwordHash, salt, role, workspaceMode, avatarEmoji, currency, themeAccent, cycleStartDay, monthlyAllowanceCap, isSeededWithBlueprint, createdAt
+        case twoFactorSecret, recoveryCodeHashes, allowsDeviceOwnerPasswordReset, passwordChangedAt
     }
 
     init(
@@ -591,7 +601,11 @@ struct UserAccountProfile: Identifiable, Hashable, Codable, Sendable {
         cycleStartDay: Int = 1,
         monthlyAllowanceCap: Double? = nil,
         isSeededWithBlueprint: Bool = false,
-        createdAt: Date = Date()
+        createdAt: Date = Date(),
+        twoFactorSecret: String? = nil,
+        recoveryCodeHashes: [String] = [],
+        allowsDeviceOwnerPasswordReset: Bool = true,
+        passwordChangedAt: Date? = nil
     ) {
         self.id = id
         self.username = username
@@ -608,6 +622,10 @@ struct UserAccountProfile: Identifiable, Hashable, Codable, Sendable {
         self.monthlyAllowanceCap = monthlyAllowanceCap
         self.isSeededWithBlueprint = isSeededWithBlueprint
         self.createdAt = createdAt
+        self.twoFactorSecret = twoFactorSecret
+        self.recoveryCodeHashes = recoveryCodeHashes
+        self.allowsDeviceOwnerPasswordReset = allowsDeviceOwnerPasswordReset
+        self.passwordChangedAt = passwordChangedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -628,18 +646,23 @@ struct UserAccountProfile: Identifiable, Hashable, Codable, Sendable {
         monthlyAllowanceCap = try c.decodeIfPresent(Double.self, forKey: .monthlyAllowanceCap)
         isSeededWithBlueprint = try c.decodeIfPresent(Bool.self, forKey: .isSeededWithBlueprint) ?? false
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        twoFactorSecret = try c.decodeIfPresent(String.self, forKey: .twoFactorSecret)
+        recoveryCodeHashes = try c.decodeIfPresent([String].self, forKey: .recoveryCodeHashes) ?? []
+        allowsDeviceOwnerPasswordReset = try c.decodeIfPresent(Bool.self, forKey: .allowsDeviceOwnerPasswordReset) ?? true
+        passwordChangedAt = try c.decodeIfPresent(Date.self, forKey: .passwordChangedAt)
     }
 
+    /// PBKDF2-SHA512 (see `PasswordHasher`). Legacy SHA-256 hashes still verify and are upgraded at sign-in.
     static func hashPassword(_ password: String, salt: String) -> String {
-        let combined = "\(salt)::\(password)"
-        let digest = SHA256.hash(data: Data(combined.utf8))
-        return digest.map { String(format: "%02x", $0) }.joined()
+        PasswordHasher.hash(password, salt: salt)
     }
 
     func verifyPassword(_ password: String) -> Bool {
         if passwordHash.isEmpty { return true }
-        return Self.hashPassword(password, salt: salt) == passwordHash
+        return PasswordHasher.verify(password, salt: salt, stored: passwordHash)
     }
+
+    var hasModernPasswordHash: Bool { PasswordHasher.isModern(passwordHash) }
 }
 
 // MARK: - Business Team, Expense Approvals & Invoicing Models

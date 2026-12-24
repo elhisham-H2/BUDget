@@ -165,6 +165,25 @@ final class BudgetDatabase {
             // Fallback to default in-app SQLite location
             self.container = try? ModelContainer(for: schema)
         }
+        if !inMemory {
+            applyDataProtection()
+        }
+    }
+
+    /// Keeps the SQLite store (and its WAL/SHM journals) encrypted by iOS Data Protection whenever the
+    /// iPhone has not been unlocked since restart. "Until first unlock" (not "complete") is deliberate:
+    /// Live Activity buttons, widgets and location alerts may wake the app while the phone is locked.
+    private func applyDataProtection() {
+        #if os(iOS) || os(watchOS) || os(tvOS) || os(visionOS)
+        guard let url = container?.configurations.first?.url else { return }
+        let paths = [url.path, url.path + "-wal", url.path + "-shm"]
+        for path in paths where FileManager.default.fileExists(atPath: path) {
+            try? FileManager.default.setAttributes(
+                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                ofItemAtPath: path
+            )
+        }
+        #endif
     }
 
     func fetchProfiles() -> [UserAccountProfile] {

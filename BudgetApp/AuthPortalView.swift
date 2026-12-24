@@ -17,6 +17,8 @@ struct AuthPortalView: View {
     @State private var isAuthenticatingBiometrics = false
     @State private var biometricErrorMessage: String? = nil
     @State private var profilePendingDeletion: UserAccountProfile? = nil
+    @State private var showingTwoFactorPrompt = false
+    @State private var forgotPasswordUsername: ForgotPasswordTarget?
 
     var body: some View {
         ZStack {
@@ -235,6 +237,12 @@ struct AuthPortalView: View {
                                     .foregroundStyle(.red)
                             }
 
+                            Button("Forgot password?") {
+                                forgotPasswordUsername = ForgotPasswordTarget(username: target.username)
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+
                             Button {
                                 signInSelectedProfile(target)
                             } label: {
@@ -379,6 +387,19 @@ struct AuthPortalView: View {
                 dismiss()
             }
         }
+        .sheet(isPresented: $showingTwoFactorPrompt) {
+            TwoFactorPromptSheet {
+                selectedProfileForLogin = nil
+                selectedProfilePassword = ""
+                selectedProfileError = nil
+                if isModalSwitcher { dismiss() }
+            }
+            .environmentObject(store)
+        }
+        .sheet(item: $forgotPasswordUsername) { target in
+            ForgotPasswordSheet(initialUsername: target.username)
+                .environmentObject(store)
+        }
         .sheet(isPresented: $showingExistingAccountLogin) {
             SignInExistingAccountSheet()
                 .environmentObject(store)
@@ -422,14 +443,20 @@ struct AuthPortalView: View {
     }
 
     private func signInSelectedProfile(_ target: UserAccountProfile) {
-        if store.signIn(usernameOrEmail: target.username, password: selectedProfilePassword) {
+        let outcome = store.attemptSignIn(usernameOrEmail: target.username, password: selectedProfilePassword)
+        switch outcome {
+        case .success:
             selectedProfileForLogin = nil
             selectedProfilePassword = ""
             selectedProfileError = nil
             biometricErrorMessage = nil
             if isModalSwitcher { dismiss() }
-        } else {
-            selectedProfileError = store.l("Incorrect password or PIN.")
+        case .needsTwoFactor:
+            selectedProfileError = nil
+            showingTwoFactorPrompt = true
+        default:
+            selectedProfilePassword = ""
+            selectedProfileError = outcome.message
         }
     }
 
@@ -468,7 +495,7 @@ struct AuthPortalView: View {
             if outcome.succeeded {
                 selectedProfileForLogin = nil
                 selectedProfilePassword = ""
-                store.quickSignIn(profile: profile)
+                store.signInWithDeviceOwnerAuthentication(profile: profile)
                 h2PortalAuthLogger.notice("quickSignIn completed isSignedIn=\(store.isSignedIn)")
                 if isModalSwitcher { dismiss() }
             } else {
@@ -492,6 +519,8 @@ struct SignInExistingAccountSheet: View {
     @State private var statusInfo: String? = nil
     @State private var showingBackupImporter: Bool = false
     @State private var isAuthenticatingBiometrics: Bool = false
+    @State private var showingTwoFactorPrompt = false
+    @State private var forgotPasswordTarget: ForgotPasswordTarget?
 
     private var matchingSavedProfile: UserAccountProfile? {
         store.matchingProfile(forUsernameOrEmail: usernameOrEmail)
@@ -576,6 +605,12 @@ struct SignInExistingAccountSheet: View {
                             .foregroundStyle(.green)
                     }
 
+                    Button("Forgot password?") {
+                        forgotPasswordTarget = ForgotPasswordTarget(username: usernameOrEmail)
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+
                     Button {
                         attemptSignIn()
                     } label: {
@@ -637,6 +672,18 @@ struct SignInExistingAccountSheet: View {
                     Button(store.l("Cancel")) { dismiss() }
                 }
             }
+            .sheet(isPresented: $showingTwoFactorPrompt) {
+                TwoFactorPromptSheet {
+                    usernameOrEmail = ""
+                    password = ""
+                    dismiss()
+                }
+                .environmentObject(store)
+            }
+            .sheet(item: $forgotPasswordTarget) { target in
+                ForgotPasswordSheet(initialUsername: target.username)
+                    .environmentObject(store)
+            }
             .fileImporter(
                 isPresented: $showingBackupImporter,
                 allowedContentTypes: [.json],
@@ -681,12 +728,17 @@ struct SignInExistingAccountSheet: View {
             }
             return
         }
-        if store.signIn(usernameOrEmail: matched.username, password: password) {
+        let outcome = store.attemptSignIn(usernameOrEmail: matched.username, password: password)
+        switch outcome {
+        case .success:
             usernameOrEmail = ""
             password = ""
             dismiss()
-        } else {
-            statusError = store.l("Incorrect password or PIN.")
+        case .needsTwoFactor:
+            showingTwoFactorPrompt = true
+        default:
+            password = ""
+            statusError = outcome.message
         }
     }
 
@@ -701,7 +753,7 @@ struct SignInExistingAccountSheet: View {
             )
             isAuthenticatingBiometrics = false
             if outcome.succeeded {
-                store.quickSignIn(profile: profile)
+                store.signInWithDeviceOwnerAuthentication(profile: profile)
                 dismiss()
             } else {
                 statusError = outcome.failureMessage ?? "Face ID verification failed. Try again."

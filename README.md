@@ -113,9 +113,20 @@ Link a vault card to places (Scene+ → Cineplex, Rec Room, Sobeys…). Using `C
 ### 13. Subscription Radar 📡 (`SubscriptionRadarService.swift`)
 Detects recurring charges (Netflix, Spotify, Crave, Disney+, Canadian telecoms, gyms, and any merchant that repeats monthly/weekly/yearly), flags **price hikes** and **overlapping services**, shows the yearly cost, and converts any subscription into a tracked monthly bill in one tap (or **Track All**).
 
-### 14. Monthly PDF Report & Security Center
+### 14. Monthly PDF Report
 - **Branded monthly PDF report** (`ImageRenderer`) with income, spending, top categories, budgets, bills and goals — preview it and share via `ShareLink`.
-- **Security Center**: change your password in-app (minimum 8 characters, strength meter), reset family/team PINs, and manage app lock and privacy mode.
+
+### 15. Account Security 🛡️ (`AccountSecurityService.swift`, Security Center)
+- **Password hashing**: PBKDF2-HMAC-SHA512 with 210,000 rounds and a per-account salt, compared in constant time. Older SHA-256 hashes upgrade automatically at the next sign-in.
+- **Brute-force lockout**: after 5 wrong passwords or codes, sign-in locks for 30 s, doubling up to 15 minutes.
+- **Two-factor authentication (2FA)**: standard authenticator-app codes (TOTP, RFC 6238) that work with iOS Passwords, Google/Microsoft Authenticator, Authy and 1Password. Set up by QR code, "Open in Authenticator" or a manual key, and fully offline.
+- **Recovery codes**: 10 single-use codes (only their hashes are stored) to get past 2FA or reset a forgotten password.
+- **Forgot password**: reset with a recovery code, or with Face ID / passcode on this iPhone (can be turned off; 2FA accounts also need an authenticator code).
+- **Security checkup score** and a **security activity log** (wrong passwords, lockouts, 2FA changes, recovery-code use, backups).
+- **App lock**: Face ID to open, with a choice of re-lock delay (immediately, 1, 5 or 15 min). **Hide in App Switcher** covers balances, cards and IDs, even inside open sheets.
+- **Encrypted backups**: AES-256-GCM with a key derived from your backup password; importers ask for the password. Restoring a backup never signs in without the account password.
+- **Data at rest**: the SQLite database is protected by iOS Data Protection, and the card vault is separately AES-GCM encrypted with a Keychain key.
+- In-app password change with a strength meter, plus family/team PIN reset.
 
 ---
 
@@ -135,7 +146,7 @@ Detects recurring charges (Netflix, Spotify, Crave, Disney+, Canadian telecoms, 
 
 ## Testing
 
-Unit tests are written with the modern Swift **Testing** framework (`import Testing`) — **69 tests, all passing** — in `BudgetAppTests.swift`, `BankFeedAndDeepLinkFixTests.swift` and `PowerToolsTests.swift`:
+Unit tests are written with the modern Swift **Testing** framework (`import Testing`) — **80 tests, all passing** — in `BudgetAppTests.swift`, `BankFeedAndDeepLinkFixTests.swift`, `PowerToolsTests.swift` and `SecurityTests.swift`:
 - Fresh install empty vault & Create Account onboarding state
 - Blank new account verification & `$0`-limit generic starter categories
 - Preserving existing saved SwiftData SQLite profiles & vaults unchanged
@@ -165,6 +176,7 @@ Unit tests are written with the modern Swift **Testing** framework (`import Test
 - H² coach command parsing, budget moves and 50/30/20
 - Password change validation and persistence across relaunch
 - Watch/TV companion packets only add data and never resurrect deleted items
+- PBKDF2 hashing and legacy-hash upgrade, lockout timing, RFC 6238 TOTP test vectors, the 2FA sign-in flow (including expiry and no password bypass), single-use recovery codes, password reset by recovery code and Face ID, encrypted backup round-trip, and restore never signing in without a password
 
 ---
 

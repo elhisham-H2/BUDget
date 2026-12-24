@@ -16,6 +16,8 @@ struct SettingsAndToolsView: View {
     @State private var csvShareURL: URL? = nil
     @State private var jsonShareURL: URL? = nil
     @State private var showingImporter = false
+    @State private var pendingEncryptedBackup: Data?
+    @State private var encryptedBackupPassword = ""
     @State private var statusBanner: String? = nil
     @State private var showingClearAlert = false
     @State private var showingDeleteAccountAlert = false
@@ -415,12 +417,43 @@ struct SettingsAndToolsView: View {
                 defer {
                     if accessing { url.stopAccessingSecurityScopedResource() }
                 }
-                if let data = try? Data(contentsOf: url), store.importBackupJSON(from: data) {
+                guard let data = try? Data(contentsOf: url) else {
+                    statusBanner = "Could not read the backup file."
+                    return
+                }
+                if EncryptedBackupEnvelope.isEncrypted(data) {
+                    encryptedBackupPassword = ""
+                    pendingEncryptedBackup = data
+                } else if case .success = store.importBackupFile(data, password: nil) {
                     statusBanner = "Backup restored successfully!"
                     prepareExportFiles()
                 } else {
                     statusBanner = "Could not import backup JSON file."
                 }
+            }
+            .alert(
+                "Encrypted Backup",
+                isPresented: Binding(
+                    get: { pendingEncryptedBackup != nil },
+                    set: { if !$0 { pendingEncryptedBackup = nil } }
+                )
+            ) {
+                SecureField("Backup password", text: $encryptedBackupPassword)
+                Button("Cancel", role: .cancel) { pendingEncryptedBackup = nil }
+                Button("Decrypt & Import") {
+                    guard let data = pendingEncryptedBackup else { return }
+                    switch store.importBackupFile(data, password: encryptedBackupPassword) {
+                    case .success:
+                        statusBanner = "Encrypted backup restored successfully!"
+                        prepareExportFiles()
+                    case .failure(let error):
+                        statusBanner = error.localizedDescription
+                    }
+                    encryptedBackupPassword = ""
+                    pendingEncryptedBackup = nil
+                }
+            } message: {
+                Text("Enter the password you chose when you exported this backup.")
             }
             .alert("Clear All Transactions?", isPresented: $showingClearAlert) {
                 Button("Cancel", role: .cancel) {}
