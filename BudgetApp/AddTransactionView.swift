@@ -22,10 +22,7 @@ struct AddTransactionView: View {
     @State private var selectedPaymentMethod: PaymentMethod = .applePay
     @State private var selectedCardId: UUID? = nil
     @State private var date = Date()
-    @State private var locationName = ""
-    @State private var latitude: Double? = nil
-    @State private var longitude: Double? = nil
-    @State private var isCapturingLocation = false
+    @State private var place = PlaceSelection()
     @State private var splitWithHousehold = false
     @State private var splitWayCount = 2
     @State private var notes = ""
@@ -422,32 +419,8 @@ struct AddTransactionView: View {
 
                             Divider().overlay(H2Theme.subtleStroke).padding(.horizontal)
 
-                            HStack(spacing: 8) {
-                                Image(systemName: latitude != nil ? "location.fill" : "location")
-                                    .foregroundStyle(latitude != nil ? store.activeAccent.highlight : .secondary)
-                                TextField("Location / Neighborhood", text: $locationName)
-                                    .font(.system(.body, design: .rounded))
-                                    .foregroundStyle(H2Theme.primaryText)
-
-                                Button {
-                                    Task { await captureGPS() }
-                                } label: {
-                                    if isCapturingLocation {
-                                        ProgressView()
-                                            .scaleEffect(0.8)
-                                    } else {
-                                        Label("GPS", systemImage: "location.viewfinder")
-                                            .font(.caption.bold())
-                                            .padding(.horizontal, 10)
-                                            .padding(.vertical, 5)
-                                            .background(store.activeAccent.primary.opacity(0.28))
-                                            .foregroundStyle(store.activeAccent.highlight)
-                                            .clipShape(Capsule())
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .padding(.horizontal)
+                            PlacePickerField(place: $place)
+                                .padding(.horizontal)
 
                             Divider().overlay(H2Theme.subtleStroke).padding(.horizontal)
 
@@ -524,9 +497,7 @@ struct AddTransactionView: View {
                     selectedPaymentMethod = tx.paymentMethod
                     selectedCardId = tx.cardId
                     date = tx.date
-                    locationName = tx.locationName ?? ""
-                    latitude = tx.latitude
-                    longitude = tx.longitude
+                    place = PlaceSelection(name: tx.locationName ?? "", latitude: tx.latitude, longitude: tx.longitude)
                     notes = tx.notes ?? ""
                     isRecurring = tx.isRecurring
                 } else {
@@ -536,24 +507,18 @@ struct AddTransactionView: View {
                     if selectedCardId == nil {
                         selectedCardId = store.cards.first(where: { $0.isApplePayLinked })?.id ?? store.cards.first?.id
                     }
-                    if store.autoLocationTagEnabled && LocationService.shared.isAuthorized && latitude == nil {
-                        Task { await captureGPS() }
+                    if store.autoLocationTagEnabled && LocationService.shared.isAuthorized && place.isEmpty {
+                        Task { await autoTagCurrentPlace() }
                     }
                 }
             }
         }
     }
 
-    private func captureGPS() async {
-        isCapturingLocation = true
-        if let place = await LocationService.shared.captureCurrentPlace() {
-            if locationName.trimmingCharacters(in: .whitespaces).isEmpty {
-                locationName = place.name
-            }
-            latitude = place.latitude
-            longitude = place.longitude
-        }
-        isCapturingLocation = false
+    /// Fills in the current place only if you haven't chosen or typed one while it was locating.
+    private func autoTagCurrentPlace() async {
+        guard let current = await LocationService.shared.captureCurrentPlace(), place.isEmpty else { return }
+        place = PlaceSelection(name: current.name, latitude: current.latitude, longitude: current.longitude)
     }
 
     private func runSmartParse() async {
@@ -590,7 +555,8 @@ struct AddTransactionView: View {
         if draft.amount > 0 { amountString = String(format: "%.2f", draft.amount) }
         selectedType = draft.isIncome ? .income : .expense
         isRecurring = draft.isRecurring
-        if let loc = draft.locationName, !loc.isEmpty { locationName = loc }
+        // A scanned/typed place name replaces the whole place, so old coordinates never stick to it.
+        if let loc = draft.locationName, !loc.isEmpty { place = .named(loc) }
         if let n = draft.notes, !n.isEmpty { notes = n }
         if let match = store.categories.first(where: { $0.name.localizedCaseInsensitiveContains(draft.categoryHint) }) {
             selectedCategoryId = match.id
@@ -615,7 +581,6 @@ struct AddTransactionView: View {
         }
 
         let trimmedTitle = title.trimmingCharacters(in: .whitespaces)
-        let trimmedLoc = locationName.trimmingCharacters(in: .whitespaces)
         let trimmedNotes = notes.trimmingCharacters(in: .whitespaces)
 
         if var existing = transactionToEdit {
@@ -624,9 +589,9 @@ struct AddTransactionView: View {
             existing.type = selectedType
             existing.categoryId = catId
             existing.date = date
-            existing.locationName = trimmedLoc.isEmpty ? nil : trimmedLoc
-            existing.latitude = latitude
-            existing.longitude = longitude
+            existing.locationName = place.storedName
+            existing.latitude = place.latitude
+            existing.longitude = place.longitude
             existing.notes = trimmedNotes.isEmpty ? nil : trimmedNotes
             existing.isRecurring = isRecurring
             existing.paymentMethod = selectedPaymentMethod
@@ -668,9 +633,9 @@ struct AddTransactionView: View {
             type: selectedType,
             categoryId: catId,
             date: date,
-            locationName: trimmedLoc.isEmpty ? nil : trimmedLoc,
-            latitude: latitude,
-            longitude: longitude,
+            locationName: place.storedName,
+            latitude: place.latitude,
+            longitude: place.longitude,
             notes: trimmedNotes.isEmpty ? nil : trimmedNotes,
             isRecurring: isRecurring,
             paymentMethod: selectedPaymentMethod,
@@ -687,9 +652,7 @@ struct AddTransactionView: View {
 
         title = ""
         amountString = ""
-        locationName = ""
-        latitude = nil
-        longitude = nil
+        place = PlaceSelection()
         notes = ""
         smartPromptText = ""
         isRecurring = false

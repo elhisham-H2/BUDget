@@ -416,9 +416,7 @@ struct IncomingApplePaySheet: View {
     @State private var amount: Double = 0.0
     @State private var selectedCategoryId: UUID = UUID()
     @State private var selectedCardId: UUID? = nil
-    @State private var locationName: String = ""
-    @State private var latitude: Double? = nil
-    @State private var longitude: Double? = nil
+    @State private var place = PlaceSelection()
 
     var body: some View {
         NavigationStack {
@@ -447,7 +445,7 @@ struct IncomingApplePaySheet: View {
 
                     Section(header: Text("TRANSACTION DETAILS")) {
                         TextField("Merchant / Title", text: $title)
-                        TextField("Location", text: $locationName)
+                        PlacePickerField(place: $place, placeholder: "Location")
 
                         Picker("Category", selection: $selectedCategoryId) {
                             ForEach(store.categories) { cat in
@@ -480,9 +478,9 @@ struct IncomingApplePaySheet: View {
                                 type: .expense,
                                 categoryId: selectedCategoryId,
                                 date: Date(),
-                                locationName: locationName.isEmpty ? nil : locationName,
-                                latitude: latitude,
-                                longitude: longitude,
+                                locationName: place.storedName,
+                                latitude: place.latitude,
+                                longitude: place.longitude,
                                 notes: "Logged via Apple Pay",
                                 isRecurring: false,
                                 paymentMethod: .applePay,
@@ -522,16 +520,13 @@ struct IncomingApplePaySheet: View {
                 amount = incomingTx.amount
                 selectedCategoryId = incomingTx.categoryId
                 selectedCardId = incomingTx.cardId
-                locationName = incomingTx.locationName ?? ""
-                latitude = incomingTx.latitude
-                longitude = incomingTx.longitude
+                place = PlaceSelection(name: incomingTx.locationName ?? "", latitude: incomingTx.latitude, longitude: incomingTx.longitude)
 
-                if store.autoLocationTagEnabled && latitude == nil {
+                // Only auto-tag an empty place, and never overwrite one you picked while it was locating.
+                if store.autoLocationTagEnabled && place.isEmpty {
                     Task {
-                        if let place = await LocationService.shared.captureCurrentPlace() {
-                            if locationName.isEmpty { locationName = place.name }
-                            latitude = place.latitude
-                            longitude = place.longitude
+                        if let current = await LocationService.shared.captureCurrentPlace(), place.isEmpty {
+                            place = PlaceSelection(name: current.name, latitude: current.latitude, longitude: current.longitude)
                         }
                     }
                 }
