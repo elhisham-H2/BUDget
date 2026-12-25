@@ -23,8 +23,8 @@ final class CloudDatabase: CloudUploadTarget {
         let database = Firestore.firestore(app: app)
         if Self.configured.contains(database) { return database }
         let settings = FirestoreSettings()
-        // Nothing is kept on the device yet, so a stopped upload can't carry on later by itself.
-        settings.cacheSettings = MemoryCacheSettings()
+        // Keeps a copy on the phone, so edits made offline are sent later, even if the app was closed.
+        settings.cacheSettings = PersistentCacheSettings()
         if CloudConfiguration.usesLocalTestServer {
             settings.host = "127.0.0.1:8080"
             settings.isSSLEnabled = false
@@ -44,7 +44,7 @@ final class CloudDatabase: CloudUploadTarget {
             let records: QuerySnapshot = try await answer {
                 root.collection(kind.rawValue).getDocuments(source: .server, completion: $0)
             }
-            result.recordIDs[kind] = Set(records.documents.map(\.documentID))
+            result.records[kind] = Dictionary(uniqueKeysWithValues: records.documents.map { ($0.documentID, CloudDocument($0.data())) })
         }
         return result
     }
@@ -55,14 +55,11 @@ final class CloudDatabase: CloudUploadTarget {
         let root = database.collection("users").document(userID)
         let write = database.batch()
         for item in batch {
-            var data = item.record.fields.mapValues(\.firestoreValue)
-            data["schemaVersion"] = 1
-            data["createdAt"] = FieldValue.serverTimestamp()
-            data["updatedAt"] = FieldValue.serverTimestamp()
+            var data = Self.newDocument(item.record.fields)
             if let kind = item.kind {
-                data["deletedAt"] = NSNull()
                 write.setData(data, forDocument: root.collection(kind.rawValue).document(item.record.id))
             } else {
+                data["deletedAt"] = nil
                 write.setData(data, forDocument: root)
             }
         }
@@ -86,8 +83,99 @@ final class CloudDatabase: CloudUploadTarget {
         }
         defer { timer.cancel() }
         let result = await reply.result()
-        if case .failure(.offline) = result { try? await database.terminate() }
+        if case .failure(.offline) = result { await Self.eraseCache(app) }
         return try result.get()
+    }
+
+    private static func newDocument(_ fields: [String: CloudValue]) -> [String: Any] {
+        var data = fields.mapValues(\.firestoreValue)
+        data["schemaVersion"] = 1
+        data["createdAt"] = FieldValue.serverTimestamp()
+        data["updatedAt"] = FieldValue.serverTimestamp()
+        data["deletedAt"] = NSNull()
+        return data
+    }
+
+    // MARK: - Live sync
+
+    struct Update {
+        /// `nil` if the account has no profile.
+        var profile: CloudDocument?
+        var records: CloudSync.Records
+        var hasWaitingChanges: Bool
+        var isFromServer: Bool
+    }
+
+    /// Reports everything in the account now and after every change, once each part has loaded.
+    /// Changes made here are included straight away, before the server has them.
+    func listen(_ report: @escaping (Update) -> Void, onError: @escaping () -> Void) -> () -> Void {
+        let root = database.collection("users").document(userID)
+        var update = Update(profile: nil, records: [:], hasWaitingChanges: false, isFromServer: false)
+        var parts: [String: SnapshotMetadata] = [:]
+        func loaded(_ part: String, _ metadata: SnapshotMetadata) {
+            parts[part] = metadata
+            guard parts.count == CloudKind.allCases.count + 1 else { return }
+            update.hasWaitingChanges = parts.values.contains(where: \.hasPendingWrites)
+            update.isFromServer = !parts.values.contains(where: \.isFromCache)
+            report(update)
+        }
+
+        var listeners = [root.addSnapshotListener(includeMetadataChanges: true) { snapshot, _ in
+            MainActor.assumeIsolated {
+                guard let snapshot else { return onError() }
+                update.profile = snapshot.data(with: .estimate).map { CloudDocument($0) }
+                loaded("profile", snapshot.metadata)
+            }
+        }]
+        listeners += CloudKind.allCases.map { kind in
+            root.collection(kind.rawValue).addSnapshotListener(includeMetadataChanges: true) { snapshot, _ in
+                MainActor.assumeIsolated {
+                    guard let snapshot else { return onError() }
+                    // Estimates matter: a record deleted offline would otherwise look like it still exists.
+                    update.records[kind] = Dictionary(uniqueKeysWithValues: snapshot.documents.map {
+                        ($0.documentID, CloudDocument($0.data(with: .estimate)))
+                    })
+                    loaded(kind.rawValue, snapshot.metadata)
+                }
+            }
+        }
+        return { listeners.forEach { $0.remove() } }
+    }
+
+    /// Saved on the phone at once, then sent when there's a connection.
+    func send(_ change: CloudSync.Change, onRefused: @escaping () -> Void) {
+        let root = database.collection("users").document(userID)
+        func document(_ kind: CloudKind, _ id: String) -> DocumentReference { root.collection(kind.rawValue).document(id) }
+        func edited(_ fields: [String: CloudValue]) -> [String: Any] {
+            fields.mapValues(\.firestoreValue).merging(["updatedAt": FieldValue.serverTimestamp()]) { $1 }
+        }
+        let done: @Sendable ((any Error)?) -> Void = { error in
+            MainActor.assumeIsolated { if error != nil { onRefused() } }
+        }
+        switch change {
+        case .create(let kind, let id, let fields):
+            document(kind, id).setData(Self.newDocument(fields), completion: done)
+        case .update(let kind, let id, let fields):
+            document(kind, id).updateData(edited(fields), completion: done)
+        case .delete(let kind, let id):
+            document(kind, id).updateData(["deletedAt": FieldValue.serverTimestamp(), "updatedAt": FieldValue.serverTimestamp()], completion: done)
+        case .restore(let kind, let id, let fields):
+            document(kind, id).updateData(edited(fields).merging(["deletedAt": NSNull()]) { $1 }, completion: done)
+        case .profile(let fields):
+            root.updateData(edited(fields), completion: done)
+        }
+    }
+
+    /// Removes this phone's copy of the cloud data, and anything still waiting to be sent.
+    static func eraseCache(profileID: UUID) async {
+        guard let app = CloudConfiguration.app(for: profileID) else { return }
+        await eraseCache(app)
+    }
+
+    private static func eraseCache(_ app: FirebaseApp) async {
+        let database = Firestore.firestore(app: app)
+        try? await database.terminate()
+        try? await database.clearPersistence()
     }
 
     private static func problem(_ error: (any Error)?) -> CloudUploadProblem {
@@ -119,7 +207,29 @@ private final class Reply<Value> {
     }
 }
 
+private extension CloudDocument {
+    init(_ data: [String: Any]) {
+        var fields: [String: CloudValue] = [:]
+        for (key, value) in data where !["schemaVersion", "createdAt", "updatedAt", "deletedAt"].contains(key) {
+            fields[key] = CloudValue(firestore: value)
+        }
+        self.init(fields: fields, isDeleted: data["deletedAt"] is Timestamp, schemaVersion: data["schemaVersion"] as? Int ?? 1)
+    }
+}
+
 private extension CloudValue {
+    init?(firestore value: Any) {
+        switch value {
+        case is NSNull: self = .null
+        case let value as String: self = .string(value)
+        case let value as Timestamp: self = .time(value.dateValue())
+        case let value as NSNumber:
+            // Firestore gives true and 1 as the same type of object.
+            self = CFGetTypeID(value) == CFBooleanGetTypeID() ? .bool(value.boolValue) : .int(value.intValue)
+        default: return nil
+        }
+    }
+
     var firestoreValue: Any {
         switch self {
         case .string(let value): value

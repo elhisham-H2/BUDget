@@ -1,7 +1,7 @@
 import Foundation
 
 /// A field value in a BUDget Cloud document.
-nonisolated enum CloudValue: Equatable, Sendable {
+nonisolated enum CloudValue: Equatable, Codable, Sendable {
     case string(String)
     case int(Int)
     case bool(Bool)
@@ -15,7 +15,7 @@ nonisolated struct CloudRecord: Equatable, Sendable {
     let fields: [String: CloudValue]
 }
 
-nonisolated enum CloudKind: String, CaseIterable, Sendable {
+nonisolated enum CloudKind: String, CaseIterable, Codable, CodingKeyRepresentable, Sendable {
     case categories, transactions, bills, incomeSources, debts, savingsGoals, cards
 }
 
@@ -49,12 +49,17 @@ enum CloudMigration {
         }
     }
 
+    /// - Parameters:
+    ///   - alsoKnown: IDs of categories and cards that exist in the cloud but not in `ledger`.
+    ///   - keepsFutureTimes: For profiles that already sync, where later-dated transactions count towards a balance on their own.
     static func plan(
         profile: UserAccountProfile,
         ledger: AccountLedgerBundle,
         language: AppLanguage,
         timeZone: TimeZone = .current,
-        uploadedAt: Date = Date()
+        uploadedAt: Date = Date(),
+        alsoKnown: Set<String> = [],
+        keepsFutureTimes: Bool = false
     ) -> Plan {
         let exponent = profile.currency.minorUnitDecimals
         let cycleStartDay = min(max(profile.cycleStartDay, 1), 28)
@@ -100,7 +105,7 @@ enum CloudMigration {
                 "last4": last4(item.last4),
                 "isCredit": .bool(item.isCredit),
                 "anchorBalanceMinor": draft.money("balance", item.currentBalance, allowsNegative: true),
-                "anchorAt": .timestamp(uploadedAt),
+                "anchorAt": .time(uploadedAt),
                 "limitMinor": item.isCredit ? draft.money("credit limit", item.creditLimit) : .int(0),
                 "aprBps": item.isCredit ? draft.percent("APR", item.apr, max: 100_000) : .int(0),
                 "cashbackBps": draft.percent("cashback", item.cashbackPercent, max: 10_000),
@@ -108,8 +113,8 @@ enum CloudMigration {
             ]
         }
 
-        let categoryIDs = Set(categories.map(\.id))
-        let cardIDs = Set(cards.map(\.id))
+        let categoryIDs = Set(categories.map(\.id)).union(alsoKnown)
+        let cardIDs = Set(cards.map(\.id)).union(alsoKnown)
         func link(_ id: UUID?, in known: Set<String>) -> CloudValue {
             guard let id = id.map({ cloudID($0) }), known.contains(id) else { return .null }
             return .string(id)
@@ -123,7 +128,7 @@ enum CloudMigration {
                 "localDate": .string(CloudBudget.Day(item.date, in: timeZone).description),
                 // The card balance shown now already includes future-dated transactions. Keeping a
                 // time after the balance's own time would count them twice.
-                "occurredAt": .timestamp(min(item.date, uploadedAt)),
+                "occurredAt": .time(keepsFutureTimes ? item.date : min(item.date, uploadedAt)),
                 "categoryId": link(item.categoryId, in: categoryIDs),
                 "cardId": link(item.cardId, in: cardIDs),
                 "toCardId": .null,

@@ -13,33 +13,31 @@ struct CloudUploadView: View {
     @State private var backupFailed = false
     @State private var isConfirming = false
 
-    init(database: CloudDatabase) {
+    private let profileID: UUID
+    private let userID: String
+
+    init(database: CloudDatabase, profileID: UUID, userID: String) {
+        self.profileID = profileID
+        self.userID = userID
         _uploader = StateObject(wrappedValue: CloudUploader(target: database))
     }
 
     var body: some View {
-        Group {
-            Section {
-                if store.workspaceMode == .personal {
-                    content
-                } else {
-                    Text(store.l("Only personal budgets can be uploaded. Family and business budgets stay on this device."))
-                }
-            } header: {
-                Text(store.l("Copy this budget to the cloud"))
-            } footer: {
-                Text(store.l("This copies your budget once. Later changes don't sync yet."))
+        Section {
+            if store.workspaceMode == .personal {
+                content
+            } else {
+                Text(store.l("Only personal budgets can be uploaded. Family and business budgets stay on this device."))
             }
-            Section {
-                ForEach(["Family and business data", "Bank connections", "Card and ID vault", "Receipts and locations", "Passwords and PINs"], id: \.self) {
-                    Label(store.l($0), systemImage: "iphone")
-                }
-            } header: {
-                Text(store.l("On this device only"))
-            }
+        } header: {
+            Text(store.l("Sync this budget"))
+        } footer: {
+            Text(store.l("Copies your budget to the cloud, then keeps this device, the web and Android the same."))
         }
         .listRowBackground(H2Theme.obsidianSurface)
         .interactiveDismissDisabled(uploader.isBusy)
+
+        CloudDeviceOnlySection()
     }
 
     @ViewBuilder
@@ -88,13 +86,17 @@ struct CloudUploadView: View {
         if !preview.currencyMatches {
             Text(store.l("This cloud account uses a different currency, so this budget can't be added to it. Sign out and use another account."))
                 .foregroundStyle(.red)
-        } else if preview.isUpToDate {
-            Label(store.l("Everything here is already in the cloud."), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
         } else {
-            if preview.otherCloudCount > 0 || !preview.needsProfile {
-                Text(store.l("This cloud account already has a budget. Uploading adds to it and changes nothing that's there. Similar items may appear twice."))
+            if !preview.needsProfile || preview.otherCloudCount > 0 {
+                Text(store.l("This cloud account already has a budget. The two will be combined, so similar items may appear twice."))
                     .font(.footnote)
                     .foregroundStyle(.orange)
+                if preview.otherCloudCount > 0 {
+                    LabeledContent(store.l("In the cloud but not on this device"), value: "\(preview.otherCloudCount)")
+                }
+            }
+            if preview.differenceCount > 0 {
+                LabeledContent(store.l("Will change here to match the cloud"), value: "\(preview.differenceCount)").foregroundStyle(.orange)
             }
             Button {
                 backup = store.exportBackupJSON().map { BackupFile(data: $0) }
@@ -115,12 +117,17 @@ struct CloudUploadView: View {
             Button {
                 isConfirming = true
             } label: {
-                Label("\(store.l("Upload")) (\(preview.addCount))", systemImage: "icloud.and.arrow.up").bold()
+                Label("\(store.l("Upload and sync")) (\(preview.addCount))", systemImage: "icloud.and.arrow.up").bold()
             }
             .disabled(!hasBackup)
             .opacity(hasBackup ? 1 : 0.4)
-            .alert(store.l("Upload this budget?"), isPresented: $isConfirming) {
-                Button(store.l("Upload")) { Task { await uploader.upload(preview) } }
+            .alert(store.l("Upload and sync this budget?"), isPresented: $isConfirming) {
+                Button(store.l("Upload and sync")) {
+                    Task {
+                        await uploader.upload(preview)
+                        if case .finished = uploader.phase { CloudSyncController.shared.connect(profileID: profileID, userID: userID) }
+                    }
+                }
                 Button(store.l("Cancel"), role: .cancel) {}
             } message: {
                 Text("\(store.activeProfile?.displayName ?? "")\n\(store.l("Items to add")): \(preview.addCount)")

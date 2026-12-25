@@ -133,6 +133,9 @@ struct ContentView: View {
                 attemptBiometricUnlock()
             }
         }
+        #if canImport(FirebaseFirestore)
+        .task { CloudSyncController.shared.attach(store) }
+        #endif
         .onChange(of: store.isSignedIn) { _, signedIn in
             biometricErrorMessage = nil
             shouldAutoPromptOnForeground = false
@@ -156,6 +159,9 @@ struct ContentView: View {
                 store.syncPendingWidgetActions()
                 consumePendingControlRoutes()
                 store.pullRemoteSyncNow()
+                #if canImport(FirebaseFirestore)
+                CloudSyncController.shared.refresh()
+                #endif
                 if store.isSignedIn, store.isBiometricLockEnabled, !isUnlocked, !showSplashScreen, shouldAutoPromptOnForeground {
                     shouldAutoPromptOnForeground = false
                     attemptBiometricUnlock()

@@ -231,6 +231,58 @@ final class AppDataStore: ObservableObject {
     private let deletedAccountIdsKey = "app_deleted_account_ids_v1"
     private let ownerAccountsSeededVersionKey = "h2_owner_accounts_seeded_v1"
 
+    // MARK: BUDget Cloud
+
+    /// The cloud account each local profile syncs with.
+    @Published var cloudLinks: [UUID: String] = [:] {
+        didSet { defaults.set(Dictionary(uniqueKeysWithValues: cloudLinks.map { ($0.key.uuidString, $0.value) }), forKey: cloudLinksKey) }
+    }
+    private let cloudLinksKey = "app_cloud_links_v1"
+    var onLedgerChange: (() -> Void)?
+    var onCloudUnlink: ((UUID) -> Void)?
+    /// Cards whose balance was typed in or came from a bank, rather than changed by a transaction.
+    /// Saved, so a correction isn't lost if the app closes before it syncs.
+    private(set) var cloudEditedBalances: Set<UUID> = [] {
+        didSet {
+            guard cloudEditedBalances != oldValue else { return }
+            defaults.set(cloudEditedBalances.map(\.uuidString), forKey: cloudEditedBalancesKey)
+        }
+    }
+    private let cloudEditedBalancesKey = "app_cloud_edited_balances_v1"
+    var isActiveProfileSynced: Bool { activeProfileId.map { cloudLinks[$0] != nil } ?? false }
+
+    /// Shows changes from the cloud without sending them back.
+    func applyCloudChanges(_ ledger: AccountLedgerBundle, cycleStartDay: Int) {
+        guard ledger.accountId == activeProfileId else { return }
+        // Other profiles' corrections stay until those profiles sync.
+        cloudEditedBalances.subtract(cards.map(\.id))
+        if let idx = profiles.firstIndex(where: { $0.id == ledger.accountId }), profiles[idx].cycleStartDay != cycleStartDay {
+            profiles[idx].cycleStartDay = cycleStartDay
+            database.saveProfile(profiles[idx])
+        }
+        isHydrating = true
+        var changed = false
+        func set<Value: Equatable>(_ path: ReferenceWritableKeyPath<AppDataStore, Value>, _ value: Value) {
+            guard self[keyPath: path] != value else { return }
+            self[keyPath: path] = value
+            changed = true
+        }
+        set(\.categories, ledger.categories)
+        set(\.transactions, ledger.transactions)
+        set(\.monthlyBills, ledger.monthlyBills)
+        set(\.incomeSources, ledger.incomeSources)
+        set(\.debts, ledger.debts)
+        set(\.savingsGoals, ledger.savingsGoals)
+        set(\.cards, ledger.cards)
+        set(\.manualAssetsBalance, ledger.manualAssetsBalance)
+        isHydrating = false
+        guard changed else { return }
+        accountUpdatedAt = Date()
+        if let bundle = currentBundleSnapshot() { database.saveBundle(bundle) }
+        syncExternalSurfaces()
+        broadcastCrossDeviceSync()
+    }
+
     private let database: BudgetDatabase
     private let defaults: UserDefaults
     private let enableExternalSyncEffects: Bool
@@ -265,6 +317,10 @@ final class AppDataStore: ObservableObject {
         self.enableExternalSyncEffects = enableExternalSyncEffects
         self.seedDefaultOwnerAccounts = seedDefaultOwnerAccounts ?? (enableExternalSyncEffects && !Self.isRunningUnitTests)
         self.ownerSeedPassword = ownerSeedPassword
+        for (id, userID) in defaults.dictionary(forKey: cloudLinksKey) as? [String: String] ?? [:] {
+            if let id = UUID(uuidString: id) { cloudLinks[id] = userID }
+        }
+        cloudEditedBalances = Set((defaults.stringArray(forKey: cloudEditedBalancesKey) ?? []).compactMap(UUID.init))
         bootstrapAccountsAndDatabase()
         isHydrating = false
         if enableExternalSyncEffects {
@@ -404,7 +460,7 @@ final class AppDataStore: ObservableObject {
                 loadAccountBundle(for: targetId)
             }
             if didMutateOwnerProfiles && enableExternalSyncEffects && !Self.isRunningUnitTests {
-                CrossDeviceSyncService.shared.broadcastPacket(buildSyncPacket())
+                broadcast(buildSyncPacket())
             }
         }
     }
@@ -766,6 +822,7 @@ final class AppDataStore: ObservableObject {
 
         syncExternalSurfaces()
         broadcastCrossDeviceSync()
+        onLedgerChange?()
     }
 
     // MARK: - Authentication, Sign Up & Account Settings
@@ -857,7 +914,8 @@ final class AppDataStore: ObservableObject {
             profiles[idx].avatarEmoji = avatarEmoji
         }
         var didConvertCurrency = false
-        if let currency {
+        // A cloud account's currency can't change.
+        if let currency, !isActiveProfileSynced {
             let previousCurrency = profiles[idx].currency
             profiles[idx].currency = currency
             ActiveCurrencyConfig.localeIdentifier = currency.localeIdentifier
@@ -887,6 +945,7 @@ final class AppDataStore: ObservableObject {
         } else {
             syncExternalSurfaces()
             broadcastCrossDeviceSync()
+            onLedgerChange?()
         }
     }
 
@@ -1064,6 +1123,8 @@ final class AppDataStore: ObservableObject {
         }
         let wasActive = (activeProfileId == id)
         markAccountDeleted(id)
+        cloudLinks[id] = nil
+        onCloudUnlink?(id)
         CloudAccount.forget(profileID: id)
         profiles.removeAll { $0.id == id }
         database.deleteProfile(id: id)
@@ -1244,7 +1305,16 @@ final class AppDataStore: ObservableObject {
             return
         }
         let packet = buildSyncPacket()
-        CrossDeviceSyncService.shared.broadcastPacket(packet)
+        broadcast(packet)
+    }
+
+    /// Profiles that sync with BUDget Cloud use only that. The Apple Watch still gets them from this phone.
+    private func broadcast(_ packet: H2CrossDeviceSyncPacket) {
+        var iCloudPacket = packet
+        iCloudPacket.profiles.removeAll { cloudLinks[$0.id] != nil }
+        iCloudPacket.bundles.removeAll { cloudLinks[$0.accountId] != nil }
+        if let id = iCloudPacket.activeAccountId, cloudLinks[id] != nil { iCloudPacket.activeAccountId = iCloudPacket.profiles.first?.id }
+        CrossDeviceSyncService.shared.broadcastPacket(packet, iCloudPacket: iCloudPacket)
     }
 
     func pullRemoteSyncNow() {
@@ -1261,7 +1331,7 @@ final class AppDataStore: ObservableObject {
         }
         let tombstones = deletedAccountIDs
         let validProfiles = packet.profiles.filter { profile in
-            guard !tombstones.contains(profile.id) else { return false }
+            guard !tombstones.contains(profile.id), cloudLinks[profile.id] == nil else { return false }
             if seedDefaultOwnerAccounts && !CrossDeviceSyncService.isSyncableOwner(profile.username) {
                 return false
             }
@@ -1269,7 +1339,7 @@ final class AppDataStore: ObservableObject {
         }
         let validProfileIds = Set(validProfiles.map(\.id))
         let validBundles = packet.bundles.filter { bundle in
-            guard !tombstones.contains(bundle.accountId) else { return false }
+            guard !tombstones.contains(bundle.accountId), cloudLinks[bundle.accountId] == nil else { return false }
             if enableExternalSyncEffects && !Self.isRunningUnitTests {
                 return validProfileIds.contains(bundle.accountId) || profiles.contains(where: { $0.id == bundle.accountId })
             }
@@ -1847,6 +1917,7 @@ final class AppDataStore: ObservableObject {
 
     func updateCard(_ card: WalletCard) {
         if let idx = cards.firstIndex(where: { $0.id == card.id }) {
+            if cards[idx].currentBalance != card.currentBalance { cloudEditedBalances.insert(card.id) }
             cards[idx] = card
         }
     }
@@ -1926,6 +1997,7 @@ final class AppDataStore: ObservableObject {
                 bankConnections[idx].currentBalance = updatedBalance
                 if let cardId = bankConnections[idx].linkedCardId,
                    let cIdx = cards.firstIndex(where: { $0.id == cardId }) {
+                    cloudEditedBalances.insert(cardId)
                     cards[cIdx].currentBalance = updatedBalance
                 }
             }
@@ -2073,6 +2145,7 @@ final class AppDataStore: ObservableObject {
                 bankConnections[idx].currentBalance = balance
                 if let cardId = bankConnections[idx].linkedCardId,
                    let cIdx = cards.firstIndex(where: { $0.id == cardId }) {
+                    cloudEditedBalances.insert(cardId)
                     cards[cIdx].currentBalance = balance
                 }
             }
@@ -2746,7 +2819,10 @@ final class AppDataStore: ObservableObject {
             incomeSources = archive.incomeSources
             debts = archive.debts
             savingsGoals = archive.savingsGoals
-            if let importedCards = archive.cards { cards = importedCards }
+            if let importedCards = archive.cards {
+                cloudEditedBalances.formUnion(importedCards.map(\.id))
+                cards = importedCards
+            }
             if let importedBanks = archive.bankConnections { bankConnections = importedBanks }
             if let importedFamily = archive.familyMembers { familyMembers = importedFamily }
             if let importedSplits = archive.billSplits { billSplits = importedSplits }

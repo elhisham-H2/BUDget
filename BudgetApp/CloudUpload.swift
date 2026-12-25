@@ -5,10 +5,10 @@ import Foundation
 nonisolated struct CloudContents: Equatable, Sendable {
     /// `nil` until the account has a profile. The upload adds it last, so this also means "not finished".
     var currency: String?
-    /// IDs of every record, including deleted ones, so an upload never brings one back.
-    var recordIDs: [CloudKind: Set<String>] = [:]
+    /// Every record, including deleted ones, so an upload never brings one back.
+    var records: [CloudKind: [String: CloudDocument]] = [:]
 
-    var recordCount: Int { recordIDs.values.reduce(0) { $0 + $1.count } }
+    var recordCount: Int { records.values.reduce(0) { $0 + $1.count } }
 }
 
 /// One document to add.
@@ -29,8 +29,8 @@ struct CloudUploadPreview {
     }
 
     func toAdd(_ kind: CloudKind) -> [CloudRecord] {
-        let existing = contents.recordIDs[kind] ?? []
-        return (plan.records[kind] ?? []).filter { !existing.contains($0.id) }
+        let existing = contents.records[kind] ?? [:]
+        return (plan.records[kind] ?? []).filter { existing[$0.id] == nil }
     }
 
     var addCount: Int { CloudKind.allCases.reduce(0) { $0 + toAdd($1).count } }
@@ -38,7 +38,8 @@ struct CloudUploadPreview {
     /// Records in the cloud that didn't come from this profile.
     var otherCloudCount: Int { contents.recordCount - alreadyThereCount }
     var needsProfile: Bool { contents.currency == nil }
-    var isUpToDate: Bool { addCount == 0 && !needsProfile }
+    /// Records here that will change or be removed when syncing starts, because the cloud has another version.
+    var differenceCount: Int { CloudSync.differences(plan, contents.records) }
 
     /// Each batch is saved completely or not at all.
     ///

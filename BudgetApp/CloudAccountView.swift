@@ -5,6 +5,10 @@ struct CloudAccountView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: AppDataStore
     @StateObject private var account: CloudAccount
+    #if canImport(FirebaseFirestore)
+    @ObservedObject private var sync = CloudSyncController.shared
+    #endif
+    @State private var isSigningOut = false
 
     @State private var isCreating = false
     @State private var email = ""
@@ -26,8 +30,10 @@ struct CloudAccountView: View {
                     if let userID = account.userID {
                         signedIn
                         #if canImport(FirebaseFirestore)
-                        if let database = CloudDatabase(profileID: account.profileID, userID: userID) {
-                            CloudUploadView(database: database).id(userID)
+                        if store.cloudLinks[account.profileID] == userID {
+                            if let session = sync.session { CloudSyncStatusView(session: session) }
+                        } else if let database = CloudDatabase(profileID: account.profileID, userID: userID) {
+                            CloudUploadView(database: database, profileID: account.profileID, userID: userID).id(userID)
                         }
                         #endif
                     } else {
@@ -54,14 +60,29 @@ struct CloudAccountView: View {
                 Text(account.email ?? "").environment(\.layoutDirection, .leftToRight)
             }
             Button(role: .destructive) {
-                message = nil
-                do { try account.signOut() } catch { show(error) }
+                if isLinked { isSigningOut = true } else { signOut() }
             } label: {
                 Label(store.l("Sign out of BUDget Cloud"), systemImage: "rectangle.portrait.and.arrow.right")
+            }
+            .alert(store.l("Stop syncing and sign out?"), isPresented: $isSigningOut) {
+                Button(store.l("Sign out"), role: .destructive, action: signOut)
+                Button(store.l("Cancel"), role: .cancel) {}
+            } message: {
+                Text(store.l("Your budget stays on this device and in the cloud. Changes still waiting to sync won't reach the cloud."))
             }
             status
         }
         .listRowBackground(H2Theme.obsidianSurface)
+    }
+
+    private var isLinked: Bool { store.cloudLinks[account.profileID] != nil }
+
+    private func signOut() {
+        message = nil
+        do {
+            try account.signOut()
+            store.onCloudUnlink?(account.profileID)
+        } catch { show(error) }
     }
 
     @ViewBuilder
@@ -139,6 +160,9 @@ struct CloudAccountView: View {
                 try await account.signIn(email: email, password: password)
             }
             password = ""
+            #if canImport(FirebaseFirestore)
+            CloudSyncController.shared.refresh()
+            #endif
         }
     }
 

@@ -142,6 +142,7 @@ struct SettingsAndToolsView: View {
                                     .foregroundStyle(store.activeAccent.inkHighlight)
                                 }
                                 .buttonStyle(.plain)
+                                .disabled(store.isActiveProfileSynced)
                             }
 
                             H2PinnedCurrencyBar(
@@ -149,6 +150,12 @@ struct SettingsAndToolsView: View {
                                 accent: store.activeAccent,
                                 onOpenAllCurrencies: { showingCurrencyPicker = true }
                             )
+                            .disabled(store.isActiveProfileSynced)
+                            if store.isActiveProfileSynced {
+                                Text(store.l("The currency can't change while this budget syncs."))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
 
                             H2CADComparisonStrip(selectedCurrency: selectedCurrency, accent: store.activeAccent) {
                                 statusBanner = "Live CAD FX rates refreshed (1 CAD = \(SupportedCurrency.formattedExchangeRate(from: .cad, to: .usd)) • \(SupportedCurrency.formattedExchangeRate(from: .cad, to: .omr)))."

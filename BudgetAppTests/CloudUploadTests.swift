@@ -37,7 +37,8 @@ struct CloudUploadTests {
             batchesUntilFailure = batchesUntilFailure.map { $0 - 1 }
             for item in batch {
                 if let kind = item.kind {
-                    #expect(saved.recordIDs[kind, default: []].insert(item.record.id).inserted, "Added twice")
+                    #expect(saved.records[kind]?[item.record.id] == nil, "Added twice")
+                    saved.records[kind, default: [:]][item.record.id] = CloudDocument(fields: item.record.fields)
                 } else if case .string(let code)? = item.record.fields["currency"] {
                     saved.currency = code
                 }
@@ -57,7 +58,7 @@ struct CloudUploadTests {
     @Test func onlyAddsWhatIsMissing() {
         let plan = samplePlan()
         let existing = plan.records[.transactions]![0].id
-        let contents = CloudContents(currency: "CAD", recordIDs: [.transactions: [existing, "from-the-web-app"]])
+        let contents = CloudContents(currency: "CAD", records: [.transactions: [existing: CloudDocument(fields: [:]), "from-the-web-app": CloudDocument(fields: [:])]])
         let preview = CloudUploadPreview(plan: plan, contents: contents)
         #expect(preview.addCount == plan.recordCount - 1)
         #expect(preview.alreadyThereCount == 1)
@@ -97,8 +98,8 @@ struct CloudUploadTests {
 
     @Test func everythingShownHasAnArabicTranslation() {
         let texts = CloudKind.allCases.map(\.title) + [CloudUploadProblem.offline, .rejected, .failed].map(\.message) + [
-            "Copy this budget to the cloud", "See what will upload", "Save a backup first", "Upload", "Upload this budget?",
-            "Everything here is already in the cloud.", "On this device only", "Card and ID vault", "Items to add",
+            "Sync this budget", "See what will upload", "Save a backup first", "Upload and sync", "Up to date", "Bring them back",
+            "On this device only", "Card and ID vault", "Items to add",
         ]
         for text in texts { #expect(H2L10n.t(text, language: .arabic) != text, "\(text)") }
     }
@@ -138,7 +139,7 @@ struct CloudUploadServerTests {
 
         let contents = try await cloud.contents()
         #expect(contents.currency == "CAD")
-        for kind in CloudKind.allCases { #expect(contents.recordIDs[kind]?.count == plan.records[kind]?.count, "\(kind)") }
+        for kind in CloudKind.allCases { #expect(contents.records[kind]?.count == plan.records[kind]?.count, "\(kind)") }
 
         // The card shows the same balance as on the phone: no transaction is dated after it.
         let card = try #require(try await root.collection("cards").getDocuments(source: .server).documents.first)

@@ -90,7 +90,8 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
 
     // MARK: - Broadcast Outgoing Packet
 
-    func broadcastPacket(_ packet: H2CrossDeviceSyncPacket) {
+    /// - Parameter iCloudPacket: What other devices get. Profiles that sync with BUDget Cloud are left out.
+    func broadcastPacket(_ packet: H2CrossDeviceSyncPacket, iCloudPacket: H2CrossDeviceSyncPacket) {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         guard let rawData = try? encoder.encode(packet) else { return }
@@ -103,8 +104,9 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
         let compressed = (try? (rawData as NSData).compressed(using: .lzfse) as Data) ?? rawData
         lastOutgoingPayload = compressed
 
-        if isICloudKVSEnabled, compressed.count < 900_000 {
-            NSUbiquitousKeyValueStore.default.set(compressed, forKey: icloudKey)
+        if isICloudKVSEnabled, let raw = try? encoder.encode(iCloudPacket),
+           case let shared = (try? (raw as NSData).compressed(using: .lzfse) as Data) ?? raw, shared.count < 900_000 {
+            NSUbiquitousKeyValueStore.default.set(shared, forKey: icloudKey)
             NSUbiquitousKeyValueStore.default.synchronize()
         }
 
