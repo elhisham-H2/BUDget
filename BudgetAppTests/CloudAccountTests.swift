@@ -22,7 +22,7 @@ struct CloudAccountTests {
 
     @Test func everyMessageHasAnArabicTranslation() {
         let problems: [CloudAccount.Problem] = [.badLogin, .emailUsed, .weakPassword, .offline, .tooManyTries, .failed]
-        for text in problems.map(\.message) + ["Connect to BUDget Cloud", "Sync isn't ready yet. Your budget is still only on this device."] {
+        for text in problems.map(\.message) + ["Connect to BUDget Cloud", "This copies your budget once. Later changes don't sync yet."] {
             #expect(H2L10n.t(text, language: .arabic) != text, "\(text)")
         }
     }

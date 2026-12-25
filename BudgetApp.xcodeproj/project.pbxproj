@@ -12,6 +12,7 @@
 		734EC01730DAEB72008D9815 /* BudgetWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 734EC00530DAEB6F008D9815 /* BudgetWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		734EC05A30DAF2C3008D9815 /* BudgetWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 734EC05930DAF2C3008D9815 /* BudgetWatch Watch App.app */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C10D00013100000000000001 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = C10D00013100000000000002 /* FirebaseAuth */; };
+		C10D00013100000000000004 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = C10D00013100000000000005 /* FirebaseFirestore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -159,6 +160,7 @@
 			isa = PBXFrameworksBuildPhase;
 			files = (
 				C10D00013100000000000001 /* FirebaseAuth in Frameworks */,
+				C10D00013100000000000004 /* FirebaseFirestore in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -300,6 +302,7 @@
 			name = BudgetApp;
 			packageProductDependencies = (
 				C10D00013100000000000002 /* FirebaseAuth */,
+				C10D00013100000000000005 /* FirebaseFirestore */,
 			);
 			productName = BudgetApp;
 			productReference = 73E2858C3090194900E7ADB8 /* BudgetApp.app */;
@@ -1021,6 +1024,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = C10D00013100000000000003 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseAuth;
+		};
+		C10D00013100000000000005 /* FirebaseFirestore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C10D00013100000000000003 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFirestore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

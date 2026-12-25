@@ -23,7 +23,16 @@ struct CloudAccountView: View {
                 H2Theme.obsidianBackdrop(accent: store.activeAccent)
 
                 Form {
-                    if account.isSignedIn { signedIn } else { signInForm }
+                    if let userID = account.userID {
+                        signedIn
+                        #if canImport(FirebaseFirestore)
+                        if let database = CloudDatabase(profileID: account.profileID, userID: userID) {
+                            CloudUploadView(database: database).id(userID)
+                        }
+                        #endif
+                    } else {
+                        signInForm
+                    }
                 }
                 .h2HideScrollBackground()
                 .h2InteractiveKeyboardDismiss()
@@ -51,8 +60,6 @@ struct CloudAccountView: View {
                 Label(store.l("Sign out of BUDget Cloud"), systemImage: "rectangle.portrait.and.arrow.right")
             }
             status
-        } footer: {
-            Text(store.l("Sync isn't ready yet. Your budget is still only on this device."))
         }
         .listRowBackground(H2Theme.obsidianSurface)
     }

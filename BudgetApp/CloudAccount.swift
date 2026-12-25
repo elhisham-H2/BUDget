@@ -28,6 +28,15 @@ nonisolated enum CloudConfiguration {
     }
 
     static var isAvailable: Bool { options != nil }
+
+    /// Each local profile has its own Firebase app, so its sign-in and data stay separate.
+    @MainActor static func app(for profileID: UUID) -> FirebaseApp? {
+        let name = "profile-\(profileID.uuidString.lowercased())"
+        if let app = FirebaseApp.app(name: name) { return app }
+        guard let options else { return nil }
+        FirebaseApp.configure(name: name, options: options)
+        return FirebaseApp.app(name: name)
+    }
 }
 
 /// The BUDget Cloud sign-in for one local profile.
@@ -73,12 +82,14 @@ final class CloudAccount: ObservableObject {
     @Published private(set) var email: String?
     var isSignedIn: Bool { userID != nil }
 
+    let profileID: UUID
     private let auth: Auth
     private var listener: AuthStateDidChangeListenerHandle?
 
     /// Returns `nil` when this build isn't set up for the cloud.
     init?(profileID: UUID) {
         guard let auth = Self.auth(for: profileID) else { return nil }
+        self.profileID = profileID
         self.auth = auth
         update(auth.currentUser)
         listener = auth.addStateDidChangeListener { [weak self] _, user in
@@ -134,13 +145,9 @@ final class CloudAccount: ObservableObject {
     }
 
     private static func auth(for profileID: UUID) -> Auth? {
-        let name = "profile-\(profileID.uuidString.lowercased())"
-        if let app = FirebaseApp.app(name: name) { return Auth.auth(app: app) }
-        guard let options = CloudConfiguration.options else { return nil }
-        FirebaseApp.configure(name: name, options: options)
-        guard let app = FirebaseApp.app(name: name) else { return nil }
+        guard let app = CloudConfiguration.app(for: profileID) else { return nil }
         let auth = Auth.auth(app: app)
-        if CloudConfiguration.usesLocalTestServer { auth.useEmulator(withHost: "127.0.0.1", port: 9099) }
+        if CloudConfiguration.usesLocalTestServer, auth.currentUser == nil { auth.useEmulator(withHost: "127.0.0.1", port: 9099) }
         return auth
     }
 }

@@ -730,7 +730,7 @@ final class AppDataStore: ObservableObject {
         )
     }
 
-    private func currentBundleSnapshot() -> AccountLedgerBundle? {
+    func currentBundleSnapshot() -> AccountLedgerBundle? {
         guard let activeProfileId else { return nil }
         return AccountLedgerBundle(
             accountId: activeProfileId,
