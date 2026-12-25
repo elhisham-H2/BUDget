@@ -413,11 +413,19 @@ enum H2SecurityPreferences {
 /// so the App Switcher snapshot never contains balances, cards or IDs.
 @MainActor
 final class PrivacyShieldController {
+    /// Who asked for the shield. It stays up until every requester releases it.
+    enum Reason: Hashable {
+        case app
+        case vault
+    }
+
     static let shared = PrivacyShieldController()
     private var window: UIWindow?
+    private var reasons: Set<Reason> = []
 
-    func setVisible(_ visible: Bool) {
-        if visible {
+    func setVisible(_ visible: Bool, reason: Reason = .app) {
+        if visible { reasons.insert(reason) } else { reasons.remove(reason) }
+        if !reasons.isEmpty {
             guard window == nil,
                   let scene = UIApplication.shared.connectedScenes
                     .compactMap({ $0 as? UIWindowScene })
@@ -438,8 +446,13 @@ final class PrivacyShieldController {
 #else
 @MainActor
 final class PrivacyShieldController {
+    enum Reason: Hashable {
+        case app
+        case vault
+    }
+
     static let shared = PrivacyShieldController()
-    func setVisible(_ visible: Bool) {}
+    func setVisible(_ visible: Bool, reason: Reason = .app) {}
 }
 #endif
 

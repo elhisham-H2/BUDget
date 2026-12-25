@@ -76,13 +76,32 @@ struct CardVaultView: View {
             .sheet(item: $viewingItem) { item in
                 VaultItemDetailView(itemId: item.id) { toEdit in
                     viewingItem = nil
-                    editingItem = toEdit
+                    // Presenting a second sheet while the first is still dismissing gets dropped by SwiftUI.
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(450))
+                        editingItem = toEdit
+                    }
                 }
                 .environmentObject(store)
             }
             .onChange(of: scenePhase) { _, phase in
-                // Never leave IDs decrypted in the app switcher.
-                if phase != .active { vault.lock() }
+                switch phase {
+                case .active:
+                    PrivacyShieldController.shared.setVisible(false, reason: .vault)
+                case .inactive:
+                    // Camera, permission pop-ups, Face ID and Control Center make the app inactive briefly.
+                    // Don't lock for those — just cover the vault in case this is the App Switcher.
+                    if vault.isUnlocked || editingItem != nil {
+                        PrivacyShieldController.shared.setVisible(true, reason: .vault)
+                    }
+                case .background:
+                    if vault.isUnlocked || editingItem != nil {
+                        PrivacyShieldController.shared.setVisible(true, reason: .vault)
+                    }
+                    vault.lock()
+                @unknown default:
+                    break
+                }
             }
             .task {
                 if !vault.isUnlocked { await unlock() }
@@ -327,6 +346,7 @@ struct VaultItemDetailView: View {
     @State private var revealNumber = false
     @State private var copiedField: String?
     @State private var showingDeleteConfirm = false
+    @State private var actionError: String?
     #if canImport(UIKit) && os(iOS)
     @State private var previousBrightness: CGFloat?
     #endif
@@ -376,7 +396,11 @@ struct VaultItemDetailView: View {
                             Button {
                                 var copy = item
                                 copy.isFavorite.toggle()
-                                vault.upsert(copy)
+                                do {
+                                    try vault.upsert(copy)
+                                } catch {
+                                    actionError = error.localizedDescription
+                                }
                             } label: { Label(item.isFavorite ? "Unfavourite" : "Favourite", systemImage: "star") }
                             Button(role: .destructive) { showingDeleteConfirm = true } label: { Label("Delete", systemImage: "trash") }
                         } label: { Image(systemName: "ellipsis.circle") }
@@ -385,11 +409,23 @@ struct VaultItemDetailView: View {
             }
             .confirmationDialog("Delete this card?", isPresented: $showingDeleteConfirm, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
-                    vault.delete(id: itemId)
-                    dismiss()
+                    do {
+                        try vault.delete(id: itemId)
+                        dismiss()
+                    } catch {
+                        actionError = error.localizedDescription
+                    }
                 }
             } message: {
                 Text("It's removed from this iPhone permanently.")
+            }
+            .alert("Vault Error", isPresented: Binding(
+                get: { actionError != nil },
+                set: { if !$0 { actionError = nil } }
+            )) {
+                Button("OK", role: .cancel) { actionError = nil }
+            } message: {
+                Text(actionError ?? "")
             }
             #if canImport(UIKit) && os(iOS)
             .onAppear {
@@ -502,6 +538,10 @@ struct VaultItemEditor: View {
     @State private var scanMessage: String?
     @State private var cameraTarget: CameraTarget?
     @State private var showingLiveScanner = false
+    @State private var isSaving = false
+    @State private var saveError: String?
+    /// Captured up front so the title doesn't flip to "New Card" if the vault locks mid-edit.
+    private let isExistingItem: Bool
 
     enum CameraTarget: String, Identifiable { case front, back; var id: String { rawValue } }
 
@@ -509,11 +549,16 @@ struct VaultItemEditor: View {
         _item = State(initialValue: item)
         _hasIssueDate = State(initialValue: item.issueDate != nil)
         _hasExpiry = State(initialValue: item.expiryDate != nil)
+        isExistingItem = SecureVaultStore.shared.items.contains(where: { $0.id == item.id })
     }
 
     var body: some View {
         NavigationStack {
             Form {
+                if !vault.isUnlocked {
+                    lockedBanner
+                }
+
                 Section {
                     VaultCardFace(item: item, compact: true)
                         .listRowInsets(EdgeInsets())
@@ -640,22 +685,29 @@ struct VaultItemEditor: View {
             }
             .h2HideScrollBackground()
             .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
-            .navigationTitle(vault.items.contains(where: { $0.id == item.id }) ? "Edit Card" : "New Card")
+            .navigationTitle(isExistingItem ? "Edit Card" : "New Card")
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        if !hasIssueDate { item.issueDate = nil }
-                        if !hasExpiry { item.expiryDate = nil }
-                        if item.title.trimmingCharacters(in: .whitespaces).isEmpty { item.title = item.kind.rawValue }
-                        vault.upsert(item)
-                        Task { await NearbyCardService.shared.refresh() }
-                        dismiss()
+                    Button(vault.isUnlocked ? "Save" : "Unlock & Save") {
+                        Task { await save() }
                     }
                     .fontWeight(.bold)
-                    .disabled(!vault.isUnlocked)
+                    .disabled(isSaving)
                 }
+            }
+            .onChange(of: item) { _, _ in
+                // Editing counts as activity so the 5-minute auto-lock doesn't fire mid-form.
+                vault.noteActivity()
+            }
+            .alert("Couldn't Save", isPresented: Binding(
+                get: { saveError != nil },
+                set: { if !$0 { saveError = nil } }
+            )) {
+                Button("OK", role: .cancel) { saveError = nil }
+            } message: {
+                Text(saveError ?? "")
             }
             .onChange(of: frontPick) { _, pick in Task { await load(pick, isFront: true) } }
             .onChange(of: backPick) { _, pick in Task { await load(pick, isFront: false) } }
@@ -680,6 +732,54 @@ struct VaultItemEditor: View {
             #endif
         }
         .preferredColorScheme(store.preferredColorScheme)
+    }
+
+    private var lockedBanner: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Vault locked", systemImage: "lock.fill")
+                    .font(.system(.headline, design: .rounded, weight: .bold))
+                Text("Your changes are kept on this screen only and haven't been saved. Unlock to save them.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button {
+                    Task { _ = await vault.unlock() }
+                } label: {
+                    Label("Unlock with \(NotificationAndSecurityService.biometryDisplayName())", systemImage: "lock.open.fill")
+                        .font(.subheadline.weight(.bold))
+                }
+                .buttonStyle(.borderless)
+                .disabled(isSaving)
+            }
+        }
+        .listRowBackground(Color.orange.opacity(0.18))
+    }
+
+    private func save() async {
+        guard !isSaving else { return }
+        isSaving = true
+        defer { isSaving = false }
+
+        // The draft stays in memory if the vault locked while editing; unlock first, then save it.
+        if !vault.isUnlocked {
+            guard await vault.unlock() else {
+                saveError = "The vault is still locked, so nothing was saved. Your changes are still here — try again."
+                return
+            }
+        }
+
+        var toSave = item
+        if !hasIssueDate { toSave.issueDate = nil }
+        if !hasExpiry { toSave.expiryDate = nil }
+        if toSave.title.trimmingCharacters(in: .whitespaces).isEmpty { toSave.title = toSave.kind.rawValue }
+
+        do {
+            try vault.upsert(toSave)
+            Task { await NearbyCardService.shared.refresh() }
+            dismiss()
+        } catch {
+            saveError = error.localizedDescription
+        }
     }
 
     private func photoRow(title: String, data: Data?, pick: Binding<PhotosPickerItem?>, target: CameraTarget, remove: @escaping () -> Void) -> some View {

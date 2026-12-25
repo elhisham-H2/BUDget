@@ -173,6 +173,23 @@ enum VaultPlacePresets {
 
 // MARK: - Encrypted Vault Store
 
+enum VaultError: LocalizedError {
+    case locked
+    case encryptionFailed
+    case writeFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .locked:
+            return "The vault is locked. Unlock it to save — your changes are still on this screen."
+        case .encryptionFailed:
+            return "Couldn't encrypt the vault. Nothing was saved."
+        case .writeFailed(let reason):
+            return "Couldn't save the vault: \(reason)"
+        }
+    }
+}
+
 @MainActor
 final class SecureVaultStore: ObservableObject {
     static let shared = SecureVaultStore()
@@ -215,7 +232,13 @@ final class SecureVaultStore: ObservableObject {
         autoLockTask?.cancel()
     }
 
-    /// Re-locks after 5 minutes of the vault being open.
+    /// Call while you're actively using the vault (e.g. editing) so the idle timer restarts.
+    func noteActivity() {
+        guard isUnlocked else { return }
+        scheduleAutoLock()
+    }
+
+    /// Re-locks after 5 minutes without vault activity.
     private func scheduleAutoLock() {
         autoLockTask?.cancel()
         autoLockTask = Task { [weak self] in
@@ -227,8 +250,10 @@ final class SecureVaultStore: ObservableObject {
 
     // MARK: CRUD
 
-    func upsert(_ item: VaultItem) {
-        guard isUnlocked else { return }
+    /// Adds or updates an item and writes the encrypted vault. Throws (and leaves the vault unchanged) on failure.
+    func upsert(_ item: VaultItem) throws {
+        guard isUnlocked else { throw VaultError.locked }
+        let previous = items
         var copy = item
         copy.updatedAt = Date()
         if let idx = items.firstIndex(where: { $0.id == item.id }) {
@@ -236,14 +261,25 @@ final class SecureVaultStore: ObservableObject {
         } else {
             items.insert(copy, at: 0)
         }
-        save()
+        do {
+            try save()
+        } catch {
+            items = previous
+            throw error
+        }
         scheduleAutoLock()
     }
 
-    func delete(id: UUID) {
-        guard isUnlocked else { return }
+    func delete(id: UUID) throws {
+        guard isUnlocked else { throw VaultError.locked }
+        let previous = items
         items.removeAll { $0.id == id }
-        save()
+        do {
+            try save()
+        } catch {
+            items = previous
+            throw error
+        }
     }
 
     /// Place-linked items readable without unlocking (titles + keywords only), used for nearby suggestions.
@@ -274,12 +310,14 @@ final class SecureVaultStore: ObservableObject {
         return try decoder.decode([VaultItem].self, from: plain)
     }
 
-    private func save() {
+    private func save() throws {
         do {
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
             let plain = try encoder.encode(items)
-            guard let sealed = try AES.GCM.seal(plain, using: try vaultKey()).combined else { return }
+            guard let sealed = try AES.GCM.seal(plain, using: try vaultKey()).combined else {
+                throw VaultError.encryptionFailed
+            }
             let dir = vaultURL.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             #if os(iOS) || os(visionOS)
@@ -293,8 +331,13 @@ final class SecureVaultStore: ObservableObject {
             values.isExcludedFromBackup = true
             try? url.setResourceValues(values)
             lastError = nil
+        } catch let error as VaultError {
+            lastError = error.localizedDescription
+            throw error
         } catch {
-            lastError = "Couldn't save the vault: \(error.localizedDescription)"
+            let wrapped = VaultError.writeFailed(error.localizedDescription)
+            lastError = wrapped.localizedDescription
+            throw wrapped
         }
     }
 
