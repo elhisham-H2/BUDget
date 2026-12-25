@@ -25,6 +25,7 @@ struct SettingsAndToolsView: View {
     @State private var showingCurrencyPicker = false
     @State private var hasLoadedProfile = false
     @State private var showingPowerTools = false
+    @State private var showingCloudAccount = false
 
     var body: some View {
         NavigationStack {
@@ -197,6 +198,29 @@ struct SettingsAndToolsView: View {
                         }
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
+
+                    if CloudConfiguration.isAvailable {
+                        Section {
+                            Button {
+                                showingCloudAccount = true
+                            } label: {
+                                Label(store.l("Connect to BUDget Cloud"), systemImage: "cloud.fill")
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                            }
+                            .sheet(isPresented: $showingCloudAccount) {
+                                if let id = store.activeProfile?.id, let account = CloudAccount(profileID: id) {
+                                    CloudAccountView(account: account)
+                                        .environmentObject(store)
+                                        .preferredColorScheme(store.preferredColorScheme)
+                                        .environment(\.locale, store.activeAppLocale)
+                                        .environment(\.layoutDirection, store.activeLayoutDirection)
+                                }
+                            }
+                        } footer: {
+                            Text(store.l("Optional. Your profile keeps working on this device without it."))
+                        }
+                        .listRowBackground(H2Theme.obsidianSurface)
+                    }
 
                     // MARK: - Alerts, Location & Live Pulse
                     Section("Alerts, GPS & Live Pulse") {

@@ -215,7 +215,30 @@ enum H2L10n {
         "Auto-Tag GPS on Purchases": "تحديد الموقع تلقائياً للمشتريات",
         "Bill Due Reminders": "تذكير بمواعيد الفواتير",
         "On-Device SQLite Storage • Widgets & Live Activities": "تخزين SQLite على الجهاز • الويدجت والأنشطة الحية",
-        "Local Storage & Widgets": "التخزين المحلي والويدجت"
+        "Local Storage & Widgets": "التخزين المحلي والويدجت",
+
+        // BUDget Cloud (same wording as the web app)
+        "BUDget Cloud": "سحابة BUDget",
+        "Connect to BUDget Cloud": "الاتصال بسحابة BUDget",
+        "Optional. Your profile keeps working on this device without it.": "اختياري. يستمر ملفك في العمل على هذا الجهاز بدونها.",
+        "Signed in as": "تم تسجيل الدخول باسم",
+        "Sign out of BUDget Cloud": "تسجيل الخروج من سحابة BUDget",
+        "Sync isn't ready yet. Your budget is still only on this device.": "المزامنة غير جاهزة بعد. لا تزال ميزانيتك على هذا الجهاز فقط.",
+        "Use the same account as the BUDget web app. It's separate from this profile's password.": "استخدم حساب تطبيق BUDget على الويب نفسه. وهو منفصل عن كلمة مرور هذا الملف.",
+        "Email": "البريد الإلكتروني",
+        "Password": "كلمة المرور",
+        "Sign in": "تسجيل الدخول",
+        "Create account": "إنشاء حساب",
+        "I already have an account": "لدي حساب بالفعل",
+        "Create a new account": "إنشاء حساب جديد",
+        "Forgot password?": "نسيت كلمة المرور؟",
+        "If that email has an account, a reset link is on its way.": "إذا كان لهذا البريد حساب، فسيصلك رابط لإعادة التعيين.",
+        "That email or password isn't right.": "البريد أو كلمة المرور غير صحيحة.",
+        "That email already has an account. Sign in instead.": "لهذا البريد حساب بالفعل. سجّل الدخول.",
+        "Use at least 10 characters.": "استخدم 10 أحرف على الأقل.",
+        "No connection. Check your internet and try again.": "لا يوجد اتصال. تحقق من الإنترنت وحاول مجدداً.",
+        "Too many tries. Wait a few minutes.": "محاولات كثيرة. انتظر بضع دقائق.",
+        "Something went wrong. Try again.": "حدث خطأ. حاول مجدداً."
     ]
 }
 

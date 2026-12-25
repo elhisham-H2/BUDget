@@ -1162,6 +1162,7 @@ final class AppDataStore: ObservableObject {
         }
         let wasActive = (activeProfileId == id)
         markAccountDeleted(id)
+        CloudAccount.forget(profileID: id)
         profiles.removeAll { $0.id == id }
         database.deleteProfile(id: id)
         if let fallback = profiles.first {

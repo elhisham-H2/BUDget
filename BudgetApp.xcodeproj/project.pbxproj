@@ -11,6 +11,7 @@
 		734EC00A30DAEB6F008D9815 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 734EC00930DAEB6F008D9815 /* SwiftUI.framework */; };
 		734EC01730DAEB72008D9815 /* BudgetWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 734EC00530DAEB6F008D9815 /* BudgetWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		734EC05A30DAF2C3008D9815 /* BudgetWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 734EC05930DAF2C3008D9815 /* BudgetWatch Watch App.app */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C10D00013100000000000001 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = C10D00013100000000000002 /* FirebaseAuth */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -157,6 +158,7 @@
 		73E285893090194900E7ADB8 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				C10D00013100000000000001 /* FirebaseAuth in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -296,6 +298,9 @@
 				73E2858E3090194900E7ADB8 /* BudgetApp */,
 			);
 			name = BudgetApp;
+			packageProductDependencies = (
+				C10D00013100000000000002 /* FirebaseAuth */,
+			);
 			productName = BudgetApp;
 			productReference = 73E2858C3090194900E7ADB8 /* BudgetApp.app */;
 			productType = "com.apple.product-type.application";
@@ -337,6 +342,9 @@
 			);
 			mainGroup = 73E285833090194900E7ADB8;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				C10D00013100000000000003 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 73E2858D3090194900E7ADB8 /* Products */;
 			projectDirPath = "";
@@ -996,6 +1004,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		C10D00013100000000000003 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 13.3.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		C10D00013100000000000002 /* FirebaseAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C10D00013100000000000003 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAuth;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 73E285843090194900E7ADB8 /* Project object */;
 	validationLevel = 1;
