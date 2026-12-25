@@ -10,7 +10,7 @@
 		734EC00830DAEB6F008D9815 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 734EC00730DAEB6F008D9815 /* WidgetKit.framework */; };
 		734EC00A30DAEB6F008D9815 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 734EC00930DAEB6F008D9815 /* SwiftUI.framework */; };
 		734EC01730DAEB72008D9815 /* BudgetWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 734EC00530DAEB6F008D9815 /* BudgetWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		734EC05A30DAF2C3008D9815 /* BudgetWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 734EC05930DAF2C3008D9815 /* BudgetWatch Watch App.app */; platformFilters = (ios, ); settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		734EC05A30DAF2C3008D9815 /* BudgetWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 734EC05930DAF2C3008D9815 /* BudgetWatch Watch App.app */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -420,9 +420,7 @@
 		};
 		734EC05C30DAF2C3008D9815 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			platformFilters = (
-				ios,
-			);
+			platformFilter = ios;
 			target = 734EC05830DAF2C3008D9815 /* BudgetWatch Watch App */;
 			targetProxy = 734EC05B30DAF2C3008D9815 /* PBXContainerItemProxy */;
 		};
