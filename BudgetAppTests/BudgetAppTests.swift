@@ -1090,12 +1090,12 @@ struct BudgetAppCoreTests {
         #expect(freshStore.monthlyBills.count == sourceStore.monthlyBills.count)
     }
 
-    @Test func ownerAccountsSeedPersistAcrossLaunchesAndPurgeFakeProfiles() throws {
+    @Test func ownerAccountsSeedPersistAcrossLaunchesAndKeepOtherProfiles() throws {
         let (db, defaults, suiteName) = makeTestSuite()
         defer { cleanupTestSuite(suiteName) }
 
-        // Simulate legacy/fake profiles alongside a pre-existing incomplete h2 account with custom data
-        let fakeBlueprint = UserAccountProfile(
+        // Other profiles, including ones the app used to delete by name, alongside a pre-existing incomplete h2 account with custom data
+        let legacyProfile = UserAccountProfile(
             username: "hisham",
             displayName: "Hisham Hisham",
             email: "hisham@h2finance.ca",
@@ -1103,7 +1103,7 @@ struct BudgetAppCoreTests {
             role: .owner,
             isSeededWithBlueprint: true
         )
-        let fakeSarah = UserAccountProfile(
+        let sarah = UserAccountProfile(
             username: "sarah",
             displayName: "Sarah",
             email: "sarah@example.com",
@@ -1127,8 +1127,8 @@ struct BudgetAppCoreTests {
             transactions: [customTx]
         )
 
-        db.saveProfile(fakeBlueprint)
-        db.saveProfile(fakeSarah)
+        db.saveProfile(legacyProfile)
+        db.saveProfile(sarah)
         db.saveProfile(existingH2)
         db.saveBundle(existingH2Bundle)
 
@@ -1140,9 +1140,9 @@ struct BudgetAppCoreTests {
             ownerSeedPassword: "test-owner-password"
         )
 
-        // Only h2 (personal), h2e (family), and h2b (business) remain
-        #expect(store.profiles.map(\.username) == ["h2", "h2e", "h2b"])
-        #expect(db.fetchProfiles().count == 3)
+        // The owner accounts come first, and nobody else's profile is removed
+        #expect(store.profiles.map(\.username) == ["h2", "h2e", "h2b", "hisham", "sarah"])
+        #expect(db.fetchProfiles().count == 5)
 
         let h2 = try #require(store.matchingProfile(forUsernameOrEmail: "h2"))
         let h2e = try #require(store.matchingProfile(forUsernameOrEmail: "h2e"))
@@ -1168,7 +1168,7 @@ struct BudgetAppCoreTests {
         #expect(store.transactions.map(\.title) == ["Latte"])
         #expect(store.canDeleteActiveProfile == false)
         store.deleteAccount(id: h2.id)
-        #expect(store.profiles.count == 3)
+        #expect(store.profiles.count == 5)
 
         #expect(store.signIn(usernameOrEmail: "@h2e", password: " test-owner-password ") == true)
         #expect(store.workspaceMode == .family)
@@ -1176,7 +1176,7 @@ struct BudgetAppCoreTests {
         #expect(store.signIn(usernameOrEmail: "h2b", password: "test-owner-password") == true)
         #expect(store.workspaceMode == .business)
 
-        // Relaunching against the same SQLite database keeps all 3 accounts and credentials intact
+        // Relaunching against the same SQLite database keeps every account and its credentials intact
         let relaunched = AppDataStore(
             database: db,
             defaults: defaults,
@@ -1184,7 +1184,7 @@ struct BudgetAppCoreTests {
             seedDefaultOwnerAccounts: true,
             ownerSeedPassword: "test-owner-password"
         )
-        #expect(relaunched.profiles.map(\.username) == ["h2", "h2e", "h2b"])
+        #expect(relaunched.profiles.map(\.username) == ["h2", "h2e", "h2b", "hisham", "sarah"])
         #expect(relaunched.signIn(usernameOrEmail: "h2", password: "test-owner-password") == true)
         #expect(relaunched.transactions.map(\.title) == ["Latte"])
         #expect(relaunched.signIn(usernameOrEmail: "h2e", password: "test-owner-password") == true)
