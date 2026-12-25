@@ -237,7 +237,7 @@ struct PowerToolsTests {
         store.businessInvoices = [BusinessInvoice(invoiceNumber: "INV-1", clientName: "Client", projectTitle: "P", subtotalAmount: 100, taxRatePercent: 5)]
         store.addTransaction(AppTransaction(title: "Existing", amount: 5, type: .expense, categoryId: cat.id))
 
-        let watchTx = AppTransaction(title: "Watch Coffee", amount: 4.5, type: .expense, categoryId: cat.id)
+        let watchTx = AppTransaction(title: "Watch Coffee", amount: 4.5, type: .expense, categoryId: cat.id, tags: [AppDataStore.watchOriginTag])
         let watchBundle = AccountLedgerBundle(accountId: accountId, categories: store.categories, transactions: [watchTx], updatedAt: Date().addingTimeInterval(60))
         let packet = H2CrossDeviceSyncPacket(profiles: store.profiles, bundles: [watchBundle], activeAccountId: accountId, lastSyncedAt: Date(), sourceDeviceName: "Apple Watch")
 

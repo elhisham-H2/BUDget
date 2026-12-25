@@ -45,7 +45,7 @@ struct ContentView: View {
                     .font(.system(.headline, design: .rounded, weight: .heavy))
                     .foregroundStyle(.white)
 
-                Text("Set up BUDget on your iPhone")
+                Text("Open BUDget on your iPhone")
                     .font(.system(.caption, design: .rounded, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

@@ -1301,6 +1301,12 @@ final class AppDataStore: ObservableObject {
         CrossDeviceSyncService.shared.onReceiveRemotePacket = { [weak self] packet in
             self?.mergeRemoteSyncPacket(packet)
         }
+        CrossDeviceSyncService.shared.onWatchNeedsSnapshot = { [weak self] in
+            self?.broadcastCrossDeviceSync()
+        }
+        CrossDeviceSyncService.shared.onReceiveCompanionTransactions = { [weak self] transactions, accountId in
+            self?.importCompanionTransactions(transactions, accountId: accountId)
+        }
     }
 
     func buildSyncPacket() -> H2CrossDeviceSyncPacket {
@@ -1428,6 +1434,10 @@ final class AppDataStore: ObservableObject {
 
     private let importedCompanionTxIdsKey = "h2_companion_imported_tx_ids_v1"
 
+    /// Tag the Watch puts on expenses it creates. Only these are imported from Watch snapshots, so an
+    /// older snapshot can never bring back a transaction you deleted on the iPhone.
+    static let watchOriginTag = "watch"
+
     /// IDs of companion-created transactions already imported, so a transaction deleted on the
     /// iPhone is never resurrected by an older Watch snapshot.
     private var importedCompanionTransactionIDs: Set<UUID> {
@@ -1458,7 +1468,10 @@ final class AppDataStore: ObservableObject {
             guard var local = isActive ? currentBundleSnapshot() : database.fetchBundle(for: remote.accountId) else { continue }
 
             let localIds = Set(local.transactions.map(\.id))
-            let newTransactions = remote.transactions.filter { !localIds.contains($0.id) && !seen.contains($0.id) }
+            let candidates = packet.sourceDeviceName == "Apple Watch"
+                ? remote.transactions.filter { $0.tags.contains(Self.watchOriginTag) }
+                : remote.transactions
+            let newTransactions = candidates.filter { !localIds.contains($0.id) && !seen.contains($0.id) }
             let remoteIsNewer = remote.updatedAt > local.updatedAt
             var paidOverrides: [UUID: Bool] = [:]
             if remoteIsNewer {
@@ -1504,6 +1517,45 @@ final class AppDataStore: ObservableObject {
             syncExternalSurfaces()
             broadcastCrossDeviceSync()
         }
+    }
+
+    /// Imports expenses queued from the Watch (transferUserInfo). Each ID is imported at most once,
+    /// even if the same expense also arrives inside a Watch snapshot.
+    func importCompanionTransactions(_ incoming: [AppTransaction], accountId: UUID) {
+        guard !deletedAccountIDs.contains(accountId),
+              let profile = profiles.first(where: { $0.id == accountId }) else { return }
+        if seedDefaultOwnerAccounts && !CrossDeviceSyncService.isSyncableOwner(profile.username) { return }
+
+        let isActive = accountId == activeProfileId
+        guard var local = isActive ? currentBundleSnapshot() : database.fetchBundle(for: accountId) else { return }
+
+        var seen = importedCompanionTransactionIDs
+        let localIds = Set(local.transactions.map(\.id))
+        var fresh: [AppTransaction] = []
+        for tx in incoming where !localIds.contains(tx.id) && !seen.contains(tx.id) {
+            seen.insert(tx.id)
+            fresh.append(tx)
+        }
+        guard !fresh.isEmpty else { return }
+        importedCompanionTransactionIDs = seen
+
+        if isActive {
+            for tx in fresh.sorted(by: { $0.date < $1.date }) {
+                addTransaction(tx)
+            }
+        } else {
+            for tx in fresh.sorted(by: { $0.date < $1.date }) {
+                local.transactions.insert(tx, at: 0)
+                Self.applyCardBalanceDelta(for: tx, multiplier: 1.0, cards: &local.cards)
+            }
+            local.updatedAt = Date()
+            database.saveBundle(local)
+        }
+
+        CrossDeviceSyncService.shared.lastSyncDate = Date()
+        syncExternalSurfaces()
+        // Echo the updated ledger back so the Watch can confirm the expense arrived.
+        broadcastCrossDeviceSync()
     }
 
     // MARK: - Plan Aggregations

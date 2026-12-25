@@ -43,6 +43,20 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
 
     var onReceiveRemotePacket: ((H2CrossDeviceSyncPacket) -> Void)?
 
+    /// Keys shared with the Watch app for queued (transferUserInfo) expense delivery.
+    nonisolated static let watchTransactionKey = "watchTransaction"
+    nonisolated static let watchAccountIdKey = "accountId"
+    nonisolated static let watchSnapshotRequestKey = "requestSnapshot"
+
+    /// Expenses logged on the Watch. Buffered until the store is ready so a queued delivery is never dropped.
+    var onReceiveCompanionTransactions: (([AppTransaction], UUID) -> Void)? {
+        didSet { flushPendingCompanionTransactions() }
+    }
+    private var pendingCompanionTransactions: [(transactions: [AppTransaction], accountId: UUID)] = []
+
+    /// Asked to rebuild and send a fresh snapshot (e.g. the Watch app was just installed or has no data).
+    var onWatchNeedsSnapshot: (() -> Void)?
+
     private var listener: NWListener?
     private var browser: NWBrowser?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
@@ -97,13 +111,7 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
         // 3. WatchConnectivity
         #if canImport(WatchConnectivity) && (os(iOS) || os(watchOS))
         if isWatchConnectivityEnabled && WCSession.isSupported() {
-            let session = WCSession.default
-            if session.activationState == .activated {
-                try? session.updateApplicationContext(["syncPacket": compressed])
-                if session.isReachable {
-                    session.sendMessageData(compressed, replyHandler: nil, errorHandler: nil)
-                }
-            }
+            sendSnapshotToWatch(compressed, session: WCSession.default)
         }
         #endif
 
@@ -279,6 +287,54 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
 
     // MARK: - WatchConnectivity
 
+    private func flushPendingCompanionTransactions() {
+        guard let handler = onReceiveCompanionTransactions, !pendingCompanionTransactions.isEmpty else { return }
+        let queued = pendingCompanionTransactions
+        pendingCompanionTransactions.removeAll()
+        for item in queued {
+            handler(item.transactions, item.accountId)
+        }
+    }
+
+    fileprivate func receiveCompanionTransactions(_ transactions: [AppTransaction], accountId: UUID) {
+        lastSyncDate = Date()
+        if let handler = onReceiveCompanionTransactions {
+            handler(transactions, accountId)
+        } else {
+            pendingCompanionTransactions.append((transactions, accountId))
+        }
+    }
+
+    #if canImport(WatchConnectivity) && (os(iOS) || os(watchOS))
+    /// Sends the latest snapshot to the Watch. Application context keeps only the newest copy; if it's
+    /// too large for a context, the snapshot goes as a file transfer instead.
+    fileprivate func sendSnapshotToWatch(_ compressed: Data, session: WCSession) {
+        guard session.activationState == .activated else { return }
+        #if os(iOS)
+        guard session.isPaired, session.isWatchAppInstalled else { return }
+        #endif
+        do {
+            try session.updateApplicationContext(["syncPacket": compressed])
+        } catch {
+            // Only the newest snapshot matters, so drop any older file still waiting to go.
+            session.outstandingFileTransfers.forEach { $0.cancel() }
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("watch-sync-\(UUID().uuidString).h2sync")
+            if (try? compressed.write(to: url, options: .atomic)) != nil {
+                session.transferFile(url, metadata: ["kind": "syncPacket"])
+            }
+        }
+    }
+
+    fileprivate func watchSessionBecameAvailable(_ session: WCSession) {
+        if let payload = lastOutgoingPayload {
+            sendSnapshotToWatch(payload, session: session)
+        } else {
+            onWatchNeedsSnapshot?()
+        }
+    }
+    #endif
+
     private func setupWatchConnectivity() {
         #if canImport(WatchConnectivity) && (os(iOS) || os(watchOS))
         guard WCSession.isSupported() else { return }
@@ -301,8 +357,8 @@ extension CrossDeviceSyncService: WCSessionDelegate {
             self.isWatchPaired = paired
             self.updateStatusSummary()
             // Hand the freshest owner snapshot to the Watch as soon as the session is live.
-            if activationState == .activated, let payload = self.lastOutgoingPayload {
-                try? session.updateApplicationContext(["syncPacket": payload])
+            if activationState == .activated {
+                self.watchSessionBecameAvailable(session)
             }
         }
     }
@@ -312,7 +368,41 @@ extension CrossDeviceSyncService: WCSessionDelegate {
     nonisolated func sessionDidDeactivate(_ session: WCSession) {
         session.activate()
     }
+
+    /// Fires when the Watch app is installed (or the paired watch changes) — send it data right away.
+    nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
+        let paired = session.isPaired
+        let installed = session.isWatchAppInstalled
+        Task { @MainActor in
+            self.isWatchPaired = paired
+            self.updateStatusSummary()
+            if installed {
+                self.watchSessionBecameAvailable(session)
+            }
+        }
+    }
     #endif
+
+    /// Queued, guaranteed delivery of an expense logged on the Watch.
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        guard let data = userInfo[CrossDeviceSyncService.watchTransactionKey] as? Data,
+              let rawAccountId = userInfo[CrossDeviceSyncService.watchAccountIdKey] as? String,
+              let accountId = UUID(uuidString: rawAccountId) else { return }
+        Task { @MainActor in
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            guard let transaction = try? decoder.decode(AppTransaction.self, from: data) else { return }
+            self.receiveCompanionTransactions([transaction], accountId: accountId)
+        }
+    }
+
+    /// The Watch asks for a snapshot when it has no data yet.
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        guard message[CrossDeviceSyncService.watchSnapshotRequestKey] as? Bool == true else { return }
+        Task { @MainActor in
+            self.watchSessionBecameAvailable(session)
+        }
+    }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         guard let data = applicationContext["syncPacket"] as? Data else { return }

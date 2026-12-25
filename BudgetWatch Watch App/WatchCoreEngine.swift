@@ -55,6 +55,19 @@ enum WatchSharedConstants {
     static let appGroupID = "group.ca.sheridancollege.BudgetApp"
     static let icloudKey = "h2_icloud_sync_packet_v1"
     static let appGroupPacketKey = "h2_shared_sync_packet_v1"
+    // Must match CrossDeviceSyncService on the iPhone.
+    static let watchTransactionKey = "watchTransaction"
+    static let watchAccountIdKey = "accountId"
+    static let watchSnapshotRequestKey = "requestSnapshot"
+    /// The iPhone imports only Watch transactions carrying this tag.
+    static let watchOriginTag = "watch"
+    static let outboxDefaultsKey = "h2_watch_outbox_v1"
+}
+
+/// An expense logged on the Watch that the iPhone hasn't confirmed yet.
+struct WatchOutboxItem: Codable, Sendable {
+    var accountId: UUID
+    var transaction: AppTransaction
 }
 
 // MARK: - Wire-Compatible Models (Identical Schema to iPhone/iPad/Mac)
@@ -469,10 +482,13 @@ final class WatchFinanceStore: NSObject, ObservableObject {
     @Published var lastSyncAt: Date?
 
     private var container: ModelContainer?
+    /// Expenses waiting for the iPhone to confirm them. Kept on disk so nothing is lost if the app quits.
+    private var outbox: [WatchOutboxItem] = []
 
     override init() {
         super.init()
         self.container = try? ModelContainer(for: SDWatchVault.self)
+        loadOutbox()
         loadInitialState()
         activateSyncChannels()
     }
@@ -576,21 +592,100 @@ final class WatchFinanceStore: NSObject, ObservableObject {
             locationName: "Apple Watch",
             notes: "Quick logged via H² Watch",
             paymentMethod: .applePay,
-            cardId: cardId ?? bundles[idx].cards.first?.id
+            cardId: cardId ?? bundles[idx].cards.first?.id,
+            tags: [WatchSharedConstants.watchOriginTag]
         )
 
         bundles[idx].transactions.insert(tx, at: 0)
-
-        if let cid = tx.cardId,
-           let cIdx = bundles[idx].cards.firstIndex(where: { $0.id == cid }) {
-            let delta = (type == .expense ? 1.0 : -1.0) * amount
-            bundles[idx].cards[cIdx].currentBalance += (bundles[idx].cards[cIdx].isCredit ? delta : -delta)
-        }
+        applyCardDelta(for: tx, inBundleAt: idx)
 
         bundles[idx].updatedAt = Date()
         WKInterfaceDevice.current().play(.success)
         persistLocally()
+
+        // Queue the expense for guaranteed delivery; the iPhone imports each ID only once.
+        let item = WatchOutboxItem(accountId: profile.id, transaction: tx)
+        outbox.append(item)
+        saveOutbox()
+        send(item)
         broadcastSyncPacket()
+    }
+
+    private func applyCardDelta(for tx: AppTransaction, inBundleAt idx: Int) {
+        guard let cid = tx.cardId,
+              let cIdx = bundles[idx].cards.firstIndex(where: { $0.id == cid }) else { return }
+        let delta = (tx.type == .expense ? 1.0 : -1.0) * tx.amount
+        bundles[idx].cards[cIdx].currentBalance += (bundles[idx].cards[cIdx].isCredit ? delta : -delta)
+    }
+
+    // MARK: - Outbox (Watch → iPhone)
+
+    private func loadOutbox() {
+        guard let data = UserDefaults.standard.data(forKey: WatchSharedConstants.outboxDefaultsKey) else { return }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        outbox = (try? decoder.decode([WatchOutboxItem].self, from: data)) ?? []
+    }
+
+    private func saveOutbox() {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        if let data = try? encoder.encode(outbox) {
+            UserDefaults.standard.set(data, forKey: WatchSharedConstants.outboxDefaultsKey)
+        }
+    }
+
+    private func send(_ item: WatchOutboxItem) {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(item.transaction) else { return }
+        WCSession.default.transferUserInfo([
+            WatchSharedConstants.watchTransactionKey: data,
+            WatchSharedConstants.watchAccountIdKey: item.accountId.uuidString
+        ])
+    }
+
+    /// Re-queues unconfirmed expenses that aren't already waiting in WatchConnectivity's queue.
+    private func resendUnconfirmedOutbox() {
+        guard !outbox.isEmpty, WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+        let queuedIds: Set<UUID> = Set(WCSession.default.outstandingUserInfoTransfers.compactMap { transfer in
+            guard let data = transfer.userInfo[WatchSharedConstants.watchTransactionKey] as? Data else { return nil }
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            return (try? decoder.decode(AppTransaction.self, from: data))?.id
+        })
+        for item in outbox where !queuedIds.contains(item.transaction.id) {
+            send(item)
+        }
+    }
+
+    /// Drops expenses the iPhone now has, and keeps showing the rest until it does.
+    private func reconcileOutbox(with packet: H2CrossDeviceSyncPacket, allowedIds: Set<UUID>) {
+        guard !outbox.isEmpty else { return }
+        var remoteIds: [UUID: Set<UUID>] = [:]
+        for bundle in packet.bundles {
+            remoteIds[bundle.accountId, default: []].formUnion(bundle.transactions.map(\.id))
+        }
+        let before = outbox.count
+        outbox.removeAll { item in
+            !allowedIds.contains(item.accountId) || remoteIds[item.accountId]?.contains(item.transaction.id) == true
+        }
+        for item in outbox {
+            guard let idx = bundles.firstIndex(where: { $0.accountId == item.accountId }),
+                  !bundles[idx].transactions.contains(where: { $0.id == item.transaction.id }) else { continue }
+            bundles[idx].transactions.insert(item.transaction, at: 0)
+            applyCardDelta(for: item.transaction, inBundleAt: idx)
+        }
+        if outbox.count != before { saveOutbox() }
+    }
+
+    /// Asks the iPhone for data when the Watch has none yet.
+    private func requestSnapshotIfEmpty() {
+        guard profiles.isEmpty, WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable else { return }
+        session.sendMessage([WatchSharedConstants.watchSnapshotRequestKey: true], replyHandler: nil, errorHandler: nil)
     }
 
     func toggleBillPaid(_ billId: UUID) {
@@ -720,6 +815,10 @@ final class WatchFinanceStore: NSObject, ObservableObject {
         if activeAccountId == nil || !allowedIds.contains(activeAccountId ?? UUID()) {
             activeAccountId = packet.activeAccountId.flatMap { allowedIds.contains($0) ? $0 : nil } ?? profiles.first?.id
         }
+        // Only an iPhone snapshot can confirm delivery; the Watch's own cached copy must not.
+        if packet.sourceDeviceName != "Apple Watch" {
+            reconcileOutbox(with: packet, allowedIds: allowedIds)
+        }
         lastSyncAt = Date()
         syncStatus = "Synced from \(packet.sourceDeviceName)"
         persistLocally()
@@ -763,6 +862,25 @@ extension WatchFinanceStore: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         Task { @MainActor in
             self.pullRemoteSync()
+            self.resendUnconfirmedOutbox()
+            self.requestSnapshotIfEmpty()
+        }
+    }
+
+    nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        Task { @MainActor in
+            self.requestSnapshotIfEmpty()
+        }
+    }
+
+    /// Large snapshots arrive as a file when they don't fit in an application context.
+    nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        // The file is removed once this method returns, so read it now.
+        guard let data = try? Data(contentsOf: file.fileURL) else { return }
+        Task { @MainActor in
+            if let packet = self.decodePacket(data) {
+                self.mergeRemotePacket(packet)
+            }
         }
     }
 
