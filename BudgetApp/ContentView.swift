@@ -274,7 +274,7 @@ struct ContentView: View {
         Tab(value: 4) {
             InsightsWealthView()
         } label: {
-            tabLabel(store.l("Wealth"), systemImage: "chart.line.uptrend.xyaxis")
+            tabLabel(store.l("Invest"), systemImage: "leaf.fill")
         }
     }
 

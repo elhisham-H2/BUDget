@@ -16,6 +16,7 @@ build/
 .swiftpm/
 
 # Secrets
+GoogleService-Info*.plist
 *.p12
 *.mobileprovision
 .env

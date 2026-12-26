@@ -1,14 +1,31 @@
 import SwiftUI
 import Charts
 
+enum WealthSection: String, CaseIterable, Identifiable {
+    case invest, save, interestFree, insights
+
+    static let storageKey = "h2_wealth_section"
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .invest: "Invest"
+        case .save: "Saving"
+        case .interestFree: "Interest-free"
+        case .insights: "Insights"
+        }
+    }
+}
+
 struct InsightsWealthView: View {
     @EnvironmentObject var store: AppDataStore
-    @State private var selectedSection = 0
+    @AppStorage(WealthSection.storageKey) private var section = WealthSection.invest
     @State private var extraDebtPayment: Double = 100
     @State private var debtStrategy: DebtPayoffStrategy = .avalanche
     @State private var affordabilityInput = ""
     @State private var affordabilityCategoryId: UUID? = nil
     @State private var showingAddGoalSheet = false
+    @State private var suggestedGoal: SavingsGoal? = nil
     @State private var goalToEdit: SavingsGoal? = nil
     @State private var showingAICoach = false
     @State private var manualAssetsText = ""
@@ -20,31 +37,40 @@ struct InsightsWealthView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
-                        Picker("Wealth Section", selection: $selectedSection) {
-                            Text("Analytics").tag(0)
-                            Text("Debt Lab").tag(1)
-                            Text("Goals & Check").tag(2)
+                        Picker(store.l("Section"), selection: $section) {
+                            ForEach(WealthSection.allCases) { Text(store.l($0.title)).tag($0) }
                         }
                         .pickerStyle(.segmented)
                         .padding(.horizontal)
 
-                        if selectedSection == 0 {
-                            analyticsSection
-                        } else if selectedSection == 1 {
-                            debtPayoffSection
-                        } else {
+                        switch section {
+                        case .invest: InvestView()
+                        case .save:
                             goalsAndAffordabilitySection
+                            HalalIncomeCard()
+                        case .interestFree:
+                            InterestCoachView()
+                            if store.totalDebtBalance > 0 { debtPayoffSection }
+                        case .insights: analyticsSection
                         }
 
                         Color.clear.frame(height: 80)
                     }
                     .padding(.vertical)
                 }
+                .h2InteractiveKeyboardDismiss()
             }
-            .navigationTitle("Wealth & Insights")
+            .navigationTitle(store.l("Invest & save"))
             .h2InlineNavigationTitle()
             .toolbar {
                 #if os(iOS)
+                // The number keyboard has no key that closes it.
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button(store.l("Done")) {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    }
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     H2LogoSettingsButton(size: 30)
                 }
@@ -75,6 +101,7 @@ struct InsightsWealthView: View {
                     .environment(\.locale, store.activeAppLocale)
                     .environment(\.layoutDirection, store.activeLayoutDirection)
             }
+            .sheet(item: $suggestedGoal) { AddEditGoalSheet(suggestion: $0).h2Sheet(store) }
             .sheet(item: $goalToEdit) { goal in
                 AddEditGoalSheet(goalToEdit: goal)
                     .preferredColorScheme(store.preferredColorScheme)
@@ -159,7 +186,7 @@ struct InsightsWealthView: View {
                 }
 
                 HStack(spacing: 8) {
-                    TextField("External Investments / TFSA Balance", text: $manualAssetsText)
+                    TextField(store.l("Other assets not listed under Invest"), text: $manualAssetsText)
                         .h2DecimalKeyboard()
                         .font(.caption)
                         .foregroundStyle(H2Theme.primaryText)
@@ -453,12 +480,12 @@ struct InsightsWealthView: View {
     private var goalsAndAffordabilitySection: some View {
         VStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 12) {
-                Label("Can I Afford This?", systemImage: "wand.and.stars")
+                Label(store.l("Can I Afford This?"), systemImage: "wand.and.stars")
                     .font(.system(.headline, design: .rounded))
                     .foregroundStyle(H2Theme.primaryText)
 
                 HStack(spacing: 10) {
-                    TextField("Enter amount (e.g. 125)", text: $affordabilityInput)
+                    TextField(store.l("Enter amount (e.g. 125)"), text: $affordabilityInput)
                         .h2DecimalKeyboard()
                         .foregroundStyle(H2Theme.primaryText)
                         .padding(12)
@@ -466,7 +493,7 @@ struct InsightsWealthView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                     Picker("Category", selection: $affordabilityCategoryId) {
-                        Text("Overall").tag(UUID?.none)
+                        Text(store.l("Overall")).tag(UUID?.none)
                         ForEach(store.categories) { cat in
                             Text(cat.name).tag(UUID?.some(cat.id))
                         }
@@ -500,20 +527,31 @@ struct InsightsWealthView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("Savings Goals")
+                    Text(store.l("Savings Goals"))
                         .font(.system(.headline, design: .rounded))
                         .foregroundStyle(H2Theme.primaryText)
                     Spacer()
                     Button {
                         showingAddGoalSheet = true
                     } label: {
-                        Label("New Goal", systemImage: "plus.circle.fill")
+                        Label(store.l("New Goal"), systemImage: "plus.circle.fill")
                             .font(.subheadline.bold())
                             .foregroundStyle(store.activeAccent.highlight)
                     }
                     .buttonStyle(.plain)
                 }
                 .padding(.horizontal)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        ForEach(goalIdeas) { idea in
+                            Button { suggestedGoal = idea } label: { Label(idea.name, systemImage: idea.iconName).font(.caption.bold()) }
+                                .buttonStyle(.bordered)
+                                .tint(store.activeAccent.highlight)
+                        }
+                    }
+                    .padding(.horizontal)
+                }
 
                 ForEach(store.savingsGoals) { goal in
                     VStack(alignment: .leading, spacing: 10) {
@@ -581,6 +619,17 @@ struct InsightsWealthView: View {
         }
     }
 
+    /// Ideas that aren't goals yet.
+    private var goalIdeas: [SavingsGoal] {
+        [
+            SavingsGoal(name: store.l("Emergency fund"), targetAmount: 1000, iconName: "shield.fill", colorHex: "10B981"),
+            SavingsGoal(name: store.l("Hajj or Umrah"), targetAmount: 5000, iconName: "airplane", colorHex: "06B6D4"),
+            SavingsGoal(name: store.l("Home deposit"), targetAmount: 20000, iconName: "house.fill", colorHex: "7C3AED"),
+            SavingsGoal(name: store.l("Zakat and charity"), targetAmount: 500, iconName: "heart.fill", colorHex: "EC4899"),
+            SavingsGoal(name: store.l("Buy gold"), targetAmount: 1000, iconName: "star.fill", colorHex: "F59E0B"),
+        ].filter { idea in !store.savingsGoals.contains { $0.name == idea.name } }
+    }
+
     private func metricTile(title: String, value: String, subtitle: String, color: Color, icon: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -611,6 +660,7 @@ struct AddEditGoalSheet: View {
     @EnvironmentObject var store: AppDataStore
 
     var goalToEdit: SavingsGoal? = nil
+    var suggestion: SavingsGoal? = nil
 
     @State private var name = ""
     @State private var targetString = "2000"
@@ -702,7 +752,7 @@ struct AddEditGoalSheet: View {
                 }
             }
             .onAppear {
-                if let g = goalToEdit {
+                if let g = goalToEdit ?? suggestion {
                     name = g.name
                     targetString = String(format: "%.2f", g.targetAmount)
                     currentString = String(format: "%.2f", g.currentAmount)

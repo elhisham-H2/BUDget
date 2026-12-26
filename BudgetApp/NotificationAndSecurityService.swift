@@ -229,6 +229,31 @@ enum NotificationAndSecurityService {
         }
     }
 
+    static let cardRemindersKey = "h2_card_due_reminders"
+
+    /// Monthly reminders with the card's name but no amounts. False if notifications aren't allowed.
+    static func scheduleCardReminders(for cards: [WalletCard], title: String, body: String) async -> Bool {
+        guard await requestNotificationPermission() else { return false }
+        await clearCardReminders()
+        for card in cards {
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = "\(card.nickname) \(body)"
+            content.sound = .default
+            let when = DateComponents(day: InterestCoach.reminderDay(dueDay: card.dueDayOfMonth), hour: 9)
+            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(
+                identifier: "h2_card_\(card.id.uuidString)", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: true)
+            ))
+        }
+        return true
+    }
+
+    static func clearCardReminders() async {
+        let center = UNUserNotificationCenter.current()
+        let ids = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("h2_card_") }
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+    }
+
     static func clearBillReminders() async {
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests()

@@ -705,7 +705,8 @@ struct DashboardView: View {
                         .font(.system(.headline, design: .rounded))
                         .foregroundStyle(H2Theme.primaryText)
                     Spacer()
-                    Button("Wealth Lab") {
+                    Button(store.l("See all")) {
+                        UserDefaults.standard.set(WealthSection.save.rawValue, forKey: WealthSection.storageKey)
                         selectedTab = 4
                     }
                     .font(.caption.bold())

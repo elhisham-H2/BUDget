@@ -687,17 +687,13 @@ struct AddEditWalletCardSheet: View {
                 }
 
                 Section("Balances & Rewards") {
-                    TextField(isCredit ? "Current Balance Owed" : "Available Cash Balance", text: $currentBalance)
-                        .h2DecimalKeyboard()
+                    AmountRow(isCredit ? "Balance owed" : "Cash balance", text: $currentBalance)
                     if isCredit {
-                        TextField("Credit Limit", text: $creditLimit)
-                            .h2DecimalKeyboard()
-                        TextField("APR %", text: $apr)
-                            .h2DecimalKeyboard()
-                        Stepper("Statement Due Day: \(dueDay)", value: $dueDay, in: 1...28)
+                        AmountRow("Credit limit", text: $creditLimit)
+                        AmountRow("Interest rate (APR %)", text: $apr)
+                        Stepper(value: $dueDay, in: 1...31) { Pair("Payment due day", "\(dueDay)") }
                     }
-                    TextField("Cashback / Rewards %", text: $cashback)
-                        .h2DecimalKeyboard()
+                    AmountRow("Cashback (%)", text: $cashback)
                 }
             }
             .h2HideScrollBackground()
@@ -744,10 +740,10 @@ struct AddEditWalletCardSheet: View {
             network: network,
             last4: String(last4.filter(\.isNumber).suffix(4)).isEmpty ? "0000" : String(last4.filter(\.isNumber).suffix(4)),
             isCredit: isCredit,
-            creditLimit: Double(creditLimit) ?? 0,
-            currentBalance: Double(currentBalance) ?? 0,
-            apr: Double(apr) ?? 0,
-            cashbackPercent: Double(cashback) ?? 0,
+            creditLimit: HalalMath.amount(creditLimit) ?? 0,
+            currentBalance: HalalMath.amount(currentBalance) ?? 0,
+            apr: HalalMath.amount(apr) ?? 0,
+            cashbackPercent: HalalMath.amount(cashback) ?? 0,
             isApplePayLinked: isApplePayLinked,
             colorStartHex: cardToEdit?.colorStartHex ?? "7C3AED",
             colorEndHex: cardToEdit?.colorEndHex ?? "140726",

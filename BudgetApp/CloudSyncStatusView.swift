@@ -64,7 +64,7 @@ struct CloudDeviceOnlySection: View {
 
     var body: some View {
         Section {
-            ForEach(["Family and business data", "Bank connections", "Card and ID vault", "Receipts and locations", "Passwords and PINs"], id: \.self) {
+            ForEach(["Family and business data", "Investment accounts and gold", "Bank connections", "Card and ID vault", "Receipts and locations", "Passwords and PINs"], id: \.self) {
                 Label(store.l($0), systemImage: "iphone")
             }
         } header: {

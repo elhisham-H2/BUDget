@@ -1592,12 +1592,13 @@ struct AccountLedgerBundle: Codable, Sendable {
     var merchantRules: [MerchantRule]
     var friends: [FriendContact]
     var outings: [OutingBudget]
+    var growth: GrowthPlan
     var updatedAt: Date
 
     enum CodingKeys: String, CodingKey {
         case accountId, workspaceMode, categories, transactions, monthlyBills, incomeSources, debts, savingsGoals, cards, bankConnections, familyMembers, billSplits
         case businessMembers, expenseClaims, businessInvoices, businessTaxRatePercent
-        case manualAssetsBalance, netWorthHistory, merchantRules, friends, outings, updatedAt
+        case manualAssetsBalance, netWorthHistory, merchantRules, friends, outings, growth, updatedAt
     }
 
     init(
@@ -1622,12 +1623,14 @@ struct AccountLedgerBundle: Codable, Sendable {
         merchantRules: [MerchantRule] = [],
         friends: [FriendContact] = [],
         outings: [OutingBudget] = [],
+        growth: GrowthPlan = GrowthPlan(),
         updatedAt: Date = Date()
     ) {
         self.accountId = accountId
         self.merchantRules = merchantRules
         self.friends = friends
         self.outings = outings
+        self.growth = growth
         self.workspaceMode = workspaceMode
         self.categories = categories
         self.transactions = transactions
@@ -1671,6 +1674,7 @@ struct AccountLedgerBundle: Codable, Sendable {
         merchantRules = try container.decodeIfPresent([MerchantRule].self, forKey: .merchantRules) ?? []
         friends = try container.decodeIfPresent([FriendContact].self, forKey: .friends) ?? []
         outings = try container.decodeIfPresent([OutingBudget].self, forKey: .outings) ?? []
+        growth = try container.decodeIfPresent(GrowthPlan.self, forKey: .growth) ?? GrowthPlan()
         updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
     }
 }
@@ -1694,6 +1698,7 @@ struct BudgetBackupArchive: Codable, Sendable {
     let expenseClaims: [BusinessExpenseClaim]?
     let businessInvoices: [BusinessInvoice]?
     let businessTaxRatePercent: Double?
+    let growth: GrowthPlan?
 
     init(
         exportedAt: Date = Date(),
@@ -1713,7 +1718,8 @@ struct BudgetBackupArchive: Codable, Sendable {
         businessMembers: [BusinessTeamMember]? = nil,
         expenseClaims: [BusinessExpenseClaim]? = nil,
         businessInvoices: [BusinessInvoice]? = nil,
-        businessTaxRatePercent: Double? = nil
+        businessTaxRatePercent: Double? = nil,
+        growth: GrowthPlan? = nil
     ) {
         self.exportedAt = exportedAt
         self.appVersion = appVersion
@@ -1733,6 +1739,7 @@ struct BudgetBackupArchive: Codable, Sendable {
         self.expenseClaims = expenseClaims
         self.businessInvoices = businessInvoices
         self.businessTaxRatePercent = businessTaxRatePercent
+        self.growth = growth
     }
 }
 

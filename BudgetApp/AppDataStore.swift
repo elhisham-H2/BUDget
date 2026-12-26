@@ -157,6 +157,11 @@ final class AppDataStore: ObservableObject {
         didSet { persistActiveAccountState() }
     }
 
+    /// Investment accounts & gold. Never sent to BUDget Cloud.
+    @Published var growth = GrowthPlan() {
+        didSet { persistActiveAccountState() }
+    }
+
     // MARK: - Security, Sync & UI Preferences
 
     @Published var appearanceMode: AppAppearanceMode = .auto {
@@ -471,7 +476,7 @@ final class AppDataStore: ObservableObject {
         return b.transactions.isEmpty && b.monthlyBills.isEmpty && b.incomeSources.isEmpty && b.debts.isEmpty
             && b.savingsGoals.isEmpty && b.cards.isEmpty && b.bankConnections.isEmpty && b.familyMembers.isEmpty
             && b.billSplits.isEmpty && b.businessMembers.isEmpty && b.expenseClaims.isEmpty && b.businessInvoices.isEmpty
-            && b.friends.isEmpty && b.outings.isEmpty && b.merchantRules.isEmpty && b.manualAssetsBalance == 0
+            && b.friends.isEmpty && b.outings.isEmpty && b.merchantRules.isEmpty && b.manualAssetsBalance == 0 && b.growth.isEmpty
             && b.categories.allSatisfy { $0.budgetLimit == 0 }
     }
 
@@ -693,6 +698,7 @@ final class AppDataStore: ObservableObject {
         merchantRules = []
         friends = []
         outings = []
+        growth = GrowthPlan()
         activeFamilyMemberView = nil
         activeBusinessMemberView = nil
     }
@@ -736,6 +742,7 @@ final class AppDataStore: ObservableObject {
         self.merchantRules = bundle.merchantRules
         self.friends = bundle.friends
         self.outings = bundle.outings
+        self.growth = bundle.growth
         self.accountUpdatedAt = bundle.updatedAt
     }
 
@@ -810,6 +817,7 @@ final class AppDataStore: ObservableObject {
             merchantRules: merchantRules,
             friends: friends,
             outings: outings,
+            growth: growth,
             updatedAt: accountUpdatedAt
         )
     }
@@ -1064,6 +1072,7 @@ final class AppDataStore: ObservableObject {
         }
 
         manualAssetsBalance = oldCurrency.convert(manualAssetsBalance, to: newCurrency)
+        growth = growth.converted { oldCurrency.convert($0, to: newCurrency) }
 
         netWorthHistory = netWorthHistory.map { snap in
             var copy = snap
@@ -1151,6 +1160,7 @@ final class AppDataStore: ObservableObject {
                 }
                 Task {
                     await NotificationAndSecurityService.clearBillReminders()
+                    await NotificationAndSecurityService.clearCardReminders()
                 }
                 stopLiveActivity()
                 syncExternalSurfaces()
@@ -1362,7 +1372,9 @@ final class AppDataStore: ObservableObject {
             }
         }
 
-        for remoteBundle in validBundles {
+        for var remoteBundle in validBundles {
+            // Older versions of the app leave this out.
+            if remoteBundle.growth.isEmpty, let local = database.fetchBundle(for: remoteBundle.accountId) { remoteBundle.growth = local.growth }
             let localUpdated = (remoteBundle.accountId == activeProfileId)
                 ? accountUpdatedAt
                 : (database.fetchBundle(for: remoteBundle.accountId)?.updatedAt ?? .distantPast)
@@ -1390,6 +1402,7 @@ final class AppDataStore: ObservableObject {
                     self.merchantRules = remoteBundle.merchantRules
                     self.friends = remoteBundle.friends
                     self.outings = remoteBundle.outings
+                    self.growth = remoteBundle.growth
                     self.accountUpdatedAt = remoteBundle.updatedAt
                 }
             }
@@ -1627,7 +1640,7 @@ final class AppDataStore: ObservableObject {
     }
 
     var totalAssets: Double {
-        totalSavingsAccumulated + totalCardCashBalances + manualAssetsBalance
+        totalSavingsAccumulated + totalCardCashBalances + manualAssetsBalance + growth.total
     }
 
     var totalLiabilities: Double {
@@ -2728,6 +2741,7 @@ final class AppDataStore: ObservableObject {
             merchantRules = []
             friends = []
             outings = []
+            growth = GrowthPlan()
         }
         isHydrating = false
         persistActiveAccountState()
@@ -2796,7 +2810,8 @@ final class AppDataStore: ObservableObject {
             businessMembers: businessMembers,
             expenseClaims: expenseClaims,
             businessInvoices: businessInvoices,
-            businessTaxRatePercent: businessTaxRatePercent
+            businessTaxRatePercent: businessTaxRatePercent,
+            growth: growth
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -2830,6 +2845,7 @@ final class AppDataStore: ObservableObject {
             if let importedClaims = archive.expenseClaims { expenseClaims = importedClaims }
             if let importedInvoices = archive.businessInvoices { businessInvoices = importedInvoices }
             if let importedTax = archive.businessTaxRatePercent { businessTaxRatePercent = importedTax }
+            if let importedGrowth = archive.growth { growth = importedGrowth }
         }
         return true
     }
@@ -2956,6 +2972,7 @@ final class AppDataStore: ObservableObject {
             businessTaxRatePercent: archive.businessTaxRatePercent ?? 5.0,
             manualAssetsBalance: 0.0,
             netWorthHistory: [],
+            growth: archive.growth ?? GrowthPlan(),
             updatedAt: archive.exportedAt
         )
 

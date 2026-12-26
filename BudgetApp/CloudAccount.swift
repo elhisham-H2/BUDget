@@ -46,7 +46,7 @@ nonisolated enum CloudConfiguration {
 @MainActor
 final class CloudAccount: ObservableObject {
     enum Problem: Error, Equatable {
-        case badLogin, emailUsed, weakPassword, offline, tooManyTries, failed
+        case badLogin, badEmail, emailUsed, weakPassword, offline, tooManyTries, failed
 
         init(_ error: any Error) {
             guard (error as NSError).domain == AuthErrorDomain, let code = AuthErrorCode(rawValue: (error as NSError).code) else {
@@ -54,7 +54,8 @@ final class CloudAccount: ObservableObject {
                 return
             }
             switch code {
-            case .invalidCredential, .wrongPassword, .userNotFound, .invalidEmail, .missingEmail: self = .badLogin
+            case .invalidCredential, .wrongPassword, .userNotFound: self = .badLogin
+            case .invalidEmail, .missingEmail: self = .badEmail
             case .emailAlreadyInUse: self = .emailUsed
             case .weakPassword: self = .weakPassword
             case .networkError: self = .offline
@@ -67,6 +68,7 @@ final class CloudAccount: ObservableObject {
         var message: String {
             switch self {
             case .badLogin: "That email or password isn't right."
+            case .badEmail: "Enter a full email address, such as name@example.com."
             case .emailUsed: "That email already has an account. Sign in instead."
             case .weakPassword: "Use at least 10 characters."
             case .offline: "No connection. Check your internet and try again."

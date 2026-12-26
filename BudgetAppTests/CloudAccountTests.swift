@@ -12,6 +12,7 @@ struct CloudAccountTests {
         // The same message for a wrong password and an unknown email, so neither gives away who has an account.
         #expect(problem(.wrongPassword) == .badLogin)
         #expect(problem(.userNotFound) == .badLogin)
+        #expect(problem(.invalidEmail) == .badEmail)
         #expect(problem(.invalidCredential) == .badLogin)
         #expect(problem(.emailAlreadyInUse) == .emailUsed)
         #expect(problem(.networkError) == .offline)
@@ -21,7 +22,7 @@ struct CloudAccountTests {
     }
 
     @Test func everyMessageHasAnArabicTranslation() {
-        let problems: [CloudAccount.Problem] = [.badLogin, .emailUsed, .weakPassword, .offline, .tooManyTries, .failed]
+        let problems: [CloudAccount.Problem] = [.badLogin, .badEmail, .emailUsed, .weakPassword, .offline, .tooManyTries, .failed]
         for text in problems.map(\.message) + ["Connect to BUDget Cloud", "Stop syncing and sign out?"] {
             #expect(H2L10n.t(text, language: .arabic) != text, "\(text)")
         }
