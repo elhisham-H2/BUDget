@@ -157,6 +157,19 @@ class CoreTest {
         assertEquals("needEvery", readForm(Kind.SERVICES, draftFor(Kind.SERVICES, null, 2, today, null) + ("name" to "Oil"), null, 2, today, null).errors["everyMonths"])
     }
 
+    @Test fun hangouts() {
+        val zone = java.time.ZoneId.of("America/Toronto")
+        val at = startsAt("2026-07-04", "19:00", zone)!!
+        fun hour(gap: Long, symbol: String, rain: Double = 0.0, temperature: Double = 20.0) = Hour(at.plusSeconds(gap * 3600), temperature, 10.0, rain, symbol)
+        assertEquals(at.plusSeconds(7200), weatherAt(at, listOf(hour(-1, "rain", 2.0), hour(0, "rain", 1.0), hour(2, "cloudy"), hour(12, "clearsky_day")), zone)!!.dry)
+        assertNull(weatherAt(at, listOf(hour(-5, "cloudy")), zone))
+        val advice = listOf(hour(0, "rain", 1.0, 9.0), hour(0, "snow", 1.0, -2.0), hour(0, "cloudy", 0.0, -20.0), hour(0, "cloudy", 0.0, 5.0), hour(0, "clearsky_day", 0.0, 31.0), hour(0, "clearsky_day")).map { weatherAt(at, listOf(it), zone)!!.advice }
+        assertEquals(listOf("w_wet", "w_snow", "w_freezing", "w_cold", "w_hot", "w_good"), advice)
+        val saved = readForm(Kind.HANGOUTS, draftFor(Kind.HANGOUTS, null, 2, today, null) + mapOf("title" to "Bowling", "latE2" to "4364", "lonE2" to "-7939", "budgetMinor" to "40"), null, 2, today, null)
+        assertEquals(listOf("19:00", 4364L, -7939L, 4000L, "🎉"), listOf("localTime", "latE2", "lonE2", "budgetMinor", "emoji").map { saved.values[it] })
+        assertEquals("🎉 Bowling\n🗓️ Saturday\nYou in?", invite(Rec(saved.values), "Saturday", "You in?"))
+    }
+
     @Suppress("UNCHECKED_CAST")
     @Test fun coloursMatchTheOtherApps() {
         val file = listOf("../../shared/themes.json", "../shared/themes.json").map(::File).first { it.exists() }

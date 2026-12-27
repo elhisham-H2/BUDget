@@ -27,19 +27,21 @@ export interface FreeTrial extends Meta { name: string; endsOn: string; priceMin
 export interface Receipt extends Meta { store: string; item: string | null; localDate: string; amountMinor: number; returnBy: string | null; warrantyUntil: string | null; taxKind: string | null }
 export interface FillUp extends Meta { localDate: string; millilitres: number; totalMinor: number; odometerMetres: number; isFull: boolean; missedOne: boolean }
 export interface CarService extends Meta { name: string; lastDate: string; lastOdometerMetres: number | null; everyMonths: number | null; everyMetres: number | null; costMinor: number }
+/** The spot is rounded to hundredths of a degree, about 1 km. */
+export interface Hangout extends Meta { title: string; emoji: string; localDate: string; localTime: string; place: string | null; latE2: number | null; lonE2: number | null; budgetMinor: number; notes: string | null }
 export interface Records {
   categories: Category; transactions: Transaction; bills: Bill; incomeSources: IncomeSource; debts: Debt; savingsGoals: SavingsGoal; cards: Card;
-  jobs: Job; payEntries: PayEntry; taxCosts: TaxCost; freeTrials: FreeTrial; receipts: Receipt; fillUps: FillUp; carServices: CarService;
+  jobs: Job; payEntries: PayEntry; taxCosts: TaxCost; freeTrials: FreeTrial; receipts: Receipt; fillUps: FillUp; carServices: CarService; hangouts: Hangout;
 }
 export type Kind = keyof Records;
 export type Data = { [K in Kind]: Records[K][] };
 export type Values = Record<string, unknown>;
-export const KINDS: Kind[] = ['categories', 'transactions', 'bills', 'incomeSources', 'debts', 'savingsGoals', 'cards', 'jobs', 'payEntries', 'taxCosts', 'freeTrials', 'receipts', 'fillUps', 'carServices'];
+export const KINDS: Kind[] = ['categories', 'transactions', 'bills', 'incomeSources', 'debts', 'savingsGoals', 'cards', 'jobs', 'payEntries', 'taxCosts', 'freeTrials', 'receipts', 'fillUps', 'carServices', 'hangouts'];
 export const TIMESTAMPS = ['createdAt', 'updatedAt', 'deletedAt', 'occurredAt', 'anchorAt'];
 export const emptyData = (): Data => Object.fromEntries(KINDS.map((k) => [k, []])) as unknown as Data;
 export const CURRENCIES: Record<string, number> = { CAD: 2, USD: 2, OMR: 3, EUR: 2, GBP: 2, AED: 2, SAR: 2, KWD: 3, BHD: 3, JPY: 0 };
 
-export type FieldKind = 'text' | 'long' | 'money' | 'percent' | 'day' | 'date' | 'select' | 'bool' | 'category' | 'card' | 'color' | 'last4' | 'hours' | 'km' | 'litres' | 'job';
+export type FieldKind = 'text' | 'long' | 'money' | 'percent' | 'day' | 'date' | 'select' | 'bool' | 'category' | 'card' | 'color' | 'last4' | 'hours' | 'km' | 'litres' | 'job' | 'time' | 'emoji' | 'place' | 'hidden';
 export interface Field {
   key: string; kind: FieldKind; label: string; initial: unknown; required?: boolean; min?: number; max?: number;
   options?: string[]; show?: (v: Values) => boolean; hint?: string;
@@ -136,6 +138,14 @@ export const FIELDS: Record<Kind, Field[]> = {
     { key: 'costMinor', kind: 'money', label: 'aboutCost', initial: 0, required: true, min: 0 },
     { key: 'lastDate', kind: 'date', label: 'lastDone', initial: '', required: true },
     { key: 'lastOdometerMetres', kind: 'km', label: 'kmThen', initial: null, min: 1, max: 5e9, hint: 'kmThenHint' },
+  ],
+  hangouts: [
+    { key: 'title', kind: 'text', label: 'whatsThePlan', initial: '', required: true, max: 120 },
+    { key: 'emoji', kind: 'emoji', label: 'pictureLabel', initial: '🎉' }, date,
+    { key: 'localTime', kind: 'time', label: 'time', initial: '19:00', required: true },
+    { key: 'place', kind: 'place', label: 'where', initial: null, max: 120 },
+    { key: 'latE2', kind: 'hidden', label: 'where', initial: null }, { key: 'lonE2', kind: 'hidden', label: 'where', initial: null },
+    { key: 'budgetMinor', kind: 'money', label: 'yourBudget', initial: 0, required: true, min: 0, hint: 'budgetPrivate' }, notes,
   ],
 };
 /** Fields the form doesn't show but the spec requires. */

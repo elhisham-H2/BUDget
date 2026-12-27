@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { useBudget } from './context';
 import { readingFits } from './car';
+import { EMOJIS, startsAt } from './hangout';
+import { PlaceSearch, WeatherLine } from './views/Friends';
 import { FIELDS, HIDDEN, live, type Field, type Kind, type Records, type Values } from './model';
 import { moneyInput, parseMoney } from './money';
 import { Dialog } from './ui';
@@ -25,7 +27,7 @@ export function RecordForm<K extends Kind>({ kind, record, preset, onClose }: { 
     if (f.kind === 'hours') return [f.key, v ? String(+((v as number) / 60).toFixed(2)) : ''];
     if (f.kind === 'km' || f.kind === 'litres') return [f.key, v ? String((v as number) / 1000) : ''];
     if (f.kind === 'job') return [f.key, v || live(data.jobs)[0]?.id || ''];
-    if (f.kind === 'bool') return [f.key, v];
+    if (f.kind === 'bool' || f.kind === 'hidden') return [f.key, v];
     return [f.key, v === null ? '' : String(v)];
   })));
   const [adds, setAdds] = useState(true);
@@ -36,7 +38,7 @@ export function RecordForm<K extends Kind>({ kind, record, preset, onClose }: { 
 
   function read(f: Field): { value?: unknown; error?: string } {
     const raw = draft[f.key];
-    if (f.kind === 'bool') return { value: raw };
+    if (f.kind === 'bool' || f.kind === 'hidden') return { value: raw };
     const s = String(raw ?? '').trim();
     if (f.kind === 'money' || f.kind === 'percent') {
       if (!s && f.initial === 0) return { value: 0 };
@@ -123,6 +125,8 @@ export function RecordForm<K extends Kind>({ kind, record, preset, onClose }: { 
       case 'category': return <select {...common} value={value} onChange={change}><option value="">{t('uncategorized')}</option>{live(data.categories).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>;
       case 'card': return <select {...common} value={value} onChange={change}><option value="">{t('none')}</option>{live(data.cards).map((c) => <option key={c.id} value={c.id}>{c.nickname}{c.last4 ? ` ••${c.last4}` : ''}</option>)}</select>;
       case 'job': return <select {...common} value={value} onChange={change}>{live(data.jobs).map((j) => <option key={j.id} value={j.id}>{j.name}</option>)}</select>;
+      case 'time': return <input {...common} type="time" value={value} onChange={change} />;
+      case 'place': return <input {...common} maxLength={f.max} value={value} onChange={(e) => { change(e); set('latE2', null); set('lonE2', null); }} autoComplete="off" />;
       case 'date': return <input {...common} type="date" value={value} onChange={change} />;
       case 'text': return <input {...common} maxLength={f.max} value={value} onChange={change} autoComplete="off" />;
       case 'last4': return <input {...common} inputMode="numeric" maxLength={4} value={value} onChange={change} autoComplete="off" />;
@@ -141,6 +145,16 @@ export function RecordForm<K extends Kind>({ kind, record, preset, onClose }: { 
               <fieldset key={f.key} className="swatches"><legend>{label}</legend>
                 {COLORS.map((c, i) => <input key={c} type="radio" name="color" aria-label={`${label} ${i + 1}`} style={{ background: `#${c}` }} checked={draft.color === c} onChange={() => set('color', c)} />)}
               </fieldset>);
+            if (f.kind === 'hidden') return null;
+            if (f.kind === 'emoji') return (
+              <fieldset key={f.key} className="emojis"><legend>{label}</legend>
+                {EMOJIS.map((x) => <label key={x}><input type="radio" name={f.key} checked={draft[f.key] === x} onChange={() => set(f.key, x)} /><span>{x}</span></label>)}
+              </fieldset>);
+            if (f.kind === 'place') return (
+              <div key={f.key} className="field wide"><label htmlFor={f.key}>{label}<small> ({t('optional')})</small></label>{control(f)}
+                <PlaceSearch query={String(draft.place ?? '')} onPick={(p) => setDraft((d) => ({ ...d, place: p.name, latE2: p.latE2, lonE2: p.lonE2 }))} />
+                <WeatherLine latE2={draft.latE2 as number | null} lonE2={draft.lonE2 as number | null} at={startsAt(draft as { localDate: string; localTime: string })} pickTime={(time) => set('localTime', time)} />
+              </div>);
             const note = errors[f.key] ?? f.hint;
             return (
               <div key={f.key} className="field">

@@ -53,7 +53,7 @@ fun readForm(kind: Kind, draft: Map<String, String>, old: Rec?, exponent: Int, t
                 if (value == null) errors[f.key] = "badNumber" else if (value < f.min || value > f.max) errors[f.key] = "badRange" else values[f.key] = value
             }
             s.isEmpty() -> if (f.required) errors[f.key] = "needText" else values[f.key] = null
-            f.kind == FieldKind.DAY -> s.toLongOrNull().let { if (it == null || it < f.min || it > f.max) errors[f.key] = "badRange" else values[f.key] = it }
+            f.kind == FieldKind.DAY || f.kind == FieldKind.SPOT -> s.toLongOrNull().let { if (it == null || it < f.min || it > f.max) errors[f.key] = "badRange" else values[f.key] = it }
             f.kind == FieldKind.LAST4 -> if (s.length == 4 && s.all { it in '0'..'9' }) values[f.key] = s else errors[f.key] = "badDigits"
             else -> values[f.key] = s
         }

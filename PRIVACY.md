@@ -12,7 +12,7 @@ Accounts, transactions, cards, pay, tax receipts and everything else you enter. 
 
 ## BUDget Cloud is your choice
 
-If you sign in to BUDget Cloud, your email, name and that budget are stored with Google Firebase so your other devices can show them. Rules allow only your account to open it. It isn't end-to-end encrypted, so the developer and Google could technically reach it to run or fix the service, or if the law requires it. The vault, passwords, PINs, private details, work & tax records and locations are never sent.
+If you sign in to BUDget Cloud, your email, name and that budget are stored with Google Firebase so your other devices can show them. Rules allow only your account to open it. It isn't end-to-end encrypted, so the developer and Google could technically reach it to run or fix the service, or if the law requires it. If you add them on the web or Android, work, tax, car and hangout records are stored there too, and a hangout's place is rounded to about 1 km. The vault, passwords, PINs, private details, health and the places where you spent are never sent.
 
 ## Your own backup
 
@@ -28,7 +28,7 @@ Used only if you allow them: to tag where you spent, suggest a card nearby and s
 
 ## When BUDget uses the internet
 
-It downloads exchange rates & gold prices, which doesn't include any of your information. If you plan a hangout with a place, it asks MET Norway for the weather in that area, rounded to about 1 km, with no name or account. Maps and place search use Apple Maps. If you add a bank feed link, BUDget contacts that address. Buddy H² uses Apple Intelligence on the device.
+It downloads exchange rates & gold prices, which doesn't include any of your information. If you plan a hangout with a place, it asks MET Norway for the weather in that area, rounded to about 1 km, with no name or account. Maps and place search use Apple Maps on iPhone. On the website, the words you type for a place go to OpenStreetMap only when you press Find this place. If you add a bank feed link, BUDget contacts that address. Buddy H² uses Apple Intelligence on the device.
 
 ## Purchases
 

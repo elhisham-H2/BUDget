@@ -1,6 +1,7 @@
 package ca.sheridancollege.budget.ui
 
 import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -57,6 +58,7 @@ import ca.sheridancollege.budget.Editing
 import ca.sheridancollege.budget.MainActivity
 import ca.sheridancollege.budget.Notice
 import ca.sheridancollege.budget.core.COLORS
+import ca.sheridancollege.budget.core.EMOJIS
 import ca.sheridancollege.budget.core.FIELDS
 import ca.sheridancollege.budget.core.Field
 import ca.sheridancollege.budget.core.FieldKind
@@ -70,6 +72,7 @@ import ca.sheridancollege.budget.core.parseCsv
 import ca.sheridancollege.budget.core.readForm
 import ca.sheridancollege.budget.core.readingFits
 import ca.sheridancollege.budget.core.readRows
+import ca.sheridancollege.budget.core.startsAt
 import ca.sheridancollege.budget.store.NewRecord
 import ca.sheridancollege.budget.store.Store
 import ca.sheridancollege.budget.store.errorKey
@@ -78,6 +81,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.LocalTime
 import java.util.UUID
 import kotlin.math.abs
 
@@ -124,10 +128,15 @@ fun RecordForm(b: Budget, editing: Editing) {
         close()
     }
     Sheet("${b.t(if (record == null) "add" else "edit")} ${b.t("one_${kind.key}")}", b.t("close"), close, { Button(::save, Modifier.padding(end = 8.dp)) { Text(b.t("save")) } }) {
-        for (f in FIELDS.getValue(kind)) if (f.show(draft)) {
+        for (f in FIELDS.getValue(kind)) if (f.kind != FieldKind.SPOT && f.show(draft)) {
             FieldInput(b, f, draft[f.key].orEmpty(), if (f.key == "cardId" && draft["type"] == "transfer") b.t("fromCard") else b.t(f.label), editing.errors[f.key]?.let(b::t)) {
                 draft[f.key] = it
                 editing.errors.remove(f.key)
+                if (f.kind == FieldKind.PLACE) { draft["latE2"] = ""; draft["lonE2"] = "" }
+            }
+            if (f.kind == FieldKind.PLACE) {
+                PlaceSearch(b, draft[f.key].orEmpty()) { lat, lon -> draft["latE2"] = "$lat"; draft["lonE2"] = "$lon" }
+                WeatherLine(b, draft["latE2"]?.toLongOrNull(), draft["lonE2"]?.toLongOrNull(), startsAt(draft["localDate"].orEmpty(), draft["localTime"].orEmpty())) { draft["localTime"] = it }
             }
         }
         if (canAdd) Check(b.t("alsoAdd"), draft["alsoAdd"] != "false") { draft["alsoAdd"] = it.toString() }
@@ -154,6 +163,24 @@ fun FieldInput(b: Budget, f: Field, value: String, label: String, error: String?
                 }
             }
         }
+        FieldKind.EMOJI -> Column {
+            Muted(label)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                EMOJIS.forEach { e ->
+                    Box(Modifier.size(48.dp).border(2.dp, if (e == value) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape).selectable(e == value, role = Role.RadioButton) { onChange(e) }, Alignment.Center) {
+                        Text(e, style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+            }
+        }
+        FieldKind.TIME -> Column {
+            val context = LocalContext.current
+            Muted(label)
+            OutlinedButton({
+                val at = LocalTime.parse(value.ifEmpty { "19:00" })
+                TimePickerDialog(context, { _, h, m -> onChange(LocalTime.of(h, m).toString()) }, at.hour, at.minute, android.text.format.DateFormat.is24HourFormat(context)).show()
+            }, wide.heightIn(min = 52.dp).semantics { contentDescription = "$label: $value" }, shape = RoundedCornerShape(10.dp)) { Text(value) }
+        }
         FieldKind.DATE -> Column {
             val context = LocalContext.current
             Muted(label + if (f.required) "" else " (${b.t("optional")})")
@@ -168,7 +195,7 @@ fun FieldInput(b: Budget, f: Field, value: String, label: String, error: String?
         }
         else -> {
             val note = error ?: f.hint?.let(b::t)
-            val limit = if (f.kind == FieldKind.LAST4) 4 else if (f.kind == FieldKind.TEXT || f.kind == FieldKind.LONG) f.max.toInt() else 30
+            val limit = if (f.kind == FieldKind.LAST4) 4 else if (f.kind in listOf(FieldKind.TEXT, FieldKind.LONG, FieldKind.PLACE)) f.max.toInt() else 30
             OutlinedTextField(
                 value, { onChange(it.take(limit)) }, wide, isError = error != null, supportingText = note?.let { { Text(it) } },
                 label = { Text(label + if (!f.required && f.kind != FieldKind.TEXT) " (${b.t("optional")})" else "") },

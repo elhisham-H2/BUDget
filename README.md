@@ -80,6 +80,7 @@ Most budget apps show you what you already spent. BUDget answers the question yo
 | Encrypted backup | ✅ | 🔜 | ✅ |
 | Payday, recap, trials & receipts | ✅ | ✅ | ✅ |
 | Work & Taxes, My Car | ✅ | ✅ | ✅ |
+| Plan a hangout with the weather | ✅ | ✅ | ✅ |
 | Live gold prices | ✅ | ✅ | ✅ |
 | 12 colours & 28 icons | ✅ | ✅ | ✅ |
 | Places, faith sections, Simple & Kids View | ✅ | 🔜 | 🔜 |
@@ -181,7 +182,7 @@ npm test
 ## What's next
 
 - [ ] TestFlight for iPhone
-- [ ] Hangouts, places & faith sections on every platform
+- [ ] Places & faith sections on every platform
 - [ ] Tools that sync between the iPhone & the other apps
 - [ ] End-to-end encrypted sync
 - [ ] Hash family & team PINs

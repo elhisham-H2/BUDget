@@ -77,11 +77,18 @@ class AppTest {
         rest("POST", "users/$user/transactions?documentId=${UUID.randomUUID()}", JSONObject().put("fields", JSONObject(fields)))
         waitFor("From the web")
         picture("2-home")
-        for (tool in listOf("Receipts", "Work & Taxes", "My Car", "Payday Mode", "Can I Afford It?", "Weekly Recap", "Save for a Date", "Free Trials")) {
+        for (tool in listOf("Receipts", "Work & Taxes", "My Car", "Payday Mode", "Can I Afford It?", "Weekly Recap", "Save for a Date", "Free Trials", "Friends & Going Out")) {
             ui.onAllNodesWithText(tool).onFirst().performScrollTo().performClick()
             waitFor(tool); picture("2-${tool.filter { it.isLetter() }.lowercase()}")
             ui.onNodeWithContentDescription("Close").performClick()
         }
+        // A hangout passes the security rules & keeps its shape on the server.
+        ui.onAllNodesWithText("Friends & Going Out").onFirst().performScrollTo().performClick()
+        waitFor("Plans"); ui.onNodeWithContentDescription("Add hangout").performClick()
+        type("What's the plan?", "Bowling"); picture("2-hangout"); tap("Save"); waitFor("Bowling")
+        ui.onNodeWithContentDescription("Close").performClick(); waitFor("Synced")
+        val plan = rest("GET", "users/$user/hangouts").getJSONArray("documents").getJSONObject(0).getJSONObject("fields")
+        assertEquals("19:00", plan.getJSONObject("localTime").getString("stringValue"))
         for (tab in listOf("Plan", "Activity", "Wallet", "Invest")) { tap(tab); picture("3-${tab.lowercase()}") }
 
         tap("Settings"); waitFor("Currency: "); picture("4-settings")

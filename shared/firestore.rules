@@ -169,6 +169,16 @@ service cloud.firestore {
         && money(data().costMinor);
     }
 
+    function validHangout() {
+      return recordShape(['title', 'emoji', 'localDate', 'localTime', 'place', 'latE2', 'lonE2', 'budgetMinor', 'notes'])
+        && text(data().title, 1, 120) && text(data().emoji, 1, 16)
+        && date(data().localDate) && data().localTime is string && data().localTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && optionalText(data().place, 120)
+        && ((data().latE2 == null && data().lonE2 == null)
+          || (whole(data().latE2, -9000, 9000) && whole(data().lonE2, -18000, 18000)))
+        && money(data().budgetMinor) && optionalText(data().notes, 1000);
+    }
+
     match /users/{uid} {
       allow read, delete: if owns(uid);
       allow create: if owns(uid) && validProfile() && data().createdAt == request.time;
@@ -232,6 +242,10 @@ service cloud.firestore {
       match /carServices/{recordId} {
         allow read, delete: if owns(uid);
         allow create, update: if owns(uid) && recordMeta(recordId) && validCarService();
+      }
+      match /hangouts/{recordId} {
+        allow read, delete: if owns(uid);
+        allow create, update: if owns(uid) && recordMeta(recordId) && validHangout();
       }
     }
   }

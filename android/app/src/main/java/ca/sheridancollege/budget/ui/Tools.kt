@@ -56,7 +56,7 @@ import kotlin.math.roundToLong
 
 /** The same names, icons & order as every other BUDget app. See section 5A of shared/SPEC.md. */
 private val TOOLS = listOf(
-    "receipts" to "A16207", "work" to "CA8A04", "car" to "3B82F6", "payday" to "14B8A6", "afford" to "0D9488", "recap" to "A855F7", "dates" to "2563EB", "trials" to "EA580C",
+    "receipts" to "A16207", "work" to "CA8A04", "car" to "3B82F6", "payday" to "14B8A6", "afford" to "0D9488", "recap" to "A855F7", "dates" to "2563EB", "trials" to "EA580C", "friends" to "0891B2",
 )
 private val MONEY = Field("amount", FieldKind.MONEY, "amount", null, required = true)
 private val KM = Field("km", FieldKind.KM, "km", null, required = true)
@@ -93,6 +93,7 @@ fun ToolPage(b: Budget, id: String) = Sheet(b.t("tool_$id"), b.t("close"), { b.m
         "recap" -> Week(b)
         "dates" -> SaveForDate(b)
         "trials" -> Trials(b)
+        "friends" -> Friends(b)
     }
 }
 

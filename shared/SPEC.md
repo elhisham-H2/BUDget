@@ -178,6 +178,10 @@ Each fill-up also has a `gas` tax cost with the same ID, date and amount. Deleti
 
 `name` (1 to 80 characters), `lastDate` (date), `lastOdometerMetres` (int or null), `everyMonths` (1 to 120, or null), `everyMetres` (int or null) and `costMinor` (0 or more). It needs `everyMonths`, or both `everyMetres` and `lastOdometerMetres`. Marking a service done updates `lastDate`, `lastOdometerMetres` and `costMinor`, and adds a tax cost with its own ID.
 
+### `users/{uid}/hangouts/{id}`
+
+`title` (1 to 120 characters), `emoji`, `localDate` (date), `localTime` (`HH:MM`, 24 hours), `place` (up to 120 characters, or null), `latE2` and `lonE2` (hundredths of a degree as ints, both or neither), `budgetMinor` (0 or more) and `notes` (or null). The spot is rounded before it's saved, so only an area about 1 km wide is kept. `budgetMinor` is never in the invitation people send. Weather comes from MET Norway and is never saved.
+
 ## 5. Calculations
 
 Ignore every record whose `deletedAt` isn't `null`. "Today" is the current date in the profile's `timeZone`. Round halves up. `shared/calc/calc.mjs` is the reference, and every app must pass `shared/test-cases.json`.
@@ -235,7 +239,7 @@ This means a retry, an offline edit or two devices can't count a purchase twice.
 
 Every app uses the same five tabs, in this order: **Home, Plan, Activity, Wallet, Invest**. Tools are tiles on Home, with the same names, icons and order. An app may leave out a tool it doesn't have yet, but never renames or reorders one.
 
-Places, Receipts, Work & Taxes, My Car, Payday Mode, Can I Afford It?, Weekly Recap, Save for a Date, Free Trials.
+Places, Receipts, Work & Taxes, My Car, Payday Mode, Can I Afford It?, Weekly Recap, Save for a Date, Free Trials, Friends & Going Out.
 
 ## 5B. Look
 

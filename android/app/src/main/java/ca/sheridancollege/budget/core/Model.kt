@@ -15,7 +15,7 @@ data class Rec(val v: Values) {
 enum class Kind(val key: String) {
     CATEGORIES("categories"), TRANSACTIONS("transactions"), BILLS("bills"), INCOME("incomeSources"),
     DEBTS("debts"), GOALS("savingsGoals"), CARDS("cards"),
-    JOBS("jobs"), PAY("payEntries"), TAX("taxCosts"), TRIALS("freeTrials"), RECEIPTS("receipts"), FILLS("fillUps"), SERVICES("carServices"),
+    JOBS("jobs"), PAY("payEntries"), TAX("taxCosts"), TRIALS("freeTrials"), RECEIPTS("receipts"), FILLS("fillUps"), SERVICES("carServices"), HANGOUTS("hangouts"),
 }
 
 data class Data(val lists: Map<Kind, List<Rec>> = emptyMap()) {
@@ -28,7 +28,7 @@ val TIMESTAMPS = setOf("createdAt", "updatedAt", "deletedAt", "occurredAt", "anc
 val CURRENCIES = linkedMapOf("CAD" to 2, "USD" to 2, "OMR" to 3, "EUR" to 2, "GBP" to 2, "AED" to 2, "SAR" to 2, "KWD" to 3, "BHD" to 3, "JPY" to 0)
 val COLORS = listOf("7C3AED", "DB2777", "DC2626", "EA580C", "CA8A04", "16A34A", "0D9488", "2563EB", "64748B")
 
-enum class FieldKind { TEXT, LONG, MONEY, PERCENT, DAY, DATE, SELECT, BOOL, CATEGORY, CARD, COLOR, LAST4, HOURS, KM, LITRES, JOB }
+enum class FieldKind { TEXT, LONG, MONEY, PERCENT, DAY, DATE, SELECT, BOOL, CATEGORY, CARD, COLOR, LAST4, HOURS, KM, LITRES, JOB, TIME, EMOJI, PLACE, SPOT }
 
 class Field(
     val key: String, val kind: FieldKind, val label: String, val initial: Any?, val required: Boolean = false,
@@ -109,6 +109,12 @@ val FIELDS: Map<Kind, List<Field>> = mapOf(
     Kind.SERVICES to listOf(
         name(), Field("everyMonths", FieldKind.DAY, "everyMonths", null, min = 1, max = 120), Field("everyMetres", FieldKind.KM, "everyKm", null, min = 1, max = 1_000_000_000),
         money("costMinor", "aboutCost", 0), date("lastDate", "lastDone"), Field("lastOdometerMetres", FieldKind.KM, "kmThen", null, min = 1, max = 5_000_000_000, hint = "kmThenHint"),
+    ),
+    Kind.HANGOUTS to listOf(
+        Field("title", FieldKind.TEXT, "whatsThePlan", "", required = true, max = 120), Field("emoji", FieldKind.EMOJI, "pictureLabel", "🎉", required = true), date(),
+        Field("localTime", FieldKind.TIME, "time", "19:00", required = true), Field("place", FieldKind.PLACE, "where", null, max = 120),
+        Field("latE2", FieldKind.SPOT, "where", null, min = -9_000, max = 9_000), Field("lonE2", FieldKind.SPOT, "where", null, min = -18_000, max = 18_000),
+        money("budgetMinor", "yourBudget", 0, hint = "budgetPrivate"), notes(),
     ),
 )
 

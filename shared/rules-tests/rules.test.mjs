@@ -35,6 +35,7 @@ const records = {
   receipts: { store: 'Example Shop', item: 'Headphones', localDate: '2026-03-01', amountMinor: 7999, returnBy: '2026-03-31', warrantyUntil: null, taxKind: null },
   fillUps: { localDate: '2026-03-01', millilitres: 41250, totalMinor: 6100, odometerMetres: 152300000, isFull: true, missedOne: false },
   carServices: { name: 'Oil change', lastDate: '2026-03-01', lastOdometerMetres: 152300000, everyMonths: 6, everyMetres: 8000000, costMinor: 8000 },
+  hangouts: { title: 'Bowling', emoji: '🎳', localDate: '2026-03-01', localTime: '19:00', place: 'Downtown', latE2: 4364, lonE2: -7939, budgetMinor: 4000, notes: null },
 };
 const ref = (uid, kind, as = uid, id = randomUUID()) => doc(db(as), 'users', uid, kind, id);
 
@@ -109,6 +110,9 @@ test('work, trials and receipts reject invalid values and private details', asyn
   await bad('fillUps', { odometerMetres: null });
   await bad('carServices', { everyMonths: null, everyMetres: null });
   await bad('carServices', { everyMonths: null, lastOdometerMetres: null });
+  await bad('hangouts', { localTime: '24:00' });
+  await bad('hangouts', { lonE2: null });
+  await bad('hangouts', { latE2: 43.6426 });
 });
 
 test('transfers need a card, no category, and two different cards', async () => {

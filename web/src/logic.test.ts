@@ -5,6 +5,7 @@ import cases from '../../shared/test-cases.json';
 import { guessMapping, identify, importId, parseCsv, parseDate, readRows } from './csv';
 import { allWords } from './i18n';
 import { FIELDS } from './model';
+import { advice, decode, invite, startsAt, weatherAt } from './hangout';
 import type { Bill, Data, Transaction } from './model';
 import { moneyInput, parseMoney } from './money';
 import { fuelUse, monthlySetAside, per100, readingFits, serviceDue } from './car';
@@ -84,6 +85,15 @@ describe('my car', () => {
     const d = car([fill('2026-01-01', 10000, 40), fill('2026-01-20', 11000, 40)]);
     expect([10.5e6, 1.05e6, 105e6].map((x) => readingFits(x, '2026-01-10', d))).toEqual([true, false, false]);
   });
+});
+describe('hangouts', () => {
+  const at = startsAt({ localDate: '2026-07-04', localTime: '19:00' }), h = 3_600_000;
+  const step = (hours: number, symbol: string, rain = 0, temperature = 20) => ({ time: new Date(at + hours * h).toISOString(), data: { instant: { details: { air_temperature: temperature, wind_speed: 10 } }, next_1_hours: { summary: { symbol_code: symbol }, details: { precipitation_amount: rain } } } });
+  const hours = (...steps: ReturnType<typeof step>[]) => decode({ properties: { timeseries: steps } });
+  it('finds a drier hour the same day', () => expect(weatherAt(at, hours(step(-1, 'rain', 2), step(0, 'rain', 1), step(2, 'cloudy'), step(12, 'clearsky_day')))).toMatchObject({ hour: { wind: 36 }, dry: at + 2 * h }));
+  it('gives advice', () => expect([['rain', 1, 9], ['snow', 1, -2], ['cloudy', 0, -20], ['cloudy', 0, 5], ['clearsky_day', 0, 31], ['clearsky_day', 0, 20], ['rainandthunder', 3, 20]].map(([s, r, c]) => advice(weatherAt(at, hours(step(0, s as string, r as number, c as number)))!))).toEqual(['w_wet', 'w_snow', 'w_freezing', 'w_cold', 'w_hot', 'w_good', 'w_thunder']));
+  it('says nothing when the forecast doesn\'t reach', () => expect(weatherAt(at, hours(step(-5, 'cloudy')))).toBeNull());
+  it('keeps the budget out of the invitation', () => expect(invite({ emoji: '🎳', title: 'Bowling', place: 'Downtown', notes: null }, 'Saturday', 'You in?')).toBe('🎳 Bowling\n🗓️ Saturday\n📍 Downtown\nYou in?'));
 });
 test('every form label has English and Arabic text', () => {
   for (const f of Object.values(FIELDS).flat()) for (const k of [f.label, ...(f.options ?? []).filter(Boolean), ...(f.hint ? [f.hint] : [])]) expect(allWords[k]?.every(Boolean), k).toBe(true);
