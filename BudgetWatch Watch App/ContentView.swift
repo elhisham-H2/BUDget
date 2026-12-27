@@ -112,6 +112,17 @@ struct ContentView: View {
                         .foregroundStyle(.white)
                 }
 
+                if let latest = store.latestTransaction {
+                    HStack {
+                        Text(latest.title).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text((latest.type == .income ? "+" : "−") + latest.amount.watchCurrency(localeIdentifier: store.localeIdentifier, compact: true))
+                            .foregroundStyle(latest.type == .income ? .green : .white)
+                    }
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.secondary)
+                }
+
                 HStack(spacing: 6) {
                     metricPill(title: "NET", value: store.netBalance.watchCurrency(localeIdentifier: store.localeIdentifier, compact: true), color: .green)
                     if !(store.activeProfile?.role.isKidMode ?? false) {
@@ -174,11 +185,15 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                 }
 
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
-                    quickTile("Coffee", amount: 5, icon: "cup.and.saucer.fill")
-                    quickTile("Lunch", amount: 15, icon: "fork.knife")
-                    quickTile("Transit", amount: 4, icon: "tram.fill")
-                    quickTile("Grocery", amount: 30, icon: "cart.fill")
+                if store.quickEntries.isEmpty {
+                    Text("Your buttons come from what you buy most, or set them in BUDget on iPhone.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                } else {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
+                        ForEach(store.quickEntries.prefix(4), id: \.self) { quickTile($0) }
+                    }
                 }
 
                 VStack(spacing: 4) {
@@ -216,17 +231,18 @@ struct ContentView: View {
         }
     }
 
-    private func quickTile(_ title: String, amount: Double, icon: String) -> some View {
+    private func quickTile(_ entry: WatchQuickEntry) -> some View {
         Button {
-            log(title: title, amount: amount, type: .expense)
+            log(title: entry.title, amount: entry.amount, type: .expense, categoryName: entry.categoryName)
         } label: {
             VStack(spacing: 3) {
-                Image(systemName: icon)
+                Image(systemName: entry.icon)
                     .font(.caption)
                     .foregroundStyle(accent.highlight)
-                Text(title)
+                Text(entry.title)
                     .font(.system(size: 10, weight: .bold, design: .rounded))
-                Text(amount.watchCurrency(localeIdentifier: store.localeIdentifier, compact: true))
+                    .lineLimit(1)
+                Text(entry.amount.watchCurrency(localeIdentifier: store.localeIdentifier, compact: true))
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)
             }
@@ -241,10 +257,10 @@ struct ContentView: View {
         .buttonStyle(.plain)
     }
 
-    private func log(title: String, amount: Double, type: TransactionType) {
+    private func log(title: String, amount: Double, type: TransactionType, categoryName: String? = nil) {
         let cards = store.activeBundle?.cards ?? []
         let cardId = cards.isEmpty ? nil : cards[min(selectedCardIndex, cards.count - 1)].id
-        store.logQuickTransaction(title: title, amount: amount, type: type, cardId: cardId)
+        store.logQuickTransaction(title: title, amount: amount, type: type, cardId: cardId, categoryName: categoryName)
         justLoggedLabel = "Logged \(title)!"
     }
 

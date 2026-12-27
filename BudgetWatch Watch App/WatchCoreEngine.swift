@@ -416,6 +416,15 @@ struct H2CrossDeviceSyncPacket: Codable, Sendable {
     var activeAccountId: UUID?
     var lastSyncedAt: Date
     var sourceDeviceName: String
+    /// Quick-log buttons chosen on the iPhone, by profile ID.
+    var quickEntries: [String: [WatchQuickEntry]]? = nil
+}
+
+struct WatchQuickEntry: Codable, Hashable, Sendable {
+    var title: String
+    var amount: Double
+    var categoryName: String?
+    var icon: String
 }
 
 // MARK: - Persistent SwiftData Watch Store
@@ -480,6 +489,7 @@ final class WatchFinanceStore: NSObject, ObservableObject {
     @Published var activeAccountId: UUID?
     @Published var syncStatus: String = "iCloud • Watch"
     @Published var lastSyncAt: Date?
+    @Published var quickEntriesByAccount: [String: [WatchQuickEntry]] = [:]
 
     private var container: ModelContainer?
     /// Expenses waiting for the iPhone to confirm them. Kept on disk so nothing is lost if the app quits.
@@ -500,6 +510,14 @@ final class WatchFinanceStore: NSObject, ObservableObject {
     var activeBundle: AccountLedgerBundle? {
         guard let id = activeProfile?.id else { return nil }
         return bundles.first(where: { $0.accountId == id })
+    }
+
+    var quickEntries: [WatchQuickEntry] {
+        activeProfile.flatMap { quickEntriesByAccount[$0.id.uuidString] } ?? []
+    }
+
+    var latestTransaction: AppTransaction? {
+        activeBundle?.transactions.max { $0.date < $1.date }
     }
 
     var activeAccent: H2ThemeAccent {
@@ -574,12 +592,15 @@ final class WatchFinanceStore: NSObject, ObservableObject {
         title: String,
         amount: Double,
         type: TransactionType = .expense,
-        cardId: UUID? = nil
+        cardId: UUID? = nil,
+        categoryName: String? = nil
     ) {
         guard let profile = activeProfile,
               let idx = bundles.firstIndex(where: { $0.accountId == profile.id }) else { return }
 
-        let fallbackCat = bundles[idx].categories.first(where: {
+        let fallbackCat = bundles[idx].categories.first(where: { $0.name == categoryName })?.id
+            ?? bundles[idx].transactions.first(where: { $0.title == title })?.categoryId
+            ?? bundles[idx].categories.first(where: {
             $0.name.localizedCaseInsensitiveContains("Food")
         })?.id ?? bundles[idx].categories.first?.id ?? UUID()
 
@@ -742,7 +763,8 @@ final class WatchFinanceStore: NSObject, ObservableObject {
             bundles: bundles,
             activeAccountId: activeAccountId,
             lastSyncedAt: Date(),
-            sourceDeviceName: "Apple Watch"
+            sourceDeviceName: "Apple Watch",
+            quickEntries: quickEntriesByAccount
         )
     }
 
@@ -801,6 +823,7 @@ final class WatchFinanceStore: NSObject, ObservableObject {
 
         profiles = incomingOwners
         let allowedIds = Set(incomingOwners.map(\.id))
+        for (id, entries) in packet.quickEntries ?? [:] { quickEntriesByAccount[id] = entries }
         bundles.removeAll { !allowedIds.contains($0.accountId) }
 
         for remote in packet.bundles where allowedIds.contains(remote.accountId) {
