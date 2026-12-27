@@ -28,7 +28,15 @@ struct InvestView: View {
         }
         .sheet(item: $editingAccount) { AccountEditor(account: $0, year: year, currencyCode: currencyCode).h2Sheet(store) }
         .sheet(item: $editingGold) { GoldEditor(holding: $0).h2Sheet(store) }
-        .onAppear { goldPrice = store.growth.goldPricePerGram > 0 ? store.growth.goldPricePerGram.plainNumber : "" }
+        .onAppear(perform: showSavedGoldPrice)
+        // The saved price can change elsewhere: a new currency, a restored backup or another profile.
+        .onChange(of: store.growth.goldPricePerGram) { _, price in
+            if let text = GoldPriceField.textToShow(typed: goldPrice, saved: price) { goldPrice = text }
+        }
+    }
+
+    private func showSavedGoldPrice() {
+        goldPrice = GoldPriceField.text(for: store.growth.goldPricePerGram)
     }
 
     private var total: some View {
@@ -111,15 +119,16 @@ struct InvestView: View {
             CardHeader("Gold", systemImage: "circle.hexagongrid.fill") { editingGold = GoldHolding(name: "", grams: 0) }
             AmountRow("Price of 1 gram of 24K gold", text: $goldPrice)
                 .onChange(of: goldPrice) { _, text in
-                    let price = HalalMath.amount(text) ?? 0
-                    if store.growth.goldPricePerGram != price { store.growth.goldPricePerGram = price }
+                    if let price = GoldPriceField.priceToSave(typed: text, saved: store.growth.goldPricePerGram) {
+                        store.growth.goldPricePerGram = price
+                    }
                 }
             ForEach(store.growth.gold) { holding in
                 Button { editingGold = holding } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(holding.name.isEmpty ? store.l("Gold") : holding.name).font(.subheadline.bold())
-                            Text("\(holding.grams.plainNumber) g • \(holding.karat)K").font(.caption).foregroundStyle(.secondary)
+                            Text("\(holding.grams.plainNumber) \(store.l("g")) • \(store.karat(holding.karat))").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Text(store.money(holding.pureGrams * store.growth.goldPricePerGram)).font(.subheadline.bold())
@@ -416,7 +425,7 @@ private struct GoldEditor: View {
                         Text(store.l("Troy ounces")).tag(true)
                     }
                     Picker(store.l("Purity"), selection: $holding.karat) {
-                        ForEach(GoldHolding.karats, id: \.self) { Text("\($0)K").tag($0) }
+                        ForEach(GoldHolding.karats, id: \.self) { Text(store.karat($0)).tag($0) }
                     }
                 } footer: {
                     Text(store.l("Count only gold you own outright. The value leaves out dealer fees."))
@@ -547,6 +556,9 @@ extension InvestmentAccountKind.LimitGroup {
 }
 
 extension AppDataStore {
+    /// "24K" in English, "عيار 24" in Arabic.
+    func karat(_ value: Int) -> String { String(format: l("%ldK"), value) }
+
     func money(_ amount: Double) -> String { amount.formattedCurrency(privacyHidden: isPrivacyMode, localeIdentifier: activeLocaleIdentifier) }
 }
 
@@ -555,6 +567,24 @@ extension Double {
     var plainNumber: String {
         let text = String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), self)
         return text.replacing(/\.?0+$/, with: "")
+    }
+}
+
+/// Keeps the gold price field and the saved price in step, without one overwriting the other.
+enum GoldPriceField {
+    static func text(for price: Double) -> String { price > 0 ? price.plainNumber : "" }
+
+    /// The price to save after typing, or `nil` when the saved price already reads this way.
+    /// Showing a converted price rounds it, and that alone mustn't change what's saved.
+    static func priceToSave(typed: String, saved: Double) -> Double? {
+        let price = HalalMath.amount(typed) ?? 0
+        return price == saved || typed == text(for: saved) ? nil : price
+    }
+
+    /// The text to show once the saved price changed elsewhere, or `nil` to keep what was typed,
+    /// such as Arabic digits for the same amount.
+    static func textToShow(typed: String, saved: Double) -> String? {
+        (HalalMath.amount(typed) ?? 0) == saved || typed == text(for: saved) ? nil : text(for: saved)
     }
 }
 

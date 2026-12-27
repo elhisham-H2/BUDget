@@ -44,7 +44,7 @@ struct InsightsWealthView: View {
                         .padding(.horizontal)
 
                         switch section {
-                        case .invest: InvestView()
+                        case .invest: InvestView().id(store.activeProfileId)
                         case .save:
                             goalsAndAffordabilitySection
                             HalalIncomeCard()
@@ -84,7 +84,7 @@ struct InsightsWealthView: View {
                     Button {
                         showingAICoach = true
                     } label: {
-                        Label("AI Coach", systemImage: "sparkles")
+                        Label(store.l("AI Coach"), systemImage: "sparkles")
                             .foregroundStyle(store.activeAccent.highlight)
                     }
                 }
@@ -122,7 +122,7 @@ struct InsightsWealthView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("TOTAL NET WORTH")
+                        Text(store.l("TOTAL NET WORTH"))
                             .font(.system(size: 10, weight: .black, design: .rounded))
                             .foregroundStyle(store.activeAccent.highlight)
                             .kerning(1.2)
@@ -135,7 +135,7 @@ struct InsightsWealthView: View {
                     Button {
                         store.recordNetWorthSnapshot()
                     } label: {
-                        Label("Snapshot", systemImage: "camera.aperture")
+                        Label(store.l("Snapshot"), systemImage: "camera.aperture")
                             .font(.caption.bold())
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
@@ -146,7 +146,7 @@ struct InsightsWealthView: View {
 
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("ASSETS")
+                        Text(store.l("ASSETS"))
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(.secondary)
                         Text(store.totalAssets.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
@@ -159,7 +159,7 @@ struct InsightsWealthView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("LIABILITIES")
+                        Text(store.l("LIABILITIES"))
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(.secondary)
                         Text(store.totalLiabilities.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
@@ -172,10 +172,10 @@ struct InsightsWealthView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("NO-SPEND")
+                        Text(store.l("NO-SPEND"))
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(.secondary)
-                        Text("\(store.noSpendDaysThisMonth) days")
+                        Text(String(format: store.l("%ld days"), store.noSpendDaysThisMonth))
                             .font(.subheadline.bold())
                             .foregroundStyle(store.activeAccent.highlight)
                     }
@@ -194,8 +194,8 @@ struct InsightsWealthView: View {
                         .background(H2Theme.obsidianElevated)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-                    Button("Update Assets") {
-                        store.manualAssetsBalance = max(0, Double(manualAssetsText) ?? 0)
+                    Button(store.l("Update Assets")) {
+                        store.manualAssetsBalance = max(0, HalalMath.amount(manualAssetsText) ?? 0)
                         store.recordNetWorthSnapshot()
                     }
                     .font(.caption.bold())
@@ -209,16 +209,16 @@ struct InsightsWealthView: View {
 
             HStack(spacing: 12) {
                 metricTile(
-                    title: "SAFE TODAY",
+                    title: store.l("SAFE TODAY"),
                     value: store.safeToSpendToday.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier),
-                    subtitle: "\(store.daysRemainingInMonth) days left",
+                    subtitle: String(format: store.l("%ld days left"), store.daysRemainingInMonth),
                     color: .green,
                     icon: "gauge.with.dots.needle.33percent"
                 )
                 metricTile(
-                    title: "MONTH FORECAST",
+                    title: store.l("MONTH FORECAST"),
                     value: store.projectedMonthEndSpend.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier),
-                    subtitle: store.projectedMonthEndSpend <= store.totalBudgetLimit ? "On track" : "Above limit",
+                    subtitle: store.l(store.projectedMonthEndSpend <= store.totalBudgetLimit ? "On track" : "Above limit"),
                     color: store.projectedMonthEndSpend <= store.totalBudgetLimit ? store.activeAccent.highlight : .orange,
                     icon: "chart.line.uptrend.xyaxis"
                 )
@@ -228,11 +228,11 @@ struct InsightsWealthView: View {
             // 7-Day Spending Velocity Chart
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("7-Day Spending Velocity")
+                    Text(store.l("7-Day Spending Velocity"))
                         .font(.system(.headline, design: .rounded))
                         .foregroundStyle(H2Theme.primaryText)
                     Spacer()
-                    Text("Today: \(store.todaySpend.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
+                    Text("\(store.l("Today:")) \(store.todaySpend.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
                         .font(.caption.bold())
                         .foregroundStyle(store.activeAccent.highlight)
                 }
@@ -241,19 +241,19 @@ struct InsightsWealthView: View {
                 Chart {
                     ForEach(series) { pt in
                         BarMark(
-                            x: .value("Day", pt.dayLabel + "(\(pt.dayOffset))"),
-                            y: .value("Spent", pt.amount)
+                            x: .value(store.l("Day"), pt.dayLabel + "(\(pt.dayOffset))"),
+                            y: .value(store.l("Spent"), pt.amount)
                         )
                         .foregroundStyle(pt.dayOffset == 0 ? store.activeAccent.highlight : store.activeAccent.primary.opacity(0.65))
                         .cornerRadius(6)
                     }
 
                     if store.safeToSpendToday > 0 {
-                        RuleMark(y: .value("Daily Pace", store.safeToSpendToday))
+                        RuleMark(y: .value(store.l("Daily Pace"), store.safeToSpendToday))
                             .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                             .foregroundStyle(.green)
                             .annotation(position: .top, alignment: .trailing) {
-                                Text("Pace \(store.safeToSpendToday.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
+                                Text("\(store.l("Pace")) \(store.safeToSpendToday.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
                                     .font(.system(size: 9, weight: .bold))
                                     .foregroundStyle(.green)
                             }
@@ -277,22 +277,22 @@ struct InsightsWealthView: View {
 
             // Budget vs Actual Category Comparison
             VStack(alignment: .leading, spacing: 12) {
-                Text("Budget vs Actual by Category")
+                Text(store.l("Budget vs Actual by Category"))
                     .font(.system(.headline, design: .rounded))
                     .foregroundStyle(H2Theme.primaryText)
 
                 Chart(store.categories) { cat in
                     let spent = store.spentForCategory(id: cat.id)
                     BarMark(
-                        x: .value("Limit", cat.budgetLimit),
-                        y: .value("Category", cat.name)
+                        x: .value(store.l("Limit"), cat.budgetLimit),
+                        y: .value(store.l("Category"), cat.name)
                     )
                     .foregroundStyle(H2Theme.trackFill)
                     .cornerRadius(4)
 
                     BarMark(
-                        x: .value("Spent", spent),
-                        y: .value("Category", cat.name)
+                        x: .value(store.l("Spent"), spent),
+                        y: .value(store.l("Category"), cat.name)
                     )
                     .foregroundStyle(spent > cat.budgetLimit ? Color.red : cat.color)
                     .cornerRadius(4)
@@ -305,13 +305,13 @@ struct InsightsWealthView: View {
 
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("SUBSCRIPTIONS", systemImage: "repeat.circle.fill")
+                    Label(store.l("SUBSCRIPTIONS"), systemImage: "repeat.circle.fill")
                         .font(.system(size: 10, weight: .black, design: .rounded))
                         .foregroundStyle(store.activeAccent.highlight)
                     Text(store.annualizedSubscriptionCost.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                         .font(.system(size: 20, weight: .heavy, design: .rounded))
                         .foregroundStyle(H2Theme.primaryText)
-                    Text("\(store.monthlySubscriptionTotal.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))/mo annualized")
+                    Text(String(format: store.l("%@/mo annualized"), store.monthlySubscriptionTotal.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -320,13 +320,13 @@ struct InsightsWealthView: View {
                 .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("SAVINGS RATE", systemImage: "leaf.fill")
+                    Label(store.l("SAVINGS RATE"), systemImage: "leaf.fill")
                         .font(.system(size: 10, weight: .black, design: .rounded))
                         .foregroundStyle(.green)
                     Text(String(format: "%.1f%%", store.savingsRate))
                         .font(.system(size: 20, weight: .heavy, design: .rounded))
                         .foregroundStyle(H2Theme.primaryText)
-                    Text("Live income retained")
+                    Text(store.l("Live income retained"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -338,7 +338,7 @@ struct InsightsWealthView: View {
 
             if !store.topMerchants().isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Top Merchants")
+                    Text(store.l("Top Merchants"))
                         .font(.system(.headline, design: .rounded))
                         .foregroundStyle(H2Theme.primaryText)
 
@@ -348,7 +348,7 @@ struct InsightsWealthView: View {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(H2Theme.primaryText)
                             Spacer()
-                            Text("\(merchant.count)x")
+                            Text(String(format: store.l("%ld×"), merchant.count))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Text(merchant.total.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
@@ -374,7 +374,7 @@ struct InsightsWealthView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("TOTAL DEBT BALANCE")
+                        Text(store.l("TOTAL DEBT BALANCE"))
                             .font(.system(size: 10, weight: .bold, design: .rounded))
                             .foregroundStyle(.secondary)
                         Text(store.totalDebtBalance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
@@ -383,25 +383,25 @@ struct InsightsWealthView: View {
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text("PAYOFF ETA")
+                        Text(store.l("PAYOFF ETA"))
                             .font(.system(size: 10, weight: .bold, design: .rounded))
                             .foregroundStyle(.secondary)
-                        Text(sim.monthsToPayoff == 0 ? "Debt Free!" : "\(sim.monthsToPayoff) months")
+                        Text(sim.monthsToPayoff == 0 ? store.l("Debt Free!") : String(format: store.l("%ld months"), sim.monthsToPayoff))
                             .font(.system(size: 20, weight: .heavy, design: .rounded))
                             .foregroundStyle(.green)
                     }
                 }
 
-                Picker("Payoff Strategy", selection: $debtStrategy) {
+                Picker(store.l("Payoff Strategy"), selection: $debtStrategy) {
                     ForEach(DebtPayoffStrategy.allCases) { strat in
-                        Text(strat.rawValue).tag(strat)
+                        Text(store.l(strat.rawValue)).tag(strat)
                     }
                 }
                 .pickerStyle(.segmented)
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text("Extra Monthly Payment:")
+                        Text(store.l("Extra Monthly Payment:"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(H2Theme.primaryText)
                         Spacer()
@@ -415,10 +415,10 @@ struct InsightsWealthView: View {
 
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("MONTHS SAVED")
+                        Text(store.l("MONTHS SAVED"))
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(.secondary)
-                        Text("\(sim.monthsSaved) mo")
+                        Text(String(format: store.l("%ld mo"), sim.monthsSaved))
                             .font(.headline.bold())
                             .foregroundStyle(.green)
                     }
@@ -428,7 +428,7 @@ struct InsightsWealthView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("INTEREST SAVED")
+                        Text(store.l("INTEREST SAVED"))
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(.secondary)
                         Text(sim.interestSaved.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
@@ -446,27 +446,27 @@ struct InsightsWealthView: View {
             .padding(.horizontal)
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("Payoff Trajectory")
+                Text(store.l("Payoff Trajectory"))
                     .font(.system(.headline, design: .rounded))
                     .foregroundStyle(H2Theme.primaryText)
 
                 Chart(sim.trajectory) { point in
                     AreaMark(
-                        x: .value("Month", point.month),
-                        y: .value("Remaining Debt", point.remainingDebt)
+                        x: .value(store.l("Month"), point.month),
+                        y: .value(store.l("Remaining Debt"), point.remainingDebt)
                     )
                     .foregroundStyle(
                         LinearGradient(colors: [store.activeAccent.primary.opacity(0.45), .clear], startPoint: .top, endPoint: .bottom)
                     )
 
                     LineMark(
-                        x: .value("Month", point.month),
-                        y: .value("Remaining Debt", point.remainingDebt)
+                        x: .value(store.l("Month"), point.month),
+                        y: .value(store.l("Remaining Debt"), point.remainingDebt)
                     )
                     .foregroundStyle(store.activeAccent.highlight)
                     .lineStyle(StrokeStyle(lineWidth: 2.5))
                 }
-                .chartXAxisLabel("Months from today")
+                .chartXAxisLabel(store.l("Months from today"))
                 .frame(height: 190)
             }
             .padding()
@@ -492,7 +492,7 @@ struct InsightsWealthView: View {
                         .background(H2Theme.obsidianElevated)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-                    Picker("Category", selection: $affordabilityCategoryId) {
+                    Picker(store.l("Category"), selection: $affordabilityCategoryId) {
                         Text(store.l("Overall")).tag(UUID?.none)
                         ForEach(store.categories) { cat in
                             Text(cat.name).tag(UUID?.some(cat.id))
@@ -501,7 +501,7 @@ struct InsightsWealthView: View {
                     .pickerStyle(.menu)
                 }
 
-                if let amount = Double(affordabilityInput), amount > 0 {
+                if let amount = HalalMath.amount(affordabilityInput), amount > 0 {
                     let result = store.affordabilityCheck(amount: amount, categoryId: affordabilityCategoryId)
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
@@ -566,7 +566,7 @@ struct InsightsWealthView: View {
                                 Text(goal.name)
                                     .font(.system(.body, design: .rounded, weight: .bold))
                                     .foregroundStyle(H2Theme.primaryText)
-                                Text("\(goal.currentAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) of \(goal.targetAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
+                                Text(String(format: store.l("%@ of %@"), goal.currentAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), goal.targetAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -677,16 +677,16 @@ struct AddEditGoalSheet: View {
                 H2Theme.obsidianBackdrop(accent: store.activeAccent)
 
                 Form {
-                    Section("Goal Details") {
-                        TextField("Goal Name (e.g. Emergency Fund)", text: $name)
-                        TextField("Target Amount", text: $targetString)
+                    Section(store.l("Goal Details")) {
+                        TextField(store.l("Goal Name (e.g. Emergency Fund)"), text: $name)
+                        TextField(store.l("Target Amount"), text: $targetString)
                             .h2DecimalKeyboard()
-                        TextField("Current Saved", text: $currentString)
+                        TextField(store.l("Current Saved"), text: $currentString)
                             .h2DecimalKeyboard()
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
 
-                    Section("Icon") {
+                    Section(store.l("Icon")) {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 12) {
                             ForEach(icons, id: \.self) { icon in
                                 Image(systemName: icon)
@@ -701,7 +701,7 @@ struct AddEditGoalSheet: View {
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
 
-                    Section("Color") {
+                    Section(store.l("Color")) {
                         HStack(spacing: 14) {
                             ForEach(colors, id: \.self) { hex in
                                 Circle()
@@ -718,16 +718,16 @@ struct AddEditGoalSheet: View {
                 }
                 .h2HideScrollBackground()
             }
-            .navigationTitle(goalToEdit == nil ? "New Savings Goal" : "Edit Goal")
+            .navigationTitle(store.l(goalToEdit == nil ? "New Savings Goal" : "Edit Goal"))
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(store.l("Cancel")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        let target = Double(targetString) ?? 1000
-                        let current = Double(currentString) ?? 0
+                    Button(store.l("Save")) {
+                        let target = HalalMath.amount(targetString) ?? 1000
+                        let current = HalalMath.amount(currentString) ?? 0
                         if var existing = goalToEdit {
                             existing.name = name
                             existing.targetAmount = max(1, target)
@@ -754,8 +754,8 @@ struct AddEditGoalSheet: View {
             .onAppear {
                 if let g = goalToEdit ?? suggestion {
                     name = g.name
-                    targetString = String(format: "%.2f", g.targetAmount)
-                    currentString = String(format: "%.2f", g.currentAmount)
+                    targetString = g.targetAmount.plainNumber
+                    currentString = g.currentAmount.plainNumber
                     selectedIcon = g.iconName
                     selectedColorHex = g.colorHex
                 }
