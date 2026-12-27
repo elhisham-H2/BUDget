@@ -156,7 +156,10 @@ struct PlacesView: View {
     private func detail(_ item: MKMapItem, _ known: [VisitedPlace]) -> String {
         var parts: [String] = []
         if let here = location.currentLocation {
-            parts.append(Measurement(value: item.location.distance(from: here), unit: UnitLength.meters).formatted(.measurement(width: .abbreviated, usage: .road).locale(store.activeAppLocale)))
+            // Miles or km go by the iPhone's region, not the app's language.
+            let unit: UnitLength = Locale.current.measurementSystem == .metric ? .kilometers : .miles
+            let distance = Measurement(value: item.location.distance(from: here), unit: UnitLength.meters).converted(to: unit)
+            parts.append(distance.formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(1))).locale(store.activeAppLocale)))
         }
         if let name = item.name, let place = known.first(where: { name.localizedCaseInsensitiveContains($0.name) || $0.name.localizedCaseInsensitiveContains(name) }) {
             parts.append("\(store.l("you usually spend")) \(store.money(place.average))")

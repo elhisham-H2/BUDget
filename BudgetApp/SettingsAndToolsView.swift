@@ -106,9 +106,13 @@ struct SettingsAndToolsView: View {
                         }
 
                         Toggle(isOn: $usesSimpleView) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Label(store.l("Simple View"), systemImage: "textformat.size.larger")
-                                Text(store.l("Bigger text and a few big buttons. It can read your numbers aloud.")).font(.caption).foregroundStyle(.secondary)
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(store.l("Simple View"))
+                                    Text(store.l("Bigger text and a few big buttons. It can read your numbers aloud.")).font(.caption).foregroundStyle(.secondary)
+                                }
+                            } icon: {
+                                Image(systemName: "textformat.size.larger")
                             }
                         }
                         .tint(store.activeAccent.primary)

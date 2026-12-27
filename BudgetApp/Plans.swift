@@ -251,7 +251,7 @@ struct PlansView: View {
                     Text(store.l("Your plan")).font(.caption.bold()).foregroundStyle(.green)
                 }
             }
-            if plan > .silver { Text("\(store.l("Everything in")) \(Plan(rawValue: plan.rawValue - 1)?.title ?? "")").font(.caption.bold()).foregroundStyle(.secondary) }
+            if plan > .bronze { Text("\(store.l("Everything in")) \(Plan(rawValue: plan.rawValue - 1)?.title ?? "")").font(.caption.bold()).foregroundStyle(.secondary) }
             ForEach(plan.perks, id: \.self) { perk in
                 Label(store.l(perk), systemImage: "checkmark").font(.subheadline)
             }
