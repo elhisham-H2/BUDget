@@ -102,6 +102,14 @@ struct WidgetTransactionSnapshot: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
+/// A one-tap button that logs a purchase.
+struct WidgetQuickEntry: Codable, Hashable, Sendable {
+    var title: String
+    var amount: Double
+    var categoryName: String?
+    var icon: String
+}
+
 struct WidgetDailySpendPoint: Codable, Identifiable, Hashable, Sendable {
     var id: String { dayLabel + "-\(dayOffset)" }
     var dayOffset: Int
@@ -128,6 +136,8 @@ struct WidgetBudgetSnapshot: Codable, Sendable {
     var recentTransactions: [WidgetTransactionSnapshot]
     var dailySpendSeries: [WidgetDailySpendPoint]
     var lastUpdated: Date
+    /// Missing in snapshots saved by older versions.
+    var quickEntries: [WidgetQuickEntry]? = nil
 
     var remainingBudget: Double {
         totalBudgetLimit - totalExpense
@@ -223,7 +233,11 @@ struct WidgetBudgetSnapshot: Codable, Sendable {
                 WidgetDailySpendPoint(dayOffset: -1, dayLabel: "S", amount: 50),
                 WidgetDailySpendPoint(dayOffset: 0, dayLabel: "S", amount: 15)
             ],
-            lastUpdated: Date()
+            lastUpdated: Date(),
+            quickEntries: [
+                WidgetQuickEntry(title: "Lunch", amount: 12, categoryName: nil, icon: "fork.knife"),
+                WidgetQuickEntry(title: "Gas", amount: 40, categoryName: nil, icon: "fuelpump.fill")
+            ]
         )
     }
 }
@@ -247,6 +261,12 @@ struct WidgetPendingAction: Codable, Identifiable, Sendable {
     var categoryNameHint: String?
     var targetEntityId: UUID?
     var notes: String?
+    /// Card name or last four digits, as Apple Pay reports it.
+    var cardHint: String?
+    var paymentMethod: String?
+    /// Bank or Interac reference, so the same transfer is never logged twice.
+    var reference: String?
+    var person: String?
 }
 
 // MARK: - Shared App Group Store Bridge
@@ -300,6 +320,23 @@ enum BudgetSharedBridge {
             let amount = action.amount ?? 0
             let isIncome = action.isIncome ?? false
             let title = action.title ?? "Quick Log"
+            let category = snapshot.categories.first { cat in
+                if let id = action.categoryId { return cat.id == id }
+                return action.categoryNameHint.map { cat.name.localizedCaseInsensitiveContains($0) } ?? false
+            }
+            snapshot.recentTransactions.insert(
+                WidgetTransactionSnapshot(
+                    id: action.id,
+                    title: title,
+                    amount: amount,
+                    isIncome: isIncome,
+                    categoryName: category?.name ?? "General",
+                    categoryColorHex: category?.colorHex ?? "7C3AED",
+                    categoryIcon: category?.iconName ?? (isIncome ? "arrow.down.left" : "cart.fill"),
+                    date: action.createdAt
+                ),
+                at: 0
+            )
             if isIncome {
                 snapshot.totalIncome += amount
                 snapshot.netBalance += amount
@@ -316,22 +353,8 @@ enum BudgetSharedBridge {
                         return cat.name.localizedCaseInsensitiveContains(hint)
                     }
                     return false
-                }) ?? snapshot.categories.indices.first {
+                }) {
                     snapshot.categories[idx].spent += amount
-                    let cat = snapshot.categories[idx]
-                    snapshot.recentTransactions.insert(
-                        WidgetTransactionSnapshot(
-                            id: action.id,
-                            title: title,
-                            amount: amount,
-                            isIncome: false,
-                            categoryName: cat.name,
-                            categoryColorHex: cat.colorHex,
-                            categoryIcon: cat.iconName,
-                            date: Date()
-                        ),
-                        at: 0
-                    )
                 }
                 if !snapshot.dailySpendSeries.isEmpty {
                     let lastIdx = snapshot.dailySpendSeries.count - 1
@@ -442,6 +465,10 @@ nonisolated struct BudgetCycleAttributes: ActivityAttributes, Sendable {
         /// Active account accent (fill + glow) so the Dynamic Island follows account / theme switches.
         var accentHex: String? = nil
         var accentGlowHex: String? = nil
+        /// Your most recent real transaction.
+        var latestTitle: String? = nil
+        var latestAmount: Double? = nil
+        var latestIsIncome: Bool? = nil
 
         var progress: Double {
             guard totalBudgetLimit > 0 else { return 0 }
@@ -456,6 +483,52 @@ nonisolated struct BudgetCycleAttributes: ActivityAttributes, Sendable {
     var monthTitle: String
 }
 #endif
+
+// MARK: - Separate looks for the Dynamic Island & Lock Screen
+
+enum LiveActivityLook {
+    enum IslandFocus: String, CaseIterable, Sendable { case automatic, latest, spentToday, nextBill }
+    enum LockStyle: String, CaseIterable, Sendable { case full, compact }
+
+    private static let islandKey = "h2_island_focus_v1"
+    private static let lockKey = "h2_lock_style_v1"
+    private static var defaults: UserDefaults { UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard }
+
+    static func islandFocus() -> IslandFocus {
+        defaults.string(forKey: islandKey).flatMap(IslandFocus.init) ?? .automatic
+    }
+
+    static func lockStyle() -> LockStyle {
+        defaults.string(forKey: lockKey).flatMap(LockStyle.init) ?? .full
+    }
+
+    static func set(islandFocus: IslandFocus, lockStyle: LockStyle) {
+        defaults.set(islandFocus.rawValue, forKey: islandKey)
+        defaults.set(lockStyle.rawValue, forKey: lockKey)
+    }
+
+    /// Shows a new entry on a running Live Activity right away. The app replaces it with exact numbers.
+    static func record(title: String, amount: Double, isIncome: Bool) async {
+        #if canImport(ActivityKit) && os(iOS)
+        for activity in Activity<BudgetCycleAttributes>.activities {
+            var state = activity.content.state
+            if isIncome {
+                state.netBalance += amount
+            } else {
+                state.todaySpend += amount
+                state.totalSpent += amount
+                state.netBalance -= amount
+                state.safeToSpendToday = max(0, state.safeToSpendToday - amount)
+            }
+            state.latestTitle = title
+            state.latestAmount = amount
+            state.latestIsIncome = isIncome
+            state.updatedAt = Date()
+            await activity.update(ActivityContent(state: state, staleDate: nil))
+        }
+        #endif
+    }
+}
 
 // MARK: - Color Hex Helper for Shared Targets
 

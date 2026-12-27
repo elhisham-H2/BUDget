@@ -36,6 +36,15 @@ struct SnapshotTimelineEntry: TimelineEntry {
 
 // MARK: - Providers
 
+private extension WidgetBudgetSnapshot {
+    /// The saved budget, or sample numbers when the widget gallery would otherwise preview an empty one.
+    static func forGallery(_ isPreview: Bool) -> WidgetBudgetSnapshot {
+        let saved = BudgetSharedBridge.loadSnapshot()
+        let isEmpty = saved.totalBudgetLimit == 0 && saved.recentTransactions.isEmpty && saved.upcomingBills.isEmpty
+        return isPreview && isEmpty ? .placeholder : saved
+    }
+}
+
 struct OverviewTimelineProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> BudgetOverviewEntry {
         BudgetOverviewEntry(
@@ -50,7 +59,7 @@ struct OverviewTimelineProvider: AppIntentTimelineProvider {
         BudgetOverviewEntry(
             date: Date(),
             configuration: configuration,
-            snapshot: BudgetSharedBridge.loadSnapshot(),
+            snapshot: .forGallery(context.isPreview),
             isPrivacyMode: BudgetSharedBridge.isPrivacyModeEnabled() || configuration.hideAmounts
         )
     }
@@ -81,7 +90,7 @@ struct CategoryTimelineProvider: AppIntentTimelineProvider {
         CategoryBudgetEntry(
             date: Date(),
             configuration: configuration,
-            snapshot: BudgetSharedBridge.loadSnapshot(),
+            snapshot: .forGallery(context.isPreview),
             isPrivacyMode: BudgetSharedBridge.isPrivacyModeEnabled()
         )
     }
@@ -106,7 +115,7 @@ struct SnapshotTimelineProvider: TimelineProvider {
     func getSnapshot(in context: Context, completion: @escaping (SnapshotTimelineEntry) -> Void) {
         completion(SnapshotTimelineEntry(
             date: Date(),
-            snapshot: BudgetSharedBridge.loadSnapshot(),
+            snapshot: .forGallery(context.isPreview),
             isPrivacyMode: BudgetSharedBridge.isPrivacyModeEnabled()
         ))
     }
@@ -122,7 +131,7 @@ struct SnapshotTimelineProvider: TimelineProvider {
     }
 }
 
-// MARK: - 1. Net Balance & Command Center Widget (Small / Medium / Large / Lock Screen)
+// MARK: - 1. Net Balance & Command Center Widget (Small / Medium / Large / Full Page / Lock Screen)
 
 struct NetBalanceOverviewWidget: Widget {
     let kind: String = "NetBalanceOverviewWidget"
@@ -146,6 +155,7 @@ struct NetBalanceOverviewWidget: Widget {
             .systemSmall,
             .systemMedium,
             .systemLarge,
+            .systemExtraLargePortrait,
             .accessoryCircular,
             .accessoryRectangular,
             .accessoryInline
@@ -187,6 +197,15 @@ struct NetBalanceOverviewWidgetView: View {
                 largeView
                     .widgetURL(URL(string: "budgetapp://tab/dashboard"))
             #if os(iOS)
+            case .systemExtraLargePortrait:
+                Group {
+                    if snap.hasActiveData {
+                        ExtraLargeOverviewView(snap: snap, hidden: hidden)
+                    } else {
+                        largeView
+                    }
+                }
+                .widgetURL(URL(string: "budgetapp://tab/dashboard"))
             case .accessoryCircular:
                 accessoryCircularView
             case .accessoryRectangular:
@@ -352,30 +371,7 @@ struct NetBalanceOverviewWidgetView: View {
 
                         Spacer(minLength: 0)
 
-                        // Interactive Quick-Log Row
-                        HStack(spacing: 6) {
-                            Button(intent: QuickLogExpenseWidgetIntent(title: "Coffee", amount: 5.0, categoryHint: "Food")) {
-                                Label("CA$5", systemImage: "cup.and.saucer.fill")
-                                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 5)
-                                    .background(Color.white.opacity(0.16))
-                                    .clipShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-
-                            Button(intent: QuickLogExpenseWidgetIntent(title: "Lunch", amount: 15.0, categoryHint: "Food")) {
-                                Label("CA$15", systemImage: "fork.knife")
-                                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 5)
-                                    .background(Color.white.opacity(0.16))
-                                    .clipShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
+                        QuickLogRow(entries: snap.quickEntries ?? [], hidden: hidden, limit: 2)
                     }
 
                     // Right side: 7-day Sparkline or Top Categories
@@ -543,27 +539,7 @@ struct NetBalanceOverviewWidgetView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
 
-                        Button(intent: QuickLogExpenseWidgetIntent(title: "Coffee", amount: 5.0, categoryHint: "Food")) {
-                            Text("+CA$5")
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 8)
-                                .background(Color.cyan.opacity(0.35))
-                                .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-
-                        Button(intent: QuickLogExpenseWidgetIntent(title: "Groceries", amount: 25.0, categoryHint: "Food")) {
-                            Text("+CA$25")
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 8)
-                                .background(Color.green.opacity(0.35))
-                                .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
+                        QuickLogRow(entries: snap.quickEntries ?? [], hidden: hidden, limit: 2)
                     }
                 }
             }
@@ -1278,5 +1254,48 @@ struct SavingsGoalsWidgetView: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+// MARK: - Quick-Log Buttons
+
+/// Your own one-tap purchases, or an Add button when there are none yet.
+struct QuickLogRow: View {
+    let entries: [WidgetQuickEntry]
+    let hidden: Bool
+    let limit: Int
+    var showsNames = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if entries.isEmpty, let url = URL(string: "budgetapp://tab/add") {
+                Link(destination: url) { pill("Add", icon: "plus") }
+            }
+            ForEach(entries.prefix(limit), id: \.self) { entry in
+                Button(intent: QuickLogExpenseWidgetIntent(entry: entry)) {
+                    pill(label(entry), icon: entry.icon)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Log \(entry.title)")
+            }
+        }
+    }
+
+    private func label(_ entry: WidgetQuickEntry) -> String {
+        guard !hidden else { return entry.title }
+        let amount = BudgetSharedBridge.formatCurrency(entry.amount, compact: true)
+        return showsNames ? "\(entry.title) \(amount)" : amount
+    }
+
+    private func pill(_ text: String, icon: String) -> some View {
+        Label(text, systemImage: icon)
+            .font(.system(size: 11, weight: .bold, design: .rounded))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .frame(maxWidth: showsNames ? .infinity : nil)
+            .background(Color.white.opacity(0.16), in: .capsule)
     }
 }

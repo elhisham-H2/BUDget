@@ -11,7 +11,7 @@ struct BudgetWidgetsBundle: WidgetBundle {
         #if os(iOS)
         BudgetCycleLiveActivity()
         #endif
-        QuickCoffeeControlWidget()
+        QuickLogControlWidget()
         OpenAddTransactionControlWidget()
         PrivacyModeControlWidget()
     }

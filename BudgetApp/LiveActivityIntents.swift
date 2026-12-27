@@ -23,21 +23,21 @@ struct LiveActivityQuickLogIntent: LiveActivityIntent {
     static var description = IntentDescription("Log a preset expense straight from the BUDget Live Activity.")
     static var isDiscoverable: Bool = false
 
-    @Parameter(title: "Merchant Title", default: "Coffee")
+    @Parameter(title: "Merchant Title", default: "")
     var expenseTitle: String
 
-    @Parameter(title: "Amount", default: 5.0)
+    @Parameter(title: "Amount", default: 0)
     var amount: Double
 
-    @Parameter(title: "Category Hint", default: "Food")
-    var categoryHint: String
+    @Parameter(title: "Category Hint")
+    var categoryHint: String?
 
     init() {}
 
-    init(title: String, amount: Double, categoryHint: String = "Food") {
-        self.expenseTitle = title
-        self.amount = amount
-        self.categoryHint = categoryHint
+    init(entry: WidgetQuickEntry) {
+        self.expenseTitle = entry.title
+        self.amount = entry.amount
+        self.categoryHint = entry.categoryName
     }
 
     @MainActor
@@ -55,17 +55,7 @@ struct LiveActivityQuickLogIntent: LiveActivityIntent {
             )
         )
 
-        // Optimistically reflect the spend on the island right away; AppDataStore replaces this
-        // with authoritative numbers as soon as it drains the queue.
-        for activity in Activity<BudgetCycleAttributes>.activities {
-            var state = activity.content.state
-            state.todaySpend += amount
-            state.totalSpent += amount
-            state.netBalance -= amount
-            state.safeToSpendToday = max(0, state.safeToSpendToday - amount)
-            state.updatedAt = Date()
-            await activity.update(ActivityContent(state: state, staleDate: nil))
-        }
+        await LiveActivityLook.record(title: expenseTitle, amount: amount, isIncome: false)
 
         #if canImport(WidgetKit)
         WidgetCenter.shared.reloadAllTimelines()

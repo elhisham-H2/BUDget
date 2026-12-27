@@ -103,29 +103,33 @@ struct QuickLogExpenseWidgetIntent: AppIntent {
     static var title: LocalizedStringResource = "Quick Log Expense"
     static var description = IntentDescription("Log an instant preset expense directly from your Home Screen or Control Center.")
 
-    @Parameter(title: "Merchant Title", default: "Coffee")
+    @Parameter(title: "Merchant Title", default: "")
     var expenseTitle: String
 
-    @Parameter(title: "Amount", default: 5.0)
+    @Parameter(title: "Amount", default: 0)
     var amount: Double
 
     @Parameter(title: "Category ID")
     var categoryIdString: String?
 
-    @Parameter(title: "Category Hint", default: "Food")
-    var categoryHint: String
+    @Parameter(title: "Category Hint")
+    var categoryHint: String?
 
     init() {}
 
-    init(title: String, amount: Double, categoryId: UUID? = nil, categoryHint: String = "Food") {
+    init(title: String, amount: Double, categoryId: UUID? = nil, categoryHint: String? = nil) {
         self.expenseTitle = title
         self.amount = amount
         self.categoryIdString = categoryId?.uuidString
         self.categoryHint = categoryHint
     }
 
+    init(entry: WidgetQuickEntry) {
+        self.init(title: entry.title, amount: entry.amount, categoryHint: entry.categoryName)
+    }
+
     func perform() async throws -> some IntentResult {
-        guard BudgetSharedBridge.hasPersistedSnapshot() else { return .result() }
+        guard amount > 0, BudgetSharedBridge.hasPersistedSnapshot() else { return .result() }
         let parsedId = categoryIdString.flatMap { UUID(uuidString: $0) }
         let action = WidgetPendingAction(
             kind: .logTransaction,
