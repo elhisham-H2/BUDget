@@ -346,6 +346,7 @@ nonisolated struct SecurityEvent: Identifiable, Codable, Hashable, Sendable {
         case passwordChanged, passwordReset
         case twoFactorEnabled, twoFactorDisabled, twoFactorFailed, recoveryCodeUsed, recoveryCodesRegenerated
         case backupExported, backupImported
+        case appLockEnabled, appLockDisabled
 
         var title: String {
             switch self {
@@ -362,6 +363,8 @@ nonisolated struct SecurityEvent: Identifiable, Codable, Hashable, Sendable {
             case .recoveryCodesRegenerated: return "New recovery codes"
             case .backupExported: return "Encrypted backup exported"
             case .backupImported: return "Backup imported"
+            case .appLockEnabled: return "App lock turned on"
+            case .appLockDisabled: return "App lock turned off"
             }
         }
 
@@ -374,13 +377,15 @@ nonisolated struct SecurityEvent: Identifiable, Codable, Hashable, Sendable {
             case .twoFactorEnabled, .recoveryCodesRegenerated: return "checkmark.shield.fill"
             case .twoFactorDisabled: return "shield.slash.fill"
             case .recoveryCodeUsed: return "ticket.fill"
+            case .appLockEnabled: return "lock.fill"
+            case .appLockDisabled: return "lock.open.fill"
             case .backupExported, .backupImported: return "externaldrive.fill.badge.checkmark"
             }
         }
 
         var isWarning: Bool {
             switch self {
-            case .signInFailed, .lockedOut, .twoFactorFailed, .twoFactorDisabled, .recoveryCodeUsed, .passwordReset: return true
+            case .signInFailed, .lockedOut, .twoFactorFailed, .twoFactorDisabled, .recoveryCodeUsed, .passwordReset, .appLockDisabled: return true
             default: return false
             }
         }

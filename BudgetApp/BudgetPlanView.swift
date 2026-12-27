@@ -20,20 +20,35 @@ struct BudgetPlanView: View {
     @State private var showingAddIncomeSheet = false
     @State private var incomeToEdit: IncomeSource? = nil
 
+    /// Family & Business belong to those account types, but anything already entered stays reachable.
+    private var showsFamily: Bool {
+        store.workspaceMode == .family || !store.familyMembers.isEmpty
+    }
+
+    private var showsBusiness: Bool {
+        store.workspaceMode == .business || !store.businessMembers.isEmpty || !store.businessInvoices.isEmpty || !store.expenseClaims.isEmpty
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
                 H2Theme.obsidianBackdrop(accent: store.activeAccent)
 
                 VStack(spacing: 0) {
-                    Picker(store.l("Workspace"), selection: $topHubMode) {
-                        Text(store.l("Blueprint")).tag(0)
-                        Text(store.familyMembers.isEmpty ? store.l("Family") : "\(store.l("Family")) (\(store.familyMembers.count))").tag(1)
-                        Text(store.pendingExpenseClaimsCount == 0 ? store.l("Business") : "\(store.l("Business")) (\(store.pendingExpenseClaimsCount))").tag(2)
+                    if showsFamily || showsBusiness {
+                        Picker(store.l("Workspace"), selection: $topHubMode) {
+                            Text(store.l("Blueprint")).tag(0)
+                            if showsFamily {
+                                Text(store.familyMembers.isEmpty ? store.l("Family") : "\(store.l("Family")) (\(store.familyMembers.count))").tag(1)
+                            }
+                            if showsBusiness {
+                                Text(store.pendingExpenseClaimsCount == 0 ? store.l("Business") : "\(store.l("Business")) (\(store.pendingExpenseClaimsCount))").tag(2)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .padding(.horizontal)
+                        .padding(.vertical, 8)
                     }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal)
-                    .padding(.vertical, 8)
 
                     if topHubMode == 2 {
                         BusinessWorkspaceView()
@@ -879,7 +894,7 @@ struct ApplePayShortcutsGuideView: View {
                                 .font(.system(.title2, design: .rounded, weight: .bold))
                                 .foregroundStyle(H2Theme.primaryText)
 
-                            Text("Connect Apple's built-in Shortcuts app to automatically pop open H² whenever you tap your card, auto-matching card last-4 and live GPS!")
+                            Text("Connect Apple's built-in Shortcuts app to log every Apple Pay tap by itself, matched to the right card.")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)

@@ -22,10 +22,7 @@ final class AppDataStore: ObservableObject {
         return profiles.first(where: { $0.id == activeProfileId }) ?? profiles.first
     }
 
-    var canDeleteActiveProfile: Bool {
-        guard let activeProfile else { return false }
-        return !seedDefaultOwnerAccounts || !Self.isHishamOwnerUsername(activeProfile.username)
-    }
+    var canDeleteActiveProfile: Bool { activeProfile != nil }
 
     var activeAccent: H2ThemeAccent {
         activeProfile?.themeAccent ?? .royalPurple
@@ -243,6 +240,15 @@ final class AppDataStore: ObservableObject {
         didSet { defaults.set(Dictionary(uniqueKeysWithValues: cloudLinks.map { ($0.key.uuidString, $0.value) }), forKey: cloudLinksKey) }
     }
     private let cloudLinksKey = "app_cloud_links_v1"
+    /// Profiles whose cloud account is being deleted. Syncing stays off for them, even after a relaunch,
+    /// because a half-deleted account must never be read as "these items were deleted elsewhere".
+    @Published private(set) var cloudDeletionPending: Set<UUID> = [] {
+        didSet {
+            guard cloudDeletionPending != oldValue else { return }
+            defaults.set(cloudDeletionPending.map(\.uuidString), forKey: cloudDeletionPendingKey)
+        }
+    }
+    private let cloudDeletionPendingKey = "app_cloud_deletion_pending_v1"
     var onLedgerChange: (() -> Void)?
     var onCloudUnlink: ((UUID) -> Void)?
     /// Cards whose balance was typed in or came from a bank, rather than changed by a transaction.
@@ -255,6 +261,15 @@ final class AppDataStore: ObservableObject {
     }
     private let cloudEditedBalancesKey = "app_cloud_edited_balances_v1"
     var isActiveProfileSynced: Bool { activeProfileId.map { cloudLinks[$0] != nil } ?? false }
+
+    /// Marks the start of a cloud account deletion. The budget on this device is never touched.
+    func beginCloudDeletion(_ profileID: UUID) { cloudDeletionPending.insert(profileID) }
+
+    /// Called once the cloud account is gone: forgets the link. The budget stays.
+    func endCloudDeletion(_ profileID: UUID) {
+        cloudLinks[profileID] = nil
+        cloudDeletionPending.remove(profileID)
+    }
 
     /// Shows changes from the cloud without sending them back.
     func applyCloudChanges(_ ledger: AccountLedgerBundle, cycleStartDay: Int) {
@@ -326,6 +341,7 @@ final class AppDataStore: ObservableObject {
             if let id = UUID(uuidString: id) { cloudLinks[id] = userID }
         }
         cloudEditedBalances = Set((defaults.stringArray(forKey: cloudEditedBalancesKey) ?? []).compactMap(UUID.init))
+        cloudDeletionPending = Set((defaults.stringArray(forKey: cloudDeletionPendingKey) ?? []).compactMap(UUID.init))
         bootstrapAccountsAndDatabase()
         isHydrating = false
         if enableExternalSyncEffects {
@@ -372,6 +388,9 @@ final class AppDataStore: ObservableObject {
     ]
 
     private static let hishamOwnerUsernames: Set<String> = Set(hishamOwnerSpecs.map(\.username))
+
+    /// Usernames that the launch-time owner checks treat specially. New profiles can't use them.
+    static func isReservedOwnerUsername(_ username: String) -> Bool { isHishamOwnerUsername(username) }
 
     private static func isHishamOwnerUsername(_ username: String) -> Bool {
         hishamOwnerUsernames.contains(username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
@@ -464,6 +483,7 @@ final class AppDataStore: ObservableObject {
             if let targetId {
                 loadAccountBundle(for: targetId)
             }
+            if seedDefaultOwnerAccounts { connectOwnerAccountsOnce() }
             if didMutateOwnerProfiles && enableExternalSyncEffects && !Self.isRunningUnitTests {
                 broadcast(buildSyncPacket())
             }
@@ -852,6 +872,25 @@ final class AppDataStore: ObservableObject {
         attemptSignIn(usernameOrEmail: usernameOrEmail, password: password) == .success
     }
 
+    /// Which accounts are connected: profile ID → group. Only on this device.
+    var accountGroups: [String: String] {
+        get { defaults.dictionary(forKey: "h2_account_groups_v1") as? [String: String] ?? [:] }
+        set {
+            objectWillChange.send()
+            defaults.set(newValue, forKey: "h2_account_groups_v1")
+        }
+    }
+
+    /// The owner's own accounts belong together, so they start out connected.
+    private func connectOwnerAccountsOnce() {
+        let key = "h2_owner_accounts_connected_v1"
+        guard !defaults.bool(forKey: key) else { return }
+        let owners = Self.hishamOwnerSpecs.compactMap { spec in profiles.first { $0.username.lowercased() == spec.username } }
+        guard let first = owners.first, owners.count > 1 else { return }
+        owners.dropFirst().forEach { connectAccounts(first.id, $0.id) }
+        defaults.set(true, forKey: key)
+    }
+
     func quickSignIn(profile: UserAccountProfile) {
         activateProfile(profile)
     }
@@ -875,7 +914,7 @@ final class AppDataStore: ObservableObject {
         let resolvedWorkspace = workspaceMode ?? role.defaultWorkspaceMode
 
         let newProfile = UserAccountProfile(
-            username: cleanUsername.isEmpty ? displayName.lowercased().replacingOccurrences(of: " ", with: "") : cleanUsername,
+            username: uniqueUsername(from: cleanUsername.isEmpty ? displayName.lowercased().replacingOccurrences(of: " ", with: "") : cleanUsername),
             displayName: displayName.trimmingCharacters(in: .whitespacesAndNewlines),
             email: email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
             passwordHash: hash,
@@ -1125,16 +1164,15 @@ final class AppDataStore: ObservableObject {
     }
 
     func deleteAccount(id: UUID) {
-        if seedDefaultOwnerAccounts,
-           let target = profiles.first(where: { $0.id == id }),
-           Self.isHishamOwnerUsername(target.username) {
-            return
-        }
         let wasActive = (activeProfileId == id)
         markAccountDeleted(id)
         cloudLinks[id] = nil
+        cloudDeletionPending.remove(id)
         onCloudUnlink?(id)
         CloudAccount.forget(profileID: id)
+        QuickLogSettings.remove(for: id)
+        ContactDetails.remove(for: id)
+        disconnectAccount(id)
         profiles.removeAll { $0.id == id }
         database.deleteProfile(id: id)
         if let fallback = profiles.first {
@@ -1210,14 +1248,18 @@ final class AppDataStore: ObservableObject {
         case tooShort
         case mismatch
         case sameAsCurrent
+        case missingRules([PasswordRule])
+        case lockedOut(until: Date)
 
         var errorDescription: String? {
             switch self {
             case .notSignedIn: return "Sign in to change your password."
             case .currentPasswordIncorrect: return "Your current password is incorrect."
-            case .tooShort: return "Use at least 8 characters."
+            case .tooShort: return "Use at least 10 characters."
             case .mismatch: return "The new passwords don't match."
             case .sameAsCurrent: return "Choose a password different from your current one."
+            case .missingRules(let rules): return "Still needed: " + rules.map { $0.title.lowercased() }.joined(separator: ", ") + "."
+            case .lockedOut(let until): return SignInOutcome.lockedOut(until: until).message
             }
         }
     }
@@ -1229,12 +1271,18 @@ final class AppDataStore: ObservableObject {
             return .failure(.notSignedIn)
         }
         let profile = profiles[idx]
-        guard profile.verifyPassword(current) else { return .failure(.currentPasswordIncorrect) }
-        guard newPassword.count >= 8 else { return .failure(.tooShort) }
+        if !profile.passwordHash.isEmpty, case .failure(let problem) = confirmActivePassword(current) {
+            if case .lockedOut(let until) = problem { return .failure(.lockedOut(until: until)) }
+            return .failure(.currentPasswordIncorrect)
+        }
+        guard newPassword.count >= PasswordRule.minimumLength else { return .failure(.tooShort) }
         guard newPassword == confirm else { return .failure(.mismatch) }
+        let missing = PasswordRule.unmet(by: newPassword, personal: personalInfo(for: profile))
+        guard missing.isEmpty else { return .failure(.missingRules(missing)) }
         guard !profile.verifyPassword(newPassword) || profile.passwordHash.isEmpty else { return .failure(.sameAsCurrent) }
 
-        let salt = UUID().uuidString
+        // Recovery codes are hashed with the same salt, so a new one would stop them from working.
+        let salt = profile.recoveryCodeHashes.isEmpty ? UUID().uuidString : profile.salt
         profiles[idx].salt = salt
         profiles[idx].passwordHash = UserAccountProfile.hashPassword(newPassword, salt: salt)
         profiles[idx].passwordChangedAt = Date()
@@ -1304,7 +1352,10 @@ final class AppDataStore: ObservableObject {
             bundles: bundles,
             activeAccountId: outgoingActiveId,
             lastSyncedAt: Date(),
-            sourceDeviceName: CrossDeviceSyncService.currentDeviceName
+            sourceDeviceName: CrossDeviceSyncService.currentDeviceName,
+            quickEntries: outgoingActiveId != nil && outgoingActiveId == activeProfileId
+                ? [activeProfileId?.uuidString ?? "": currentQuickEntries()]
+                : nil
         )
     }
 
@@ -1818,15 +1869,16 @@ final class AppDataStore: ObservableObject {
         let headline: String
         let detail: String
 
+        // In the profile's currency and the app's language.
         if canAfford && amount <= currentDaily * 2.5 {
-            headline = "Yes — Fits Comfortably"
-            detail = "Leaves \(max(0, remainingAfter).formattedCurrency) across your remaining \(daysRemainingInMonth) days (\(newDaily.formattedCurrency)/day)."
+            headline = l("Yes — Fits Comfortably")
+            detail = String(format: l("Leaves %@ across your remaining %ld days (%@/day)."), money(max(0, remainingAfter)), daysRemainingInMonth, money(newDaily))
         } else if canAfford {
-            headline = "Affordable, Tightens Daily Pace"
-            detail = "You stay under your monthly cap, but your Safe-to-Spend drops from \(currentDaily.formattedCurrency) to \(newDaily.formattedCurrency)/day."
+            headline = l("Affordable, Tightens Daily Pace")
+            detail = String(format: l("You stay under your monthly cap, but your Safe-to-Spend drops from %@ to %@/day."), money(currentDaily), money(newDaily))
         } else {
-            headline = "Over Budget Warning"
-            detail = "This purchase exceeds your remaining limit by \(abs(min(remainingAfter, catRemainingAfter ?? remainingAfter)).formattedCurrency)."
+            headline = l("Over Budget Warning")
+            detail = String(format: l("This purchase exceeds your remaining limit by %@."), money(abs(min(remainingAfter, catRemainingAfter ?? remainingAfter))))
         }
 
         return AffordabilityResult(
@@ -2747,6 +2799,24 @@ final class AppDataStore: ObservableObject {
         persistActiveAccountState()
     }
 
+    /// Empties the active account. The account itself, its login & the card vault stay.
+    func eraseEverythingKeepingAccount() {
+        resetToFresh()
+        if let activeProfileId { QuickLogSettings.remove(for: activeProfileId) }
+        defaults.removeObject(forKey: "h2_credit_scores_v1")
+        syncExternalSurfaces()
+        broadcastCrossDeviceSync()
+    }
+
+    /// Blanks every connected account. The accounts, their logins & private details stay.
+    func eraseAllConnectedAccounts() {
+        for account in linkedAccounts where account.id != activeProfileId {
+            database.saveBundle(makeFreshBundle(for: account.id, includeStarterCategories: true, workspaceMode: account.workspaceMode))
+            QuickLogSettings.remove(for: account.id)
+        }
+        eraseEverythingKeepingAccount()
+    }
+
     func clearAllTransactions() {
         withAnimation {
             transactions.removeAll()
@@ -2986,6 +3056,43 @@ final class AppDataStore: ObservableObject {
 
     // MARK: - Widget & Live Activity Sync
 
+    private func card(matching hint: String?) -> WalletCard? {
+        if let hint = hint?.trimmingCharacters(in: .whitespacesAndNewlines), !hint.isEmpty,
+           let match = cards.first(where: {
+               (!$0.last4.isEmpty && hint.contains($0.last4))
+                   || (!$0.nickname.isEmpty && (hint.localizedCaseInsensitiveContains($0.nickname) || $0.nickname.localizedCaseInsensitiveContains(hint)))
+           }) {
+            return match
+        }
+        return cards.first(where: { $0.isApplePayLinked })
+    }
+
+    /// Marks a friend's share as paid when their e-Transfer matches exactly one amount they owe.
+    /// That already adds the repayment to the ledger, so nothing else is logged for it.
+    private func settleFriendShare(with action: WidgetPendingAction) -> Bool {
+        guard action.isIncome == true, let person = action.person, let amount = action.amount else { return false }
+        let matches = friendSplits.flatMap { split in
+            split.shares
+                .filter { !$0.isPaid && abs($0.shareAmount - amount) < 0.005 && Self.isSamePerson($0.memberName, person) }
+                .map { (split: split.id, share: $0.id) }
+        }
+        guard matches.count == 1, let match = matches.first else { return false }
+        let known = Set(transactions.map(\.id))
+        toggleSplitSharePaid(splitId: match.split, shareId: match.share)
+        if let idx = transactions.firstIndex(where: { !known.contains($0.id) }) {
+            transactions[idx].bankReferenceId = action.reference
+            transactions[idx].date = action.createdAt
+        }
+        return true
+    }
+
+    /// "Sam" matches "Sam Lee", but "Sam Lee" doesn't match "Sam Roy".
+    nonisolated static func isSamePerson(_ a: String, _ b: String) -> Bool {
+        let first = a.lowercased().split(separator: " "), second = b.lowercased().split(separator: " ")
+        guard let x = first.first, x == second.first else { return false }
+        return first.count == 1 || second.count == 1 || first.last == second.last
+    }
+
     func syncPendingWidgetActions() {
         let pending = BudgetSharedBridge.drainPendingActions()
         guard !pending.isEmpty else { return }
@@ -2996,6 +3103,9 @@ final class AppDataStore: ObservableObject {
                 let title = action.title ?? "Widget Quick Log"
                 let amount = action.amount ?? 0
                 guard amount > 0 else { continue }
+                if let reference = action.reference, transactions.contains(where: { $0.bankReferenceId == reference }) { continue }
+                if settleFriendShare(with: action) { continue }
+                let method = action.paymentMethod.flatMap(PaymentMethod.init) ?? .applePay
                 let resolvedCatId: UUID = {
                     if let cid = action.categoryId, categories.contains(where: { $0.id == cid }) {
                         return cid
@@ -3003,6 +3113,11 @@ final class AppDataStore: ObservableObject {
                     if let hint = action.categoryNameHint,
                        let match = categories.first(where: { $0.name.localizedCaseInsensitiveContains(hint) }) {
                         return match.id
+                    }
+                    // Use the category this place had last time.
+                    if let last = transactions.first(where: { $0.title.caseInsensitiveCompare(title) == .orderedSame }),
+                       categories.contains(where: { $0.id == last.categoryId }) {
+                        return last.categoryId
                     }
                     return suggestedCategory(forTitle: title)?.id ?? categories.first?.id ?? UUID()
                 }()
@@ -3015,8 +3130,9 @@ final class AppDataStore: ObservableObject {
                     date: action.createdAt,
                     notes: action.notes ?? "Logged from Widget",
                     isRecurring: false,
-                    paymentMethod: .applePay,
-                    cardId: cards.first(where: { $0.isApplePayLinked })?.id
+                    paymentMethod: method,
+                    cardId: method == .eTransfer ? nil : card(matching: action.cardHint)?.id,
+                    bankReferenceId: action.reference
                 )
                 // Siri / Dynamic Island logs (no explicit category) follow merchant auto-rules.
                 let ruled = action.categoryId == nil ? applyingMerchantRules(to: tx) : tx
@@ -3112,7 +3228,8 @@ final class AppDataStore: ObservableObject {
             savingsGoals: goalSnapshots,
             recentTransactions: txSnapshots,
             dailySpendSeries: last7DaysSpendSeries,
-            lastUpdated: Date()
+            lastUpdated: Date(),
+            quickEntries: currentQuickEntries()
         )
     }
 
@@ -3226,6 +3343,7 @@ final class AppDataStore: ObservableObject {
     #if canImport(ActivityKit) && os(iOS)
     private func makeLiveActivityState() -> BudgetCycleAttributes.ContentState {
         let nextBill = upcomingUnpaidBills.first
+        let latest = transactions.max { $0.date < $1.date }
         return BudgetCycleAttributes.ContentState(
             safeToSpendToday: safeToSpendToday,
             todaySpend: todaySpend,
@@ -3236,7 +3354,10 @@ final class AppDataStore: ObservableObject {
             nextBillDays: nextBill?.daysUntilDue(),
             updatedAt: Date(),
             accentHex: activeAccent.primaryHex,
-            accentGlowHex: activeAccent.highlightHex
+            accentGlowHex: activeAccent.highlightHex,
+            latestTitle: latest?.title,
+            latestAmount: latest?.amount,
+            latestIsIncome: latest.map { $0.type == .income }
         )
     }
     #endif
@@ -3687,7 +3808,7 @@ struct TwoFactorChallenge: Equatable, Sendable {
     let expiresAt: Date
 }
 
-enum SignInOutcome: Equatable {
+nonisolated enum SignInOutcome: Equatable {
     case success
     case needsTwoFactor(accountId: UUID)
     case invalidCredentials(remainingAttempts: Int)
@@ -3719,9 +3840,11 @@ enum PasswordResetError: LocalizedError, Equatable {
     case invalidRecoveryCode
     case deviceResetNotAllowed
     case twoFactorRequired
+    case twoFactorNotSetUp
     case invalidTwoFactorCode
     case tooShort
     case mismatch
+    case missingRules([PasswordRule])
     case lockedOut(until: Date)
 
     var errorDescription: String? {
@@ -3730,9 +3853,11 @@ enum PasswordResetError: LocalizedError, Equatable {
         case .invalidRecoveryCode: return "That recovery code is incorrect or was already used."
         case .deviceResetNotAllowed: return "Face ID reset is turned off for this account. Use a recovery code."
         case .twoFactorRequired: return "This account has two-factor on. Enter a code from your authenticator app."
+        case .twoFactorNotSetUp: return "This account doesn't have two-factor. Use Face ID or a recovery code."
         case .invalidTwoFactorCode: return "That 2FA code is incorrect."
-        case .tooShort: return "Use at least 8 characters."
+        case .tooShort: return "Use at least 10 characters."
         case .mismatch: return "The new passwords don't match."
+        case .missingRules(let rules): return "Still needed: " + rules.map { $0.title.lowercased() }.joined(separator: ", ") + "."
         case .lockedOut(let until): return SignInOutcome.lockedOut(until: until).message
         }
     }
@@ -3918,7 +4043,7 @@ extension AppDataStore {
     func resetPasswordWithRecoveryCode(usernameOrEmail: String, recoveryCode: String, newPassword: String, confirm: String, now: Date = Date()) -> Result<Void, PasswordResetError> {
         guard let profile = matchingProfile(forUsernameOrEmail: usernameOrEmail),
               let idx = profiles.firstIndex(where: { $0.id == profile.id }) else { return .failure(.accountNotFound) }
-        if let error = validateNewPassword(newPassword, confirm: confirm) { return .failure(error) }
+        if let error = validateNewPassword(newPassword, confirm: confirm, for: profiles[idx]) { return .failure(error) }
         var throttle = SignInThrottle.load(for: profile.id, defaults: defaults)
         if throttle.isLocked(now: now), let until = throttle.lockedUntil { return .failure(.lockedOut(until: until)) }
         guard consumeRecoveryCode(recoveryCode, at: idx) else {
@@ -3934,19 +4059,67 @@ extension AppDataStore {
     func resetPasswordAfterDeviceOwnerAuthentication(accountId: UUID, twoFactorCode: String?, newPassword: String, confirm: String, now: Date = Date()) -> Result<Void, PasswordResetError> {
         guard let idx = profiles.firstIndex(where: { $0.id == accountId }) else { return .failure(.accountNotFound) }
         guard profiles[idx].allowsDeviceOwnerPasswordReset else { return .failure(.deviceResetNotAllowed) }
-        if let error = validateNewPassword(newPassword, confirm: confirm) { return .failure(error) }
+        if let error = validateNewPassword(newPassword, confirm: confirm, for: profiles[idx]) { return .failure(error) }
         if profiles[idx].isTwoFactorEnabled {
             guard let code = twoFactorCode, !code.isEmpty else { return .failure(.twoFactorRequired) }
-            guard verifySecondFactor(code, for: accountId, now: now) else { return .failure(.invalidTwoFactorCode) }
+            if let error = checkResetCode(at: idx, now: now, isValid: { verifySecondFactor(code, for: accountId, now: now) }) {
+                return .failure(error)
+            }
         }
         applyResetPassword(newPassword, at: idx, via: NotificationAndSecurityService.biometryDisplayName())
         return .success(())
     }
 
-    private func validateNewPassword(_ password: String, confirm: String) -> PasswordResetError? {
-        if password.count < 8 { return .tooShort }
+    /// Resets the password with a current code from the authenticator app.
+    func resetPasswordWithAuthenticator(usernameOrEmail: String, code: String, newPassword: String, confirm: String, now: Date = Date()) -> Result<Void, PasswordResetError> {
+        guard let profile = matchingProfile(forUsernameOrEmail: usernameOrEmail),
+              let idx = profiles.firstIndex(where: { $0.id == profile.id }) else { return .failure(.accountNotFound) }
+        guard let secret = profiles[idx].twoFactorSecret else { return .failure(.twoFactorNotSetUp) }
+        if let error = validateNewPassword(newPassword, confirm: confirm, for: profiles[idx]) { return .failure(error) }
+        if let error = checkResetCode(at: idx, now: now, isValid: { TOTP.verify(code, secret: secret, at: now) }) {
+            return .failure(error)
+        }
+        applyResetPassword(newPassword, at: idx, via: "2FA code")
+        return .success(())
+    }
+
+    /// Wrong codes count toward the same lockout as wrong passwords, so they can't be guessed.
+    private func checkResetCode(at idx: Int, now: Date, isValid: () -> Bool) -> PasswordResetError? {
+        let id = profiles[idx].id
+        var throttle = SignInThrottle.load(for: id, defaults: defaults)
+        if throttle.isLocked(now: now), let until = throttle.lockedUntil { return .lockedOut(until: until) }
+        guard !isValid() else { return nil }
+        throttle.recordFailure(now: now)
+        throttle.save(for: id, defaults: defaults)
+        logSecurityEvent(.twoFactorFailed, accountId: id, date: now, detail: "during a password reset")
+        return .invalidTwoFactorCode
+    }
+
+    /// Checks the signed-in account's password before a sensitive change.
+    func confirmActivePassword(_ password: String, now: Date = Date()) -> Result<Void, PasswordCheckError> {
+        guard let profile = activeProfile else { return .failure(.wrongPassword) }
+        return confirmPassword(password, for: profile, now: now)
+    }
+
+    func confirmPassword(_ password: String, for profile: UserAccountProfile, now: Date = Date()) -> Result<Void, PasswordCheckError> {
+        guard !profile.passwordHash.isEmpty else { return .failure(.wrongPassword) }
+        var throttle = SignInThrottle.load(for: profile.id, defaults: defaults)
+        if throttle.isLocked(now: now), let until = throttle.lockedUntil { return .failure(.lockedOut(until: until)) }
+        guard profile.verifyPassword(password) else {
+            throttle.recordFailure(now: now)
+            throttle.save(for: profile.id, defaults: defaults)
+            logSecurityEvent(.signInFailed, accountId: profile.id, date: now, detail: "for a sensitive change")
+            return .failure(.wrongPassword)
+        }
+        SignInThrottle().save(for: profile.id, defaults: defaults)
+        return .success(())
+    }
+
+    private func validateNewPassword(_ password: String, confirm: String, for profile: UserAccountProfile) -> PasswordResetError? {
+        if password.count < PasswordRule.minimumLength { return .tooShort }
         if password != confirm { return .mismatch }
-        return nil
+        let missing = PasswordRule.unmet(by: password, personal: personalInfo(for: profile))
+        return missing.isEmpty ? nil : .missingRules(missing)
     }
 
     private func applyResetPassword(_ password: String, at idx: Int, via method: String) {

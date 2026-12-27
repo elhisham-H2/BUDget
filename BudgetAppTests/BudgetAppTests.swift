@@ -1166,9 +1166,7 @@ struct BudgetAppCoreTests {
         #expect(store.signIn(usernameOrEmail: "h2", password: "test-owner-password") == true)
         #expect(store.workspaceMode == .personal)
         #expect(store.transactions.map(\.title) == ["Latte"])
-        #expect(store.canDeleteActiveProfile == false)
-        store.deleteAccount(id: h2.id)
-        #expect(store.profiles.count == 5)
+        #expect(store.canDeleteActiveProfile)
 
         #expect(store.signIn(usernameOrEmail: "@h2e", password: " test-owner-password ") == true)
         #expect(store.workspaceMode == .family)

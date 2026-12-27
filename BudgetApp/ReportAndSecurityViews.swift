@@ -320,9 +320,8 @@ struct SecurityCenterView: View {
     @AppStorage(H2SecurityPreferences.privacyShieldKey) private var hidesInAppSwitcher = true
     @AppStorage(H2SecurityPreferences.relockGraceKey) private var relockGraceSeconds = 0
 
-    @State private var current = ""
-    @State private var newPassword = ""
-    @State private var confirm = ""
+    @State private var hasPIN = AppPIN.isSet
+    @State private var showingPINSetup = false
     @State private var message: (text: String, isError: Bool)?
     @State private var memberPins: [UUID: String] = [:]
     @State private var showingTwoFactorSetup = false
@@ -330,6 +329,7 @@ struct SecurityCenterView: View {
     @State private var showingRegenerateCodes = false
     @State private var showingEncryptedBackup = false
     @State private var revealedCodes: RevealedRecoveryCodes?
+    @StateObject private var gate = IdentityGate()
 
     private var checkup: [SecurityCheckItem] { store.securityCheckup(hidesInAppSwitcher: hidesInAppSwitcher) }
 
@@ -352,6 +352,14 @@ struct SecurityCenterView: View {
             }
             .h2HideScrollBackground()
             .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
+            .identityGate(gate)
+            .sheet(isPresented: $showingPINSetup) {
+                PINSetupSheet {
+                    hasPIN = true
+                    store.setBiometricLock(true)
+                }
+                .environmentObject(store)
+            }
             .navigationTitle("Security Center")
             .h2InlineNavigationTitle()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
@@ -435,30 +443,11 @@ struct SecurityCenterView: View {
 
     private var passwordSection: some View {
         Section {
-            SecureField("Current password", text: $current)
-                .textContentType(.password)
-            SecureField("New password (8+ characters)", text: $newPassword)
-                .textContentType(.newPassword)
-            SecureField("Confirm new password", text: $confirm)
-                .textContentType(.newPassword)
-            if !newPassword.isEmpty {
-                let strength = PasswordStrength.evaluate(newPassword)
-                HStack {
-                    ProgressView(value: strength.score).tint(strength.color)
-                    Text(strength.label).font(.caption.weight(.bold)).foregroundStyle(strength.color)
-                }
+            NavigationLink {
+                ChangePasswordView().environmentObject(store)
+            } label: {
+                Label(store.activeProfile?.passwordHash.isEmpty == false ? "Change Password" : "Set a Password", systemImage: "key.fill")
             }
-            Button("Change Password") {
-                switch store.changeActivePassword(current: current, new: newPassword, confirm: confirm) {
-                case .success:
-                    message = ("Password updated for @\(store.activeProfile?.username ?? "account").", false)
-                    current = ""; newPassword = ""; confirm = ""
-                case .failure(let error):
-                    message = (error.localizedDescription, true)
-                }
-            }
-            .fontWeight(.bold)
-            .disabled(current.isEmpty || newPassword.isEmpty || confirm.isEmpty)
             if let message {
                 Label(message.text, systemImage: message.isError ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
                     .font(.caption)
@@ -466,7 +455,9 @@ struct SecurityCenterView: View {
             }
             Toggle("Allow \(NotificationAndSecurityService.biometryDisplayName()) password reset", isOn: Binding(
                 get: { store.activeProfile?.allowsDeviceOwnerPasswordReset ?? true },
-                set: { store.setDeviceOwnerPasswordReset($0) }
+                set: { allowed in
+                    gate.run("Change password reset", store: store) { store.setDeviceOwnerPasswordReset(allowed) }
+                }
             ))
         } header: {
             Text("Password")
@@ -507,14 +498,47 @@ struct SecurityCenterView: View {
 
     private var appLockSection: some View {
         Section {
-            Toggle("Require \(NotificationAndSecurityService.biometryDisplayName()) to open", isOn: $store.isBiometricLockEnabled)
-            Picker("Lock again", selection: $relockGraceSeconds) {
+            Toggle("Lock BUDget when I leave", isOn: Binding(
+                get: { store.isBiometricLockEnabled },
+                set: { isOn in
+                    gate.run(isOn ? "Turn on the app lock" : "Turn off the app lock", store: store) { store.setBiometricLock(isOn) }
+                }
+            ))
+            if store.isBiometricLockEnabled {
+                LabeledContent("Unlock with", value: hasPIN ? "PIN" : NotificationAndSecurityService.biometryDisplayName())
+            }
+            Button(hasPIN ? "Change PIN" : "Use a PIN Instead of \(NotificationAndSecurityService.biometryDisplayName())") {
+                gate.run("Set the BUDget PIN", store: store) { showingPINSetup = true }
+            }
+            if hasPIN {
+                Button("Remove PIN", role: .destructive) {
+                    gate.run("Remove the BUDget PIN", store: store) {
+                        AppPIN.remove()
+                        hasPIN = false
+                    }
+                }
+            }
+            Picker("Lock again", selection: Binding(
+                get: { relockGraceSeconds },
+                set: { seconds in
+                    gate.run("Change when BUDget locks", store: store) { relockGraceSeconds = seconds }
+                }
+            )) {
                 ForEach(H2SecurityPreferences.relockGraceOptions, id: \.seconds) { option in
                     Text(option.label).tag(option.seconds)
                 }
             }
             .disabled(!store.isBiometricLockEnabled)
-            Toggle("Hide in App Switcher", isOn: $hidesInAppSwitcher)
+            Toggle("Hide in App Switcher", isOn: Binding(
+                get: { hidesInAppSwitcher },
+                set: { hides in
+                    if hides {
+                        hidesInAppSwitcher = true
+                    } else {
+                        gate.run("Show balances in the App Switcher", store: store) { hidesInAppSwitcher = false }
+                    }
+                }
+            ))
             Toggle("Privacy Mode (hide amounts)", isOn: $store.isPrivacyMode)
         } header: {
             Text("App lock & privacy")
@@ -620,22 +644,6 @@ struct SecurityCenterView: View {
 }
 
 // MARK: - Password strength
-
-enum PasswordStrength {
-    static func evaluate(_ password: String) -> (label: String, color: Color, score: Double) {
-        var score = 0
-        if password.count >= 8 { score += 1 }
-        if password.count >= 12 { score += 1 }
-        if password.rangeOfCharacter(from: .decimalDigits) != nil { score += 1 }
-        if password.rangeOfCharacter(from: .uppercaseLetters) != nil && password.rangeOfCharacter(from: .lowercaseLetters) != nil { score += 1 }
-        if password.rangeOfCharacter(from: CharacterSet.alphanumerics.inverted) != nil { score += 1 }
-        switch score {
-        case 0...1: return ("Weak", .red, 0.2)
-        case 2...3: return ("OK", .orange, 0.55)
-        default: return ("Strong", .green, 1)
-        }
-    }
-}
 
 // MARK: - 2FA setup
 
@@ -905,6 +913,7 @@ struct ForgotPasswordTarget: Identifiable {
 struct ForgotPasswordSheet: View {
     enum Method: String, CaseIterable, Identifiable {
         case device = "Face ID"
+        case authenticator = "2FA Code"
         case recoveryCode = "Recovery Code"
         var id: String { rawValue }
     }
@@ -934,6 +943,7 @@ struct ForgotPasswordSheet: View {
                         .autocorrectionDisabled(true)
                     Picker("Verify with", selection: $method) {
                         Text(NotificationAndSecurityService.biometryDisplayName()).tag(Method.device)
+                        Text("2FA Code").tag(Method.authenticator)
                         Text("Recovery Code").tag(Method.recoveryCode)
                     }
                     .pickerStyle(.segmented)
@@ -941,7 +951,7 @@ struct ForgotPasswordSheet: View {
                         TextField("Recovery code (e.g. K7QH-2MXD)", text: $recoveryCode)
                             .autocorrectionDisabled(true)
                             .font(.system(.body, design: .monospaced))
-                    } else if profile?.isTwoFactorEnabled == true {
+                    } else if method == .authenticator || profile?.isTwoFactorEnabled == true {
                         TextField("Code from authenticator app", text: $twoFactorCode)
                             .textContentType(.oneTimeCode)
                             .h2DecimalKeyboard()
@@ -949,24 +959,23 @@ struct ForgotPasswordSheet: View {
                 } header: {
                     Text("Prove it's you")
                 } footer: {
-                    Text(method == .device
-                         ? "Uses this iPhone's \(NotificationAndSecurityService.biometryDisplayName()) or passcode. Accounts with two-factor also need an authenticator code."
-                         : "Each recovery code works once. Create them in Security Center → Two-factor.")
+                    switch method {
+                    case .device:
+                        Text("Uses this iPhone's \(NotificationAndSecurityService.biometryDisplayName()) or passcode. Accounts with two-factor also need an authenticator code.")
+                    case .authenticator:
+                        Text("Enter the current 6-digit code from your authenticator app. Two-factor must already be on for this account.")
+                    case .recoveryCode:
+                        Text("Each recovery code works once. Create them in Security Center → Two-factor.")
+                    }
                 }
                 .listRowBackground(H2Theme.obsidianSurface)
 
                 Section {
-                    SecureField("New password (8+ characters)", text: $newPassword)
+                    SecureField("New password", text: $newPassword)
                         .textContentType(.newPassword)
                     SecureField("Confirm new password", text: $confirm)
                         .textContentType(.newPassword)
-                    if !newPassword.isEmpty {
-                        let strength = PasswordStrength.evaluate(newPassword)
-                        HStack {
-                            ProgressView(value: strength.score).tint(strength.color)
-                            Text(strength.label).font(.caption.weight(.bold)).foregroundStyle(strength.color)
-                        }
-                    }
+                    PasswordRulesView(password: newPassword, personal: profile.map(store.personalInfo(for:)) ?? PersonalInfo())
                     if let error {
                         Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.red)
                     }
@@ -978,7 +987,7 @@ struct ForgotPasswordSheet: View {
                     } label: {
                         if isWorking { ProgressView() } else { Text("Reset Password").fontWeight(.bold) }
                     }
-                    .disabled(isWorking || username.isEmpty || newPassword.isEmpty || confirm.isEmpty || (method == .recoveryCode && recoveryCode.isEmpty))
+                    .disabled(isWorking || username.isEmpty || newPassword.isEmpty || confirm.isEmpty || (method == .recoveryCode && recoveryCode.isEmpty) || (method == .authenticator && twoFactorCode.isEmpty))
                 } header: {
                     Text("New password")
                 }
@@ -992,7 +1001,9 @@ struct ForgotPasswordSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(success == nil ? "Cancel" : "Done") { dismiss() } } }
             .onAppear {
                 if username.isEmpty { username = initialUsername }
-                if !NotificationAndSecurityService.canUseBiometrics() { method = .recoveryCode }
+                if !NotificationAndSecurityService.hasDevicePasscode {
+                    method = profile?.isTwoFactorEnabled == true ? .authenticator : .recoveryCode
+                }
             }
         }
         .preferredColorScheme(store.preferredColorScheme)
@@ -1006,6 +1017,8 @@ struct ForgotPasswordSheet: View {
             return
         }
         switch method {
+        case .authenticator:
+            handle(store.resetPasswordWithAuthenticator(usernameOrEmail: username, code: twoFactorCode, newPassword: newPassword, confirm: confirm), profile: profile)
         case .recoveryCode:
             handle(store.resetPasswordWithRecoveryCode(usernameOrEmail: username, recoveryCode: recoveryCode, newPassword: newPassword, confirm: confirm), profile: profile)
         case .device:

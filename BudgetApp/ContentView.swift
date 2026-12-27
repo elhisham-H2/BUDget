@@ -115,6 +115,7 @@ struct ContentView: View {
                 .environment(\.locale, store.activeAppLocale)
                 .environment(\.layoutDirection, store.activeLayoutDirection)
         }
+        .modifier(QuickActionPresenter(store: store, selectedTab: $selectedTab, isReady: isReadyForQuickAction))
         .onChange(of: store.requestedTabIndex) { _, newTab in
             guard let newTab else { return }
             selectedTab = min(max(newTab, 0), 4)
@@ -159,6 +160,8 @@ struct ContentView: View {
                 store.syncPendingWidgetActions()
                 consumePendingControlRoutes()
                 store.pullRemoteSyncNow()
+                Task { await store.refreshBankFeedsIfDue() }
+                Task { await FriendlyReminders.refresh(for: store) }
                 #if canImport(FirebaseFirestore)
                 CloudSyncController.shared.refresh()
                 #endif
@@ -188,6 +191,13 @@ struct ContentView: View {
             }
             consumePendingControlRoutes()
         }
+    }
+
+    /// Home Screen shortcuts wait for sign-in, Face ID & any sheet that's already open.
+    private var isReadyForQuickAction: Bool {
+        let sheetIsOpen = showingAddTransactionSheet || showingVaultFromLink || pendingPowerTool != nil
+            || store.pendingIncomingTransaction != nil || store.shouldOpenAICoach || store.shouldOpenSettings
+        return store.isSignedIn && isUnlocked && !showSplashScreen && !sheetIsOpen
     }
 
     @ViewBuilder
@@ -296,11 +306,22 @@ struct ContentView: View {
                     .font(.system(.title2, design: .rounded, weight: .bold))
                     .foregroundStyle(H2Theme.primaryText)
 
-                Text("Authenticate with Face ID / Touch ID to unlock BUDget & Buddy H².")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
+                if AppPIN.isSet {
+                    PINUnlockView(
+                        onUnlock: {
+                            biometricErrorMessage = nil
+                            isUnlocked = true
+                        },
+                        onForgot: { attemptBiometricUnlock(isRequested: true) }
+                    )
+                    .environmentObject(store)
+                } else {
+                    Text("Authenticate with Face ID / Touch ID to unlock BUDget & Buddy H².")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 32)
+                }
 
                 if let biometricErrorMessage {
                     Text(biometricErrorMessage)
@@ -310,25 +331,27 @@ struct ContentView: View {
                         .padding(.horizontal, 28)
                 }
 
-                Button {
-                    attemptBiometricUnlock()
-                } label: {
-                    HStack(spacing: 8) {
-                        if isAuthenticatingBiometrics {
-                            ProgressView()
-                                .tint(.white)
-                        } else {
-                            Image(systemName: NotificationAndSecurityService.biometrySystemImage())
+                if !AppPIN.isSet {
+                    Button {
+                        attemptBiometricUnlock(isRequested: true)
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isAuthenticatingBiometrics {
+                                ProgressView()
+                                    .tint(.white)
+                            } else {
+                                Image(systemName: NotificationAndSecurityService.biometrySystemImage())
+                            }
+                            Text(store.l("Use \(NotificationAndSecurityService.biometryDisplayName())"))
                         }
-                        Text(store.l("Use \(NotificationAndSecurityService.biometryDisplayName())"))
+                        .font(.headline.bold())
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 12)
                     }
-                    .font(.headline.bold())
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
+                    .buttonStyle(.glassProminent)
+                    .tint(store.activeAccent.primary)
+                    .disabled(isAuthenticatingBiometrics)
                 }
-                .buttonStyle(.glassProminent)
-                .tint(store.activeAccent.primary)
-                .disabled(isAuthenticatingBiometrics)
 
                 Button {
                     biometricErrorMessage = nil
@@ -345,7 +368,9 @@ struct ContentView: View {
         }
     }
 
-    private func attemptBiometricUnlock() {
+    /// With a PIN set, Face ID & the passcode are only used when asked for.
+    private func attemptBiometricUnlock(isRequested: Bool = false) {
+        guard isRequested || !AppPIN.isSet else { return }
         h2ContentAuthLogger.notice("attemptBiometricUnlock called isAuthenticating=\(isAuthenticatingBiometrics) isSignedIn=\(store.isSignedIn) isUnlocked=\(isUnlocked)")
         guard !isAuthenticatingBiometrics else { return }
         isAuthenticatingBiometrics = true

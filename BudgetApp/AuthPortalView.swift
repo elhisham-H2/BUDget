@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 import os
@@ -17,8 +18,10 @@ struct AuthPortalView: View {
     @State private var isAuthenticatingBiometrics = false
     @State private var biometricErrorMessage: String? = nil
     @State private var profilePendingDeletion: UserAccountProfile? = nil
+    @State private var cloudDeletion: CloudDeletionTarget?
     @State private var showingTwoFactorPrompt = false
     @State private var forgotPasswordUsername: ForgotPasswordTarget?
+    @StateObject private var gate = IdentityGate()
 
     var body: some View {
         ZStack {
@@ -192,12 +195,10 @@ struct AuthPortalView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .contextMenu {
-                                    if !["h2", "h2e", "h2b"].contains(profile.username.lowercased()) {
-                                        Button(role: .destructive) {
-                                            profilePendingDeletion = profile
-                                        } label: {
-                                            Label("Remove Profile", systemImage: "trash")
-                                        }
+                                    Button(role: .destructive) {
+                                        gate.run(store.l("Delete this account"), store: store, profile: profile) { profilePendingDeletion = profile }
+                                    } label: {
+                                        Label("Remove Profile", systemImage: "trash")
                                     }
                                 }
                             }
@@ -396,6 +397,7 @@ struct AuthPortalView: View {
             }
             .environmentObject(store)
         }
+        .identityGate(gate)
         .sheet(item: $forgotPasswordUsername) { target in
             ForgotPasswordSheet(initialUsername: target.username)
                 .environmentObject(store)
@@ -424,22 +426,37 @@ struct AuthPortalView: View {
             Button(store.l("Cancel"), role: .cancel) {
                 profilePendingDeletion = nil
             }
-            Button("Remove", role: .destructive) {
+            Button(store.l(pendingHasCloudAccount ? "Delete profile only" : "Remove"), role: .destructive) {
                 if let target = profilePendingDeletion {
-                    if selectedProfileForLogin?.id == target.id {
-                        selectedProfileForLogin = nil
-                        selectedProfilePassword = ""
-                        selectedProfileError = nil
-                    }
-                    store.deleteAccount(id: target.id)
+                    removeProfile(target.id)
+                    profilePendingDeletion = nil
+                }
+            }
+            if pendingHasCloudAccount, let target = profilePendingDeletion {
+                Button(store.l("Delete cloud account too"), role: .destructive) {
+                    cloudDeletion = CloudDeletionTarget(id: target.id)
                     profilePendingDeletion = nil
                 }
             }
         } message: {
             if let target = profilePendingDeletion {
-                Text("Remove @\(target.username) (\(target.displayName)) from this device?")
+                Text("Remove @\(target.username) (\(target.displayName)) from this device?\(pendingHasCloudAccount ? "\n\n" + store.l("Your BUDget Cloud account isn't deleted with this profile. It keeps its copy of your budget unless you delete it too.") : "")")
             }
         }
+        .cloudAccountDeletion(for: $cloudDeletion, thenDeleteProfile: removeProfile)
+    }
+
+    private var pendingHasCloudAccount: Bool {
+        profilePendingDeletion.map { store.hasCloudAccount($0.id) } ?? false
+    }
+
+    private func removeProfile(_ id: UUID) {
+        if selectedProfileForLogin?.id == id {
+            selectedProfileForLogin = nil
+            selectedProfilePassword = ""
+            selectedProfileError = nil
+        }
+        store.deleteAccount(id: id)
     }
 
     private func signInSelectedProfile(_ target: UserAccountProfile) {
@@ -768,6 +785,29 @@ struct CreateFreshAccountSheet: View {
 
     @State private var displayName: String = ""
     @State private var username: String = ""
+
+    @State private var connectsToCurrent = true
+
+    private var isUsernameTaken: Bool {
+        let typed = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolved = typed.isEmpty ? displayName.lowercased().replacingOccurrences(of: " ", with: "") : typed
+        return !resolved.isEmpty && !store.isUsernameAvailable(resolved)
+    }
+
+    /// The account in use, when the new one can be connected to it.
+    private var currentAccount: UserAccountProfile? {
+        guard store.isSignedIn, role != .kid, role != .employee, let current = store.activeProfile, AppDataStore.canConnect(current) else { return nil }
+        return current
+    }
+    @State private var contact = ContactDetails()
+
+    private var personal: PersonalInfo {
+        PersonalInfo(name: displayName, username: username, email: email, phone: contact.phone, birthDate: contact.birthDate)
+    }
+
+    private var passwordIsReady: Bool {
+        password.isEmpty || PasswordRule.unmet(by: password, personal: personal).isEmpty
+    }
     @State private var email: String = ""
     @State private var password: String = ""
     @State private var workspaceMode: WorkspaceMode = .personal
@@ -801,7 +841,38 @@ struct CreateFreshAccountSheet: View {
                         .h2EmailKeyboard()
                     TextField("Email (optional)", text: $email)
                         .h2EmailKeyboard()
-                    SecureField("Password / PIN (optional)", text: $password)
+                    if isUsernameTaken {
+                        Text(store.l("That username is taken. Choose another one."))
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                    }
+                }
+
+                if let currentAccount {
+                    Section {
+                        Toggle("\(store.l("Connect to")) @\(currentAccount.username)", isOn: $connectsToCurrent)
+                            .tint(accent.primary)
+                    } footer: {
+                        Text(store.l("Switch between them in one tap from Home or Settings. Each keeps its own budget."))
+                    }
+                }
+
+                Section {
+                    ContactFields(contact: $contact)
+                } header: {
+                    Text(store.l("Private Details"))
+                } footer: {
+                    Text(store.l("Optional. Kept only in this iPhone's Keychain. It's never synced, backed up or sent to anyone, including BUDget."))
+                }
+
+                Section {
+                    SecureField(store.l("Password (optional)"), text: $password)
+                        .textContentType(.newPassword)
+                    if !password.isEmpty {
+                        PasswordRulesView(password: password, personal: personal)
+                    }
+                } footer: {
+                    Text(store.l("Only a scrambled, one-way copy is stored on this device. Nobody can read your password, not even BUDget."))
                 }
 
                 Section("Avatar") {
@@ -821,8 +892,8 @@ struct CreateFreshAccountSheet: View {
                     }
                 }
 
-                Section("Workspace Mode, Role & Language") {
-                    Picker(store.l("Workspace Mode"), selection: $workspaceMode) {
+                Section(store.l("Account Type, Role & Language")) {
+                    Picker(store.l("Account Type"), selection: $workspaceMode) {
                         ForEach(WorkspaceMode.allCases) { mode in
                             Label(store.l(mode.rawValue), systemImage: mode.iconName).tag(mode)
                         }
@@ -913,7 +984,8 @@ struct CreateFreshAccountSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create & Enter") {
-                        _ = store.createFreshAccount(
+                        let connected = connectsToCurrent ? currentAccount?.id : nil
+                        let account = store.createFreshAccount(
                             displayName: displayName,
                             username: username,
                             email: email,
@@ -926,9 +998,11 @@ struct CreateFreshAccountSheet: View {
                             includeStarterCategories: includeStarterCategories,
                             monthlyAllowanceCap: (role == .kid || role == .employee) ? (Double(allowanceString) ?? 200) : nil
                         )
+                        contact.save(for: account.id)
+                        if let connected { store.connectAccounts(connected, account.id) }
                         dismiss()
                     }
-                    .disabled(displayName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(displayName.trimmingCharacters(in: .whitespaces).isEmpty || isUsernameTaken || !passwordIsReady)
                 }
             }
             .sheet(isPresented: $showingCurrencyPicker) {

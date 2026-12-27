@@ -113,7 +113,7 @@ enum NotificationAndSecurityService {
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &authError) else {
             let unavailableCode = (authError as? LAError)?.code
             // Only a device with no passcode at all may skip the check. Any other error must keep the vault locked.
-            if unavailableCode == .passcodeNotSet {
+            if unavailableCode == .passcodeNotSet, !AppPIN.isSet {
                 h2AuthLogger.notice("canEvaluatePolicy=false, no passcode set, allowing entry")
                 return BiometricAuthOutcome(succeeded: true, isCanceled: false, failureMessage: nil)
             }

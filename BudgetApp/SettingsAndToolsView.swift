@@ -20,12 +20,20 @@ struct SettingsAndToolsView: View {
     @State private var encryptedBackupPassword = ""
     @State private var statusBanner: String? = nil
     @State private var showingClearAlert = false
+    @State private var showingEraseAlert = false
     @State private var showingDeleteAccountAlert = false
+    @State private var cloudDeletion: CloudDeletionTarget?
+
+    private var hasCloudAccount: Bool { store.activeProfileId.map(store.hasCloudAccount) ?? false }
+    private var cloudAccountNote: String {
+        hasCloudAccount ? "\n\n" + store.l("Your BUDget Cloud account isn't deleted with this profile. It keeps its copy of your budget unless you delete it too.") : ""
+    }
     @State private var showingTipsSheet = false
     @State private var showingCurrencyPicker = false
     @State private var hasLoadedProfile = false
     @State private var showingPowerTools = false
     @State private var showingCloudAccount = false
+    @StateObject private var gate = IdentityGate()
 
     var body: some View {
         NavigationStack {
@@ -74,16 +82,22 @@ struct SettingsAndToolsView: View {
                             }
                         }
 
-                        Picker(store.l("Workspace Mode"), selection: Binding(
-                            get: { store.workspaceMode },
-                            set: { newMode in
-                                store.setWorkspaceMode(newMode)
-                                statusBanner = "\(store.l("Workspace Mode")): \(store.l(newMode.rawValue))"
+                        if store.linkedAccounts.count > 1 {
+                            Picker(store.l("Account"), selection: Binding(
+                                get: { store.activeProfileId },
+                                set: { id in
+                                    guard let id, id != store.activeProfileId else { return }
+                                    dismiss()
+                                    store.switchToLinkedAccount(id)
+                                }
+                            )) {
+                                ForEach(store.linkedAccounts) { account in
+                                    Label(store.l(account.workspaceMode.rawValue), systemImage: account.workspaceMode.iconName)
+                                        .tag(UUID?.some(account.id))
+                                }
                             }
-                        )) {
-                            ForEach(WorkspaceMode.allCases) { mode in
-                                Label(store.l(mode.rawValue), systemImage: mode.iconName).tag(mode)
-                            }
+                        } else {
+                            LabeledContent(store.l("Account Type"), value: store.l(store.workspaceMode.rawValue))
                         }
 
                         Toggle(isOn: $store.isPrivacyMode) {
@@ -91,8 +105,13 @@ struct SettingsAndToolsView: View {
                         }
                         .tint(store.activeAccent.primary)
 
-                        Toggle(isOn: $store.isBiometricLockEnabled) {
-                            Label(store.l("Require Face ID / Touch ID"), systemImage: "faceid")
+                        Toggle(isOn: Binding(
+                            get: { store.isBiometricLockEnabled },
+                            set: { isOn in
+                                gate.run(store.l(isOn ? "Turn on the app lock" : "Turn off the app lock"), store: store) { store.setBiometricLock(isOn) }
+                            }
+                        )) {
+                            Label(store.l("Lock BUDget when I leave"), systemImage: "lock.fill")
                         }
                         .tint(store.activeAccent.primary)
                     }
@@ -119,6 +138,27 @@ struct SettingsAndToolsView: View {
                                 Spacer()
                             }
                             .padding(.vertical, 4)
+
+                            NavigationLink {
+                                ChangePasswordView().environmentObject(store)
+                            } label: {
+                                Label(store.l(profile.passwordHash.isEmpty ? "Set a Password" : "Change Password"), systemImage: "key.fill")
+                            }
+                            NavigationLink {
+                                ConnectedAccountsView().environmentObject(store)
+                            } label: {
+                                Label(store.l("Connected Accounts"), systemImage: "link")
+                            }
+                            NavigationLink {
+                                ContactDetailsView().environmentObject(store)
+                            } label: {
+                                Label(store.l("Private Details"), systemImage: "person.text.rectangle")
+                            }
+                            Button(role: .destructive) {
+                                gate.run(store.l("Erase everything"), store: store) { showingEraseAlert = true }
+                            } label: {
+                                Label(store.l("Erase Everything, Keep Account"), systemImage: "eraser.fill")
+                            }
                         }
 
                         TextField("Display Name", text: $editableName)
@@ -198,7 +238,7 @@ struct SettingsAndToolsView: View {
 
                         if store.canDeleteActiveProfile {
                             Button(role: .destructive) {
-                                showingDeleteAccountAlert = true
+                                gate.run(store.l("Delete this account"), store: store) { showingDeleteAccountAlert = true }
                             } label: {
                                 Label(store.l("Delete Account"), systemImage: "person.crop.circle.badge.minus")
                             }
@@ -279,6 +319,8 @@ struct SettingsAndToolsView: View {
                         }
                         .tint(store.activeAccent.primary)
 
+                        FriendlyRemindersSettings()
+
                         #if os(iOS)
                         HStack {
                             Label("Dynamic Island Live Pulse", systemImage: store.isLiveActivityActive ? "waveform.circle.fill" : "platter.filled.top.iphone")
@@ -295,6 +337,12 @@ struct SettingsAndToolsView: View {
                             .tint(store.isLiveActivityActive ? .red : store.activeAccent.primary)
                         }
                         #endif
+
+                        NavigationLink {
+                            QuickLogButtonsView().environmentObject(store)
+                        } label: {
+                            Label(store.l("Quick Buttons & Live Pulse"), systemImage: "hand.tap.fill")
+                        }
 
                         Button {
                             showingTipsSheet = true
@@ -339,6 +387,14 @@ struct SettingsAndToolsView: View {
                         }
 
                         DisclosureGroup {
+                            if csvShareURL == nil {
+                                Button {
+                                    gate.run(store.l("Export your data"), store: store) { prepareExportFiles() }
+                                } label: {
+                                    Label(store.l("Prepare Export"), systemImage: "lock.open.fill")
+                                }
+                            }
+
                             if let csvURL = csvShareURL {
                                 ShareLink(item: csvURL) {
                                     Label("Share CSV Ledger (\(store.transactions.count) rows)", systemImage: "tablecells")
@@ -368,15 +424,8 @@ struct SettingsAndToolsView: View {
                                 Label("Start New Billing Month", systemImage: "calendar.badge.plus")
                             }
 
-                            Button {
-                                store.resetToFresh()
-                                statusBanner = "Starter account template restored."
-                            } label: {
-                                Label("Reset to Starter Template", systemImage: "arrow.counterclockwise")
-                            }
-
                             Button(role: .destructive) {
-                                showingClearAlert = true
+                                gate.run(store.l("Clear all transactions"), store: store) { showingClearAlert = true }
                             } label: {
                                 Label("Clear All Transactions", systemImage: "trash")
                             }
@@ -408,6 +457,8 @@ struct SettingsAndToolsView: View {
                     Button(store.l("Done")) { dismiss() }
                 }
             }
+            .identityGate(gate)
+            .onDisappear(perform: discardExportFiles)
             .onAppear {
                 if let p = store.activeProfile {
                     editableName = p.displayName
@@ -416,7 +467,7 @@ struct SettingsAndToolsView: View {
                     selectedAccent = p.themeAccent
                     cycleStartDay = p.cycleStartDay
                 }
-                prepareExportFiles()
+                discardExportFiles()
                 hasLoadedProfile = true
                 Task {
                     await SupportedCurrency.refreshLiveRates()
@@ -429,7 +480,7 @@ struct SettingsAndToolsView: View {
                 #endif
                 let rate = SupportedCurrency.exchangeRate(from: previousCurrency, to: newCurrency)
                 store.updateActiveProfileSettings(currency: newCurrency)
-                prepareExportFiles()
+                discardExportFiles()
                 let rateDecimals = newCurrency.minorUnitDecimals == 3 ? 3 : (rate < 0.1 ? 4 : 3)
                 statusBanner = "Converted \(previousCurrency.rawValue) → \(newCurrency.flagEmoji) \(newCurrency.rawValue) (1 \(previousCurrency.rawValue) = \(String(format: "%.\(rateDecimals)f", rate)) \(newCurrency.rawValue))."
             }
@@ -457,7 +508,7 @@ struct SettingsAndToolsView: View {
                     pendingEncryptedBackup = data
                 } else if case .success = store.importBackupFile(data, password: nil) {
                     statusBanner = "Backup restored successfully!"
-                    prepareExportFiles()
+                    discardExportFiles()
                 } else {
                     statusBanner = "Could not import backup JSON file."
                 }
@@ -476,7 +527,7 @@ struct SettingsAndToolsView: View {
                     switch store.importBackupFile(data, password: encryptedBackupPassword) {
                     case .success:
                         statusBanner = "Encrypted backup restored successfully!"
-                        prepareExportFiles()
+                        discardExportFiles()
                     case .failure(let error):
                         statusBanner = error.localizedDescription
                     }
@@ -486,30 +537,58 @@ struct SettingsAndToolsView: View {
             } message: {
                 Text("Enter the password you chose when you exported this backup.")
             }
+            .alert(store.l("Erase everything?"), isPresented: $showingEraseAlert) {
+                Button(store.l("Cancel"), role: .cancel) {}
+                Button(store.l("Erase This Account"), role: .destructive) {
+                    store.eraseEverythingKeepingAccount()
+                    finishErasing()
+                }
+                Button(store.l(store.linkedAccounts.count > 1 ? "Erase All Connected Accounts & Vault" : "Erase This Account & Vault"), role: .destructive) {
+                    store.eraseAllConnectedAccounts()
+                    do {
+                        try SecureVaultStore.shared.eraseAll()
+                        finishErasing()
+                    } catch {
+                        discardExportFiles()
+                        statusBanner = store.l("Your accounts were erased, but the vault couldn't be. Try again.")
+                    }
+                }
+            } message: {
+                Text(store.l("Transactions, bills, income, debts, goals, wallet cards, bank connections, investments, friends and credit scores will be permanently erased. Your accounts and passwords stay."))
+            }
             .alert("Clear All Transactions?", isPresented: $showingClearAlert) {
                 Button("Cancel", role: .cancel) {}
                 Button("Delete All", role: .destructive) {
                     store.clearAllTransactions()
-                    prepareExportFiles()
+                    discardExportFiles()
                 }
             } message: {
                 Text("This permanently clears your logged transactions while keeping your categories, bills, and savings goals.")
             }
             .alert(store.l("Delete Account?"), isPresented: $showingDeleteAccountAlert) {
                 Button(store.l("Cancel"), role: .cancel) {}
-                Button(store.l("Delete Account"), role: .destructive) {
+                Button(store.l(hasCloudAccount ? "Delete profile only" : "Delete Account"), role: .destructive) {
                     if let profile = store.activeProfile {
                         let deletingId = profile.id
                         dismiss()
                         store.deleteAccount(id: deletingId)
                     }
                 }
+                if hasCloudAccount, let profile = store.activeProfile {
+                    Button(store.l("Delete cloud account too"), role: .destructive) {
+                        cloudDeletion = CloudDeletionTarget(id: profile.id)
+                    }
+                }
             } message: {
                 if let profile = store.activeProfile {
-                    Text("Permanently delete \"\(profile.displayName)\" (@\(profile.username)) and all of its transactions, bills, debts, cards, and settings from this device and widgets? This cannot be undone.")
+                    Text("Permanently delete \"\(profile.displayName)\" (@\(profile.username)) and all of its transactions, bills, debts, cards, and settings from this device and widgets? This cannot be undone.\(cloudAccountNote)")
                 } else {
                     Text("Permanently delete this account and all of its data from this device and widgets?")
                 }
+            }
+            .cloudAccountDeletion(for: $cloudDeletion) { id in
+                dismiss()
+                store.deleteAccount(id: id)
             }
             .sheet(isPresented: $showingPowerTools) {
                 PowerToolsHubView()
@@ -548,16 +627,36 @@ struct SettingsAndToolsView: View {
         }
     }
 
+    private static var exportOptions: Data.WritingOptions {
+        #if os(iOS)
+        return [.atomic, .completeFileProtection]
+        #else
+        return .atomic
+        #endif
+    }
+
+    private func finishErasing() {
+        discardExportFiles()
+        statusBanner = store.l("Everything was erased. You're ready for a fresh start.")
+    }
+
+    /// Exports are readable by anyone who gets them, so they're only kept while this screen is open.
+    private func discardExportFiles() {
+        for url in [csvShareURL, jsonShareURL].compactMap({ $0 }) { try? FileManager.default.removeItem(at: url) }
+        csvShareURL = nil
+        jsonShareURL = nil
+    }
+
     private func prepareExportFiles() {
         let tempDir = FileManager.default.temporaryDirectory
         let csvURL = tempDir.appendingPathComponent("H2Finance_Ledger.csv")
         let csvText = store.exportTransactionsCSV()
-        try? csvText.write(to: csvURL, atomically: true, encoding: .utf8)
+        try? Data(csvText.utf8).write(to: csvURL, options: Self.exportOptions)
         csvShareURL = csvURL
 
         let jsonURL = tempDir.appendingPathComponent("H2Finance_Backup.json")
         if let jsonData = store.exportBackupJSON() {
-            try? jsonData.write(to: jsonURL, options: .atomic)
+            try? jsonData.write(to: jsonURL, options: Self.exportOptions)
             jsonShareURL = jsonURL
         }
     }

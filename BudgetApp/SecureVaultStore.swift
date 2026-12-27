@@ -282,6 +282,20 @@ final class SecureVaultStore: ObservableObject {
         }
     }
 
+    /// Deletes the encrypted file, then its key, so nothing can be recovered. The next item gets a new key.
+    func eraseAll() throws {
+        lock()
+        if FileManager.default.fileExists(atPath: vaultURL.path) {
+            try FileManager.default.removeItem(at: vaultURL)
+        }
+        SecItemDelete([
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount
+        ] as CFDictionary)
+        lastError = nil
+    }
+
     /// Place-linked items readable without unlocking (titles + keywords only), used for nearby suggestions.
     func placeLinkIndex() -> [(id: UUID, title: String, places: [String])] {
         let source = isUnlocked ? items : (try? decryptFromDisk()) ?? []
