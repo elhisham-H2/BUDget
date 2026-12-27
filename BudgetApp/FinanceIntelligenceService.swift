@@ -56,6 +56,37 @@ struct CoachChatReply: Sendable {
     var suggestedAction: String
 }
 
+/// Apple's on-device model can stall. This gives up on time, so the built-in answers can take over.
+@MainActor
+enum TimeLimit {
+    private final class Waiter<Value> {
+        var continuation: CheckedContinuation<Value, any Error>?
+
+        func finish(_ result: Result<Value, any Error>) {
+            continuation?.resume(with: result)
+            continuation = nil
+        }
+    }
+
+    static func run<Value: Sendable>(
+        _ limit: Duration = .seconds(20),
+        _ work: @escaping @MainActor () async throws -> Value
+    ) async throws -> Value {
+        let waiter = Waiter<Value>()
+        return try await withCheckedThrowingContinuation { continuation in
+            waiter.continuation = continuation
+            let job = Task { @MainActor in
+                do { waiter.finish(.success(try await work())) } catch { waiter.finish(.failure(error)) }
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: limit)
+                job.cancel()
+                waiter.finish(.failure(CancellationError()))
+            }
+        }
+    }
+}
+
 enum FinanceIntelligenceService {
     static var isAppleIntelligenceAvailable: Bool {
         SystemLanguageModel.default.isAvailable
@@ -106,12 +137,14 @@ enum FinanceIntelligenceService {
                 """
             )
             do {
-                let response = try await session.respond(
-                    to: "Parse this transaction entry: \"\(trimmed)\"",
-                    generating: ParsedTransactionDraft.self
-                )
-                if response.content.amount > 0 || !response.content.title.isEmpty {
-                    return response.content
+                let response = try await TimeLimit.run {
+                    try await session.respond(
+                        to: "Parse this transaction entry: \"\(trimmed)\"",
+                        generating: ParsedTransactionDraft.self
+                    ).content
+                }
+                if response.amount > 0 || !response.title.isEmpty {
+                    return response
                 }
             } catch {
                 // Fall back to deterministic parser below
@@ -137,12 +170,14 @@ enum FinanceIntelligenceService {
             )
             do {
                 let clipped = String(rawText.prefix(2500))
-                let response = try await session.respond(
-                    to: "Extract the merchant and final total from this receipt OCR:\n\(clipped)",
-                    generating: ParsedTransactionDraft.self
-                )
-                if response.content.amount > 0 {
-                    return response.content
+                let response = try await TimeLimit.run {
+                    try await session.respond(
+                        to: "Extract the merchant and final total from this receipt OCR:\n\(clipped)",
+                        generating: ParsedTransactionDraft.self
+                    ).content
+                }
+                if response.amount > 0 {
+                    return response
                 }
             } catch {
                 // Fall through to deterministic receipt parser
@@ -156,6 +191,7 @@ enum FinanceIntelligenceService {
 
     @MainActor
     static func generateFinancialAudit(store: AppDataStore) async -> FinancialCoachReport {
+        if store.transactions.isEmpty, store.monthlyBills.isEmpty, store.planTotalIncome == 0 { return starterReport }
         let contextPrompt = buildFinancialContext(store: store)
 
         if SystemLanguageModel.default.isAvailable {
@@ -167,11 +203,13 @@ enum FinanceIntelligenceService {
                 """
             )
             do {
-                let response = try await session.respond(
-                    to: "Generate a complete monthly budget health report from this live data:\n\(contextPrompt)",
-                    generating: FinancialCoachReport.self
-                )
-                return response.content
+                let response = try await TimeLimit.run {
+                    try await session.respond(
+                        to: "Generate a complete monthly budget health report from this live data:\n\(contextPrompt)",
+                        generating: FinancialCoachReport.self
+                    ).content
+                }
+                return response
             } catch {
                 // Fallback to rule-based financial audit
             }
@@ -179,6 +217,16 @@ enum FinanceIntelligenceService {
 
         return deterministicAudit(store: store)
     }
+
+    /// For a budget with nothing in it yet, where any advice would be made up.
+    private static let starterReport = FinancialCoachReport(
+        headline: "Fresh start, ready when you are",
+        healthScore: 100,
+        summary: "There's nothing in this budget yet. Add your income and a few bills, and I'll have real advice for you.",
+        wins: ["A clean slate, nothing to fix"],
+        watchOuts: ["Nothing to watch yet"],
+        actionSteps: ["Add your monthly income in Plan", "Add your regular bills", "Log your first purchase"]
+    )
 
     // MARK: - Interactive Coach Q&A
 
@@ -196,11 +244,13 @@ enum FinanceIntelligenceService {
                 """
             )
             do {
-                let response = try await session.respond(
-                    to: trimmed,
-                    generating: CoachChatReply.self
-                )
-                return response.content
+                let response = try await TimeLimit.run {
+                    try await session.respond(
+                        to: trimmed,
+                        generating: CoachChatReply.self
+                    ).content
+                }
+                return response
             } catch {
                 // Fallback
             }
@@ -259,26 +309,26 @@ enum FinanceIntelligenceService {
             lower.contains("rent") || lower.contains("streaming") ||
             lower.contains("music") || lower.contains("bill")
 
-        // Extract first decimal/integer number
+        // A number with a $ wins over a bare one. Thousands can have commas, as in $2,000.
         var extractedAmount = 0.0
         var cleanedTitle = input
-        if let regex = try? NSRegularExpression(pattern: #"\$?\s*([0-9]+(?:\.[0-9]{1,2})?)"#),
-           let match = regex.firstMatch(in: input, range: NSRange(input.startIndex..., in: input)),
-           let numRange = Range(match.range(at: 1), in: input),
-           let val = Double(input[numRange]) {
+        let number = #"([0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)"#
+        for pattern in [#"\$\s*"# + number, #"\s*"# + number] {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: input, range: NSRange(input.startIndex..., in: input)),
+                  let numRange = Range(match.range(at: 1), in: input),
+                  let fullRange = Range(match.range, in: input),
+                  let val = Double(input[numRange].replacingOccurrences(of: ",", with: "")) else { continue }
             extractedAmount = val
-            if let fullRange = Range(match.range, in: input) {
-                cleanedTitle.removeSubrange(fullRange)
-            }
+            cleanedTitle.removeSubrange(fullRange)
+            break
         }
 
         // Remove common filler words
-        let fillers = ["spent ", "paid ", "bought ", "logged ", "got ", "received ", "at ", "for ", "on ", "from "]
+        let fillers = ["spent ", "paid ", "bought ", "logged ", "log ", "add ", "got ", "received ", "i ", "a ", "at ", "for ", "on ", "from "]
         var titleCandidate = cleanedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        for filler in fillers {
-            if titleCandidate.lowercased().hasPrefix(filler) {
-                titleCandidate = String(titleCandidate.dropFirst(filler.count))
-            }
+        while let filler = fillers.first(where: { titleCandidate.lowercased().hasPrefix($0) }) {
+            titleCandidate = titleCandidate.dropFirst(filler.count).trimmingCharacters(in: .whitespaces)
         }
         titleCandidate = titleCandidate
             .replacingOccurrences(of: "  ", with: " ")

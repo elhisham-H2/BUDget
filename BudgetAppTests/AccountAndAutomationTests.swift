@@ -139,6 +139,26 @@ struct AccountAndAutomationTests {
         #expect(store.transactions.count == 1)
     }
 
+    @Test(arguments: [
+        ("Got paid $2,000 paycheck", 2000.0, "Paycheck"),
+        ("Log $18.40 lunch", 18.4, "Lunch"),
+        ("Spent $1,250.75 at Costco", 1250.75, "Costco"),
+        ("Corner Cafe 6.75", 6.75, "Corner Cafe"),
+        ("2 tickets $30", 30.0, "2 Tickets")
+    ])
+    func readsTypedEntries(text: String, amount: Double, title: String) {
+        let draft = FinanceIntelligenceService.deterministicParse(text, categories: [])
+        #expect(draft.amount == amount)
+        #expect(draft.title == title)
+    }
+
+    @Test func stalledWorkGivesUpOnTime() async throws {
+        #expect(try await TimeLimit.run { 7 } == 7)
+        await #expect(throws: CancellationError.self) {
+            try await TimeLimit.run(.milliseconds(50)) { try await Task.sleep(for: .seconds(60)) }
+        }
+    }
+
     @Test func simplePINsAreRefused() {
         for pin in ["000000", "123456", "654321", "12345", "12a456"] { #expect(AppPIN.isTooSimple(pin)) }
         #expect(!AppPIN.isTooSimple("583920"))

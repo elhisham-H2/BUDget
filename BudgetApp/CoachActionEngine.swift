@@ -90,8 +90,8 @@ enum CoachActionEngine {
             "What if I earn/got a raise/payday" is whatIfIncomeChange. "What if I cancel X" is whatIfCancelSubscription.
             "Going out / night out / budget for tonight" is planNightOut. Anything else is question.
             """)
-            if let response = try? await session.respond(to: text, generating: CoachIntentPlan.self) {
-                return response.content
+            if let plan = try? await TimeLimit.run(.seconds(10), { try await session.respond(to: text, generating: CoachIntentPlan.self).content }) {
+                return plan
             }
         }
         return deterministicPlan(text)

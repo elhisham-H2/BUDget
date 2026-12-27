@@ -100,6 +100,8 @@ struct AICoachView: View {
 
                             HStack(spacing: 8) {
                                 TextField("Ask, or tell H² what to do…", text: $questionText)
+                                    .submitLabel(.send)
+                                    .onSubmit { if !isAsking { Task { await sendQuestion() } } }
                                     .textFieldStyle(.plain)
                                     .foregroundStyle(H2Theme.primaryText)
                                     .padding(12)
