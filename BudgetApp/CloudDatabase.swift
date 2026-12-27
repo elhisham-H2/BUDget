@@ -66,6 +66,36 @@ final class CloudDatabase: CloudUploadTarget {
         let _: Bool = try await answer { done in write.commit { done(true, $0) } }
     }
 
+    /// Deletes every record, including soft-deleted ones, then the account's root document.
+    /// Matches `deleteEverything` in the web app. Stop syncing first, so nothing new is written meanwhile.
+    func deleteEverything() async throws(CloudUploadProblem) {
+        let root = database.collection("users").document(userID)
+        // Changes still waiting on this phone go first, so none can reappear after the deletion.
+        let _: Bool = try await answer { done in self.database.waitForPendingWrites { done(true, $0) } }
+        // Each pass reads from the server. The root is deleted only after a pass finds nothing left.
+        for _ in 0..<5 {
+            var found = 0
+            for kind in CloudKind.allCases {
+                let records: QuerySnapshot = try await answer {
+                    root.collection(kind.rawValue).getDocuments(source: .server, completion: $0)
+                }
+                let references = records.documents.map(\.reference)
+                found += references.count
+                // Firestore allows 500 writes in a batch.
+                for start in stride(from: 0, to: references.count, by: 400) {
+                    let batch = database.batch()
+                    references[start..<min(start + 400, references.count)].forEach { batch.deleteDocument($0) }
+                    let _: Bool = try await answer { done in batch.commit { done(true, $0) } }
+                }
+            }
+            if found == 0 {
+                let _: Bool = try await answer { done in root.delete { done(true, $0) } }
+                return
+            }
+        }
+        throw .failed
+    }
+
     /// Firestore waits for a connection for as long as it takes, so this gives up after a while
     /// and drops anything still waiting to be sent.
     private func answer<Value>(

@@ -9,6 +9,7 @@ struct CloudAccountView: View {
     @ObservedObject private var sync = CloudSyncController.shared
     #endif
     @State private var isSigningOut = false
+    @State private var isDeleting = false
 
     @State private var isCreating = false
     @State private var email = ""
@@ -27,6 +28,9 @@ struct CloudAccountView: View {
                 H2Theme.obsidianBackdrop(accent: store.activeAccent)
 
                 Form {
+                    #if canImport(FirebaseFirestore)
+                    if store.cloudDeletionPending.contains(account.profileID) { unfinishedDeletion }
+                    #endif
                     if let userID = account.userID {
                         signedIn
                         #if canImport(FirebaseFirestore)
@@ -39,6 +43,9 @@ struct CloudAccountView: View {
                     } else {
                         signInForm
                     }
+                    #if canImport(FirebaseFirestore)
+                    if account.isSignedIn { deleteSection }
+                    #endif
                 }
                 .h2HideScrollBackground()
                 .h2InteractiveKeyboardDismiss()
@@ -52,7 +59,44 @@ struct CloudAccountView: View {
             }
         }
         .interactiveDismissDisabled(isBusy)
+        #if canImport(FirebaseFirestore)
+        // Attached here, not to a row: the signed-in rows disappear when the account is deleted.
+        .sheet(isPresented: $isDeleting) {
+            DeleteCloudAccountView(account: account, store: store)
+                .environmentObject(store)
+        }
+        #endif
     }
+
+    #if canImport(FirebaseFirestore)
+    private var deleteSection: some View {
+        Section {
+            Button(role: .destructive) {
+                isDeleting = true
+            } label: {
+                Label(store.l("Delete BUDget Cloud account"), systemImage: "trash")
+            }
+            .disabled(isBusy)
+        } footer: {
+            Text(store.l("Permanently deletes your cloud account and everything in it. The budget on this device stays."))
+        }
+        .listRowBackground(H2Theme.obsidianSurface)
+    }
+
+    /// Shown when a deletion stopped part way, for example because the app closed.
+    private var unfinishedDeletion: some View {
+        Section {
+            Text(store.l("Deleting your BUDget Cloud account didn't finish. Syncing stays off until it does."))
+                .font(.subheadline)
+            Button(role: .destructive) {
+                isDeleting = true
+            } label: {
+                Label(store.l("Finish deleting"), systemImage: "trash")
+            }
+        }
+        .listRowBackground(H2Theme.obsidianSurface)
+    }
+    #endif
 
     private var signedIn: some View {
         Section {
@@ -82,6 +126,8 @@ struct CloudAccountView: View {
         do {
             try account.signOut()
             store.onCloudUnlink?(account.profileID)
+            // Signed out, this device can't tell whether the cloud account still exists, so it doesn't claim either.
+            store.endCloudDeletion(account.profileID)
         } catch { show(error) }
     }
 
@@ -105,7 +151,7 @@ struct CloudAccountView: View {
             status
         } footer: {
             if isCreating {
-                Text(store.l("Use at least 10 characters."))
+                PasswordRulesView(password: password, personal: PersonalInfo(email: trimmedEmail))
             } else {
                 Text(store.l("Use the same account as the BUDget web app. It's separate from this profile's password."))
             }
@@ -149,7 +195,8 @@ struct CloudAccountView: View {
     }
 
     private var trimmedEmail: String { email.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var canSubmit: Bool { !isBusy && !trimmedEmail.isEmpty && !password.isEmpty }
+    private var canSubmit: Bool { !isBusy && !trimmedEmail.isEmpty && !password.isEmpty
+        && (!isCreating || PasswordRule.unmet(by: password, personal: PersonalInfo(email: trimmedEmail)).isEmpty) }
 
     private func submit() {
         guard canSubmit else { return }

@@ -133,6 +133,28 @@ final class CloudAccount: ObservableObject {
         try? auth(for: profileID)?.signOut()
     }
 
+    /// True if this profile is signed in to BUDget Cloud on this device.
+    static func hasSession(profileID: UUID) -> Bool {
+        auth(for: profileID)?.currentUser != nil
+    }
+
+    /// Checks the password with the server again. Deleting an account needs a recent sign-in.
+    func confirmPassword(_ password: String) async throws(Problem) {
+        guard let user = auth.currentUser, let email = user.email else { throw .failed }
+        do {
+            _ = try await user.reauthenticate(with: EmailAuthProvider.credential(withEmail: email, password: password))
+        } catch {
+            throw Problem(error)
+        }
+    }
+
+    /// Deletes the Firebase user. Delete the user's documents first: afterwards the rules refuse them.
+    func deleteUser() async throws(Problem) {
+        guard let user = auth.currentUser else { throw .failed }
+        do { try await user.delete() } catch { throw Problem(error) }
+        update(nil)
+    }
+
     private func run(_ work: () async throws -> AuthDataResult) async throws(Problem) {
         do { update(try await work().user) } catch { throw Problem(error) }
     }

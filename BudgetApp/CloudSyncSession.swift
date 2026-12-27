@@ -157,7 +157,8 @@ final class CloudSyncController: ObservableObject {
     /// Also call this when the app comes back to the front, because a new budget cycle may have started.
     func refresh() {
         guard let store else { return }
-        guard store.isSignedIn, let id = store.activeProfileId, let userID = store.cloudLinks[id] else {
+        guard store.isSignedIn, let id = store.activeProfileId, let userID = store.cloudLinks[id],
+              !store.cloudDeletionPending.contains(id) else {
             session?.stop()
             session = nil
             return
@@ -181,6 +182,13 @@ final class CloudSyncController: ObservableObject {
         CloudSyncSession.eraseMemory(profileID)
         store?.cloudLinks[profileID] = userID
         refresh()
+    }
+
+    /// Stops syncing while the cloud account is deleted. Keeps the link until the deletion has finished.
+    func pause(_ profileID: UUID) {
+        guard session?.profileID == profileID else { return }
+        session?.stop()
+        session = nil
     }
 
     /// Stops syncing. The budget stays on this phone and in the cloud.
