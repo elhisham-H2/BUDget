@@ -133,7 +133,7 @@ struct ReceiptKeeperView: View {
 
     private func row(_ receipt: KeptReceipt) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: receipt.hasPhoto ? "photo.fill" : "doc.text.fill").frame(width: 26).foregroundStyle(store.activeAccent.highlight)
+            Image(systemName: receipt.hasPhoto ? "photo.fill" : "doc.text.fill").frame(width: 26).foregroundStyle(store.activeAccent.inkHighlight)
             VStack(alignment: .leading, spacing: 2) {
                 Text(receipt.item.isEmpty ? receipt.store : "\(receipt.item) • \(receipt.store)").font(.subheadline.bold()).lineLimit(1)
                 Text(status(receipt)).font(.caption).foregroundStyle(.secondary)

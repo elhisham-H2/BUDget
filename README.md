@@ -30,11 +30,11 @@ Most budget apps show you what you already spent. BUDget answers the question yo
 <table>
 <tr>
 <td width="50%"><img src="docs/images/web-home.png" alt="Home screen with safe to spend, income, bills & recent purchases"></td>
-<td width="50%"><img src="docs/images/web-tools.png" alt="Tools screen with Can I Afford It, Payday Mode & Weekly Recap"></td>
+<td width="50%"><img src="docs/images/web-tools.png" alt="My Car with fuel use, cost for each km & service reminders"></td>
 </tr>
 <tr>
 <td align="center"><sub>Safe to spend, bills & recent activity</sub></td>
-<td align="center"><sub>Can I Afford It?, Payday Mode & Weekly Recap</sub></td>
+<td align="center"><sub>My Car: fuel use, cost for each km & services</sub></td>
 </tr>
 </table>
 
@@ -44,6 +44,16 @@ Most budget apps show you what you already spent. BUDget answers the question yo
 </p>
 
 <sub>Screenshots are from the web app. Every name & amount is made up.</sub>
+
+## Make it yours
+
+12 colours, including **Plain Black** & **Plain White**, with the same look on every platform.
+
+<p align="center"><img src="docs/images/themes.jpg" alt="The Home screen in Plain Black, Plain White, Obsidian Emerald & Rose Pink" width="100%"></p>
+
+28 app icons: one for each colour, & one for Ramadan, Eid, Christmas, Easter, Hanukkah, Rosh Hashanah, Diwali, Holi, Vaisakhi, Vesak, Mahavir Jayanti, Nowruz, Lunar New Year, Winter Solstice, Kwanzaa & New Year.
+
+<p align="center"><img src="docs/images/app-icons.png" alt="All 28 app icons" width="720"></p>
 
 ## Highlights
 
@@ -67,13 +77,14 @@ Most budget apps show you what you already spent. BUDget answers the question yo
 | Budget, bills, cards, goals & debts | ✅ | ✅ | ✅ |
 | Works offline, no account needed | ✅ | ✅ | ✅ |
 | Encrypted backup | ✅ | 🔜 | ✅ |
-| Payday, recap, trials & receipts | ✅ | ✅ | 🔜 |
-| Work & Taxes | ✅ | ✅ | 🔜 |
-| My Car | ✅ | 🔜 | 🔜 |
+| Payday, recap, trials & receipts | ✅ | ✅ | ✅ |
+| Work & Taxes, My Car | ✅ | ✅ | ✅ |
+| Live gold prices | ✅ | ✅ | ✅ |
+| 12 colours & 28 icons | ✅ | ✅ | ✅ |
 | Places, faith sections, Simple & Kids View | ✅ | 🔜 | 🔜 |
 | **Status** | Preparing for TestFlight | [Online](https://budget-connected.web.app), newest tools coming soon | In testing |
 
-One BUDget Cloud login covers all three for budgets, bills, cards, goals, debts & transactions.
+One BUDget Cloud login covers all three for budgets, bills, cards, goals, debts & transactions. Tools sync between Android & the web, & stay on the device on iPhone for now.
 
 ## How it fits together
 
@@ -169,8 +180,8 @@ npm test
 ## What's next
 
 - [ ] TestFlight for iPhone
-- [ ] My Car & Health on every platform
-- [ ] The newest tools on Android & more of them on the web
+- [ ] Health, places & faith sections on every platform
+- [ ] Tools that sync between the iPhone & the other apps
 - [ ] End-to-end encrypted sync
 - [ ] Hash family & team PINs
 - [ ] More languages

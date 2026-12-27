@@ -37,7 +37,7 @@ struct AICoachView: View {
                         HStack(spacing: 10) {
                             Image(systemName: FinanceIntelligenceService.isAppleIntelligenceAvailable ? "apple.intelligence" : "sparkles")
                                 .font(.title3)
-                                .foregroundStyle(store.activeAccent.highlight)
+                                .foregroundStyle(store.activeAccent.inkHighlight)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("H² • Your Financial Buddy")
                                     .font(.system(.headline, design: .rounded, weight: .bold))
@@ -54,7 +54,7 @@ struct AICoachView: View {
                                     .font(.subheadline.bold())
                             }
                             .buttonStyle(.glass)
-                            .tint(store.activeAccent.highlight)
+                            .tint(store.activeAccent.inkHighlight)
                             .disabled(isGeneratingReport)
                         }
                         .padding(14)
@@ -64,7 +64,7 @@ struct AICoachView: View {
                             VStack(spacing: 12) {
                                 ProgressView()
                                     .controlSize(.large)
-                                    .tint(store.activeAccent.highlight)
+                                    .tint(store.activeAccent.inkHighlight)
                                 Text("Analyzing budgets, bills, cards & cashflow…")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
@@ -79,7 +79,7 @@ struct AICoachView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("ASK YOUR BUDDY H²")
                                 .font(.system(size: 11, weight: .black, design: .rounded))
-                                .foregroundStyle(store.activeAccent.highlight)
+                                .foregroundStyle(store.activeAccent.inkHighlight)
                                 .kerning(1.1)
 
                             ScrollView(.horizontal, showsIndicators: false) {
@@ -94,7 +94,7 @@ struct AICoachView: View {
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 8)
                                                 .background(store.activeAccent.primary.opacity(0.22))
-                                                .foregroundStyle(store.activeAccent.highlight)
+                                                .foregroundStyle(store.activeAccent.inkHighlight)
                                                 .clipShape(Capsule())
                                         }
                                         .buttonStyle(.plain)
@@ -132,7 +132,7 @@ struct AICoachView: View {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(item.question)
                                         .font(.system(.subheadline, design: .rounded, weight: .bold))
-                                        .foregroundStyle(store.activeAccent.highlight)
+                                        .foregroundStyle(store.activeAccent.inkHighlight)
 
                                     Text(item.reply.answer)
                                         .font(.subheadline)
@@ -193,7 +193,7 @@ struct AICoachView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("BUDGET HEALTH SCORE")
                         .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(store.activeAccent.highlight)
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                     Text(report.headline)
                         .font(.system(.headline, design: .rounded, weight: .bold))
                         .foregroundStyle(H2Theme.primaryText)
@@ -208,7 +208,7 @@ struct AICoachView: View {
 
             bulletSection(title: "WHAT'S WORKING", icon: "checkmark.circle.fill", color: .green, items: report.wins)
             bulletSection(title: "WATCH OUTS", icon: "exclamationmark.triangle.fill", color: .orange, items: report.watchOuts)
-            bulletSection(title: "NEXT BEST MOVES", icon: "bolt.fill", color: store.activeAccent.highlight, items: report.actionSteps)
+            bulletSection(title: "NEXT BEST MOVES", icon: "bolt.fill", color: store.activeAccent.inkHighlight, items: report.actionSteps)
         }
         .padding(18)
         .h2ObsidianCard(cornerRadius: 22, accent: store.activeAccent, glow: 0.24)

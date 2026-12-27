@@ -20,7 +20,7 @@ struct SpendingMapView: View {
             // Location Status Bar
             HStack(spacing: 12) {
                 Image(systemName: locationService.isAuthorized ? "location.fill" : "location.slash.fill")
-                    .foregroundStyle(locationService.isAuthorized ? store.activeAccent.highlight : .orange)
+                    .foregroundStyle(locationService.isAuthorized ? store.activeAccent.inkHighlight : .orange)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(store.geotaggedTransactions.count) Geotagged Purchases")
                         .font(.system(.subheadline, design: .rounded, weight: .bold))
@@ -39,7 +39,7 @@ struct SpendingMapView: View {
                         .font(.subheadline.bold())
                 }
                 .buttonStyle(.bordered)
-                .tint(store.activeAccent.highlight)
+                .tint(store.activeAccent.inkHighlight)
                 .accessibilityLabel("Log purchase at current location")
 
                 Button {
@@ -84,7 +84,7 @@ struct SpendingMapView: View {
 
                                     Image(systemName: "mappin.circle.fill")
                                         .font(.title3)
-                                        .foregroundStyle(store.activeAccent.highlight)
+                                        .foregroundStyle(store.activeAccent.inkHighlight)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -116,7 +116,7 @@ struct SpendingMapView: View {
                             .foregroundStyle(H2Theme.primaryText)
                         Text(selectedTx.locationName ?? "Pinned Location")
                             .font(.caption)
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                     }
                     Spacer()
                     Text(selectedTx.amount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
@@ -208,7 +208,7 @@ struct FinancialCalendarView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("NO-SPEND DAYS")
                             .font(.system(size: 10, weight: .black, design: .rounded))
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                         Text("\(store.noSpendDaysThisMonth) Days")
                             .font(.system(size: 22, weight: .heavy, design: .rounded))
                             .foregroundStyle(H2Theme.primaryText)
@@ -250,7 +250,7 @@ struct FinancialCalendarView: View {
                                         Circle().fill(.orange).frame(width: 5, height: 5)
                                     }
                                     if hasSpend {
-                                        Circle().fill(store.activeAccent.highlight).frame(width: 5, height: 5)
+                                        Circle().fill(store.activeAccent.inkHighlight).frame(width: 5, height: 5)
                                     }
                                 }
                                 .frame(height: 6)
@@ -261,7 +261,7 @@ struct FinancialCalendarView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .stroke(day == store.currentDayOfMonth ? store.activeAccent.highlight : .clear, lineWidth: 1)
+                                    .stroke(day == store.currentDayOfMonth ? store.activeAccent.inkHighlight : .clear, lineWidth: 1)
                             )
                         }
                         .buttonStyle(.plain)
@@ -303,7 +303,7 @@ struct FinancialCalendarView: View {
                         HStack {
                             Image(systemName: "circle.fill")
                                 .font(.system(size: 6))
-                                .foregroundStyle(store.activeAccent.highlight)
+                                .foregroundStyle(store.activeAccent.inkHighlight)
                             Text(tx.title)
                                 .font(.subheadline)
                                 .foregroundStyle(H2Theme.primaryText)

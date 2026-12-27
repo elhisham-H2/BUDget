@@ -147,7 +147,7 @@ struct WorkTaxesView: View {
 
     private func row(_ title: String, _ detail: String, _ amount: Double?, icon: String) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).frame(width: 26).foregroundStyle(store.activeAccent.highlight)
+            Image(systemName: icon).frame(width: 26).foregroundStyle(store.activeAccent.inkHighlight)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.subheadline.bold())
                 Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)

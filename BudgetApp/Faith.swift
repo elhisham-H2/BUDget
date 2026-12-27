@@ -369,7 +369,7 @@ struct FaithView: View {
 
     @ViewBuilder private var nearby: some View {
         if let url = URL(string: "https://maps.apple.com/?q=\(faith.place.search)") {
-            HalalCard { Link(destination: url) { Label(store.l(faith.place.title), systemImage: "map.fill").font(.headline) }.tint(store.activeAccent.highlight) }
+            HalalCard { Link(destination: url) { Label(store.l(faith.place.title), systemImage: "map.fill").font(.headline) }.tint(store.activeAccent.inkHighlight) }
         }
     }
 

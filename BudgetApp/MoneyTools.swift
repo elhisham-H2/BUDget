@@ -213,7 +213,7 @@ struct WeeklyRecapView: View {
         let recap = MoneyTools.recap(store.transactions)
         ToolPage(title: "Weekly Recap") {
             HalalCard {
-                Text(store.l("Spent in the last 7 days")).font(.caption.bold()).foregroundStyle(store.activeAccent.highlight)
+                Text(store.l("Spent in the last 7 days")).font(.caption.bold()).foregroundStyle(store.activeAccent.inkHighlight)
                 Text(store.money(recap.spent)).font(.system(size: 34, weight: .heavy, design: .rounded))
                 Text(comparison(recap)).font(.subheadline).foregroundStyle(recap.spent <= recap.before ? .green : .orange)
             }

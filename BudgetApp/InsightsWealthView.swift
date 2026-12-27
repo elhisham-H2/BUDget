@@ -97,7 +97,7 @@ struct InsightsWealthView: View {
                         showingAICoach = true
                     } label: {
                         Label(store.l("AI Coach"), systemImage: "sparkles")
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                     }
                 }
             }
@@ -136,7 +136,7 @@ struct InsightsWealthView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(store.l("TOTAL NET WORTH"))
                             .font(.system(size: 10, weight: .black, design: .rounded))
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                             .kerning(1.2)
                         Text(store.netWorth.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                             .font(.system(size: 30, weight: .heavy, design: .rounded))
@@ -189,7 +189,7 @@ struct InsightsWealthView: View {
                             .foregroundStyle(.secondary)
                         Text(String(format: store.l("%ld days"), store.noSpendDaysThisMonth))
                             .font(.subheadline.bold())
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
@@ -212,7 +212,7 @@ struct InsightsWealthView: View {
                     }
                     .font(.caption.bold())
                     .buttonStyle(.bordered)
-                    .tint(store.activeAccent.highlight)
+                    .tint(store.activeAccent.inkHighlight)
                 }
             }
             .padding()
@@ -231,7 +231,7 @@ struct InsightsWealthView: View {
                     title: store.l("MONTH FORECAST"),
                     value: store.projectedMonthEndSpend.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier),
                     subtitle: store.l(store.projectedMonthEndSpend <= store.totalBudgetLimit ? "On track" : "Above limit"),
-                    color: store.projectedMonthEndSpend <= store.totalBudgetLimit ? store.activeAccent.highlight : .orange,
+                    color: store.projectedMonthEndSpend <= store.totalBudgetLimit ? store.activeAccent.inkHighlight : .orange,
                     icon: "chart.line.uptrend.xyaxis"
                 )
             }
@@ -246,7 +246,7 @@ struct InsightsWealthView: View {
                     Spacer()
                     Text("\(store.l("Today:")) \(store.todaySpend.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
                         .font(.caption.bold())
-                        .foregroundStyle(store.activeAccent.highlight)
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                 }
 
                 let series = store.last7DaysSpendSeries
@@ -256,7 +256,7 @@ struct InsightsWealthView: View {
                             x: .value(store.l("Day"), pt.dayLabel + "(\(pt.dayOffset))"),
                             y: .value(store.l("Spent"), pt.amount)
                         )
-                        .foregroundStyle(pt.dayOffset == 0 ? store.activeAccent.highlight : store.activeAccent.primary.opacity(0.65))
+                        .foregroundStyle(pt.dayOffset == 0 ? store.activeAccent.inkHighlight : store.activeAccent.primary.opacity(0.65))
                         .cornerRadius(6)
                     }
 
@@ -319,7 +319,7 @@ struct InsightsWealthView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Label(store.l("SUBSCRIPTIONS"), systemImage: "repeat.circle.fill")
                         .font(.system(size: 10, weight: .black, design: .rounded))
-                        .foregroundStyle(store.activeAccent.highlight)
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                     Text(store.annualizedSubscriptionCost.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                         .font(.system(size: 20, weight: .heavy, design: .rounded))
                         .foregroundStyle(H2Theme.primaryText)
@@ -365,7 +365,7 @@ struct InsightsWealthView: View {
                                 .foregroundStyle(.secondary)
                             Text(merchant.total.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                                 .font(.subheadline.bold())
-                                .foregroundStyle(store.activeAccent.highlight)
+                                .foregroundStyle(store.activeAccent.inkHighlight)
                         }
                         .padding(.vertical, 4)
                     }
@@ -419,7 +419,7 @@ struct InsightsWealthView: View {
                         Spacer()
                         Text("+\(extraDebtPayment.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier))")
                             .font(.headline.bold())
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                     }
                     Slider(value: $extraDebtPayment, in: 0...1000, step: 25)
                         .tint(store.activeAccent.primary)
@@ -475,7 +475,7 @@ struct InsightsWealthView: View {
                         x: .value(store.l("Month"), point.month),
                         y: .value(store.l("Remaining Debt"), point.remainingDebt)
                     )
-                    .foregroundStyle(store.activeAccent.highlight)
+                    .foregroundStyle(store.activeAccent.inkHighlight)
                     .lineStyle(StrokeStyle(lineWidth: 2.5))
                 }
                 .chartXAxisLabel(store.l("Months from today"))
@@ -548,7 +548,7 @@ struct InsightsWealthView: View {
                     } label: {
                         Label(store.l("New Goal"), systemImage: "plus.circle.fill")
                             .font(.subheadline.bold())
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                     }
                     .buttonStyle(.plain)
                 }
@@ -559,7 +559,7 @@ struct InsightsWealthView: View {
                         ForEach(goalIdeas) { idea in
                             Button { suggestedGoal = idea } label: { Label(idea.name, systemImage: idea.iconName).font(.caption.bold()) }
                                 .buttonStyle(.bordered)
-                                .tint(store.activeAccent.highlight)
+                                .tint(store.activeAccent.inkHighlight)
                         }
                     }
                     .padding(.horizontal)

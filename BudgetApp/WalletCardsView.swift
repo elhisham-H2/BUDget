@@ -112,7 +112,7 @@ struct WalletCardsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("LIQUID WALLET")
                     .font(.system(size: 10, weight: .black, design: .rounded))
-                    .foregroundStyle(store.activeAccent.highlight)
+                    .foregroundStyle(store.activeAccent.inkHighlight)
                 Text(store.totalCardCashBalances.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                     .font(.system(size: 20, weight: .heavy, design: .rounded))
                     .foregroundStyle(H2Theme.primaryText)
@@ -160,7 +160,7 @@ struct WalletCardsView: View {
                 } label: {
                     Label("Add Card", systemImage: "plus.circle.fill")
                         .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(store.activeAccent.highlight)
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                 }
                 .buttonStyle(.plain)
             }
@@ -172,7 +172,7 @@ struct WalletCardsView: View {
                     VStack(spacing: 10) {
                         Image(systemName: "creditcard.and.123")
                             .font(.largeTitle)
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                         Text("Add Your Visa, Debit or Apple Cash Card")
                             .font(.headline)
                             .foregroundStyle(H2Theme.primaryText)
@@ -305,7 +305,7 @@ struct WalletCardsView: View {
                         .foregroundStyle(H2Theme.primaryText)
                     Text(walletPassService.lastStatusMessage)
                         .font(.caption)
-                        .foregroundStyle(store.activeAccent.highlight)
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                 }
                 Spacer()
 
@@ -329,7 +329,7 @@ struct WalletCardsView: View {
                 Label("Live GPS Location", systemImage: "location.fill")
             }
             .font(.system(size: 10, weight: .bold, design: .rounded))
-            .foregroundStyle(store.activeAccent.highlight)
+            .foregroundStyle(store.activeAccent.inkHighlight)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(store.activeAccent.primary.opacity(0.14))
@@ -428,7 +428,7 @@ struct WalletCardsView: View {
                             .padding(.vertical, 8)
                     }
                     .buttonStyle(.bordered)
-                    .tint(store.activeAccent.highlight)
+                    .tint(store.activeAccent.inkHighlight)
                 }
             } else {
                 VStack(spacing: 10) {
@@ -497,7 +497,7 @@ struct WalletCardsView: View {
                                         .frame(maxWidth: .infinity)
                                 }
                                 .buttonStyle(.bordered)
-                                .tint(store.activeAccent.highlight)
+                                .tint(store.activeAccent.inkHighlight)
 
                                 Button {
                                     bankDetail = bank
@@ -544,7 +544,7 @@ struct WalletCardsView: View {
                 HStack(spacing: 12) {
                     Image(systemName: card.network.iconName)
                         .font(.title3)
-                        .foregroundStyle(store.activeAccent.highlight)
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                         .frame(width: 38, height: 38)
                         .background(store.activeAccent.primary.opacity(0.18))
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -566,7 +566,7 @@ struct WalletCardsView: View {
                     }
                     .font(.caption.bold())
                     .buttonStyle(.bordered)
-                    .tint(store.activeAccent.highlight)
+                    .tint(store.activeAccent.inkHighlight)
                 }
                 .padding(12)
                 .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent, glow: 0.1)
@@ -586,7 +586,7 @@ struct WalletCardsView: View {
                             Text("Card")
                             Spacer()
                             Text("\(selected.nickname) ••\(selected.last4)")
-                                .foregroundStyle(store.activeAccent.highlight)
+                                .foregroundStyle(store.activeAccent.inkHighlight)
                         }
                     }
                 }

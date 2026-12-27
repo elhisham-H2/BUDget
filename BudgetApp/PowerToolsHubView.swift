@@ -182,7 +182,7 @@ struct PowerToolsStrip: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(store.l("Tools").uppercased())
                 .font(.system(size: 11, weight: .bold, design: .rounded))
-                .foregroundStyle(store.activeAccent.highlight)
+                .foregroundStyle(store.activeAccent.inkHighlight)
                 .kerning(1.2)
                 .padding(.horizontal, Self.edgeInset)
             if let outing = store.liveOuting {

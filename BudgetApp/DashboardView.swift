@@ -202,7 +202,7 @@ struct DashboardView: View {
                                 Image(systemName: "xmark.circle.fill")
                                     .font(.system(size: 10, weight: .bold))
                             }
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 5)
                             .background(store.activeAccent.primary.opacity(0.22))
@@ -273,7 +273,7 @@ struct DashboardView: View {
                     } label: {
                         Image(systemName: "sparkles")
                             .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                             .frame(width: 36, height: 36)
                     }
                     .glassEffect(.regular.interactive(), in: .circle)
@@ -415,7 +415,7 @@ struct DashboardView: View {
                     .padding(.vertical, 10)
             }
             .buttonStyle(.glass)
-            .tint(store.activeAccent.highlight)
+            .tint(store.activeAccent.inkHighlight)
             .guideTarget(.buddy)
         }
         .padding(.horizontal)
@@ -434,7 +434,7 @@ struct DashboardView: View {
                         selectedTab = 3
                     }
                     .font(.caption.bold())
-                    .foregroundStyle(store.activeAccent.highlight)
+                    .foregroundStyle(store.activeAccent.inkHighlight)
                 }
                 .padding(.horizontal)
 
@@ -492,7 +492,7 @@ struct DashboardView: View {
                         .frame(width: 44, height: 44)
                     Image(systemName: "building.2.fill")
                         .font(.system(size: 19))
-                        .foregroundStyle(store.activeAccent.highlight)
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -570,7 +570,7 @@ struct DashboardView: View {
                         selectedTab = 1
                     }
                     .font(.caption.bold())
-                    .foregroundStyle(store.activeAccent.highlight)
+                    .foregroundStyle(store.activeAccent.inkHighlight)
                 }
                 .padding(.horizontal)
 
@@ -675,7 +675,7 @@ struct DashboardView: View {
 
                 Text(String(format: "%.0f%%", store.overallBudgetProgress * 100))
                     .font(.system(.subheadline, design: .rounded, weight: .heavy))
-                    .foregroundStyle(store.overallBudgetProgress >= 1.0 ? Color.red : (store.overallBudgetProgress >= 0.8 ? Color.orange : store.activeAccent.highlight))
+                    .foregroundStyle(store.overallBudgetProgress >= 1.0 ? Color.red : (store.overallBudgetProgress >= 0.8 ? Color.orange : store.activeAccent.inkHighlight))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
                     .background(H2Theme.obsidianElevated)
@@ -693,7 +693,7 @@ struct DashboardView: View {
                             LinearGradient(
                                 colors: store.overallBudgetProgress >= 1.0
                                     ? [.orange, .red]
-                                    : [store.activeAccent.highlight, store.activeAccent.primary],
+                                    : [store.activeAccent.inkHighlight, store.activeAccent.primary],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
@@ -713,7 +713,7 @@ struct DashboardView: View {
                     selectedTab = 1
                 }
                 .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(store.activeAccent.highlight)
+                .foregroundStyle(store.activeAccent.inkHighlight)
             }
         }
         .padding(18)
@@ -735,7 +735,7 @@ struct DashboardView: View {
                         selectedTab = 4
                     }
                     .font(.caption.bold())
-                    .foregroundStyle(store.activeAccent.highlight)
+                    .foregroundStyle(store.activeAccent.inkHighlight)
                 }
                 .padding(.horizontal)
 
@@ -805,7 +805,7 @@ struct DashboardView: View {
                             .frame(width: 64, height: 64)
                         Image(systemName: "chart.pie")
                             .font(.title3)
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -875,7 +875,7 @@ struct DashboardView: View {
                         selectedTab = 2
                     }
                     .font(.system(.subheadline, design: .rounded, weight: .semibold))
-                    .foregroundStyle(store.activeAccent.highlight)
+                    .foregroundStyle(store.activeAccent.inkHighlight)
                 }
             }
 
@@ -887,7 +887,7 @@ struct DashboardView: View {
                             .frame(width: 72, height: 72)
                         Image(systemName: "tray.fill")
                             .font(.system(size: 30))
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                     }
                     .padding(.top, 8)
 
@@ -950,7 +950,7 @@ struct DashboardView: View {
             HStack(spacing: 10) {
                 Image(systemName: store.isLiveActivityActive ? "waveform.circle.fill" : (store.liveActivityBannerIsError ? "exclamationmark.triangle.fill" : "platter.filled.top.iphone"))
                     .font(.title3.bold())
-                    .foregroundStyle(store.liveActivityBannerIsError ? .orange : (store.isLiveActivityActive ? store.activeAccent.highlight : .secondary))
+                    .foregroundStyle(store.liveActivityBannerIsError ? .orange : (store.isLiveActivityActive ? store.activeAccent.inkHighlight : .secondary))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.isLiveActivityActive ? "Dynamic Island Live Pulse Active" : (store.liveActivityBannerIsError ? "Live Activities Disabled" : "Dynamic Island Live Pulse Paused"))
@@ -1004,7 +1004,7 @@ struct DashboardView: View {
                             .fill(store.activeAccent.primary.opacity(0.28))
                         Image(systemName: "dollarsign")
                             .font(.system(size: 10, weight: .heavy, design: .rounded))
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                     }
                     .frame(width: 22, height: 22)
 
@@ -1028,7 +1028,7 @@ struct DashboardView: View {
                 .padding(.vertical, 8)
                 .background(Color.black.opacity(0.92))
                 .clipShape(Capsule())
-                .overlay(Capsule().stroke(store.activeAccent.highlight.opacity(0.35), lineWidth: 1))
+                .overlay(Capsule().stroke(store.activeAccent.inkHighlight.opacity(0.35), lineWidth: 1))
             }
         }
         .padding(14)

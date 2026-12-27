@@ -37,7 +37,7 @@ struct InvestView: View {
         HalalCard {
             Text(store.l("Total invested"))
                 .font(.caption.bold())
-                .foregroundStyle(store.activeAccent.highlight)
+                .foregroundStyle(store.activeAccent.inkHighlight)
             Text(store.money(store.growth.total))
                 .font(.system(size: 30, weight: .heavy, design: .rounded))
                 .foregroundStyle(H2Theme.primaryText)
@@ -128,7 +128,7 @@ struct InvestView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(.subheadline.bold())
-            .tint(store.activeAccent.highlight)
+            .tint(store.activeAccent.inkHighlight)
         }
     }
 }
@@ -153,7 +153,7 @@ struct HalalFundsCard: View {
                 .foregroundStyle(.secondary)
             ForEach(funds, id: \.ticker) { fund in
                 HStack(alignment: .top, spacing: 12) {
-                    Text(fund.ticker).font(.caption.bold()).foregroundStyle(store.activeAccent.highlight).frame(width: 48, alignment: .leading)
+                    Text(fund.ticker).font(.caption.bold()).foregroundStyle(store.activeAccent.inkHighlight).frame(width: 48, alignment: .leading)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(fund.name).font(.subheadline.bold())
                         Text(store.l(fund.about)).font(.caption).foregroundStyle(.secondary)
@@ -477,7 +477,7 @@ struct CardHeader: View {
             Spacer()
             Button(action: add) { Label(store.l("Add"), systemImage: "plus.circle.fill").font(.subheadline.bold()) }
                 .buttonStyle(.plain)
-                .foregroundStyle(store.activeAccent.highlight)
+                .foregroundStyle(store.activeAccent.inkHighlight)
                 .accessibilityLabel("\(store.l("Add")) \(store.l(title))")
         }
     }

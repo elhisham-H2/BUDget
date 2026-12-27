@@ -156,7 +156,7 @@ struct TransactionsLedgerView: View {
                     if let csvShareURL, !store.transactions.isEmpty {
                         ShareLink(item: csvShareURL) {
                             Image(systemName: "square.and.arrow.up")
-                                .foregroundStyle(store.activeAccent.highlight)
+                                .foregroundStyle(store.activeAccent.inkHighlight)
                         }
                     }
 
@@ -165,7 +165,7 @@ struct TransactionsLedgerView: View {
                     } label: {
                         Image(systemName: "plus.circle.fill")
                             .font(.title3)
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                     }
                 }
             }
@@ -232,7 +232,7 @@ struct TransactionsLedgerView: View {
                             Text(selectedTimeFilter.rawValue)
                                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                         }
-                        .foregroundStyle(store.activeAccent.highlight)
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
                         .background(H2Theme.obsidianSurface)
@@ -320,7 +320,7 @@ struct TransactionsLedgerView: View {
                             .frame(width: 80, height: 80)
                         Image(systemName: "creditcard.and.123")
                             .font(.system(size: 34))
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                     }
 
                     Text("No Transactions Yet")
@@ -371,7 +371,7 @@ struct TransactionsLedgerView: View {
                         selectedTimeFilter = .all
                     }
                     .font(.system(.subheadline, design: .rounded, weight: .semibold))
-                    .foregroundStyle(store.activeAccent.highlight)
+                    .foregroundStyle(store.activeAccent.inkHighlight)
                     .padding(.top, 4)
 
                     Spacer()
@@ -379,7 +379,7 @@ struct TransactionsLedgerView: View {
             } else {
                 List {
                     ForEach(groupedTransactions, id: \.key) { group in
-                        Section(header: Text(group.key).font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(store.activeAccent.highlight)) {
+                        Section(header: Text(group.key).font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(store.activeAccent.inkHighlight)) {
                             ForEach(group.items) { tx in
                                 TransactionRowView(transaction: tx)
                                     .listRowBackground(H2Theme.obsidianSurface)

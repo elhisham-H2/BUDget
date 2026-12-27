@@ -137,7 +137,7 @@ struct AuthPortalView: View {
                                             .background(
                                                 Circle()
                                                     .fill(profile.themeAccent.primary.opacity(0.22))
-                                                    .overlay(Circle().stroke(profile.themeAccent.highlight.opacity(0.5), lineWidth: 1))
+                                                    .overlay(Circle().stroke(profile.themeAccent.inkHighlight.opacity(0.5), lineWidth: 1))
                                             )
 
                                         VStack(alignment: .leading, spacing: 5) {
@@ -315,7 +315,7 @@ struct AuthPortalView: View {
                                 .background(H2Theme.obsidianSurface)
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                        .stroke(store.activeAccent.highlight.opacity(0.6), lineWidth: 1.2)
+                                        .stroke(store.activeAccent.inkHighlight.opacity(0.6), lineWidth: 1.2)
                                 )
                                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                                 .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -335,7 +335,7 @@ struct AuthPortalView: View {
                                 .background(H2Theme.obsidianSurface)
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                        .stroke(store.activeAccent.highlight.opacity(0.65), lineWidth: 1.2)
+                                        .stroke(store.activeAccent.inkHighlight.opacity(0.65), lineWidth: 1.2)
                                 )
                                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                                 .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -887,7 +887,7 @@ struct CreateFreshAccountSheet: View {
                                     .frame(width: 44, height: 44)
                                     .background(avatarEmoji == emoji ? accent.primary.opacity(0.35) : H2Theme.obsidianElevated)
                                     .clipShape(Circle())
-                                    .overlay(Circle().stroke(avatarEmoji == emoji ? accent.highlight : .clear, lineWidth: 2))
+                                    .overlay(Circle().stroke(avatarEmoji == emoji ? accent.inkHighlight : .clear, lineWidth: 2))
                                     .onTapGesture { avatarEmoji = emoji }
                             }
                         }

@@ -249,7 +249,7 @@ struct QiblaFinderView: View {
                         Text("N").font(.caption.bold()).foregroundStyle(.red).offset(y: -92).rotationEffect(.degrees(-(locator.heading ?? 0)))
                         VStack(spacing: 6) {
                             KaabaIcon(size: 30)
-                            Image(systemName: "arrow.up").font(.system(size: 70, weight: .bold)).foregroundStyle(isFacing ? Color.green : store.activeAccent.highlight)
+                            Image(systemName: "arrow.up").font(.system(size: 70, weight: .bold)).foregroundStyle(isFacing ? Color.green : store.activeAccent.inkHighlight)
                             Spacer()
                         }
                         .padding(.top, 34)

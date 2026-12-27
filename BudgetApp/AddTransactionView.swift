@@ -60,10 +60,10 @@ struct AddTransactionView: View {
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack(spacing: 6) {
                                     Image(systemName: "sparkles")
-                                        .foregroundStyle(store.activeAccent.highlight)
+                                        .foregroundStyle(store.activeAccent.inkHighlight)
                                     Text("SMART ENTRY & RECEIPT OCR")
                                         .font(.system(size: 11, weight: .black, design: .rounded))
-                                        .foregroundStyle(store.activeAccent.highlight)
+                                        .foregroundStyle(store.activeAccent.inkHighlight)
                                         .kerning(0.9)
                                     Spacer()
                                     PhotosPicker(selection: $selectedReceiptItem, matching: .images) {
@@ -71,7 +71,7 @@ struct AddTransactionView: View {
                                             .font(.system(size: 11, weight: .bold, design: .rounded))
                                     }
                                     .buttonStyle(.glass)
-                                    .tint(store.activeAccent.highlight)
+                                    .tint(store.activeAccent.inkHighlight)
                                     .disabled(isScanningReceipt)
                                 }
 
@@ -149,7 +149,7 @@ struct AddTransactionView: View {
                             HStack(alignment: .center, spacing: 4) {
                                 Text(store.activeProfile?.currency.symbolPrefix ?? "$")
                                     .font(.system(size: 30, weight: .bold, design: .rounded))
-                                    .foregroundStyle(store.activeAccent.highlight)
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
 
                                 TextField("0.00", text: $amountString)
                                     .h2DecimalKeyboard()
@@ -169,7 +169,7 @@ struct AddTransactionView: View {
                                     } label: {
                                         Text("+\(preset)")
                                             .font(.system(size: 13, weight: .bold, design: .rounded))
-                                            .foregroundStyle(selectedType == .expense ? store.activeAccent.highlight : .green)
+                                            .foregroundStyle(selectedType == .expense ? store.activeAccent.inkHighlight : .green)
                                             .padding(.horizontal, 12)
                                             .padding(.vertical, 6)
                                             .background(H2Theme.obsidianElevated)
@@ -226,7 +226,7 @@ struct AddTransactionView: View {
 
                             HStack {
                                 Image(systemName: "pencil.line")
-                                    .foregroundStyle(store.activeAccent.highlight)
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
                                 TextField(selectedType == .expense ? "e.g. Trader Joe's, Rideshare, Streaming" : "e.g. Salary, Client Payout", text: $title)
                                     .font(.system(.body, design: .rounded))
                                     .foregroundStyle(H2Theme.primaryText)
@@ -249,7 +249,7 @@ struct AddTransactionView: View {
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 6)
                                                 .background(title == item ? store.activeAccent.primary.opacity(0.3) : H2Theme.obsidianElevated)
-                                                .foregroundStyle(title == item ? store.activeAccent.highlight : H2Theme.primaryText)
+                                                .foregroundStyle(title == item ? store.activeAccent.inkHighlight : H2Theme.primaryText)
                                                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                         }
                                         .buttonStyle(.plain)
@@ -271,7 +271,7 @@ struct AddTransactionView: View {
                                 } label: {
                                     Label("New", systemImage: "plus")
                                         .font(.system(size: 13, weight: .bold))
-                                        .foregroundStyle(store.activeAccent.highlight)
+                                        .foregroundStyle(store.activeAccent.inkHighlight)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -357,8 +357,8 @@ struct AddTransactionView: View {
                                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                                                 .padding(.horizontal, 10)
                                                 .padding(.vertical, 6)
-                                                .background(selectedCardId == nil ? store.activeAccent.highlight.opacity(0.28) : H2Theme.obsidianElevated)
-                                                .foregroundStyle(selectedCardId == nil ? store.activeAccent.highlight : .secondary)
+                                                .background(selectedCardId == nil ? store.activeAccent.inkHighlight.opacity(0.28) : H2Theme.obsidianElevated)
+                                                .foregroundStyle(selectedCardId == nil ? store.activeAccent.inkHighlight : .secondary)
                                                 .clipShape(Capsule())
                                         }
                                         .buttonStyle(.plain)
@@ -424,7 +424,7 @@ struct AddTransactionView: View {
                                 if splitWithHousehold {
                                     Stepper("Split Between \(splitWayCount) People", value: $splitWayCount, in: 2...8)
                                         .font(.caption.bold())
-                                        .foregroundStyle(store.activeAccent.highlight)
+                                        .foregroundStyle(store.activeAccent.inkHighlight)
                                         .padding(.horizontal)
                                 }
                             }

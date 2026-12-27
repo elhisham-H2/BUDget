@@ -71,7 +71,7 @@ struct CategoriesBudgetView: View {
                 } label: {
                     Image(systemName: "plus.circle.fill")
                         .font(.title3)
-                        .foregroundStyle(store.activeAccent.highlight)
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                 }
             }
         }
@@ -125,7 +125,7 @@ struct CategoriesBudgetView: View {
                                     LinearGradient(
                                         colors: store.overallBudgetProgress >= 1.0
                                             ? [.orange, .red]
-                                            : [store.activeAccent.highlight, store.activeAccent.primary],
+                                            : [store.activeAccent.inkHighlight, store.activeAccent.primary],
                                         startPoint: .leading,
                                         endPoint: .trailing
                                     )
@@ -143,7 +143,7 @@ struct CategoriesBudgetView: View {
                         Spacer()
                         Text(String(format: "%.0f%%", store.overallBudgetProgress * 100))
                             .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundStyle(store.overallBudgetProgress >= 1.0 ? Color.red : store.activeAccent.highlight)
+                            .foregroundStyle(store.overallBudgetProgress >= 1.0 ? Color.red : store.activeAccent.inkHighlight)
                     }
 
                     let essentialLimit = store.categories.filter { $0.isEssential }.reduce(0) { $0 + $1.budgetLimit }
@@ -152,7 +152,7 @@ struct CategoriesBudgetView: View {
                         HStack(spacing: 12) {
                             Label("Needs: \(essentialLimit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))", systemImage: "shield.lefthalf.filled")
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                .foregroundStyle(store.activeAccent.highlight)
+                                .foregroundStyle(store.activeAccent.inkHighlight)
                             Spacer()
                             Label("Lifestyle: \(discretionaryLimit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))", systemImage: "sparkles")
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
@@ -165,7 +165,7 @@ struct CategoriesBudgetView: View {
             }
             .listRowBackground(H2Theme.obsidianSurface)
 
-            Section(header: Text("CATEGORIES (\(store.categories.count))").font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(store.activeAccent.highlight)) {
+            Section(header: Text("CATEGORIES (\(store.categories.count))").font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(store.activeAccent.inkHighlight)) {
                 if store.categories.isEmpty {
                     VStack(spacing: 12) {
                         Text("No Categories Found")
@@ -265,7 +265,7 @@ struct CategoryBudgetCard: View {
                         if category.isEssential {
                             Text("NEED")
                                 .font(.system(size: 9, weight: .heavy, design: .rounded))
-                                .foregroundStyle(store.activeAccent.highlight)
+                                .foregroundStyle(store.activeAccent.inkHighlight)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(store.activeAccent.primary.opacity(0.2))
@@ -412,7 +412,7 @@ struct AddCategorySheet: View {
                                 Spacer()
                                 Text(limit.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier))
                                     .font(.system(.headline, design: .rounded, weight: .bold))
-                                    .foregroundStyle(store.activeAccent.highlight)
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
                             }
 
                             Slider(value: $limit, in: 25...3000, step: 25) {
@@ -438,12 +438,12 @@ struct AddCategorySheet: View {
                                         .fill(selectedIcon == icon ? store.activeAccent.primary.opacity(0.28) : H2Theme.obsidianElevated)
                                         .frame(width: 44, height: 44)
                                         .overlay(
-                                            Circle().stroke(store.activeAccent.highlight, lineWidth: selectedIcon == icon ? 2 : 0)
+                                            Circle().stroke(store.activeAccent.inkHighlight, lineWidth: selectedIcon == icon ? 2 : 0)
                                         )
 
                                     Image(systemName: icon)
                                         .font(.system(size: 18))
-                                        .foregroundStyle(selectedIcon == icon ? store.activeAccent.highlight : H2Theme.primaryText)
+                                        .foregroundStyle(selectedIcon == icon ? store.activeAccent.inkHighlight : H2Theme.primaryText)
                                 }
                                 .onTapGesture {
                                     selectedIcon = icon

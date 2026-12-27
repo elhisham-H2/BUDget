@@ -124,7 +124,7 @@ struct CardVaultView: View {
         VStack(spacing: 18) {
             Image(systemName: NotificationAndSecurityService.biometrySystemImage())
                 .font(.system(size: 54))
-                .foregroundStyle(store.activeAccent.highlight)
+                .foregroundStyle(store.activeAccent.inkHighlight)
             Text("Your vault is locked")
                 .font(.system(.title3, design: .rounded, weight: .bold))
                 .foregroundStyle(H2Theme.primaryText)
@@ -220,7 +220,7 @@ struct CardVaultView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
                 .font(.system(size: 11, weight: .black, design: .rounded))
-                .foregroundStyle(store.activeAccent.highlight)
+                .foregroundStyle(store.activeAccent.inkHighlight)
                 .kerning(1.1)
             ForEach(items) { item in
                 Button { viewingItem = item } label: {
@@ -944,7 +944,7 @@ struct CreditHealthPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("CREDIT HEALTH", systemImage: "gauge.with.dots.needle.67percent")
                 .font(.system(size: 11, weight: .black, design: .rounded))
-                .foregroundStyle(store.activeAccent.highlight)
+                .foregroundStyle(store.activeAccent.inkHighlight)
 
             if creditCards.isEmpty {
                 Text("Add credit cards in Wallet → Cards to see utilization, due dates and interest cost here.")

@@ -33,7 +33,7 @@ struct ApplePayShortcutRecipeView: View {
                     }
                 }
                 .pickerStyle(.menu)
-                .tint(store.activeAccent.highlight)
+                .tint(store.activeAccent.inkHighlight)
             }
 
             if showsSteps {
@@ -49,7 +49,7 @@ struct ApplePayShortcutRecipeView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("LINK TO PASTE IN \"OPEN URLS\"")
                             .font(.system(size: 10, weight: .black, design: .rounded))
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                         Text(walletPassService.shortcutsBaseURL(for: selectedCard))
                             .font(.system(.caption, design: .monospaced))
                             .foregroundStyle(H2Theme.primaryText)
@@ -96,7 +96,7 @@ struct ApplePayShortcutRecipeView: View {
                 .padding(.top, 8)
             }
             .font(.caption)
-            .tint(store.activeAccent.highlight)
+            .tint(store.activeAccent.inkHighlight)
         }
         .onChange(of: selectedCardId) { _, _ in
             copiedCardId = nil

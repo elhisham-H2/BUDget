@@ -60,7 +60,7 @@ struct SubscriptionRadarView: View {
         return VStack(alignment: .leading, spacing: 8) {
             Text("RECURRING SPEND")
                 .font(.system(size: 10, weight: .black, design: .rounded))
-                .foregroundStyle(store.activeAccent.highlight)
+                .foregroundStyle(store.activeAccent.inkHighlight)
             Text("\(monthly.formattedCurrency(privacyHidden: store.isPrivacyMode))/mo")
                 .font(.system(size: 30, weight: .heavy, design: .rounded))
                 .foregroundStyle(H2Theme.primaryText)
@@ -105,7 +105,7 @@ struct SubscriptionRadarView: View {
             HStack(spacing: 12) {
                 Image(systemName: sub.iconName)
                     .font(.headline)
-                    .foregroundStyle(store.activeAccent.highlight)
+                    .foregroundStyle(store.activeAccent.inkHighlight)
                     .frame(width: 38, height: 38)
                     .background(store.activeAccent.primary.opacity(0.18))
                     .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
@@ -137,7 +137,7 @@ struct SubscriptionRadarView: View {
                     badge("Charged twice in one cycle", color: .orange, icon: "exclamationmark.2")
                 }
                 if let family = sub.serviceFamily {
-                    badge(family, color: store.activeAccent.highlight, icon: "tag.fill")
+                    badge(family, color: store.activeAccent.inkHighlight, icon: "tag.fill")
                 }
             }
             if tracked {

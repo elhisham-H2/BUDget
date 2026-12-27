@@ -214,7 +214,7 @@ struct PlacePickerField: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: place.coordinate != nil ? "location.fill" : "location")
-                .foregroundStyle(place.coordinate != nil ? store.activeAccent.highlight : .secondary)
+                .foregroundStyle(place.coordinate != nil ? store.activeAccent.inkHighlight : .secondary)
 
             Button {
                 showingPicker = true
@@ -259,7 +259,7 @@ struct PlacePickerField: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(store.activeAccent.primary.opacity(0.28))
-                        .foregroundStyle(store.activeAccent.highlight)
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                         .clipShape(Capsule())
                 }
             }
@@ -508,7 +508,7 @@ struct PlacePickerSheet: View {
     private func resultRow(_ result: PlaceSearchResult) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "mappin.circle.fill")
-                .foregroundStyle(store.activeAccent.highlight)
+                .foregroundStyle(store.activeAccent.inkHighlight)
                 .font(.title3)
             VStack(alignment: .leading, spacing: 2) {
                 Text(result.name)

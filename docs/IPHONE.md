@@ -2,7 +2,7 @@
 
 ```text
 ┌──────────────────────────── SwiftUI (Liquid Glass) ────────────────────────────┐
-│  Home · Plan · Activity · Wallet · Wealth · Tools · Security Center            │
+│  Home · Plan · Activity · Wallet · Invest · Tools · Security Center            │
 └──────────────────────────────────────┬─────────────────────────────────────────┘
                                        │ @EnvironmentObject
                          ┌─────────────▼──────────────┐

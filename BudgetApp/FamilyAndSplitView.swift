@@ -24,7 +24,7 @@ struct FamilyAndSplitView: View {
                                 .foregroundStyle(H2Theme.primaryText)
                             Text("Remaining Allowance: \(activeMember.remainingAllowance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
                                 .font(.caption)
-                                .foregroundStyle(store.activeAccent.highlight)
+                                .foregroundStyle(store.activeAccent.inkHighlight)
                         }
                         Spacer()
                         Button("Exit View") {
@@ -105,7 +105,7 @@ struct FamilyAndSplitView: View {
                 } label: {
                     Label("Add Member", systemImage: "person.badge.plus")
                         .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundStyle(store.activeAccent.highlight)
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                 }
                 .buttonStyle(.plain)
             }
@@ -114,7 +114,7 @@ struct FamilyAndSplitView: View {
                 VStack(spacing: 10) {
                     Image(systemName: "person.3.fill")
                         .font(.largeTitle)
-                        .foregroundStyle(store.activeAccent.highlight)
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                     Text("Invite Family or Add Kids Allowance")
                         .font(.system(.headline, design: .rounded, weight: .bold))
                         .foregroundStyle(H2Theme.primaryText)
@@ -167,11 +167,11 @@ struct FamilyAndSplitView: View {
                             }
                             .font(.caption.bold())
                             .buttonStyle(.bordered)
-                            .tint(store.activeAccent.highlight)
+                            .tint(store.activeAccent.inkHighlight)
                         }
 
                         ProgressView(value: member.allowanceProgress)
-                            .tint(member.allowanceProgress >= 1.0 ? .red : store.activeAccent.highlight)
+                            .tint(member.allowanceProgress >= 1.0 ? .red : store.activeAccent.inkHighlight)
                     }
                     .padding(14)
                     .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent, glow: 0.14)
@@ -217,7 +217,7 @@ struct FamilyAndSplitView: View {
                 } label: {
                     Label("Split Bill", systemImage: "arrow.triangle.branch")
                         .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundStyle(store.activeAccent.highlight)
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                 }
                 .buttonStyle(.plain)
             }
@@ -226,7 +226,7 @@ struct FamilyAndSplitView: View {
                 HStack {
                     Image(systemName: "person.2.wave.2.fill")
                         .font(.title2)
-                        .foregroundStyle(store.activeAccent.highlight)
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("No Active Bill Splits")
                             .font(.subheadline.bold())
@@ -254,7 +254,7 @@ struct FamilyAndSplitView: View {
                             Spacer()
                             ShareLink(item: splitShareText(split)) {
                                 Image(systemName: "square.and.arrow.up")
-                                    .foregroundStyle(store.activeAccent.highlight)
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
                             }
                         }
 
@@ -301,7 +301,7 @@ struct FamilyAndSplitView: View {
             HStack {
                 Image(systemName: "square.and.arrow.up.circle.fill")
                     .font(.title2)
-                    .foregroundStyle(store.activeAccent.highlight)
+                    .foregroundStyle(store.activeAccent.inkHighlight)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Share BUDget With Family")
                         .font(.system(.headline, design: .rounded, weight: .bold))

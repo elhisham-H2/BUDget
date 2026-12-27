@@ -60,7 +60,7 @@ struct SettingsAndToolsView: View {
                         } label: {
                             Label(store.l("Tools"), systemImage: "bolt.circle.fill")
                                 .font(.system(.body, design: .rounded, weight: .bold))
-                                .foregroundStyle(store.activeAccent.highlight)
+                                .foregroundStyle(store.activeAccent.inkHighlight)
                         }
                     } footer: {
                         Text("Buddy H² agent, subscriptions, rules, splits, night-out budgets, card vault, reports and security.")
@@ -328,7 +328,7 @@ struct SettingsAndToolsView: View {
                                         : "Grant Location Permission",
                                     systemImage: "location.circle"
                                 )
-                                .foregroundStyle(store.activeAccent.highlight)
+                                .foregroundStyle(store.activeAccent.inkHighlight)
                             }
                         }
 
@@ -409,7 +409,7 @@ struct SettingsAndToolsView: View {
                                 Label("On-Device SQLite Accounts", systemImage: "cylinder.split.1x2.fill")
                                 Spacer()
                                 Text("\(store.profiles.count)")
-                                    .foregroundStyle(store.activeAccent.highlight)
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
                             }
 
                             Text(syncService.syncStatusText)
@@ -474,7 +474,7 @@ struct SettingsAndToolsView: View {
                         }
 
                         DisclosureGroup {
-                            ecosystemRow(icon: "rectangle.grid.2x2.fill", color: store.activeAccent.highlight, title: "Home & Lock Screen Widgets", detail: "Pin Safe-to-Spend, Bills & Goals on Home Screen or Lock Screen.")
+                            ecosystemRow(icon: "rectangle.grid.2x2.fill", color: store.activeAccent.inkHighlight, title: "Home & Lock Screen Widgets", detail: "Pin Safe-to-Spend, Bills & Goals on Home Screen or Lock Screen.")
                             if let linkURL = URL(string: "https://linktr.ee/elhisham") {
                                 Link(destination: linkURL) {
                                     Label("Developed by Hisham (@elhisham)", systemImage: "link.circle.fill")

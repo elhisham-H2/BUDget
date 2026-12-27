@@ -46,7 +46,7 @@ struct StatementImportPreviewView: View {
                             Button { row.isSelected.toggle() } label: {
                                 Image(systemName: row.isSelected ? "checkmark.circle.fill" : "circle")
                                     .font(.title3)
-                                    .foregroundStyle(row.isSelected ? store.activeAccent.highlight : .secondary)
+                                    .foregroundStyle(row.isSelected ? store.activeAccent.inkHighlight : .secondary)
                             }
                             .buttonStyle(.plain)
                             VStack(alignment: .leading, spacing: 3) {
@@ -64,7 +64,7 @@ struct StatementImportPreviewView: View {
                                         tag("Duplicate", color: .orange)
                                     }
                                     if let rule = row.ruleName {
-                                        tag("Rule: \(rule)", color: store.activeAccent.highlight)
+                                        tag("Rule: \(rule)", color: store.activeAccent.inkHighlight)
                                     }
                                 }
                             }

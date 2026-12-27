@@ -221,11 +221,7 @@ struct BusinessWorkspaceView: View {
         .padding(18)
         .background(
             LinearGradient(
-                colors: [
-                    store.activeAccent.deepTint,
-                    Color(red: 0.08, green: 0.04, blue: 0.18),
-                    Color(red: 0.03, green: 0.015, blue: 0.07)
-                ],
+                colors: store.activeAccent.cardColors,
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )

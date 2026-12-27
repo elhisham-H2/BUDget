@@ -112,7 +112,7 @@ struct InterestCoachView: View {
                             .foregroundStyle(.orange)
                         if debt.id == debts.first?.id {
                             Label(store.l("Put extra money here first. It has the highest rate."), systemImage: "arrow.up.circle.fill")
-                                .foregroundStyle(store.activeAccent.highlight)
+                                .foregroundStyle(store.activeAccent.inkHighlight)
                         }
                         if debt.isGrowing {
                             Text(store.l("Your payment doesn't cover the interest, so this debt is growing.")).foregroundStyle(.red)
@@ -167,7 +167,7 @@ struct HalalIncomeCard: View {
                 LabeledContent(store.l("Still to give away"), value: store.money(left)).bold().foregroundStyle(.orange)
                 Button(store.l("I gave it to charity")) { store.growth.interestGivenAway[year] = received }
                     .buttonStyle(.bordered)
-                    .tint(store.activeAccent.highlight)
+                    .tint(store.activeAccent.inkHighlight)
             } else {
                 Label(store.l(received > 0 ? "You've given away this year's interest." : "No interest income found this year."), systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
@@ -190,7 +190,7 @@ struct HalalIncomeCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .bold()
-            .tint(store.activeAccent.highlight)
+            .tint(store.activeAccent.inkHighlight)
         }
         .font(.subheadline)
     }

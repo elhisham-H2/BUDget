@@ -106,7 +106,7 @@ struct PlacesView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(kind.searches, id: \.self) { text in
-                    Button(store.l(text)) { query = text; Task { await search(text) } }.buttonStyle(.bordered).font(.caption.bold()).tint(query == text ? store.activeAccent.highlight : .secondary)
+                    Button(store.l(text)) { query = text; Task { await search(text) } }.buttonStyle(.bordered).font(.caption.bold()).tint(query == text ? store.activeAccent.inkHighlight : .secondary)
                 }
             }
             .padding(.horizontal)
@@ -120,7 +120,7 @@ struct PlacesView: View {
             let left = store.safeToSpendToday
             if left > 0 { Pair("Safe to spend today", store.money(left)).font(.subheadline.bold()).foregroundStyle(.green) }
             if let compare = kind.compare, let url = URL(string: compare.url) {
-                Link(destination: url) { Label(store.l(compare.title), systemImage: "arrow.up.right.square").font(.subheadline.bold()) }.tint(store.activeAccent.highlight)
+                Link(destination: url) { Label(store.l(compare.title), systemImage: "arrow.up.right.square").font(.subheadline.bold()) }.tint(store.activeAccent.inkHighlight)
             }
             if isSearching { ProgressView().frame(maxWidth: .infinity) }
             if !message.isEmpty { Text(message).font(.subheadline).foregroundStyle(.secondary) }
@@ -147,7 +147,7 @@ struct PlacesView: View {
                     Link(destination: url) { Label(store.l("Google Maps"), systemImage: "globe") }
                 }
             } label: {
-                Image(systemName: "arrow.triangle.turn.up.right.circle.fill").font(.title2).foregroundStyle(store.activeAccent.highlight)
+                Image(systemName: "arrow.triangle.turn.up.right.circle.fill").font(.title2).foregroundStyle(store.activeAccent.inkHighlight)
             } primaryAction: { open() }
             .accessibilityLabel("\(store.l("Directions to")) \(title)")
         }

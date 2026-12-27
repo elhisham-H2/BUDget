@@ -71,7 +71,7 @@ struct HowToView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(Array(guide.steps.enumerated()), id: \.offset) { index, step in
                                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    Text("\(index + 1).").bold().foregroundStyle(store.activeAccent.highlight)
+                                    Text("\(index + 1).").bold().foregroundStyle(store.activeAccent.inkHighlight)
                                     Text(store.l(step))
                                 }
                             }

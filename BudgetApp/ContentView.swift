@@ -248,7 +248,7 @@ struct ContentView: View {
                 }
                 #endif
             }
-            .tint(store.activeAccent.primary)
+            .tint(store.activeAccent.isPlain ? store.activeAccent.inkHighlight : store.activeAccent.primary)
             .environmentObject(store)
 
             // Floating Quick-Add Button (hidden on Home where Log Entry is already prominent)
@@ -486,7 +486,7 @@ struct IncomingApplePaySheet: View {
                         VStack(alignment: .center, spacing: 10) {
                             Image(systemName: "applelogo")
                                 .font(.system(size: 46))
-                                .foregroundStyle(store.activeAccent.highlight)
+                                .foregroundStyle(store.activeAccent.inkHighlight)
 
                             Text("Apple Pay Transaction Detected")
                                 .font(.system(.headline, design: .rounded, weight: .bold))

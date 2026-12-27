@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -32,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -114,7 +116,7 @@ fun Home(b: Budget, padding: PaddingValues) = Page(padding) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for ((label, amount, color) in listOf(Triple("income", income, Color(0xFF4ADE80)), Triple("expenses", spent, Color(0xFFFF6B8F)))) {
                 Row(Modifier.weight(1f).background(Color.Black.copy(alpha = .3f), RoundedCornerShape(14.dp)).padding(11.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).background(color, CircleShape))
+                    Box(Modifier.size(26.dp).background(color, CircleShape), Alignment.Center) { Icon(icon("arrow"), null, Modifier.size(16.dp).rotate(if (label == "income") 180f else 0f), Color.Black) }
                     Column { Text(b.t(label), color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.labelMedium); Text(b.money(amount), color = Color.White, fontWeight = FontWeight.Bold) }
                 }
             }

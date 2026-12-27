@@ -71,7 +71,7 @@ struct FriendsAndOutingsView: View {
                 Text(remaining >= 0 ? "\(remaining.formattedCurrency(privacyHidden: store.isPrivacyMode)) left" : "\((-remaining).formattedCurrency(privacyHidden: store.isPrivacyMode)) over")
                     .font(.system(size: 30, weight: .heavy, design: .rounded))
                     .foregroundStyle(remaining >= 0 ? .green : .red)
-                ProgressView(value: progress).tint(progress >= 0.9 ? .red : store.activeAccent.highlight)
+                ProgressView(value: progress).tint(progress >= 0.9 ? .red : store.activeAccent.inkHighlight)
                 Text("Spent \(spent.formattedCurrency(privacyHidden: store.isPrivacyMode)) of \(outing.budget.formattedCurrency(privacyHidden: store.isPrivacyMode)) since \(outing.startedAt.formatted(date: .omitted, time: .shortened)). Every expense you log counts until you end it.")
                     .font(.caption).foregroundStyle(.secondary)
                 ForEach(store.outingTransactions(outing).prefix(6)) { tx in
@@ -146,7 +146,7 @@ struct FriendsAndOutingsView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("FRIENDS")
                 .font(.system(size: 11, weight: .black, design: .rounded))
-                .foregroundStyle(store.activeAccent.highlight)
+                .foregroundStyle(store.activeAccent.inkHighlight)
             if store.friends.isEmpty {
                 Text("Add friends with their e-Transfer email or phone so you can split bills and request money in one tap.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -197,7 +197,7 @@ struct FriendsAndOutingsView: View {
             if !store.friendSplits.isEmpty {
                 Text("SPLITS")
                     .font(.system(size: 11, weight: .black, design: .rounded))
-                    .foregroundStyle(store.activeAccent.highlight)
+                    .foregroundStyle(store.activeAccent.inkHighlight)
             }
             ForEach(store.friendSplits) { split in
                 VStack(alignment: .leading, spacing: 8) {
@@ -223,7 +223,7 @@ struct FriendsAndOutingsView: View {
                                 Menu {
                                     requestMenu(friend: friend, amount: share.shareAmount, reason: split.title)
                                 } label: {
-                                    Image(systemName: "paperplane.circle.fill").foregroundStyle(store.activeAccent.highlight)
+                                    Image(systemName: "paperplane.circle.fill").foregroundStyle(store.activeAccent.inkHighlight)
                                 }
                             }
                         }
@@ -270,7 +270,7 @@ struct FriendsAndOutingsView: View {
         VStack(alignment: .leading, spacing: 10) {
             Label("INTERAC e-TRANSFER", systemImage: "arrow.left.arrow.right.circle.fill")
                 .font(.system(size: 11, weight: .black, design: .rounded))
-                .foregroundStyle(store.activeAccent.highlight)
+                .foregroundStyle(store.activeAccent.inkHighlight)
             TextField("Your e-Transfer email or phone (shown in requests)", text: $myHandle)
                 .textContentType(.emailAddress)
                 .autocorrectionDisabled()
@@ -310,7 +310,7 @@ struct FriendsAndOutingsView: View {
             }
             #endif
             if let transferMessage {
-                Text(transferMessage).font(.caption.weight(.semibold)).foregroundStyle(store.activeAccent.highlight)
+                Text(transferMessage).font(.caption.weight(.semibold)).foregroundStyle(store.activeAccent.inkHighlight)
             }
         }
         .padding(14)
@@ -392,7 +392,7 @@ struct FriendSplitComposer: View {
                                 Text("\(friend.emoji) \(friend.name)").foregroundStyle(H2Theme.primaryText)
                                 Spacer()
                                 Image(systemName: selectedFriends.contains(friend.id) ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(store.activeAccent.highlight)
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
                             }
                         }
                     }

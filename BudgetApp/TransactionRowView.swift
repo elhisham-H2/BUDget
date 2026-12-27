@@ -44,7 +44,7 @@ struct TransactionRowView: View {
                     if transaction.isRecurring {
                         Image(systemName: "repeat")
                             .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 2)
                             .background(store.activeAccent.primary.opacity(0.22))
@@ -81,7 +81,7 @@ struct TransactionRowView: View {
                             Text("Pay")
                                 .font(.system(size: 9, weight: .bold, design: .rounded))
                         }
-                        .foregroundStyle(store.activeAccent.highlight)
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(store.activeAccent.primary.opacity(0.2))
@@ -117,7 +117,7 @@ struct TransactionRowView: View {
                     if let loc = transaction.locationName, !loc.isEmpty {
                         Label(loc, systemImage: "location.fill")
                             .font(.system(size: 11))
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                             .lineLimit(1)
                     }
                 }

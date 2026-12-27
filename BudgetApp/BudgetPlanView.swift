@@ -123,7 +123,7 @@ struct BudgetPlanView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                             .font(.title3)
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                     }
                 }
             }
@@ -296,7 +296,7 @@ struct BudgetPlanView: View {
                             } label: {
                                 Label("Add Bill", systemImage: "plus.circle.fill")
                                     .font(.caption.bold())
-                                    .foregroundStyle(store.activeAccent.highlight)
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
                             }
                             .buttonStyle(.plain)
                         }
@@ -338,7 +338,7 @@ struct BudgetPlanView: View {
                             } label: {
                                 Label("Add Debt", systemImage: "plus.circle.fill")
                                     .font(.caption.bold())
-                                    .foregroundStyle(store.activeAccent.highlight)
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
                             }
                             .buttonStyle(.plain)
                         }
@@ -380,7 +380,7 @@ struct BudgetPlanView: View {
                             } label: {
                                 Label("Add Income", systemImage: "plus.circle.fill")
                                     .font(.caption.bold())
-                                    .foregroundStyle(store.activeAccent.highlight)
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
                             }
                             .buttonStyle(.plain)
                         }
@@ -558,7 +558,7 @@ struct MonthlyBillRow: View {
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(store.activeAccent.primary.opacity(0.24))
-                            .foregroundStyle(store.activeAccent.highlight)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                             .clipShape(Capsule())
                     }
                 }
@@ -884,7 +884,7 @@ struct ApplePayShortcutsGuideView: View {
                         VStack(alignment: .center, spacing: 10) {
                             Image(systemName: "applelogo")
                                 .font(.system(size: 44))
-                                .foregroundStyle(store.activeAccent.highlight)
+                                .foregroundStyle(store.activeAccent.inkHighlight)
 
                             Text("Apple Pay Automation")
                                 .font(.system(.title2, design: .rounded, weight: .bold))
@@ -902,7 +902,7 @@ struct ApplePayShortcutsGuideView: View {
                         VStack(alignment: .leading, spacing: 16) {
                             Text("SETUP")
                                 .font(.system(size: 12, weight: .bold, design: .rounded))
-                                .foregroundStyle(store.activeAccent.highlight)
+                                .foregroundStyle(store.activeAccent.inkHighlight)
 
                             ApplePayShortcutRecipeView(showsSteps: true)
                         }
