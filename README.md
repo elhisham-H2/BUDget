@@ -91,6 +91,20 @@ Ask in plain English and get buttons you can tap to carry out the request:
 - **Cross-device sync** over App Group, iCloud key-value storage and WatchConnectivity. Watch and TV updates can only add data, never wipe it.
 - **Apple Watch** quick logging and Safe-to-Spend gauge; **Apple TV** living-room wealth board.
 
+### 🧭 Your Personal Assistant
+- **Do it for me** — tell Buddy H² "Gas 40, lunch 12, got paid 500" & confirm everything at once, or ask "How do I…?".
+- **Work & Taxes** — pay from every job, delivery trips & kilometres, receipts, donations & a yearly summary to share with an accountant.
+- **Receipts** — photos with return, warranty & tax dates, & reminders before they run out.
+- **Places** — directions back to places you've been, or gas, food, groceries & fun nearby.
+- **Payday Mode, Can I Afford It?, Weekly Recap, Save for a Date & free trial alerts.**
+- **Calendar** — bills, trials, returns & goals in a separate BUDget calendar.
+
+### 🤲 For Everyone
+- **Simple View** — big text, a few big buttons & numbers read aloud.
+- **Kids View** — for children under 13: an allowance & a savings jar, with no AI, maps, links, purchases or location.
+- **Optional faith sections**, off until someone turns one on: **Christian** (tithes, a church reminder, holidays), **Islamic** (zakat, halal investing, prayer times, qibla, Hajj & Umrah plan) & **Jewish** (tzedakah & maaser, Shabbat times, holidays). Times are worked out on the device.
+- **A guided tour** that points at each button, plus Tips & How-To in Settings.
+
 ### ☁️ BUDget Cloud (optional)
 - **Sign in per profile** with email and password. Each local profile has its own cloud session.
 - **One-time upload, then live two-way sync** with the BUDget web app and other phones, including edits made offline.
@@ -124,7 +138,7 @@ Personal / Family / Business workspaces, multiple local accounts, accent themes,
 | **On screen** | Face ID app lock with a re-lock delay, Hide in App Switcher, Privacy Mode, and a clipboard that clears itself. |
 | **Audit** | Security activity log: sign-ins, failed attempts, lockouts, 2FA changes, recovery-code use. |
 
-See **[SECURITY.md](SECURITY.md)** for how to report a vulnerability.
+See the **[Privacy Policy](PRIVACY.md)**, the **[Terms](TERMS.md)** & **[SECURITY.md](SECURITY.md)** for how to report a vulnerability.
 
 ---
 
@@ -207,6 +221,7 @@ To include the cloud tests, start the emulator from the web project (`firebase e
 | `InvestingReleaseTests` | Investing data across relaunch and backups, gold price after currency change / restore / profile switch, empty start for new users, Arabic text |
 | `AccountAndAutomationTests` | Password & PIN rules, unique usernames, connected accounts, erasing an account, e-Transfer messages, reminders, quick-log buttons |
 | `HomeScreenQuickActionTests` | Home Screen shortcuts |
+| `WorkTaxesTests` · `AssistantTests` | Yearly tax math, safe exports, older saves, multi-entry logging, payday, alerts, prayer times & plans |
 | `CloudAccountDeletionTests` | Deletion progress survives relaunch, keeps the budget, translated messages; emulator suite deletes every record, the root and the user, handles a wrong password and retry |
 | `Cloud*Tests` | Sign-in, upload, two-way sync and the real security rules (emulator suites) |
 | `SecurityTests` | PBKDF2 and legacy upgrade, lockout timing, RFC 6238 vectors, 2FA flow and expiry, recovery codes, password reset, encrypted backups, restore without a password |

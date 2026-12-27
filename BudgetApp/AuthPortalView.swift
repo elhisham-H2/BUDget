@@ -787,6 +787,9 @@ struct CreateFreshAccountSheet: View {
     @State private var username: String = ""
 
     @State private var connectsToCurrent = true
+    @State private var hasAgreed = false
+    @State private var isUnder13 = true
+    @AppStorage(SimpleHomeView.enabledKey) private var usesSimpleView = false
 
     private var isUsernameTaken: Bool {
         let typed = username.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -924,6 +927,9 @@ struct CreateFreshAccountSheet: View {
                         }
                     }
 
+                    if role == .kid { Toggle(store.l("Under 13 (Kids View)"), isOn: $isUnder13).tint(accent.primary) }
+                    Toggle(store.l("Simple View: bigger text & buttons"), isOn: $usesSimpleView).tint(accent.primary)
+
                     Picker(store.l("App Language"), selection: $store.appLanguage) {
                         ForEach(AppLanguage.allCases) { lang in
                             Text("\(lang.flagEmoji) \(lang.nativeDisplayName)").tag(lang)
@@ -973,6 +979,8 @@ struct CreateFreshAccountSheet: View {
                     Toggle("Include Clean Starter Categories", isOn: $includeStarterCategories)
                         .tint(accent.primary)
                 }
+
+                AgreementSection(hasAgreed: $hasAgreed)
             }
             .h2HideScrollBackground()
             .background(H2Theme.obsidianBackdrop(accent: accent))
@@ -985,6 +993,7 @@ struct CreateFreshAccountSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create & Enter") {
                         let connected = connectsToCurrent ? currentAccount?.id : nil
+                        let isFirst = store.profiles.isEmpty
                         let account = store.createFreshAccount(
                             displayName: displayName,
                             username: username,
@@ -999,10 +1008,13 @@ struct CreateFreshAccountSheet: View {
                             monthlyAllowanceCap: (role == .kid || role == .employee) ? (Double(allowanceString) ?? 200) : nil
                         )
                         contact.save(for: account.id)
+                        AgreementSection.record(for: account.id)
+                        if role == .kid { KidsHomeView.setUnder13(isUnder13, for: [account.id]) }
+                        if isFirst { UserDefaults.standard.set(true, forKey: WelcomeGuide.pendingKey) }
                         if let connected { store.connectAccounts(connected, account.id) }
                         dismiss()
                     }
-                    .disabled(displayName.trimmingCharacters(in: .whitespaces).isEmpty || isUsernameTaken || !passwordIsReady)
+                    .disabled(!hasAgreed || displayName.trimmingCharacters(in: .whitespaces).isEmpty || isUsernameTaken || !passwordIsReady)
                 }
             }
             .sheet(isPresented: $showingCurrencyPicker) {

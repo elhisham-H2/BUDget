@@ -19,6 +19,9 @@ enum WealthSection: String, CaseIterable, Identifiable {
 
 struct InsightsWealthView: View {
     @EnvironmentObject var store: AppDataStore
+    @ObservedObject private var plans = PlanStore.shared
+    @State private var showingPlans = false
+    @AppStorage(Faith.islamic.key) private var islamic = false
     @AppStorage(WealthSection.storageKey) private var section = WealthSection.invest
     @State private var extraDebtPayment: Double = 100
     @State private var debtStrategy: DebtPayoffStrategy = .avalanche
@@ -29,6 +32,15 @@ struct InsightsWealthView: View {
     @State private var goalToEdit: SavingsGoal? = nil
     @State private var showingAICoach = false
     @State private var manualAssetsText = ""
+
+    private var planCard: some View {
+        HalalCard {
+            Label(Plan.gold.title, systemImage: Plan.gold.icon).font(.headline)
+            Text(store.l("Investing is part of this plan. Everything you've already saved stays yours.")).font(.subheadline)
+            Button(store.l("See Plans")) { showingPlans = true }.buttonStyle(.borderedProminent).tint(store.activeAccent.primary)
+        }
+        .sheet(isPresented: $showingPlans) { PlansView(needed: .gold).h2Sheet(store) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -44,10 +56,10 @@ struct InsightsWealthView: View {
                         .padding(.horizontal)
 
                         switch section {
-                        case .invest: InvestView().id(store.activeProfileId)
+                        case .invest: if plans.allows(.invest) { InvestView().id(store.activeProfileId) } else { planCard }
                         case .save:
                             goalsAndAffordabilitySection
-                            HalalIncomeCard()
+                            if islamic { HalalIncomeCard() }
                         case .interestFree:
                             InterestCoachView()
                             if store.totalDebtBalance > 0 { debtPayoffSection }
@@ -90,7 +102,7 @@ struct InsightsWealthView: View {
                 }
             }
             .sheet(isPresented: $showingAICoach) {
-                AICoachView()
+                PlanGate(feature: .coach) { AICoachView() }
                     .preferredColorScheme(store.preferredColorScheme)
                     .environment(\.locale, store.activeAppLocale)
                     .environment(\.layoutDirection, store.activeLayoutDirection)

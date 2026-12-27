@@ -79,7 +79,7 @@ struct QuickActionPresenter: ViewModifier {
         case .vault:
             CardVaultView()
         case .coach:
-            AICoachView()
+            PlanGate(feature: .coach) { AICoachView() }
         }
     }
 

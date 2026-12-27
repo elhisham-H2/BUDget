@@ -21,6 +21,11 @@ struct SettingsAndToolsView: View {
     @State private var statusBanner: String? = nil
     @State private var showingClearAlert = false
     @State private var showingEraseAlert = false
+    @State private var showingPINSetup = false
+    @AppStorage(SimpleHomeView.enabledKey) private var usesSimpleView = false
+    @State private var showingPlans = false
+    @State private var legal: LegalDocument?
+    @State private var hasPIN = AppPIN.isSet
     @State private var showingDeleteAccountAlert = false
     @State private var cloudDeletion: CloudDeletionTarget?
 
@@ -100,20 +105,34 @@ struct SettingsAndToolsView: View {
                             LabeledContent(store.l("Account Type"), value: store.l(store.workspaceMode.rawValue))
                         }
 
+                        Toggle(isOn: $usesSimpleView) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Label(store.l("Simple View"), systemImage: "textformat.size.larger")
+                                Text(store.l("Bigger text and a few big buttons. It can read your numbers aloud.")).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .tint(store.activeAccent.primary)
+
                         Toggle(isOn: $store.isPrivacyMode) {
                             Label(store.l("Privacy Mode (Hide Amounts)"), systemImage: "eye.slash.fill")
                         }
                         .tint(store.activeAccent.primary)
 
-                        Toggle(isOn: Binding(
-                            get: { store.isBiometricLockEnabled },
-                            set: { isOn in
-                                gate.run(store.l(isOn ? "Turn on the app lock" : "Turn off the app lock"), store: store) { store.setBiometricLock(isOn) }
-                            }
-                        )) {
-                            Label(store.l("Lock BUDget when I leave"), systemImage: "lock.fill")
+                        Picker(selection: Binding(get: { appLock }, set: changeAppLock)) {
+                            Text(store.l("Off")).tag(AppLockChoice.off)
+                            Text(store.l("Face ID or Touch ID")).tag(AppLockChoice.biometrics)
+                            Text(store.l("6-digit PIN")).tag(AppLockChoice.pin)
+                        } label: {
+                            Label(store.l("App Lock"), systemImage: "lock.fill")
                         }
-                        .tint(store.activeAccent.primary)
+                        .onAppear { hasPIN = AppPIN.isSet }
+                        if appLock == .pin {
+                            Button {
+                                gate.run(store.l("Change PIN"), store: store) { showingPINSetup = true }
+                            } label: {
+                                Label(store.l("Change PIN"), systemImage: "circle.grid.3x3.fill")
+                            }
+                        }
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
 
@@ -145,7 +164,12 @@ struct SettingsAndToolsView: View {
                                 Label(store.l(profile.passwordHash.isEmpty ? "Set a Password" : "Change Password"), systemImage: "key.fill")
                             }
                             NavigationLink {
-                                ConnectedAccountsView().environmentObject(store)
+                                // People who already connected accounts can always see & disconnect them.
+                                if store.linkedAccounts.count > 1 {
+                                    ConnectedAccountsView().environmentObject(store)
+                                } else {
+                                    PlanGate(feature: .connectedAccounts) { ConnectedAccountsView() }.environmentObject(store)
+                                }
                             } label: {
                                 Label(store.l("Connected Accounts"), systemImage: "link")
                             }
@@ -256,7 +280,14 @@ struct SettingsAndToolsView: View {
                             }
                             .sheet(isPresented: $showingCloudAccount) {
                                 if let id = store.activeProfile?.id, let account = CloudAccount(profileID: id) {
-                                    CloudAccountView(account: account)
+                                    // Someone already using the cloud can always get in, to leave or delete it.
+                                    Group {
+                                        if store.cloudLinks[id] != nil || CloudAccount.hasSession(profileID: id) {
+                                            CloudAccountView(account: account)
+                                        } else {
+                                            PlanGate(feature: .cloud) { CloudAccountView(account: account) }
+                                        }
+                                    }
                                         .environmentObject(store)
                                         .preferredColorScheme(store.preferredColorScheme)
                                         .environment(\.locale, store.activeAppLocale)
@@ -344,25 +375,28 @@ struct SettingsAndToolsView: View {
                             Label(store.l("Quick Buttons & Live Pulse"), systemImage: "hand.tap.fill")
                         }
 
-                        Button {
-                            showingTipsSheet = true
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "lightbulb.max.fill")
-                                    .foregroundStyle(.yellow)
-                                Text("Quick Tips & Apple Pay Setup")
-                                    .foregroundStyle(H2Theme.primaryText)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .buttonStyle(.plain)
+                        NavigationLink { CalendarSettingsView().environmentObject(store) } label: { Label(store.l("Calendar"), systemImage: "calendar") }
+                        NavigationLink { FaithSettingsView().environmentObject(store) } label: { Label(store.l("Faith (Optional)"), systemImage: "hands.sparkles.fill") }
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
 
                     // MARK: - Storage, Backups & About (Collapsible)
+                    Section(store.l("Plans & Help")) {
+                        Button { showingPlans = true } label: { Label(store.l("Plans"), systemImage: "crown.fill") }
+                        Button { showingTipsSheet = true } label: { Label(store.l("Tips & How-To"), systemImage: "lightbulb.max.fill") }
+                        Button {
+                            UserDefaults.standard.set(true, forKey: WelcomeGuide.pendingKey)
+                            store.requestedTabIndex = 0
+                            dismiss()
+                        } label: { Label(store.l("Show Me Around Again"), systemImage: "hand.point.up.left.fill") }
+                        if let support = LegalDocument.support {
+                            Link(destination: support) { Label(store.l("Get Help"), systemImage: "questionmark.bubble.fill") }
+                        }
+                        Button { legal = .terms } label: { Label(store.l("Terms & Conditions"), systemImage: "doc.text.fill") }
+                        Button { legal = .privacy } label: { Label(store.l("Privacy Policy"), systemImage: "hand.raised.fill") }
+                    }
+                    .listRowBackground(H2Theme.obsidianSurface)
+
                     Section(store.l("Advanced Tools, Storage & Info")) {
                         DisclosureGroup {
                             HStack {
@@ -537,6 +571,15 @@ struct SettingsAndToolsView: View {
             } message: {
                 Text("Enter the password you chose when you exported this backup.")
             }
+            .sheet(isPresented: $showingPlans) { PlansView().h2Sheet(store) }
+            .sheet(item: $legal) { LegalView(document: $0).h2Sheet(store) }
+            .sheet(isPresented: $showingPINSetup) {
+                PINSetupSheet {
+                    hasPIN = true
+                    store.setBiometricLock(true)
+                }
+                .environmentObject(store)
+            }
             .alert(store.l("Erase everything?"), isPresented: $showingEraseAlert) {
                 Button(store.l("Cancel"), role: .cancel) {}
                 Button(store.l("Erase This Account"), role: .destructive) {
@@ -595,7 +638,7 @@ struct SettingsAndToolsView: View {
                     .environmentObject(store)
             }
             .sheet(isPresented: $showingTipsSheet) {
-                H2TipsAndTricksSheet()
+                HowToView()
                     .environmentObject(store)
                     .preferredColorScheme(store.preferredColorScheme)
                     .environment(\.locale, store.activeAppLocale)
@@ -635,6 +678,27 @@ struct SettingsAndToolsView: View {
         #endif
     }
 
+    private enum AppLockChoice { case off, biometrics, pin }
+
+    private var appLock: AppLockChoice {
+        guard store.isBiometricLockEnabled else { return .off }
+        return hasPIN ? .pin : .biometrics
+    }
+
+    private func changeAppLock(to choice: AppLockChoice) {
+        guard choice != appLock else { return }
+        gate.run(store.l(choice == .off ? "Turn off the app lock" : "Turn on the app lock"), store: store) {
+            if choice == .pin {
+                // The lock comes on once the PIN has been saved.
+                showingPINSetup = true
+                return
+            }
+            AppPIN.remove()
+            hasPIN = false
+            store.setBiometricLock(choice == .biometrics)
+        }
+    }
+
     private func finishErasing() {
         discardExportFiles()
         statusBanner = store.l("Everything was erased. You're ready for a fresh start.")
@@ -658,78 +722,6 @@ struct SettingsAndToolsView: View {
         if let jsonData = store.exportBackupJSON() {
             try? jsonData.write(to: jsonURL, options: Self.exportOptions)
             jsonShareURL = jsonURL
-        }
-    }
-}
-struct H2TipsAndTricksSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject var store: AppDataStore
-
-    private let tips: [(icon: String, color: Color, title: String, subtitle: String)] = [
-        ("applelogo", Color(red: 0.753, green: 0.518, blue: 0.988), "Auto-Log Every Apple Pay Purchase", "In Shortcuts, create a Transaction automation: add Get Numbers from Input (Shortcut Input → Amount), URL Encode (Shortcut Input → Merchant), then Open URLs with budgetapp://add?amount=&title=&autolocate=1. Insert the \"Numbers\" variable after amount= and \"URL Encoded Text\" after title= — typed placeholders are never filled in. Full steps: Plan → Apple Pay Setup or Wallet."),
-        ("lock.iphone", .purple, "Lock Screen, StandBy & Action Button", "Long-press your Lock Screen and add BUDget Circular, Rectangular, or Inline widgets to monitor Safe-to-Spend, Next Due Bill, Category Limits, and Savings Goals without unlocking."),
-        ("person.2.circle.fill", .pink, "Family Sharing, Kid Mode & Bill Splits", "Go to Plan & Family -> Family & Splits to add a partner, roommate, or kid profile with a PIN and monthly allowance cap. Split dinner or utility bills and mark e-Transfers settled in one tap."),
-        ("map.fill", .teal, "GPS Spending Map & No-Spend Streak", "Open Ledger & Map to see geotagged pins for every purchase. Switch to Calendar to view bill due dots and build your emerald No-Spend Day streak."),
-        ("internaldrive.fill", .indigo, "Private On-Device Storage & Backups", "Your financial data is stored locally in SQLite on your device. Export a CSV ledger or JSON backup anytime in Command Center."),
-        ("wand.and.stars", .orange, "Financial Buddy H² & Receipt Scanner", "Tap the sparkles button to chat with H² (your financial buddy), or inside Add Transaction (+) type plain English like 'Spent $18.40 at Chipotle' or scan a receipt photo to auto-fill everything.")
-    ]
-
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                H2Theme.obsidianBackdrop(accent: store.activeAccent)
-
-                ScrollView {
-                    VStack(spacing: 14) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("WELCOME TO BUDget & BUDDY H²")
-                                .font(.system(size: 11, weight: .black, design: .rounded))
-                                .foregroundStyle(store.activeAccent.highlight)
-                                .kerning(1.2)
-                            Text("Tips & Tricks for New Users")
-                                .font(.system(.title2, design: .rounded, weight: .bold))
-                                .foregroundStyle(H2Theme.primaryText)
-                            Text("Get the most out of every feature built into your Obsidian Royal wealth workspace.")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                        .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
-
-                        ForEach(tips, id: \.title) { tip in
-                            HStack(alignment: .top, spacing: 14) {
-                                Image(systemName: tip.icon)
-                                    .font(.title3.bold())
-                                    .foregroundStyle(tip.color)
-                                    .frame(width: 42, height: 42)
-                                    .background(tip.color.opacity(0.16))
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(tip.title)
-                                        .font(.system(.headline, design: .rounded, weight: .bold))
-                                        .foregroundStyle(H2Theme.primaryText)
-                                    Text(tip.subtitle)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(16)
-                            .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
-                        }
-                    }
-                    .padding()
-                }
-            }
-            .navigationTitle("Tips & Tricks")
-            .h2InlineNavigationTitle()
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
         }
     }
 }
