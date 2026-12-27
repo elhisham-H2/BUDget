@@ -1,0 +1,6 @@
+# Firebase console > Project settings > Your apps > Android
+FIREBASE_API_KEY=
+FIREBASE_PROJECT_ID=
+FIREBASE_APP_ID=
+# true uses the Firebase emulators on this computer. Debug builds only.
+USE_EMULATORS=false

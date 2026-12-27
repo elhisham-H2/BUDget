@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">BUDget</string>
+    <color name="brand">#4B1D95</color>
+    <!-- Android 10 & later use the light or dark version in values-v29. -->
+    <style name="Theme.BUDget" parent="@android:style/Theme.DeviceDefault">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>
