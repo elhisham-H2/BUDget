@@ -152,6 +152,23 @@ service cloud.firestore {
         && (data().taxKind == null || taxKind(data().taxKind));
     }
 
+    function validFillUp() {
+      return recordShape(['localDate', 'millilitres', 'totalMinor', 'odometerMetres', 'isFull', 'missedOne'])
+        && date(data().localDate) && whole(data().millilitres, 1, 1000000)
+        && whole(data().totalMinor, 1, 9000000000000) && whole(data().odometerMetres, 1, 5000000000)
+        && data().isFull is bool && data().missedOne is bool;
+    }
+
+    function validCarService() {
+      return recordShape(['name', 'lastDate', 'lastOdometerMetres', 'everyMonths', 'everyMetres', 'costMinor'])
+        && text(data().name, 1, 80) && date(data().lastDate)
+        && (data().lastOdometerMetres == null || whole(data().lastOdometerMetres, 1, 5000000000))
+        && (data().everyMonths == null || whole(data().everyMonths, 1, 120))
+        && (data().everyMetres == null || whole(data().everyMetres, 1, 1000000000))
+        && (data().everyMonths != null || (data().everyMetres != null && data().lastOdometerMetres != null))
+        && money(data().costMinor);
+    }
+
     match /users/{uid} {
       allow read, delete: if owns(uid);
       allow create: if owns(uid) && validProfile() && data().createdAt == request.time;
@@ -207,6 +224,14 @@ service cloud.firestore {
       match /receipts/{recordId} {
         allow read, delete: if owns(uid);
         allow create, update: if owns(uid) && recordMeta(recordId) && validReceipt();
+      }
+      match /fillUps/{recordId} {
+        allow read, delete: if owns(uid);
+        allow create, update: if owns(uid) && recordMeta(recordId) && validFillUp();
+      }
+      match /carServices/{recordId} {
+        allow read, delete: if owns(uid);
+        allow create, update: if owns(uid) && recordMeta(recordId) && validCarService();
       }
     }
   }

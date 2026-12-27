@@ -6,9 +6,9 @@ The web, Android and iPhone apps must all follow this document. If an app needs 
 
 ## 1. Scope
 
-**In version 1:** profile, categories, transactions, bills, income sources, debts, savings goals, cards, jobs, pay, tax costs, free trials and receipt details.
+**In version 1:** profile, categories, transactions, bills, income sources, debts, savings goals, cards, jobs, pay, tax costs, free trials, receipt details, gas fill-ups and car services.
 
-Jobs, pay, tax costs, free trials and receipt details were added later. Older apps ignore them, so the version is still 1.
+Everything from jobs onwards was added later. Older apps ignore them, so the version is still 1.
 
 **Not in version 1:** family and business workspaces, bill splits, friends, outings, bank feeds, AI features, receipt photos and location.
 
@@ -161,6 +161,23 @@ A transfer moves the user's own money, such as paying a credit card or withdrawi
 
 `store` (1 to 80 characters), `item` (string or null, up to 200 characters), `localDate` (date), `amountMinor` (0 or more), `returnBy` and `warrantyUntil` (date or null), and `taxKind` (a `taxCosts` kind, or null). When `taxKind` is set, the matching tax cost has the same ID. The photo stays on the device.
 
+### `users/{uid}/fillUps/{id}`
+
+| Field | Type | Rule |
+|---|---|---|
+| `localDate` | date | |
+| `millilitres` | int | 1 to 1000000 |
+| `totalMinor` | money | More than 0 |
+| `odometerMetres` | int | The dashboard reading. 1 to 5000000000 |
+| `isFull` | bool | Fuel use is only worked out between two full tanks |
+| `missedOne` | bool | The fill-up before this one was never logged, so counting starts again here |
+
+Each fill-up also has a `gas` tax cost with the same ID, date and amount. Deleting one deletes the other.
+
+### `users/{uid}/carServices/{id}`
+
+`name` (1 to 80 characters), `lastDate` (date), `lastOdometerMetres` (int or null), `everyMonths` (1 to 120, or null), `everyMetres` (int or null) and `costMinor` (0 or more). It needs `everyMonths`, or both `everyMetres` and `lastOdometerMetres`. Marking a service done updates `lastDate`, `lastOdometerMetres` and `costMinor`, and adds a tax cost with its own ID.
+
 ## 5. Calculations
 
 Ignore every record whose `deletedAt` isn't `null`. "Today" is the current date in the profile's `timeZone`. Round halves up. `shared/calc/calc.mjs` is the reference, and every app must pass `shared/test-cases.json`.
@@ -213,6 +230,12 @@ This means a retry, an offline edit or two devices can't count a purchase twice.
 `liabilities` = debt balances + credit balances
 
 `netWorth` = `assets - liabilities`
+
+## 5A. Navigation
+
+Every app uses the same five tabs, in this order: **Home, Plan, Activity, Wallet, Invest**. Tools are tiles on Home, with the same names, icons and order. An app may leave out a tool it doesn't have yet, but never renames or reorders one.
+
+Places, Receipts, Work & Taxes, My Car, Payday Mode, Can I Afford It?, Weekly Recap, Save for a Date, Free Trials.
 
 ## 6. Sync and conflicts
 
