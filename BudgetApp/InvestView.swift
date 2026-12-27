@@ -4,6 +4,7 @@ import SwiftUI
 /// Registered accounts, gold, halal funds & the calculators that go with them.
 struct InvestView: View {
     @EnvironmentObject private var store: AppDataStore
+    @AppStorage(Faith.islamic.key) private var islamic = false
     @State private var editingAccount: InvestmentAccount?
     @State private var editingGold: GoldHolding?
     @State private var goldPrice = ""
@@ -16,12 +17,14 @@ struct InvestView: View {
             total
             accounts
             gold
-            HalalFundsCard()
-            StockScreenCard()
             GrowthExampleCard()
-            ZakatCard()
-            GivingCard()
-            PurificationCard()
+            if islamic {
+                HalalFundsCard()
+                StockScreenCard()
+                ZakatCard()
+                GivingCard()
+                PurificationCard()
+            }
             Text(store.l("General information, not financial, tax or religious advice. Prices can fall. Ask a qualified adviser or scholar about your situation."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -164,7 +167,7 @@ struct InvestView: View {
 
 // MARK: - Cards
 
-private struct HalalFundsCard: View {
+struct HalalFundsCard: View {
     @EnvironmentObject private var store: AppDataStore
 
     private let funds: [(ticker: String, name: String, about: String)] = [
@@ -196,7 +199,7 @@ private struct HalalFundsCard: View {
     }
 }
 
-private struct StockScreenCard: View {
+struct StockScreenCard: View {
     @EnvironmentObject private var store: AppDataStore
     @State private var marketValue = ""
     @State private var debt = ""
@@ -276,7 +279,7 @@ private struct GrowthExampleCard: View {
     }
 }
 
-private struct ZakatCard: View {
+struct ZakatCard: View {
     @EnvironmentObject private var store: AppDataStore
     @State private var includesInvestments = true
     @State private var otherAssets = ""
@@ -311,7 +314,7 @@ private struct ZakatCard: View {
     }
 }
 
-private struct PurificationCard: View {
+struct PurificationCard: View {
     @EnvironmentObject private var store: AppDataStore
     @State private var dividends = ""
     @State private var percent = ""

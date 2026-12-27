@@ -148,10 +148,35 @@ struct AssistantTests {
         #expect(abs(PrayerMath.qibla(latitude: 43.65, longitude: -79.38) - 54.6) < 0.5)
     }
 
+    @Test func holidaysMatchKnownDates() throws {
+        let toronto = calendar.timeZone
+        func date(_ list: [FaithHoliday], _ name: String) -> Date? { list.first { $0.name == name }?.date }
+        let jewish = FaithDates.jewish(after: day(2027, 1, 1), timeZone: toronto)
+        #expect(date(jewish, "Purim") == day(2027, 3, 23, 0))
+        #expect(date(jewish, "Passover") == day(2027, 4, 22, 0))
+        #expect(date(jewish, "Rosh Hashanah") == day(2027, 10, 2, 0))
+        #expect(date(FaithDates.christian(after: day(2027, 1, 1), isOrthodox: false, timeZone: toronto), "Easter") == day(2027, 3, 28, 0))
+        #expect(date(FaithDates.christian(after: day(2027, 1, 1), isOrthodox: true, timeZone: toronto), "Easter") == day(2027, 5, 2, 0))
+        let shabbat = try #require(FaithDates.shabbat(after: day(2026, 12, 28), latitude: 43.65, longitude: -79.38, calendar: calendar))
+        #expect(calendar.isDate(shabbat.start, inSameDayAs: day(2027, 1, 1)) && calendar.isDate(shabbat.end, inSameDayAs: day(2027, 1, 2)))
+    }
+
+    @Test func holidaysGetTheRightWords() {
+        let greetings = FaithReminders.greetings(now: day(2026, 12, 1), faiths: Faith.allCases)
+        #expect(["Eid Mubarak! 🎉", "Happy Hanukkah! 🕎", "Merry Christmas! 🎄"].allSatisfy { title in greetings.contains { $0.title == title } })
+        // Nobody gets another faith's greetings.
+        #expect(!FaithReminders.greetings(now: day(2026, 12, 1), faiths: [.islamic]).contains { $0.title.contains("Christmas") })
+        #expect(FaithReminders.greetings(now: day(2026, 12, 1), faiths: []).isEmpty)
+        #expect(FaithDates.greeting(for: "Yom Kippur")?.title.contains("Happy") == false)
+    }
+
     @Test func plansUnlockWhatTheyInclude() {
-        #expect(Plan.from(productID: Plan.pro.productID(.yearly)) == .pro)
+        #expect(Plan.from(productID: Plan.gold.productID(.yearly)) == .gold)
         #expect(Plan.from(productID: "something.else") == nil)
-        #expect(PlanStore.allows(.coach, on: .plus, isSelling: true) && !PlanStore.allows(.work, on: .plus, isSelling: true))
-        #expect(PlanStore.allows(.cloud, on: .free, isSelling: false))
+        #expect(PlanStore.allows(.coach, on: .silver, isSelling: true) && !PlanStore.allows(.work, on: .silver, isSelling: true))
+        // $4.99 a month next to $47.99 a year.
+        #expect(PlanStore.saving(price: 47.99, perYear: 1, comparedTo: 4.99, otherPerYear: 12) == 19)
+        #expect(PlanStore.saving(price: 70, perYear: 1, comparedTo: 5, otherPerYear: 12) == nil)
+        #expect(PlanStore.allows(.cloud, on: .bronze, isSelling: false))
     }
 }

@@ -870,8 +870,9 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BudgetApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = BUDget;
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "BUDget keeps its own calendar of bills, trials and due dates up to date. It never reads or changes your other events.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Protect your BUDget accounts, transactions, and balances with Face ID.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "BUDget uses your location while the app is open to tag purchases and center your spending map.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "BUDget uses your location while the app is open to tag purchases, center your spending map and, if you turn them on, work out prayer times and the qibla.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -921,8 +922,9 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BudgetApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = BUDget;
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "BUDget keeps its own calendar of bills, trials and due dates up to date. It never reads or changes your other events.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Protect your BUDget accounts, transactions, and balances with Face ID.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "BUDget uses your location while the app is open to tag purchases and center your spending map.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "BUDget uses your location while the app is open to tag purchases, center your spending map and, if you turn them on, work out prayer times and the qibla.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;

@@ -407,7 +407,7 @@ struct CostEditor: View {
                     }
                     if cost.kind.group == .health { AmountRow("Paid back by insurance", text: $paidBack) }
                     if cost.kind == .donation {
-                        Toggle(store.l("It was zakat"), isOn: Binding(get: { cost.isZakat ?? false }, set: { cost.isZakat = $0 }))
+                        if Faith.islamic.isOn { Toggle(store.l("It was zakat"), isOn: Binding(get: { cost.isZakat ?? false }, set: { cost.isZakat = $0 })) }
                         Toggle(store.l("I have an official tax receipt"), isOn: Binding(get: { cost.isOfficial ?? false }, set: { cost.isOfficial = $0 }))
                     }
                     TextField(store.l(cost.kind == .donation ? "Charity (optional)" : "Note (optional)"), text: $cost.note)
