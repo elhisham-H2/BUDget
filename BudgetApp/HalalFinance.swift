@@ -15,6 +15,7 @@ struct GrowthPlan: Codable, Equatable, Sendable {
     var trials: [FreeTrial]?
     var receipts: [KeptReceipt]?
     var car: CarLog?
+    var hangouts: [Hangout]?
     /// `nil` follows the market price.
     var usesOwnGoldPrice: Bool?
 
@@ -30,6 +31,7 @@ struct GrowthPlan: Codable, Equatable, Sendable {
         copy.interestGivenAway = interestGivenAway.mapValues(convert)
         copy.work = work?.converted(convert)
         copy.car = car?.converted(convert)
+        copy.hangouts = hangouts?.map { var plan = $0; plan.budget = convert(plan.budget); return plan }
         copy.trials = trials?.map { var trial = $0; trial.price = convert(trial.price); return trial }
         copy.receipts = receipts?.map { var receipt = $0; receipt.amount = convert(receipt.amount); return receipt }
         copy.accounts = accounts.map {

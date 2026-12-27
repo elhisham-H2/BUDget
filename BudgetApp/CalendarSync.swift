@@ -29,6 +29,7 @@ enum CalendarSync {
         }
         entries += store.savingsGoals.compactMap { goal in goal.deadline.map { Entry(title: title("🎯", goal.name, "savings goal", goal.targetAmount), date: $0) } }
         entries += store.growth.freeTrials.map { Entry(title: title("🔔", $0.name, "free trial ends", $0.price), date: $0.ends) }
+        entries += store.growth.plannedHangouts.map { Entry(title: title($0.emoji, $0.title, $0.place.isEmpty ? "hangout" : $0.place, $0.budget), date: $0.date) }
         for receipt in store.growth.keptReceipts {
             let name = receipt.item.isEmpty ? receipt.store : receipt.item
             if let date = receipt.returnBy { entries.append(Entry(title: title("↩️", name, "last day to return", 0), date: date)) }

@@ -24,6 +24,7 @@ struct FriendsAndOutingsView: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         outingCard
+                        HangoutSection()
                         actionsRow
                         friendsSection
                         splitsSection

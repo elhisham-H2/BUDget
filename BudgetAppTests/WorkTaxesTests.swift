@@ -230,6 +230,23 @@ struct AssistantTests {
         #expect(CarMath.fits(105_000, on: day("2026-01-25"), in: log, ignoring: UUID()))
     }
 
+    @Test func readsTheWeatherForAPlan() throws {
+        func step(_ hour: Int, _ temperature: Double, _ rain: Double, _ symbol: String) -> String {
+            #"{"time":"2027-06-05T\#(String(format: "%02d", hour)):00:00Z","data":{"instant":{"details":{"air_temperature":\#(temperature),"wind_speed":5}},"next_1_hours":{"summary":{"symbol_code":"\#(symbol)"},"details":{"precipitation_amount":\#(rain)}}}}"#
+        }
+        let json = #"{"properties":{"timeseries":[\#([step(15, 21, 0, "fair_day"), step(18, 19, 2.1, "rain"), step(20, 17, 0, "cloudy")].joined(separator: ","))]}}"#
+        let hours = HangoutWeather.decode(Data(json.utf8))
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = .gmt
+        func at(_ hour: Int) -> Date { utc.date(from: DateComponents(year: 2027, month: 6, day: 5, hour: hour))! }
+        let wet = try #require(HangoutWeather.at(at(18), in: hours, calendar: utc))
+        #expect(wet.advice == .wet && wet.dryTime == at(20) && wet.icon == "cloud.rain.fill")
+        let dry = try #require(HangoutWeather.at(at(15), in: hours, calendar: utc))
+        #expect(dry.advice == .good && dry.dryTime == nil && dry.hour.wind == 18)
+        // Too far from any forecast.
+        #expect(HangoutWeather.at(at(3), in: hours, calendar: utc) == nil && HangoutWeather.decode(Data("{}".utf8)).isEmpty)
+    }
+
     @Test func readsGoldPrices() throws {
         let prices = try #require(GoldMarket.decode(Data(#"{"date":"2027-01-01","xau":{"cad":3110.34768,"usd":2000,"btc":0.02,"1inch":9}}"#.utf8)))
         #expect(abs(try #require(prices.gram("CAD")) - 100) < 0.0001)
