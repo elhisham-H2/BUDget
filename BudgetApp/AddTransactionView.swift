@@ -8,6 +8,8 @@ struct AddTransactionView: View {
 
     var transactionToEdit: AppTransaction? = nil
     var isPresentedAsSheet: Bool = false
+    /// What a new entry starts as. Ignored when editing.
+    var initialType: TransactionType = .expense
 
     @State private var smartPromptText = ""
     @State private var isParsingSmartInput = false
@@ -484,6 +486,13 @@ struct AddTransactionView: View {
             } message: {
                 Text(alertMessage)
             }
+            .onChange(of: QuickActionCenter.shared.pending) { _, shortcut in
+                // Make way for a Home Screen shortcut, but only if nothing has been filled in.
+                if shortcut != nil, transactionToEdit == nil, title.isEmpty, amountString.isEmpty,
+                   smartPromptText.isEmpty, notes.isEmpty, place.isEmpty, !isScanningReceipt {
+                    dismiss()
+                }
+            }
             .onChange(of: selectedReceiptItem) { _, newItem in
                 guard let newItem else { return }
                 Task { await handleReceiptSelection(newItem) }
@@ -501,6 +510,9 @@ struct AddTransactionView: View {
                     notes = tx.notes ?? ""
                     isRecurring = tx.isRecurring
                 } else {
+                    if initialType != .expense, title.isEmpty, amountString.isEmpty {
+                        selectedType = initialType
+                    }
                     if selectedCategoryId == nil {
                         selectedCategoryId = store.categories.first?.id
                     }

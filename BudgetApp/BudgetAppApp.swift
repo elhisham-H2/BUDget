@@ -10,6 +10,10 @@ import AppIntents
 
 @main
 struct BudgetAppApp: App {
+    #if os(iOS)
+    @UIApplicationDelegateAdaptor(BudgetAppDelegate.self) private var appDelegate
+    #endif
+
     init() {
         BudgetAppShortcuts.updateAppShortcutParameters()
     }
