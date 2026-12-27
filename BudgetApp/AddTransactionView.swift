@@ -33,8 +33,19 @@ struct AddTransactionView: View {
     @State private var alertMessage = ""
     @State private var showingAddCategorySheet = false
 
-    private let expenseSuggestions = ["Coffee", "Groceries", "Uber", "Takeout", "Amazon", "Gas", "Gym"]
-    private let incomeSuggestions = ["Paycheck", "Freelance", "Bonus", "Investment", "Gift"]
+    /// Names used before, latest first. General ones only until there's some history.
+    private var titleSuggestions: [String] {
+        var seen = Set<String>()
+        let used = store.transactions
+            .filter { $0.type == selectedType }
+            .sorted { $0.date > $1.date }
+            .map { $0.title.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+            .prefix(7)
+        guard used.isEmpty else { return Array(used) }
+        return selectedType == .expense ? ["Groceries", "Gas", "Takeout", "Transit"] : ["Paycheck", "Freelance", "Bonus", "Gift"]
+    }
+
     private let amountPresets = [5, 10, 25, 50, 100]
 
     var body: some View {
@@ -65,7 +76,7 @@ struct AddTransactionView: View {
                                 }
 
                                 HStack(spacing: 8) {
-                                    TextField("e.g. \"Corner Cafe 6.75 coffee\"", text: $smartPromptText)
+                                    TextField("e.g. \"Groceries 42.50 at Walmart\"", text: $smartPromptText)
                                         .font(.system(.subheadline, design: .rounded))
                                         .foregroundStyle(H2Theme.primaryText)
                                         .padding(10)
@@ -226,8 +237,7 @@ struct AddTransactionView: View {
 
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 8) {
-                                    let suggestions = selectedType == .expense ? expenseSuggestions : incomeSuggestions
-                                    ForEach(suggestions, id: \.self) { item in
+                                    ForEach(titleSuggestions, id: \.self) { item in
                                         Button {
                                             title = item
                                             if let suggested = store.suggestedCategory(forTitle: item) {

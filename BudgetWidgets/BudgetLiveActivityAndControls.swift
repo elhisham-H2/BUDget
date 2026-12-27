@@ -368,8 +368,7 @@ struct BudgetCycleLiveActivity: Widget {
 // MARK: - Control Center & Action Button Controls
 
 struct QuickLogControlWidget: ControlWidget {
-    // Keeps its first identifier so a control that's already in Control Center goes on working.
-    static let kind = "ca.sheridancollege.BudgetApp.QuickCoffeeControl"
+    static let kind = "ca.sheridancollege.BudgetApp.QuickLogControl"
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind, provider: QuickLogControlValueProvider()) { entry in

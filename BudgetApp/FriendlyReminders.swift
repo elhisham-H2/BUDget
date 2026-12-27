@@ -1,13 +1,14 @@
 import SwiftUI
 import UserNotifications
 
-/// Daily check-ins from Buddy H² & birthday notes. Written on the device, with no amounts, so nothing private shows on the Lock Screen.
+/// Check-ins from Buddy H² & birthday notes. Written on the device, with no amounts, so nothing private shows on the Lock Screen.
 @MainActor
 enum FriendlyReminders {
     static let checkInsKey = "h2_check_ins_v1"
-    static let checkInMinuteKey = "h2_check_in_minute_v1"
+    /// Minutes after midnight, separated by commas.
+    static let checkInTimesKey = "h2_check_in_times_v1"
     static let birthdayKey = "h2_birthday_reminders_v1"
-    static let defaultMinute = 19 * 60
+    static let maximumPerDay = 5
     /// After two quiet weeks they stop, until the app is opened again.
     static let days = 14
     private static let prefix = "h2_friendly_"
@@ -20,13 +21,35 @@ enum FriendlyReminders {
         var opensBuddy = true
     }
 
+    // MARK: Times
+
+    /// Spread over the day, the way most people would pick them.
+    static func suggestedTimes(_ count: Int) -> [Int] {
+        let hours = [[19], [12, 19], [9, 14, 20], [9, 13, 17, 21], [9, 12, 15, 18, 21]]
+        return hours[min(max(count, 1), maximumPerDay) - 1].map { $0 * 60 }
+    }
+
+    static func times(from saved: String) -> [Int] {
+        let minutes = saved.split(separator: ",").compactMap { Int($0) }.filter { (0..<1440).contains($0) }
+        return minutes.isEmpty ? suggestedTimes(1) : Array(minutes.prefix(maximumPerDay))
+    }
+
+    static func save(_ times: [Int]) -> String { times.map(String.init).joined(separator: ",") }
+
     // MARK: Words
+
+    private static let daytime = [
+        ("Hey %@ ☀️", "Anything on the way today I should know about?"),
+        ("Quick one, %@", "Anything to log before you forget? It takes ten seconds."),
+        ("Before you spend 👀", "Want to see what's safe to spend today?"),
+        ("How are you doing, %@?", "Ask me anything. Even \"can I afford this?\"")
+    ]
 
     private static let everyday = [
         ("Hey %@ 👋", "How was today? Tell me what you spent and I'll sort it out."),
         ("Quick one, %@", "Anything to log before you forget? It takes ten seconds."),
         ("%@, got a minute?", "Let's see how your week's looking. No judgement, promise."),
-        ("Coffee, gas, groceries?", "Whatever it was today, I'll remember it for you."),
+        ("Gas, groceries, takeout?", "Whatever it was today, I'll remember it for you."),
         ("Checking in 💜", "Big day or quiet one, I'm around if you want to talk money."),
         ("How are you doing, %@?", "Ask me anything. Even \"can I afford this?\"")
     ]
@@ -40,15 +63,19 @@ enum FriendlyReminders {
     ]
 
     /// Two days without opening BUDget turns "how was today?" into "we miss you".
-    static func checkIns(name: String, minute: Int, now: Date, calendar: Calendar = .current, language: AppLanguage) -> [Note] {
+    /// From then on there's one a day, however many were chosen.
+    static func checkIns(name: String, times: [Int], now: Date, calendar: Calendar = .current, language: AppLanguage) -> [Note] {
         let today = calendar.startOfDay(for: now)
-        return (0..<days).compactMap { offset in
-            guard let day = calendar.date(byAdding: .day, value: offset, to: today),
-                  let date = calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: day), date > now else { return nil }
-            let words = offset < 2 ? everyday : away
+        let times = Array(Set(times)).sorted()
+        return (0..<days).flatMap { offset -> [Note] in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { return [] }
             let number = calendar.ordinality(of: .day, in: .era, for: day) ?? offset
-            let (title, body) = words[number % words.count]
-            return Note(id: "checkin_\(offset)", title: text(title, name, language), body: text(body, name, language), date: date)
+            return (offset < 2 ? times : Array(times.suffix(1))).enumerated().compactMap { index, minute in
+                guard let date = calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: day), date > now else { return nil }
+                let words = offset >= 2 ? away : minute < 16 * 60 ? daytime : everyday
+                let (title, body) = words[(number + index) % words.count]
+                return Note(id: "checkin_\(offset)_\(index)", title: text(title, name, language), body: text(body, name, language), date: date)
+            }
         }
     }
 
@@ -112,8 +139,7 @@ enum FriendlyReminders {
         let name = profile.displayName.split(separator: " ").first.map(String.init) ?? ""
         var notes: [Note] = []
         if defaults.bool(forKey: checkInsKey) {
-            let minute = defaults.object(forKey: checkInMinuteKey) as? Int ?? defaultMinute
-            notes += checkIns(name: name, minute: minute, now: now, language: store.appLanguage)
+            notes += checkIns(name: name, times: times(from: defaults.string(forKey: checkInTimesKey) ?? ""), now: now, language: store.appLanguage)
         }
         if defaults.object(forKey: birthdayKey) as? Bool ?? true, let birthDate = ContactDetails.load(for: profile.id).birthDate {
             let birthday = birthdayNotes(name: name, birthDate: birthDate, now: now, language: store.appLanguage)
@@ -141,18 +167,23 @@ enum FriendlyReminders {
 struct FriendlyRemindersSettings: View {
     @EnvironmentObject var store: AppDataStore
     @AppStorage(FriendlyReminders.checkInsKey) private var checkIns = false
-    @AppStorage(FriendlyReminders.checkInMinuteKey) private var minute = FriendlyReminders.defaultMinute
+    @AppStorage(FriendlyReminders.checkInTimesKey) private var savedTimes = ""
     @AppStorage(FriendlyReminders.birthdayKey) private var birthday = true
     @State private var isBlocked = false
 
     var body: some View {
         Toggle(isOn: $checkIns) {
-            Label(store.l("Daily check-in from Buddy H²"), systemImage: "bubble.left.and.text.bubble.right.fill")
+            Label(store.l("Check-ins from Buddy H²"), systemImage: "bubble.left.and.text.bubble.right.fill")
         }
         .tint(store.activeAccent.primary)
         .onChange(of: checkIns) { _, isOn in update(asking: isOn) }
         if checkIns {
-            DatePicker(store.l("Time"), selection: time, displayedComponents: .hourAndMinute)
+            Stepper(value: count, in: 1...FriendlyReminders.maximumPerDay) {
+                Text("\(store.l("Times a day:")) \(times.count)")
+            }
+            ForEach(times.indices, id: \.self) { index in
+                DatePicker(times.count == 1 ? store.l("Time") : "\(store.l("Check-in")) \(index + 1)", selection: time(index), displayedComponents: .hourAndMinute)
+            }
         }
         Toggle(isOn: $birthday) {
             Label(store.l("Birthday wishes & saving reminders"), systemImage: "birthday.cake.fill")
@@ -166,12 +197,31 @@ struct FriendlyRemindersSettings: View {
         }
     }
 
-    private var time: Binding<Date> {
+    private var times: [Int] { FriendlyReminders.times(from: savedTimes) }
+
+    /// Changing the number spreads the times over the day again.
+    private var count: Binding<Int> {
         Binding(
-            get: { Calendar.current.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? Date() },
+            get: { times.count },
+            set: { number in
+                savedTimes = FriendlyReminders.save(FriendlyReminders.suggestedTimes(number))
+                update(asking: false)
+            }
+        )
+    }
+
+    private func time(_ index: Int) -> Binding<Date> {
+        Binding(
+            get: {
+                let minute = times.indices.contains(index) ? times[index] : 0
+                return Calendar.current.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? Date()
+            },
             set: { date in
+                var changed = times
+                guard changed.indices.contains(index) else { return }
                 let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-                minute = (parts.hour ?? 19) * 60 + (parts.minute ?? 0)
+                changed[index] = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+                savedTimes = FriendlyReminders.save(changed)
                 update(asking: false)
             }
         )

@@ -210,13 +210,24 @@ struct AccountAndAutomationTests {
     }
 
     @Test func checkInsStartFriendlyThenSayWeMissYou() {
-        let notes = FriendlyReminders.checkIns(name: "Layla", minute: 19 * 60, now: date(2027, 1, 10, 20), calendar: calendar, language: .english)
+        let notes = FriendlyReminders.checkIns(name: "Layla", times: [19 * 60], now: date(2027, 1, 10, 20), calendar: calendar, language: .english)
         // Tonight's time has passed, so the first one is tomorrow.
         #expect(notes.count == FriendlyReminders.days - 1)
         #expect(notes.first?.date == date(2027, 1, 11, 19))
         #expect(notes.allSatisfy { !($0.title + $0.body).contains("%@") && !($0.title + $0.body).contains("$") })
-        let arabic = FriendlyReminders.checkIns(name: "Layla", minute: 19 * 60, now: date(2027, 1, 10), calendar: calendar, language: .arabic)
-        #expect(zip(arabic, FriendlyReminders.checkIns(name: "Layla", minute: 19 * 60, now: date(2027, 1, 10), calendar: calendar, language: .english)).allSatisfy { $0.body != $1.body })
+        let arabic = FriendlyReminders.checkIns(name: "Layla", times: [19 * 60], now: date(2027, 1, 10), calendar: calendar, language: .arabic)
+        #expect(zip(arabic, FriendlyReminders.checkIns(name: "Layla", times: [19 * 60], now: date(2027, 1, 10), calendar: calendar, language: .english)).allSatisfy { $0.body != $1.body })
+    }
+
+    @Test func checkInsFollowTheChosenNumber() {
+        let times = FriendlyReminders.suggestedTimes(3)
+        let notes = FriendlyReminders.checkIns(name: "Layla", times: times, now: date(2027, 1, 10, 0), calendar: calendar, language: .english)
+        // Three a day for two days, then one a day.
+        #expect(notes.count == 3 * 2 + FriendlyReminders.days - 2)
+        #expect(notes.prefix(3).map(\.date) == [date(2027, 1, 10, 9), date(2027, 1, 10, 14), date(2027, 1, 10, 20)])
+        #expect(Set(notes.map(\.id)).count == notes.count)
+        #expect(FriendlyReminders.times(from: FriendlyReminders.save(times)) == times)
+        #expect(FriendlyReminders.times(from: "bad,9999") == [19 * 60])
     }
 
     @Test func birthdayNotesComeAMonthAWeekAndOnTheDay() {
