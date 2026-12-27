@@ -58,7 +58,7 @@ struct SettingsAndToolsView: View {
                         Button {
                             showingPowerTools = true
                         } label: {
-                            Label("H² Power Tools", systemImage: "bolt.circle.fill")
+                            Label(store.l("Tools"), systemImage: "bolt.circle.fill")
                                 .font(.system(.body, design: .rounded, weight: .bold))
                                 .foregroundStyle(store.activeAccent.highlight)
                         }

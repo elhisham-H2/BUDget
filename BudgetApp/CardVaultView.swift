@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import PhotosUI
 import Vision
@@ -625,11 +626,19 @@ struct VaultItemEditor: View {
                         if let cg = VaultBarcodeService.image(for: item.barcodeValue, format: item.barcodeFormat) {
                             Image(decorative: cg, scale: 1).interpolation(.none).resizable().scaledToFit()
                                 .frame(maxHeight: 120).padding(8).background(.white)
+                        } else if !item.barcodeValue.isEmpty {
+                            Text("That number doesn't fit this kind of code. Check it, or pick another format.").font(.caption).foregroundStyle(.orange)
                         }
                     }
                     #if canImport(VisionKit) && os(iOS)
                     if DataScannerViewController.isSupported {
-                        Button { showingLiveScanner = true } label: {
+                        Button {
+                            Task {
+                                // Opening it without permission would only show a black screen.
+                                if await AVCaptureDevice.requestAccess(for: .video), DataScannerViewController.isAvailable { showingLiveScanner = true }
+                                else { scanMessage = "The camera is off for BUDget. Turn it on in iPhone Settings → Apps → BUDget." }
+                            }
+                        } label: {
                             Label("Scan barcode with camera", systemImage: "barcode.viewfinder")
                         }
                     }
@@ -721,13 +730,18 @@ struct VaultItemEditor: View {
             #endif
             #if canImport(VisionKit) && os(iOS)
             .sheet(isPresented: $showingLiveScanner) {
-                LiveBarcodeScannerView { value, format in
-                    item.barcodeValue = value
-                    item.barcodeFormat = format
-                    scanMessage = "Scanned \(format.rawValue)."
-                    showingLiveScanner = false
+                NavigationStack {
+                    LiveBarcodeScannerView { value, format in
+                        item.barcodeValue = value
+                        item.barcodeFormat = format
+                        scanMessage = "Scanned \(format.rawValue)."
+                        showingLiveScanner = false
+                    }
+                    .ignoresSafeArea()
+                    .navigationTitle("Point at the code")
+                    .h2InlineNavigationTitle()
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showingLiveScanner = false } } }
                 }
-                .ignoresSafeArea()
             }
             #endif
         }
@@ -819,6 +833,8 @@ struct VaultItemEditor: View {
             item.barcodeValue = found.value
             item.barcodeFormat = found.format
             scanMessage = "Found a \(found.format.rawValue) in your photo."
+        } else if item.barcodeValue.isEmpty {
+            scanMessage = "No code found in that photo. Try a closer, brighter one, or scan it with the camera."
         }
     }
 }
@@ -870,17 +886,21 @@ struct LiveBarcodeScannerView: UIViewControllerRepresentable {
             isHighlightingEnabled: true
         )
         controller.delegate = context.coordinator
-        try? controller.startScanning()
         return controller
     }
 
-    func updateUIViewController(_ uiViewController: DataScannerViewController, context: Context) {}
+    /// Scanning can only start once the camera view is on screen.
+    func updateUIViewController(_ controller: DataScannerViewController, context: Context) {
+        Task { if !controller.isScanning, !context.coordinator.didFind { try? controller.startScanning() } }
+    }
+
+    static func dismantleUIViewController(_ controller: DataScannerViewController, coordinator: Coordinator) { controller.stopScanning() }
 
     func makeCoordinator() -> Coordinator { Coordinator(onFound: onFound) }
 
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
         let onFound: (String, VaultBarcodeFormat) -> Void
-        private var didFind = false
+        private(set) var didFind = false
         init(onFound: @escaping (String, VaultBarcodeFormat) -> Void) { self.onFound = onFound }
 
         func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
@@ -889,7 +909,7 @@ struct LiveBarcodeScannerView: UIViewControllerRepresentable {
                 if case let .barcode(barcode) = item, let value = barcode.payloadStringValue {
                     didFind = true
                     dataScanner.stopScanning()
-                    onFound(value, VaultBarcodeService.format(for: barcode.observation.symbology))
+                    onFound(value, VaultBarcodeService.format(for: barcode.observation.symbology, value: value))
                     return
                 }
             }

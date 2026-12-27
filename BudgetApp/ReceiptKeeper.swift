@@ -332,7 +332,7 @@ struct GivingCard: View {
                 }
                 .buttonStyle(.plain)
             }
-            Text(store.l("Zakat can count at tax time too, if a registered charity gave you an official receipt. To keep a photo of it, use Receipts in Power Tools."))
+            Text(store.l("Zakat can count at tax time too, if a registered charity gave you an official receipt. To keep a photo of it, use Receipts in Tools."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

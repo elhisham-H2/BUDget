@@ -1,126 +1,103 @@
 <div align="center">
 
-# 💜 BUDget — with Financial Buddy H²
+<img src="docs/images/banner.jpg" alt="BUDget on a computer & a phone, showing what's safe to spend today" width="100%">
 
-**A private, multi-platform money app for personal, family and business budgets — built entirely with Apple frameworks.**
+<br><br>
 
-![Platforms](https://img.shields.io/badge/platforms-iOS%20%7C%20iPadOS%20%7C%20macOS%20%7C%20watchOS%20%7C%20tvOS%20%7C%20visionOS-7C3AED)
-![Swift](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
-![SwiftUI](https://img.shields.io/badge/UI-SwiftUI%20%2B%20Liquid%20Glass-0A84FF)
-![Xcode](https://img.shields.io/badge/Xcode-27-147EFB?logo=xcode&logoColor=white)
-![Warnings](https://img.shields.io/badge/build%20warnings-0-34C759)
+**A private money assistant that tells you what's safe to spend, not just where your money went.**
 
-[Overview](#overview) •
-[Features](#features) •
-[Security](#security--privacy) •
-[Architecture](#architecture) •
-[Getting Started](#getting-started) •
-[Testing](#testing) •
-[Roadmap](#roadmap)
+[![Android](https://github.com/elhisham-H2/BUDget/actions/workflows/android.yml/badge.svg)](https://github.com/elhisham-H2/BUDget/actions/workflows/android.yml)
+[![Shared rules](https://github.com/elhisham-H2/BUDget/actions/workflows/shared.yml/badge.svg)](https://github.com/elhisham-H2/BUDget/actions/workflows/shared.yml)
+![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF?logo=kotlin&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-React-3178C6?logo=typescript&logoColor=white)
+
+[**Try the web app**](https://budget-connected.web.app) · [Features](docs/FEATURES.md) · [Platforms](#platforms) · [Security](#security--privacy) · [Run it](#run-it)
 
 </div>
 
 ---
 
-## Overview
+## Why BUDget
 
-**BUDget** helps you plan, track and protect your money across every Apple device. It pairs a full budgeting suite with **H²**, an on-device financial buddy that can actually *do* things — move budget, log expenses, build a 50/30/20 plan or run what-if simulations — in one tap.
+Most budget apps show you what you already spent. BUDget answers the question you actually have: **"Can I afford this right now?"**
 
-Everything is stored **on your device** in SwiftData (SQLite), with no analytics. **BUDget Cloud** is optional: sign in to sync a personal budget with the web app and your other devices, or delete the cloud account at any time and keep the budget on your phone. Sensitive items like IDs and cards are encrypted separately and never leave the device, and accounts support **two-factor authentication**.
+- **Safe to spend today.** One number, after bills, debts & savings.
+- **Private first.** It works with no account, no ads & no tracking. Syncing is optional.
+- **Made for how people really earn.** Paycheques, shifts, tips & delivery apps, with kilometres & receipts ready for tax time.
+- **For everyone.** English & Arabic, Simple View with big text, & Kids View for under 13.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/web-home.png" alt="Home screen with safe to spend, income, bills & recent purchases"></td>
+<td width="50%"><img src="docs/images/web-tools.png" alt="Tools screen with Can I Afford It, Payday Mode & Weekly Recap"></td>
+</tr>
+<tr>
+<td align="center"><sub>Safe to spend, bills & recent activity</sub></td>
+<td align="center"><sub>Can I Afford It?, Payday Mode & Weekly Recap</sub></td>
+</tr>
+</table>
+
+<p align="center">
+<img src="docs/images/phone-home.png" alt="Home screen on a phone" width="250">&nbsp;&nbsp;&nbsp;
+<img src="docs/images/phone-plan.png" alt="Plan screen on a phone, with a limit for each category" width="250">
+</p>
+
+<sub>Screenshots are from the web app. Every name & amount is made up.</sub>
+
+## Highlights
 
 | | |
 | :--- | :--- |
-| 🔐 **Private by design** | Local SQLite storage, PBKDF2 passwords, 2FA, encrypted vault and backups |
-| 🤖 **Actionable AI** | On-device Apple Intelligence with a deterministic fallback |
-| 🇨🇦 **Made for Canada** | KOHO, Scotiabank, RBC, TD, BMO, CIBC and more; Interac e-Transfer, Scene+ |
-| 📱 **Everywhere** | iPhone, iPad, Mac, Apple Watch, Apple TV and Vision Pro, plus widgets, Live Activity and Siri |
+| 🤖 **Buddy H²** | Type *"Gas 40, lunch 12, got paid 500"* & confirm it all at once. Runs on the iPhone. |
+| 💼 **Work & Taxes** | Pay, trips, kilometres & receipts, plus what you really made per hour after costs. |
+| 🚗 **My Car** | Real fuel use, cost for each km & service reminders by date or distance. |
+| 📅 **Payday Mode** | Splits your pay into bills, savings & spending until the next one. |
+| 🧾 **Receipts & trials** | Return dates, warranties & free trials, before they cost you. |
+| 🔐 **Card & ID Vault** | Encrypted, opened with Face ID & never synced. |
+| ☁️ **Your own backup** | Locked with your password, then saved to iCloud Drive or Google Drive. |
+| 📲 **Everywhere on iPhone** | Widgets, Dynamic Island, Siri, Control Center & Apple Watch. |
 
----
+**[See every feature →](docs/FEATURES.md)**
 
-## Features
+## Platforms
 
-### 💰 Budgeting & Planning
-- **Budget Blueprint** — income, fixed bills, debts, reimbursements and savings goals with a live **Safe-to-Spend** pace.
-- **Debt payoff simulator** — compare **Avalanche** vs **Snowball**, including extra payments.
-- **Activity** — searchable ledger, **GPS spending map**, financial calendar and no-spend streaks.
-- **Receipt scanner** and natural-language entry (*"Spent $18.40 at Chipotle"*).
-- **Monthly PDF report** — a branded summary you can share.
-- **World currencies** with live CAD exchange rates (USD, CAD and OMR pinned); switching currency converts every amount.
+| | iPhone, iPad & Mac | Web | Android |
+| :--- | :---: | :---: | :---: |
+| Budget, bills, cards, goals & debts | ✅ | ✅ | ✅ |
+| Works offline, no account needed | ✅ | ✅ | ✅ |
+| Encrypted backup | ✅ | 🔜 | ✅ |
+| Payday, recap, trials & receipts | ✅ | ✅ | 🔜 |
+| Work & Taxes | ✅ | ✅ | 🔜 |
+| My Car | ✅ | 🔜 | 🔜 |
+| Places, faith sections, Simple & Kids View | ✅ | 🔜 | 🔜 |
+| **Status** | Preparing for TestFlight | [Online](https://budget-connected.web.app), newest tools coming soon | In testing |
 
-### 🤖 Buddy H² — the Actionable Coach
-Ask in plain English and get buttons you can tap to carry out the request:
+One BUDget Cloud login covers all three for budgets, bills, cards, goals, debts & transactions.
 
-| You say | H² does |
+## How it fits together
+
+```mermaid
+flowchart LR
+    subgraph Apps
+        A["iPhone, iPad, Mac<br/>SwiftUI + SwiftData"]
+        B["Web<br/>React + TypeScript"]
+        C["Android<br/>Kotlin + Compose"]
+    end
+    S["shared/<br/>spec, test cases & security rules"]
+    F[("BUDget Cloud<br/>Firebase Auth + Firestore")]
+    A & B & C -. "follow the same spec" .-> S
+    A & B & C <-->|"optional sync"| F
+    S -->|"rules check every write"| F
+```
+
+| Folder | What's inside |
 | :--- | :--- |
-| *"Move $100 from Lifestyle to Housing"* | Moves budget between categories |
-| *"Log $18 Chipotle lunch"* | Logs it, applying your merchant rules |
-| *"Build a 50/30/20 budget from $4,000"* | Previews and applies Needs / Wants / Savings |
-| *"What if I cancel Netflix?"* | Shows the monthly and yearly impact |
-| *"Plan a $80 night out"* | Starts a live outing budget |
-
-### 🧰 H² Power Tools
-| Tool | What it does |
-| :--- | :--- |
-| **Card & ID Vault** | Store membership cards (Scene+, PC Optimum, Costco…), debit/credit cards, driver's licence, health card, passport, insurance, gift cards and tickets, with photos, **barcodes and QR codes** (live scan or detected from a photo). Encrypted and unlocked with Face ID. |
-| **Nearby Cards** | Geofences suggest the right card when you arrive, e.g. Scene+ at Cineplex or Rec Room. |
-| **Friends & Going Out** | Split bills with tax and tip, track who owes you, send **Interac e-Transfer** requests and open your bank's app, and run a live night-out budget. |
-| **Subscription Radar** | Finds recurring charges, **price hikes** and overlapping services, then tracks them as bills in one tap. |
-| **Merchant Rules** | `AMZN MKTP CA*2K…` → *Amazon*, right category, optional auto-split. |
-| **Credit Health** | Card utilization, interest estimates and a credit-score log. |
-| **Security Center** | Security score, 2FA, recovery codes, encrypted backups and an activity log. |
-
-### 🏦 Banks, Cards & Apple Pay
-- **Bank connections** with presets for KOHO, Scotiabank, RBC, TD, BMO, CIBC, Tangerine, Simplii, National Bank, Desjardins, EQ Bank, Neo Financial and Wealthsimple. **Real data only**: if a feed fails, nothing is added and the app explains why.
-- **CSV / OFX / QFX statement import** with a preview that flags duplicates before anything is saved.
-- **Bank detail pages** with step-by-step statement-export guides for each bank.
-- **Wallet cards** with utilization, APR, cashback and automatic balance updates.
-- **Apple Pay auto-logging** — a Shortcuts automation with BUDget's *Log Apple Pay Purchase* action logs each tap in the background. Never saves a missing or zero amount.
-- **Interac e-Transfer logging** — paste a bank message or automate it, & BUDget logs the money & settles what a friend owed.
-- **Quick-log buttons** made from what you actually buy, or chosen by you.
-
-### 👨‍👩‍👧 Family & 💼 Business
-- **Family workspace** — partner, kid (PIN + allowance cap, hides household debt) and roommate profiles, with bill splits and settlements.
-- **Business workspace** — Boss / Finance Manager / Employee roles, expense-claim approvals, client invoices with a VAT reserve, and a restricted employee view.
-
-### 📲 Widgets, Live Activity, Siri & Sync
-- **4 interactive widgets** (H² Pulse, Category Tracker, Upcoming Bills, Savings Goals) for the Home Screen, Lock Screen and StandBy, up to a **full-page size**.
-- **Home Screen shortcuts** — long-press the icon to add an expense or income, or open your cards or Buddy H².
-- **Separate Dynamic Island & Lock Screen** buttons, each with its own settings.
-- **Interactive Live Activity / Dynamic Island** — log one of your usual purchases or toggle privacy without opening the app.
-- **Control Center & Action Button** controls, and **Siri phrases** such as *"Open my vault in BUDget"* and *"Start a night out in BUDget"*.
-- **Cross-device sync** over App Group, iCloud key-value storage and WatchConnectivity. Watch and TV updates can only add data, never wipe it.
-- **Apple Watch** quick logging and Safe-to-Spend gauge; **Apple TV** living-room wealth board.
-
-### 🧭 Your Personal Assistant
-- **Do it for me** — tell Buddy H² "Gas 40, lunch 12, got paid 500" & confirm everything at once, or ask "How do I…?".
-- **Work & Taxes** — pay from every job, delivery trips & kilometres, receipts, donations & a yearly summary to share with an accountant.
-- **Receipts** — photos with return, warranty & tax dates, & reminders before they run out.
-- **Places** — directions back to places you've been, or gas, food, groceries & fun nearby.
-- **Payday Mode, Can I Afford It?, Weekly Recap, Save for a Date & free trial alerts.**
-- **Calendar** — bills, trials, returns & goals in a separate BUDget calendar.
-
-### 🤲 For Everyone
-- **Simple View** — big text, a few big buttons & numbers read aloud.
-- **Kids View** — for children under 13: an allowance & a savings jar, with no AI, maps, links, purchases or location.
-- **Optional faith sections**, off until someone turns one on: **Christian** (tithes, a church reminder, holidays), **Islamic** (zakat, halal investing, prayer times, qibla, Hajj & Umrah plan) & **Jewish** (tzedakah & maaser, Shabbat times, holidays). Times are worked out on the device.
-- **A guided tour** that points at each button, plus Tips & How-To in Settings.
-
-### ☁️ BUDget Cloud (optional)
-- **iCloud Backup** — an automatic copy in a folder you pick, encrypted on the device with your own password. It needs no BUDget Cloud account.
-- **Sign in per profile** with email and password. Each local profile has its own cloud session.
-- **One-time upload, then live two-way sync** with the BUDget web app and other phones, including edits made offline.
-- **Delete BUDget Cloud account** from the BUDget Cloud screen. It checks your password, stops syncing, deletes every cloud record (including deleted ones) and the account, then removes the cloud copy from the phone. The budget on the device is kept, and if a step fails you can try again.
-- Deleting a linked profile explains that the cloud account stays, and offers to delete it too.
-- The card & ID vault, passwords, PINs and locations never sync.
-
-### 🌙 Halal Investing, Gold & Interest-Free
-- Registered accounts (TFSA, FHSA, RRSP, IRA…) with contribution limits, gold by weight and karat, zakat with the gold nisab, Sharia-screened funds and stock screening, and an interest-free coach.
-- The gold price follows currency changes, restored backups and profile switches. Everything is included in backups.
-
-### 🎨 Personalisation
-Personal / Family / Business workspaces, multiple local accounts, accent themes, Light / Dark / Auto, and **English + Arabic** with full right-to-left layout.
-
----
+| [`BudgetApp/`](BudgetApp) | iPhone, iPad, Mac & Vision Pro app. [Architecture & tests](docs/IPHONE.md) |
+| [`BudgetWidgets/`](BudgetWidgets), [`BudgetWatch Watch App/`](BudgetWatch%20Watch%20App), [`BudgetTV/`](BudgetTV) | Widgets, Live Activity, Apple Watch & Apple TV |
+| [`android/`](android) | Android app |
+| [`web/`](web) | Web app |
+| [`shared/`](shared) | The [data spec](shared/SPEC.md), calculation cases & Firestore security rules every app follows |
 
 ## Security & Privacy
 
@@ -139,108 +116,71 @@ Personal / Family / Business workspaces, multiple local accounts, accent themes,
 | **On screen** | Face ID app lock with a re-lock delay, Hide in App Switcher, Privacy Mode, and a clipboard that clears itself. |
 | **Audit** | Security activity log: sign-ins, failed attempts, lockouts, 2FA changes, recovery-code use. |
 
-See the **[Privacy Policy](PRIVACY.md)**, the **[Terms](TERMS.md)** & **[SECURITY.md](SECURITY.md)** for how to report a vulnerability.
+[Privacy Policy](PRIVACY.md) · [Terms](TERMS.md) · [Report a vulnerability](SECURITY.md)
 
----
+## Run it
 
-## Architecture
+<details>
+<summary><b>iPhone, iPad & Mac</b></summary>
 
-```text
-┌──────────────────────────── SwiftUI (Liquid Glass) ────────────────────────────┐
-│  Home · Plan · Activity · Wallet · Wealth · Power Tools · Security Center      │
-└──────────────────────────────────────┬─────────────────────────────────────────┘
-                                       │ @EnvironmentObject
-                         ┌─────────────▼──────────────┐
-                         │  AppDataStore (MainActor)  │  ← single source of truth
-                         └──┬──────────┬──────────┬───┘
-        ┌───────────────────┘          │          └──────────────────────┐
-┌───────▼────────┐   ┌─────────────────▼───────────────┐   ┌─────────────▼──────────────┐
-│ BudgetDatabase │   │ Services                        │   │ Extensions & companions    │
-│ SwiftData/SQL  │   │ BankFeed · SubscriptionRadar    │   │ Widgets · Live Activity    │
-│ per-account    │   │ CoachActionEngine (Foundation-  │   │ App Intents / Siri         │
-│ ledger bundles │   │   Models) · AccountSecurity     │   │ Apple Watch · Apple TV     │
-└────────────────┘   │ SecureVault · NearbyCard · Sync │   │ (App Group + WCSession)    │
-                     └─────────────────────────────────┘   └────────────────────────────┘
-```
+Needs Xcode 27 or later.
 
-### Project structure
-| Path | Contents |
-| :--- | :--- |
-| `BudgetApp/` | iOS / iPadOS / macOS / visionOS app: views, `AppDataStore`, models and services |
-| `BudgetWidgets/` | WidgetKit widgets, Live Activity, Control Center controls |
-| `BudgetWatch Watch App/` | watchOS companion |
-| `BudgetTV/` | tvOS living-room dashboard |
-| `BudgetAppTests/` | Swift Testing suites |
-
-Key files: `AppDataStore.swift` (state and business logic), `AccountSecurityService.swift` (hashing, TOTP, lockout, encrypted backups), `SecureVaultStore.swift` (encrypted vault), `CoachActionEngine.swift` (H² agent), `BankFeedService.swift`, `SubscriptionRadarService.swift`, `NearbyCardService.swift`.
-
----
-
-## Getting Started
-
-### Requirements
-- **Xcode 27** or later
-- iOS / iPadOS / macOS / visionOS **27**, watchOS **27.3**, tvOS **27**
-- An Apple Developer team for running on a device (App Groups, Live Activities)
-
-### Build & run
 ```bash
 git clone https://github.com/elhisham-H2/BUDget.git
 cd BUDget
 open BudgetApp.xcodeproj
 ```
-1. Select the **BudgetApp** scheme and your iPhone or a simulator.
-2. In **Signing & Capabilities**, choose your team for each target (App Group `group.ca.sheridancollege.BudgetApp`).
-3. Press **⌘R**.
 
-### Optional setup
-| Feature | What's needed |
-| :--- | :--- |
-| iCloud sync | Add the *iCloud Key-Value Storage* capability to every target with a shared identifier |
-| Apple Watch sync | Embed the Watch app as a companion (`WKCompanionAppBundleIdentifier`) |
-| Nearby cards | Allow location **Always** and notifications |
-| Apple Pay auto-log | Wallet → Apple Pay Shortcut, then follow the in-app recipe |
+Pick the **BudgetApp** scheme, choose your team in **Signing & Capabilities**, then press **⌘R**. More in [docs/IPHONE.md](docs/IPHONE.md).
+</details>
 
----
+<details>
+<summary><b>Web</b></summary>
 
-## Testing
-
-The project uses the **Swift Testing** framework: most tests run anywhere, and the cloud tests that need a server run only against the local Firebase emulator (never the live project).
+Needs Node 22 or later. No account or keys are needed for "this device only" mode.
 
 ```bash
-xcodebuild test -project BudgetApp.xcodeproj -scheme BudgetApp \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+cd web
+npm install
+npm run dev
 ```
+</details>
 
-To include the cloud tests, start the emulator from the web project (`firebase emulators:start --only auth,firestore --project demo-budget`), then run the tests with `TEST_RUNNER_BUDGET_CLOUD_EMULATOR=1` (or add `BUDGET_CLOUD_EMULATOR=1` to the scheme's Test environment).
+<details>
+<summary><b>Android</b></summary>
 
-| Suite | Covers |
-| :--- | :--- |
-| `BudgetAppCoreTests` | Onboarding, multi-account isolation, migrations, currency conversion, CSV/JSON backups, widget queue, family & business workflows, sync merge |
-| `BankFeedAndDeepLinkFixTests` | No fake bank data on failures, Connect Bank defaults, Apple Pay amount parsing and rejection |
-| `PowerToolsTests` | Subscription detection, merchant rules, bill-split math, outings, coach commands, password change, Watch-merge safety |
-| `InvestingReleaseTests` | Investing data across relaunch and backups, gold price after currency change / restore / profile switch, empty start for new users, Arabic text |
-| `AccountAndAutomationTests` | Password & PIN rules, unique usernames, connected accounts, erasing an account, e-Transfer messages, reminders, quick-log buttons |
-| `HomeScreenQuickActionTests` | Home Screen shortcuts |
-| `WorkTaxesTests` · `AssistantTests` | Yearly tax math, safe exports, older saves, multi-entry logging, payday, alerts, prayer times & plans |
-| `CloudAccountDeletionTests` | Deletion progress survives relaunch, keeps the budget, translated messages; emulator suite deletes every record, the root and the user, handles a wrong password and retry |
-| `Cloud*Tests` | Sign-in, upload, two-way sync and the real security rules (emulator suites) |
-| `SecurityTests` | PBKDF2 and legacy upgrade, lockout timing, RFC 6238 vectors, 2FA flow and expiry, recovery codes, password reset, encrypted backups, restore without a password |
+Needs JDK 21 & the Android SDK. More in [android/README.md](android/README.md).
+
+```bash
+cd android
+./gradlew installDebug
+```
+</details>
+
+<details>
+<summary><b>Shared calculations & security rules</b></summary>
+
+```bash
+npm install
+npm test
+```
+</details>
+
+## What's next
+
+- [ ] TestFlight for iPhone
+- [ ] My Car & Health on every platform
+- [ ] The newest tools on Android & more of them on the web
+- [ ] End-to-end encrypted sync
+- [ ] Hash family & team PINs
+- [ ] More languages
 
 ---
 
-## Roadmap
-- [ ] Encrypt sync payloads before enabling iCloud key-value sync
-- [ ] Hash family and team member PINs
-- [ ] Remove default owner-account seeding before public release
-- [ ] Open-banking aggregator integration (FDX)
-- [ ] More languages beyond English and Arabic
+<div align="center">
 
----
+Made in the GTA 🇨🇦 by **[Hisham El-Shiraida (H²)](https://github.com/elhisham-H2)**, mobile developer & Computer Science student at Sheridan College
 
-## Developer
+[linktr.ee/elhisham](https://linktr.ee/elhisham)
 
-**Hisham (`@4isham`)** — Multi-Platform Apple Ecosystem & Mobile Systems Developer
-🔗 **[linktr.ee/elhisham](https://linktr.ee/elhisham)**
-
-<div align="center"><sub>Built with SwiftUI · SwiftData · WidgetKit · ActivityKit · App Intents · FoundationModels · VisionKit · CoreLocation · MapKit · CryptoKit</sub></div>
+</div>

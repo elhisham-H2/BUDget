@@ -6,6 +6,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
     case places
     case receipts
     case work
+    case car
     case payday
     case afford
     case recap
@@ -30,6 +31,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
         case .hajj: return "Hajj & Umrah"
         case .faith: return "Faith"
         case .work: return "Work & Taxes"
+        case .car: return "My Car"
         case .payday: return "Payday Mode"
         case .afford: return "Can I Afford It?"
         case .recap: return "Weekly Recap"
@@ -52,6 +54,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
         case .hajj: return "Plan & save for the journey"
         case .faith: return "Giving, times & holidays"
         case .work: return "Pay, trips & tax receipts"
+        case .car: return "Gas, fuel use & services"
         case .payday: return "Split your pay in one tap"
         case .afford: return "Yes, tight or not this month"
         case .recap: return "Your last seven days"
@@ -74,6 +77,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
         case .hajj: return "moon.stars.fill"
         case .faith: return "hands.sparkles.fill"
         case .work: return "briefcase.fill"
+        case .car: return "car.fill"
         case .payday: return "banknote.fill"
         case .afford: return "questionmark.circle.fill"
         case .recap: return "chart.bar.fill"
@@ -96,6 +100,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
         case .hajj: return .green
         case .faith: return .purple
         case .work: return .yellow
+        case .car: return .blue
         case .payday: return .mint
         case .afford: return .teal
         case .recap: return .purple
@@ -122,7 +127,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
     /// Tools hidden from Kid / Employee restricted views.
     var isRestrictedHidden: Bool {
         switch self {
-        case .vault, .places, .receipts, .hajj, .faith, .work, .payday, .dates, .trials, .friends, .rules, .report, .security: return true
+        case .vault, .places, .receipts, .hajj, .faith, .work, .car, .payday, .dates, .trials, .friends, .rules, .report, .security: return true
         case .coach, .subscriptions, .afford, .recap: return false
         }
     }
@@ -141,6 +146,7 @@ struct PowerToolDestination: View {
             case .faith: FaithView()
             case .hajj: HajjPlanView()
             case .work: PlanGate(feature: .work) { WorkTaxesView() }
+            case .car: PlanGate(feature: .car) { MyCarView() }
             case .payday: PlanGate(feature: .payday) { PaydayView() }
             case .afford: PlanGate(feature: .afford) { AffordView() }
             case .recap: PlanGate(feature: .recap) { WeeklyRecapView() }
@@ -174,7 +180,7 @@ struct PowerToolsStrip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("H² POWER TOOLS")
+            Text(store.l("Tools").uppercased())
                 .font(.system(size: 11, weight: .bold, design: .rounded))
                 .foregroundStyle(store.activeAccent.highlight)
                 .kerning(1.2)
@@ -271,7 +277,7 @@ struct PowerToolsHubView: View {
                     .padding()
                 }
             }
-            .navigationTitle("Power Tools")
+            .navigationTitle(store.l("Tools"))
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

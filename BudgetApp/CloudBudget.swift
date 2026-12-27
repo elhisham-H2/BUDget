@@ -2,7 +2,7 @@ import Foundation
 
 /// Calculations for profiles connected to BUDget Cloud.
 ///
-/// This follows section 5 of `shared/SPEC.md` in the BUDget-Connected repository, which the web
+/// This follows section 5 of `shared/SPEC.md`, which the web
 /// and Android apps follow too. Money is in integer minor units. If a rule has to change, change
 /// the spec first.
 nonisolated enum CloudBudget {}

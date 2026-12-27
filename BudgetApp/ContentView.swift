@@ -136,6 +136,7 @@ struct ContentView: View {
         .task(id: "\(store.activeProfileId?.uuidString ?? "")\(scenePhase == .active)") {
             guard scenePhase == .active else { return }
             await MoneyTools.refreshTrialAlerts(for: store)
+            await CarMath.refreshReminders(for: store)
             await ReceiptAlerts.refresh(for: store)
             await PrayerReminders.refresh(language: store.appLanguage)
             await FaithReminders.refresh(language: store.appLanguage)

@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Testing
 @testable import BudgetApp
 
@@ -182,6 +183,71 @@ struct AssistantTests {
     /// The Android app has the same test, so each can always open the other's locked files.
     @Test func opensTheSharedLockedFile() throws {
         #expect(try EncryptedBackupEnvelope.open(Data(#"{"createdAt":"2027-01-01T00:00:00Z","format":"h2-encrypted-backup","iterations":1000,"kdf":"pbkdf2","salt":"AAECAwQFBgcICQoLDA0ODw==","sealed":"AAECAwQFBgcICQoLgweofkLPs8UwhHDHuiomX1nFjKd/4Fwk9nGSZjB3mdGeUA==","version":1}"#.utf8), password: "made-up-password") == Data("{\"hello\":\"BUDget\"}".utf8))
+    }
+
+    // MARK: My Car
+
+    private func day(_ text: String) -> Date { try! Date(text + "T12:00:00Z", strategy: .iso8601) }
+
+    @Test func fuelUseNeedsFullTanks() {
+        let fills = [
+            FillUp(date: day("2026-01-01"), litres: 40, total: 60, odometer: 10_000),
+            FillUp(date: day("2026-01-08"), litres: 15, total: 22, odometer: 10_200, isFull: false),
+            FillUp(date: day("2026-01-15"), litres: 30, total: 45, odometer: 10_500),
+        ]
+        // The first tank isn't counted, because nobody knows how far it went. The part fill is.
+        #expect(CarMath.overall(fills) == CarMath.FuelUse(kilometres: 500, litres: 45, cost: 67))
+        #expect(CarMath.overall(fills)?.per100 == 9)
+        #expect(CarMath.overall(Array(fills.prefix(2))) == nil)
+        var missed = fills
+        missed[2].missedOne = true
+        #expect(CarMath.overall(missed) == nil)
+    }
+
+    @Test func servicesComeDueByDateOrDistance() {
+        var log = CarLog(fills: [FillUp(date: day("2026-01-01"), litres: 40, total: 60, odometer: 10_000), FillUp(date: day("2026-01-31"), litres: 40, total: 60, odometer: 13_000)])
+        #expect(CarMath.kilometresPerDay(log) == 100)
+        let now = day("2026-01-31")
+        let oil = CarService(name: "Oil change", lastDate: day("2026-01-01"), lastOdometer: 10_000, everyMonths: 6, everyKilometres: 8_000, cost: 80)
+        // 5,000 km left at 100 km a day comes before six months.
+        #expect(CarMath.due(oil, in: log, now: now).kilometresLeft == 5_000)
+        #expect(CarMath.due(oil, in: log, now: now).date == Calendar.current.date(byAdding: .day, value: 50, to: Calendar.current.startOfDay(for: now)))
+        #expect(CarMath.due(oil, in: log, now: now).status == .fine)
+        log.fills.append(FillUp(date: day("2026-03-15"), litres: 40, total: 60, odometer: 17_600))
+        #expect(CarMath.due(oil, in: log, now: day("2026-03-15")).status == .soon)
+        log.fills.append(FillUp(date: day("2026-03-20"), litres: 40, total: 60, odometer: 18_100))
+        #expect(CarMath.due(oil, in: log, now: day("2026-03-20")).status == .overdue)
+        let battery = CarService(name: "Battery check", lastDate: day("2025-01-01"), everyMonths: 12)
+        #expect(CarMath.due(battery, in: CarLog(), now: now).status == .overdue)
+        #expect(CarMath.monthlySetAside(CarLog(services: [CarService(name: "Insurance renewal", everyMonths: 12, cost: 1_200)])) == 100)
+    }
+
+    @Test func odometerTyposAreCaught() {
+        let log = CarLog(fills: [FillUp(date: day("2026-01-01"), litres: 40, total: 60, odometer: 10_000), FillUp(date: day("2026-01-20"), litres: 40, total: 60, odometer: 11_000)])
+        #expect(CarMath.fits(10_500, on: day("2026-01-10"), in: log, ignoring: UUID()))
+        #expect(!CarMath.fits(1_050, on: day("2026-01-10"), in: log, ignoring: UUID()))
+        #expect(!CarMath.fits(105_000, on: day("2026-01-10"), in: log, ignoring: UUID()))
+        #expect(CarMath.fits(105_000, on: day("2026-01-25"), in: log, ignoring: UUID()))
+    }
+
+    @Test func readsGoldPrices() throws {
+        let prices = try #require(GoldMarket.decode(Data(#"{"date":"2027-01-01","xau":{"cad":3110.34768,"usd":2000,"btc":0.02,"1inch":9}}"#.utf8)))
+        #expect(abs(try #require(prices.gram("CAD")) - 100) < 0.0001)
+        #expect(prices.ounce["1INCH"] == nil && GoldMarket.decode(Data("{}".utf8)) == nil)
+        #expect(GoldMarket.change(from: 100, to: 110).map { ($0 * 10).rounded() } == 100)
+    }
+
+    /// Every kind of code is read back from its own picture, the way a till would.
+    @Test func passesScanAsTheSameCode() async throws {
+        let codes: [(VaultBarcodeFormat, String)] = [(.qr, "https://example.com/pass/42"), (.code128, "MEMBER-0042"), (.pdf417, "TICKET 42"), (.aztec, "BOARD 42"),
+                                                     (.ean13, "4006381333931"), (.ean8, "96385074"), (.code39, "BUDGET-42"), (.itf, "1234567890")]
+        for (format, value) in codes {
+            let image = try #require(VaultBarcodeService.image(for: value, format: format), "\(format)")
+            let data = try #require(UIImage(cgImage: image).pngData())
+            let found = await VaultBarcodeService.detectBarcode(in: data)
+            #expect(found?.value == value && found?.format == format, "\(format): \(String(describing: found))")
+        }
+        #expect(VaultBarcodeService.image(for: "4006381333932", format: .ean13) == nil)
     }
 
     @Test func plansUnlockWhatTheyInclude() {

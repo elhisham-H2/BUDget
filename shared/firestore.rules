@@ -1,0 +1,213 @@
+rules_version = '2';
+
+// Enforces shared/SPEC.md. Anything not allowed here is denied.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function owns(uid) { return request.auth != null && request.auth.uid == uid; }
+    function data() { return request.resource.data; }
+    function text(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+    function optionalText(v, max) { return v == null || text(v, 1, max); }
+    function whole(v, min, max) { return v is int && v >= min && v <= max; }
+    function money(v) { return whole(v, 0, 9000000000000); }
+    function signedMoney(v) { return whole(v, -9000000000000, 9000000000000); }
+    function id(v) {
+      return v is string && v.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+    }
+    function optionalId(v) { return v == null || id(v); }
+    function date(v) { return v is string && v.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
+    function optionalDate(v) { return v == null || date(v); }
+    function color(v) { return v is string && v.matches('^[0-9A-F]{6}$'); }
+
+    function shape(fields) {
+      return data().keys().hasOnly(fields) && data().keys().hasAll(fields);
+    }
+    function recordShape(fields) {
+      return shape(fields.concat(['schemaVersion', 'createdAt', 'updatedAt', 'deletedAt']));
+    }
+    function recordMeta(recordId) {
+      return id(recordId)
+        && data().schemaVersion == 1
+        && data().updatedAt == request.time
+        && (request.method == 'create'
+          ? data().createdAt == request.time
+          : data().createdAt == resource.data.createdAt)
+        && (data().deletedAt == null
+          || data().deletedAt == request.time
+          || (request.method == 'update' && data().deletedAt == resource.data.deletedAt));
+    }
+
+    function validProfile() {
+      return shape(['schemaVersion', 'displayName', 'currency', 'currencyExponent', 'cycleStartDay',
+          'timeZone', 'language', 'manualAssetsMinor', 'createdAt', 'updatedAt'])
+        && data().schemaVersion == 1
+        && text(data().displayName, 1, 80)
+        && data().currency is string && data().currency.matches('^[A-Z]{3}$')
+        && data().currencyExponent in [0, 2, 3]
+        && whole(data().cycleStartDay, 1, 28)
+        && text(data().timeZone, 1, 64)
+        && data().language in ['en', 'ar']
+        && money(data().manualAssetsMinor)
+        && data().updatedAt == request.time;
+    }
+
+    function validCategory() {
+      return recordShape(['name', 'limitMinor', 'color', 'icon', 'isEssential'])
+        && text(data().name, 1, 80) && money(data().limitMinor)
+        && color(data().color) && text(data().icon, 1, 40) && data().isEssential is bool;
+    }
+
+    function validTransaction() {
+      return recordShape(['title', 'amountMinor', 'type', 'localDate', 'occurredAt', 'categoryId',
+          'cardId', 'toCardId', 'paymentMethod', 'source', 'importRef', 'notes'])
+        && text(data().title, 1, 120)
+        && whole(data().amountMinor, 1, 9000000000000)
+        && data().type in ['expense', 'income', 'transfer']
+        && (data().type == 'transfer'
+          ? data().categoryId == null && data().cardId != data().toCardId
+          : data().toCardId == null)
+        && date(data().localDate) && data().occurredAt is timestamp
+        && optionalId(data().categoryId) && optionalId(data().cardId) && optionalId(data().toCardId)
+        && data().paymentMethod in ['applePay', 'googlePay', 'card', 'debit', 'cash', 'eTransfer']
+        && data().source in ['manual', 'applePay', 'import', 'migration']
+        && optionalText(data().importRef, 200) && optionalText(data().notes, 1000);
+    }
+
+    function validBill() {
+      return recordShape(['name', 'amountMinor', 'reimbursementMinor', 'dueDay', 'group', 'lastPaidCycle'])
+        && text(data().name, 1, 80) && money(data().amountMinor)
+        && money(data().reimbursementMinor) && data().reimbursementMinor <= data().amountMinor
+        && whole(data().dueDay, 1, 31)
+        && data().group in ['shelter', 'utility', 'subscription', 'other']
+        && optionalDate(data().lastPaidCycle);
+    }
+
+    function validIncomeSource() {
+      return recordShape(['name', 'amountMinor', 'notes'])
+        && text(data().name, 1, 80) && money(data().amountMinor) && optionalText(data().notes, 1000);
+    }
+
+    function validDebt() {
+      return recordShape(['name', 'balanceMinor', 'paymentMinor', 'aprBps', 'lastPaidCycle'])
+        && text(data().name, 1, 80) && money(data().balanceMinor) && money(data().paymentMinor)
+        && whole(data().aprBps, 0, 100000) && optionalDate(data().lastPaidCycle);
+    }
+
+    function validSavingsGoal() {
+      return recordShape(['name', 'targetMinor', 'currentMinor', 'color', 'icon', 'deadline', 'notes'])
+        && text(data().name, 1, 80) && money(data().targetMinor) && money(data().currentMinor)
+        && color(data().color) && text(data().icon, 1, 40)
+        && optionalDate(data().deadline) && optionalText(data().notes, 1000);
+    }
+
+    function validCard() {
+      return recordShape(['nickname', 'issuer', 'network', 'last4', 'isCredit', 'anchorBalanceMinor',
+          'anchorAt', 'limitMinor', 'aprBps', 'cashbackBps', 'dueDay'])
+        && text(data().nickname, 1, 80) && text(data().issuer, 1, 80)
+        && data().network in ['visa', 'mastercard', 'amex', 'interac', 'cash', 'other']
+        && (data().last4 == null || (data().last4 is string && data().last4.matches('^[0-9]{4}$')))
+        && data().isCredit is bool
+        && signedMoney(data().anchorBalanceMinor) && data().anchorAt is timestamp
+        && money(data().limitMinor)
+        && whole(data().aprBps, 0, 100000) && whole(data().cashbackBps, 0, 10000)
+        && (data().dueDay == null || whole(data().dueDay, 1, 31));
+    }
+
+    function taxKind(v) {
+      return v in ['gas', 'maintenance', 'carInsurance', 'registration', 'parking', 'phone', 'supplies', 'otherWork',
+        'medicine', 'medical', 'tuition', 'studentLoanInterest', 'donation'];
+    }
+
+    function validJob() {
+      return recordShape(['name', 'isSelfEmployed', 'hourlyRateMinor'])
+        && text(data().name, 1, 80) && data().isSelfEmployed is bool && money(data().hourlyRateMinor);
+    }
+
+    function validPayEntry() {
+      return recordShape(['jobId', 'localDate', 'minutes', 'earnedMinor', 'takenOffMinor', 'metres', 'notes'])
+        && id(data().jobId) && date(data().localDate)
+        && whole(data().minutes, 0, 60000) && money(data().earnedMinor)
+        && money(data().takenOffMinor) && data().takenOffMinor <= data().earnedMinor
+        && whole(data().metres, 0, 100000000) && optionalText(data().notes, 1000);
+    }
+
+    function validTaxCost() {
+      return recordShape(['kind', 'localDate', 'amountMinor', 'workBps', 'paidBackMinor', 'isOfficial', 'notes'])
+        && taxKind(data().kind) && date(data().localDate) && money(data().amountMinor)
+        && whole(data().workBps, 0, 10000)
+        && money(data().paidBackMinor) && data().paidBackMinor <= data().amountMinor
+        && data().isOfficial is bool && optionalText(data().notes, 1000);
+    }
+
+    function validFreeTrial() {
+      return recordShape(['name', 'endsOn', 'priceMinor'])
+        && text(data().name, 1, 80) && date(data().endsOn) && money(data().priceMinor);
+    }
+
+    function validReceipt() {
+      return recordShape(['store', 'item', 'localDate', 'amountMinor', 'returnBy', 'warrantyUntil', 'taxKind'])
+        && text(data().store, 1, 80) && optionalText(data().item, 200)
+        && date(data().localDate) && money(data().amountMinor)
+        && optionalDate(data().returnBy) && optionalDate(data().warrantyUntil)
+        && (data().taxKind == null || taxKind(data().taxKind));
+    }
+
+    match /users/{uid} {
+      allow read, delete: if owns(uid);
+      allow create: if owns(uid) && validProfile() && data().createdAt == request.time;
+      allow update: if owns(uid) && validProfile()
+        && data().createdAt == resource.data.createdAt
+        && data().currency == resource.data.currency
+        && data().currencyExponent == resource.data.currencyExponent;
+
+      match /categories/{recordId} {
+        allow read, delete: if owns(uid);
+        allow create, update: if owns(uid) && recordMeta(recordId) && validCategory();
+      }
+      match /transactions/{recordId} {
+        allow read, delete: if owns(uid);
+        allow create, update: if owns(uid) && recordMeta(recordId) && validTransaction();
+      }
+      match /bills/{recordId} {
+        allow read, delete: if owns(uid);
+        allow create, update: if owns(uid) && recordMeta(recordId) && validBill();
+      }
+      match /incomeSources/{recordId} {
+        allow read, delete: if owns(uid);
+        allow create, update: if owns(uid) && recordMeta(recordId) && validIncomeSource();
+      }
+      match /debts/{recordId} {
+        allow read, delete: if owns(uid);
+        allow create, update: if owns(uid) && recordMeta(recordId) && validDebt();
+      }
+      match /savingsGoals/{recordId} {
+        allow read, delete: if owns(uid);
+        allow create, update: if owns(uid) && recordMeta(recordId) && validSavingsGoal();
+      }
+      match /cards/{recordId} {
+        allow read, delete: if owns(uid);
+        allow create, update: if owns(uid) && recordMeta(recordId) && validCard();
+      }
+      match /jobs/{recordId} {
+        allow read, delete: if owns(uid);
+        allow create, update: if owns(uid) && recordMeta(recordId) && validJob();
+      }
+      match /payEntries/{recordId} {
+        allow read, delete: if owns(uid);
+        allow create, update: if owns(uid) && recordMeta(recordId) && validPayEntry();
+      }
+      match /taxCosts/{recordId} {
+        allow read, delete: if owns(uid);
+        allow create, update: if owns(uid) && recordMeta(recordId) && validTaxCost();
+      }
+      match /freeTrials/{recordId} {
+        allow read, delete: if owns(uid);
+        allow create, update: if owns(uid) && recordMeta(recordId) && validFreeTrial();
+      }
+      match /receipts/{recordId} {
+        allow read, delete: if owns(uid);
+        allow create, update: if owns(uid) && recordMeta(recordId) && validReceipt();
+      }
+    }
+  }
+}

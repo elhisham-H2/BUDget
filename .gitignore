@@ -20,3 +20,47 @@ GoogleService-Info*.plist
 *.p12
 *.mobileprovision
 .env
+
+# --- Web, Android & Firebase ---
+# Secrets - never commit
+.env.*
+!.env.example
+*serviceAccount*.json
+*service-account*.json
+*firebase-adminsdk*.json
+google-services.json
+GoogleService-Info.plist
+*.jks
+*.keystore
+keystore.properties
+
+# Personal data exports
+*.csv
+*.ofx
+*.qfx
+*.qbo
+backups/
+exports/
+
+# Web
+node_modules/
+dist/
+dist-test/
+coverage/
+
+# Firebase
+.firebase/
+*-debug.log
+emulator-data/
+
+# Android
+.gradle/
+local.properties
+captures/
+*.apk
+*.aab
+
+# Editors and macOS
+.idea/
+.vscode/*
+!.vscode/extensions.json

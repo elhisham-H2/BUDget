@@ -19,7 +19,7 @@ nonisolated enum CloudKind: String, CaseIterable, Codable, CodingKeyRepresentabl
     case categories, transactions, bills, incomeSources, debts, savingsGoals, cards
 }
 
-/// Converts a local profile to the cloud format, following section 8 of `shared/SPEC.md` in BUDget-Connected.
+/// Converts a local profile to the cloud format, following section 8 of `shared/SPEC.md`.
 ///
 /// This only reads the data it is given. Sign-in secrets, bank connections, locations, receipts, and
 /// family, business and vault data are never included.

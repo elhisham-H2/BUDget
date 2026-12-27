@@ -1,0 +1,19 @@
+{
+  "name": "budget-connected",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "npm run test:calc && npm run test:rules",
+    "test:calc": "node --test shared/calc/calc.test.mjs",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-budget \"node --test shared/rules-tests/rules.test.mjs\"",
+    "emulators": "firebase emulators:start --project demo-budget"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "firebase": "^12.19.0",
+    "firebase-tools": "^16.0.1"
+  }
+}

@@ -79,7 +79,7 @@ class AppTest {
         picture("2-home")
         for (tab in listOf("Plan", "Activity", "Wallet", "Wealth")) { tap(tab); picture("3-${tab.lowercase()}") }
 
-        tap("Settings"); waitFor("Appearance"); picture("4-settings")
+        tap("Settings"); waitFor("Currency: "); picture("4-settings")
         ui.onNodeWithText("Sign out").performScrollTo().performClick()
         waitFor("Create a new account")
         assertEquals(0, ui.onAllNodesWithText("From the web").fetchSemanticsNodes().size)
@@ -93,7 +93,7 @@ class AppTest {
         waitFor("This device only")
         ui.activityRule.scenario.recreate()
         waitFor("Cafe")
-        tap("Settings"); waitFor("Appearance")
+        tap("Settings"); waitFor("Currency: ")
         ui.runOnUiThread { (ui.activity.application as BudgetApplication).model.store!!.updateProfile(mapOf("language" to "ar")) }
         waitFor("الإعدادات")
         ui.onNodeWithContentDescription("إغلاق").performClick()

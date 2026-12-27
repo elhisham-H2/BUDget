@@ -3,7 +3,7 @@ import Testing
 @testable import BudgetApp
 
 /// Checks the iPhone calculations against the cases every BUDget app has to pass.
-/// `shared-test-cases.json` is a copy of `shared/test-cases.json` in BUDget-Connected.
+/// `shared-test-cases.json` is a copy of `shared/test-cases.json`.
 struct CloudBudgetTests {
     private final class BundleToken {}
 

@@ -7,7 +7,6 @@ struct InvestView: View {
     @AppStorage(Faith.islamic.key) private var islamic = false
     @State private var editingAccount: InvestmentAccount?
     @State private var editingGold: GoldHolding?
-    @State private var goldPrice = ""
 
     private var year: Int { Calendar.current.component(.year, from: Date()) }
     private var currencyCode: String { store.activeProfile?.currency.code ?? "CAD" }
@@ -32,15 +31,6 @@ struct InvestView: View {
         }
         .sheet(item: $editingAccount) { AccountEditor(account: $0, year: year, currencyCode: currencyCode).h2Sheet(store) }
         .sheet(item: $editingGold) { GoldEditor(holding: $0).h2Sheet(store) }
-        .onAppear(perform: showSavedGoldPrice)
-        // The saved price can change elsewhere: a new currency, a restored backup or another profile.
-        .onChange(of: store.growth.goldPricePerGram) { _, price in
-            if let text = GoldPriceField.textToShow(typed: goldPrice, saved: price) { goldPrice = text }
-        }
-    }
-
-    private func showSavedGoldPrice() {
-        goldPrice = GoldPriceField.text(for: store.growth.goldPricePerGram)
     }
 
     private var total: some View {
@@ -118,31 +108,9 @@ struct InvestView: View {
 
     // MARK: - Gold
 
-    private var gold: some View {
+    @ViewBuilder private var gold: some View {
+        GoldCard { editingGold = $0 }
         HalalCard {
-            CardHeader("Gold", systemImage: "circle.hexagongrid.fill") { editingGold = GoldHolding(name: "", grams: 0) }
-            AmountRow("Price of 1 gram of 24K gold", text: $goldPrice)
-                .onChange(of: goldPrice) { _, text in
-                    if let price = GoldPriceField.priceToSave(typed: text, saved: store.growth.goldPricePerGram) {
-                        store.growth.goldPricePerGram = price
-                    }
-                }
-            ForEach(store.growth.gold) { holding in
-                Button { editingGold = holding } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(holding.name.isEmpty ? store.l("Gold") : holding.name).font(.subheadline.bold())
-                            Text("\(holding.grams.plainNumber) \(store.l("g")) • \(store.karat(holding.karat))").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Text(store.money(holding.pureGrams * store.growth.goldPricePerGram)).font(.subheadline.bold())
-                        Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
-                    }
-                    .foregroundStyle(H2Theme.primaryText)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
             DisclosureGroup(store.l("Buying gold the halal way")) {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach([
@@ -304,7 +272,7 @@ struct ZakatCard: View {
                 LabeledContent(store.l(zakat.isDue ? "Zakat (2.5%)" : "Below nisab, so nothing is due"), value: store.money(zakat.due))
                     .bold()
             } else {
-                Text(store.l("Enter today's gold price above to work out nisab.")).foregroundStyle(.orange)
+                Text(store.l("Open the Gold section once while online to work out nisab.")).foregroundStyle(.orange)
             }
             Text(store.l("Zakat is due once you've held at least nisab for a lunar year. Scholars differ on retirement accounts, jewellery and silver nisab."))
                 .font(.caption)
@@ -414,6 +382,7 @@ private struct GoldEditor: View {
     @State var holding: GoldHolding
     @State private var weight = ""
     @State private var isOunces = false
+    @State private var paid = ""
 
     private var exists: Bool { store.growth.gold.contains { $0.id == holding.id } }
     private var grams: Double { (HalalMath.amount(weight) ?? 0) * (isOunces ? GoldHolding.gramsPerTroyOunce : 1) }
@@ -422,7 +391,15 @@ private struct GoldEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField(store.l("Name, such as 10 g bar"), text: $holding.name)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            ForEach([1.0, 5, 10, 20, 50], id: \.self) { size in
+                                Button("\(size.plainNumber) g") { (weight, isOunces) = (size.plainNumber, false) }
+                            }
+                            Button("1 oz") { (weight, isOunces) = ("1", true) }
+                        }
+                        .buttonStyle(.bordered).font(.subheadline)
+                    }
                     AmountRow("Weight", text: $weight)
                     Picker(store.l("Unit"), selection: $isOunces) {
                         Text(store.l("Grams")).tag(false)
@@ -431,8 +408,14 @@ private struct GoldEditor: View {
                     Picker(store.l("Purity"), selection: $holding.karat) {
                         ForEach(GoldHolding.karats, id: \.self) { Text(store.karat($0)).tag($0) }
                     }
+                    AmountRow("What you paid (optional)", text: $paid)
+                    TextField(store.l("Name (optional), such as Wedding ring"), text: $holding.name)
+                } header: {
+                    if grams > 0, store.growth.goldPricePerGram > 0 {
+                        Text("\(store.l("Worth about")) \(store.money(grams * Double(holding.karat) / 24 * store.growth.goldPricePerGram))").font(.title3.bold()).foregroundStyle(H2Theme.primaryText).textCase(nil)
+                    }
                 } footer: {
-                    Text(store.l("Count only gold you own outright. The value leaves out dealer fees."))
+                    Text(store.l("Bars and coins are usually 24K. Jewellery has its purity stamped on it, such as 18K or 750. Count only gold you own outright."))
                 }
                 .listRowBackground(H2Theme.obsidianSurface)
                 if exists {
@@ -446,6 +429,7 @@ private struct GoldEditor: View {
             .h2Editor(store, title: "Gold", canSave: grams > 0) {
                 holding.name = holding.name.trimmingCharacters(in: .whitespaces)
                 holding.grams = grams
+                holding.paid = HalalMath.amount(paid).flatMap { $0 > 0 ? $0 : nil }
                 if let index = store.growth.gold.firstIndex(where: { $0.id == holding.id }) {
                     store.growth.gold[index] = holding
                 } else {
@@ -454,7 +438,10 @@ private struct GoldEditor: View {
                 dismiss()
             }
         }
-        .onAppear { if holding.grams > 0 { weight = holding.grams.plainNumber } }
+        .onAppear {
+            if holding.grams > 0 { weight = holding.grams.plainNumber }
+            if let cost = holding.paid { paid = cost.plainNumber }
+        }
     }
 }
 

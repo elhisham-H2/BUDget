@@ -41,7 +41,7 @@ enum Plan: Int, CaseIterable, Comparable, Identifiable {
     var perks: [String] {
         switch self {
         case .bronze: ["Budgets, bills, goals & unlimited logging", "Cards, Card & ID Vault, friends & bill splits", "Widgets, Apple Watch, PIN & Face ID lock", "Optional faith sections & calendar", "Exports & backups"]
-        case .silver: ["Buddy H², your money coach", "Can I Afford It? & Weekly Recap", "Places: go back, or find gas, food & fun", "Subscription Radar & free trial alerts", "Receipt keeper with return & warranty alerts", "Merchant Rules"]
+        case .silver: ["Buddy H², your money coach", "Can I Afford It? & Weekly Recap", "Places: go back, or find gas, food & fun", "Subscription Radar & free trial alerts", "My Car: gas, fuel use & service reminders", "Receipt keeper with return & warranty alerts", "Merchant Rules"]
         case .gold: ["Work & Taxes: pay, trips & receipts", "Payday Mode & Save for a Date", "Investing & gold", "Monthly PDF Report"]
         case .diamond: ["Connected Personal, Family & Business accounts", "BUDget Cloud: web & other devices"]
         }
@@ -92,13 +92,13 @@ enum PlanPeriod: String, CaseIterable, Identifiable {
 }
 
 enum PlanFeature {
-    case coach, afford, recap, subscriptions, trials, rules, receipts, places
+    case coach, afford, recap, subscriptions, trials, rules, receipts, places, car
     case work, payday, dates, invest, report
     case connectedAccounts, cloud
 
     var plan: Plan {
         switch self {
-        case .coach, .afford, .recap, .subscriptions, .trials, .rules, .receipts, .places: .silver
+        case .coach, .afford, .recap, .subscriptions, .trials, .rules, .receipts, .places, .car: .silver
         case .work, .payday, .dates, .invest, .report: .gold
         case .connectedAccounts, .cloud: .diamond
         }

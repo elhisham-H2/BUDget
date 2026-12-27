@@ -6,7 +6,7 @@ import Foundation
 struct GrowthPlan: Codable, Equatable, Sendable {
     var accounts: [InvestmentAccount] = []
     var gold: [GoldHolding] = []
-    /// Price of one gram of pure (24K) gold, typed in by the person.
+    /// Price of one gram of pure (24K) gold: today's market price, or the person's own.
     var goldPricePerGram: Double = 0
     /// Interest given to charity, by year.
     var interestGivenAway: [Int: Double] = [:]
@@ -14,6 +14,9 @@ struct GrowthPlan: Codable, Equatable, Sendable {
     var work: WorkLog?
     var trials: [FreeTrial]?
     var receipts: [KeptReceipt]?
+    var car: CarLog?
+    /// `nil` follows the market price.
+    var usesOwnGoldPrice: Bool?
 
     var isEmpty: Bool { self == GrowthPlan() }
     var accountsTotal: Double { accounts.reduce(0) { $0 + $1.balance } }
@@ -23,8 +26,10 @@ struct GrowthPlan: Codable, Equatable, Sendable {
     func converted(_ convert: (Double) -> Double) -> GrowthPlan {
         var copy = self
         copy.goldPricePerGram = convert(goldPricePerGram)
+        copy.gold = gold.map { var item = $0; item.paid = item.paid.map(convert); return item }
         copy.interestGivenAway = interestGivenAway.mapValues(convert)
         copy.work = work?.converted(convert)
+        copy.car = car?.converted(convert)
         copy.trials = trials?.map { var trial = $0; trial.price = convert(trial.price); return trial }
         copy.receipts = receipts?.map { var receipt = $0; receipt.amount = convert(receipt.amount); return receipt }
         copy.accounts = accounts.map {
@@ -151,6 +156,8 @@ struct GoldHolding: Identifiable, Codable, Equatable, Sendable {
     var name: String
     var grams: Double
     var karat: Int = 24
+    /// What it cost, to show how much it has gained or lost.
+    var paid: Double?
 
     static let karats = [24, 22, 21, 18, 14, 10]
     static let gramsPerTroyOunce = 31.1034768

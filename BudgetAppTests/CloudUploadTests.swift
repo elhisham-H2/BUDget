@@ -106,7 +106,7 @@ struct CloudUploadTests {
 }
 
 /// Runs only against the test servers on this Mac, which use the real security rules:
-/// `npm run emulators` in BUDget-Connected, then test with `TEST_RUNNER_BUDGET_CLOUD_EMULATOR=1`.
+/// `npm run emulators` from the repository root, then test with `TEST_RUNNER_BUDGET_CLOUD_EMULATOR=1`.
 @MainActor
 @Suite(.serialized, .enabled(if: CloudConfiguration.usesLocalTestServer))
 struct CloudUploadServerTests {

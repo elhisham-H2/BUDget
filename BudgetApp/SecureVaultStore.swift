@@ -105,6 +105,10 @@ enum VaultBarcodeFormat: String, CaseIterable, Identifiable, Codable, Sendable {
     case code128 = "Code 128"
     case pdf417 = "PDF417"
     case aztec = "Aztec"
+    case ean13 = "EAN / UPC"
+    case ean8 = "EAN-8"
+    case code39 = "Code 39"
+    case itf = "ITF"
 
     var id: String { rawValue }
 }
@@ -419,6 +423,8 @@ enum VaultBarcodeService {
             let filter = CIFilter.aztecCodeGenerator()
             filter.message = data
             output = filter.outputImage
+        case .ean13, .ean8, .code39, .itf:
+            return StripedCode.image(value, format)
         case .none:
             output = nil
         }
@@ -436,11 +442,20 @@ enum VaultBarcodeService {
             try? handler.perform([request])
             guard let first = (request.results ?? []).first(where: { $0.payloadStringValue?.isEmpty == false }),
                   let payload = first.payloadStringValue else { return nil }
-            return (payload, format(for: first.symbology))
+            return (payload, format(for: first.symbology, value: payload))
         }.value
     }
 
-    nonisolated static func format(for symbology: VNBarcodeSymbology) -> VaultBarcodeFormat {
+    /// Keeps the card's own kind of code, because some tills only read that one.
+    nonisolated static func format(for symbology: VNBarcodeSymbology, value: String) -> VaultBarcodeFormat {
+        let striped: VaultBarcodeFormat? = switch symbology {
+        case .ean13: .ean13
+        case .ean8: .ean8
+        case .code39, .code39Checksum, .code39FullASCII, .code39FullASCIIChecksum: .code39
+        case .i2of5, .i2of5Checksum, .itf14: .itf
+        default: nil
+        }
+        if let striped, StripedCode.modules(value, striped) != nil { return striped }
         switch symbology {
         case .qr, .microQR: return .qr
         case .pdf417, .microPDF417: return .pdf417
