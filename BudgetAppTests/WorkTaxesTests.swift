@@ -1,0 +1,157 @@
+import Foundation
+import Testing
+@testable import BudgetApp
+
+@MainActor
+struct WorkTaxesTests {
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Toronto")!
+        return calendar
+    }
+
+    private func day(_ year: Int, _ month: Int, _ day: Int) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))!
+    }
+
+    private var log: WorkLog {
+        let store = WorkJob(name: "Corner Store", hourlyRate: 20)
+        let delivery = WorkJob(name: "Delivery", isSelfEmployed: true)
+        return WorkLog(
+            jobs: [store, delivery],
+            pay: [
+                PayEntry(jobID: store.id, date: day(2026, 3, 1), hours: 100, earned: 2_000, takenOff: 300),
+                PayEntry(jobID: delivery.id, date: day(2026, 4, 1), hours: 10, earned: 300, kilometres: 250, note: "=Downtown"),
+                PayEntry(jobID: delivery.id, date: day(2025, 12, 31), hours: 5, earned: 999, kilometres: 999)
+            ],
+            costs: [
+                TaxCost(kind: .gas, date: day(2026, 4, 2), amount: 100),
+                TaxCost(kind: .phone, date: day(2026, 4, 3), amount: 60, workPercent: 50),
+                TaxCost(kind: .medical, date: day(2026, 5, 1), amount: 500, paidBack: 200),
+                TaxCost(kind: .tuition, date: day(2026, 9, 1), amount: 4_000)
+            ],
+            totalKilometres: [2026: 1_000]
+        )
+    }
+
+    @Test func addsUpOneYear() {
+        let year = TaxYear(log, year: 2026, calendar: calendar)
+        #expect(year.jobPay == 2_000 && year.takenOff == 300 && year.gigPay == 300)
+        #expect(year.carShare == 0.25 && year.carClaim == 25)
+        #expect(year.otherWorkCosts == 30)
+        #expect(year.gigProfit == 245 && year.gigProfitPerHour == 24.5)
+        #expect(year.tuition == 4_000)
+        // 3% of 2,245 is lower than the yearly amount.
+        #expect(year.health == 300)
+        #expect(abs(year.healthClaim - (300 - 67.35)) < 0.001)
+    }
+
+    @Test func carCostsWaitForTheTotal() {
+        var log = log
+        log.totalKilometres = [:]
+        let year = TaxYear(log, year: 2026, calendar: calendar)
+        #expect(year.carShare == nil && year.carClaim == 0)
+        // A total below the work kilometres can't claim more than everything.
+        log.totalKilometres = [2026: 10]
+        #expect(TaxYear(log, year: 2026, calendar: calendar).carShare == 1)
+    }
+
+    @Test func olderSavesStillOpen() throws {
+        let old = Data(#"{"accounts":[],"gold":[],"goldPricePerGram":5,"interestGivenAway":[]}"#.utf8)
+        var plan = try JSONDecoder().decode(GrowthPlan.self, from: old)
+        #expect(plan.goldPricePerGram == 5 && plan.workLog.isEmpty)
+        plan.workLog = log
+        #expect(try JSONDecoder().decode(GrowthPlan.self, from: JSONEncoder().encode(plan)).workLog.pay.count == 3)
+        plan.workLog = WorkLog()
+        #expect(plan.work == nil)
+    }
+
+    @Test func exportIsSafeToOpenInASpreadsheet() {
+        let csv = log.export(year: 2026, calendar: calendar).csv
+        #expect(csv.contains("2026-04-01,Self-employed income,\"Delivery\",300.00"))
+        #expect(csv.contains("\"'=Downtown\""))
+        #expect(!csv.contains("999"))
+        #expect(csv.contains("2026,Total km driven,,,,,,1000.00,"))
+    }
+}
+
+@MainActor
+struct AssistantTests {
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Toronto")!
+        return calendar
+    }
+
+    private func day(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 12) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+    }
+
+    @Test func splitsSeveralEntries() {
+        #expect(CoachActionEngine.splitEntries("Gas 40, lunch 12 and got paid $2,000") == ["Gas 40", "lunch 12", "got paid $2,000"])
+        #expect(CoachActionEngine.splitEntries("Got paid $2,000").isEmpty)
+        #expect(CoachActionEngine.splitEntries("Move $50 from Fun to Food, then $20 to Gas").isEmpty)
+        #expect(CoachActionEngine.splitEntries("Lunch 12 with Sam and Omar").isEmpty)
+    }
+
+    @Test func answersHowToQuestions() {
+        #expect(HowTo.answer(to: "How do I keep a receipt?")?.tool == .receipts)
+        #expect(HowTo.answer(to: "how to lock the app with a pin")?.icon == "lock.fill")
+        #expect(HowTo.answer(to: "Lunch 12") == nil)
+    }
+
+    @Test func splitsPayday() {
+        #expect(MoneyTools.splitPay(1_000, bills: 400, savingsPercent: 20) == .init(bills: 400, savings: 120, spending: 480, short: 0))
+        #expect(MoneyTools.splitPay(300, bills: 400, savingsPercent: 20) == .init(bills: 300, savings: 0, spending: 0, short: 100))
+    }
+
+    @Test func findsBillsBeforeTheNextPayday() {
+        let rent = MonthlyBill(name: "Rent", amount: 900, dayOfMonth: 1), phone = MonthlyBill(name: "Phone", amount: 50, dayOfMonth: 20)
+        let paid = MonthlyBill(name: "Paid", amount: 10, dayOfMonth: 28, isPaidThisMonth: true)
+        let due = MoneyTools.billsDue([rent, phone, paid], from: day(2026, 12, 26), until: day(2027, 1, 9), calendar: calendar)
+        #expect(due.map(\.name) == ["Rent"])
+    }
+
+    @Test func warnsBeforeTrialsAndReturns() {
+        let trial = FreeTrial(name: "Movies", ends: day(2027, 1, 10))
+        #expect(MoneyTools.alertDate(for: trial, now: day(2027, 1, 1), calendar: calendar) == day(2027, 1, 8, 10))
+        #expect(MoneyTools.alertDate(for: trial, now: day(2027, 1, 9, 9), calendar: calendar) == day(2027, 1, 9, 18))
+        let receipt = KeptReceipt(store: "Shop", returnBy: day(2027, 1, 20), warrantyUntil: day(2028, 1, 1))
+        #expect(ReceiptAlerts.alerts(for: [receipt], now: day(2027, 1, 1), calendar: calendar).map(\.date) == [day(2027, 1, 17, 10), day(2027, 12, 18, 10)])
+    }
+
+    @Test func taxReceiptsStayInStep() {
+        var plan = GrowthPlan()
+        var receipt = KeptReceipt(store: "Pharmacy", amount: 40, taxKind: .medicine)
+        plan.keep(receipt)
+        #expect(plan.workLog.costs.map(\.amount) == [40])
+        receipt.amount = 45
+        plan.keep(receipt)
+        #expect(plan.workLog.costs.map(\.amount) == [45])
+        receipt.taxKind = nil
+        plan.keep(receipt)
+        #expect(plan.work == nil && plan.keptReceipts.count == 1)
+    }
+
+    /// Checked against aladhan.com, within two minutes.
+    @Test func prayerTimesMatchToronto() throws {
+        let times = try #require(PrayerMath.times(on: day(2026, 12, 26), latitude: 43.65, longitude: -79.38, method: .northAmerica, hanafiAsr: false, calendar: calendar))
+        for (prayer, hour, minute) in [(Prayer.fajr, 6, 23), (.dhuhr, 12, 18), (.asr, 14, 29), (.maghrib, 16, 47), (.isha, 18, 13)] {
+            let expected = calendar.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: hour, minute: minute))!
+            #expect(abs(try #require(times[prayer]).timeIntervalSince(expected)) <= 120)
+        }
+        // Summer nights in the far north never get fully dark.
+        #expect(PrayerMath.times(on: day(2026, 6, 21), latitude: 57, longitude: -2, method: .muslimWorldLeague, hanafiAsr: false, calendar: calendar)?.count == 5)
+    }
+
+    @Test func qiblaPointsNorthEastFromToronto() {
+        #expect(abs(PrayerMath.qibla(latitude: 43.65, longitude: -79.38) - 54.6) < 0.5)
+    }
+
+    @Test func plansUnlockWhatTheyInclude() {
+        #expect(Plan.from(productID: Plan.pro.productID(.yearly)) == .pro)
+        #expect(Plan.from(productID: "something.else") == nil)
+        #expect(PlanStore.allows(.coach, on: .plus, isSelling: true) && !PlanStore.allows(.work, on: .plus, isSelling: true))
+        #expect(PlanStore.allows(.cloud, on: .free, isSelling: false))
+    }
+}

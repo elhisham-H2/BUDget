@@ -1170,6 +1170,7 @@ final class AppDataStore: ObservableObject {
         cloudDeletionPending.remove(id)
         onCloudUnlink?(id)
         CloudAccount.forget(profileID: id)
+        ReceiptPhotos.delete((id == activeProfileId ? growth : database.fetchBundle(for: id)?.growth)?.keptReceipts ?? [])
         QuickLogSettings.remove(for: id)
         ContactDetails.remove(for: id)
         disconnectAccount(id)
@@ -2801,6 +2802,7 @@ final class AppDataStore: ObservableObject {
 
     /// Empties the active account. The account itself, its login & the card vault stay.
     func eraseEverythingKeepingAccount() {
+        ReceiptPhotos.delete(growth.keptReceipts)
         resetToFresh()
         if let activeProfileId { QuickLogSettings.remove(for: activeProfileId) }
         defaults.removeObject(forKey: "h2_credit_scores_v1")
@@ -2811,6 +2813,7 @@ final class AppDataStore: ObservableObject {
     /// Blanks every connected account. The accounts, their logins & private details stay.
     func eraseAllConnectedAccounts() {
         for account in linkedAccounts where account.id != activeProfileId {
+            ReceiptPhotos.delete(database.fetchBundle(for: account.id)?.growth.keptReceipts ?? [])
             database.saveBundle(makeFreshBundle(for: account.id, includeStarterCategories: true, workspaceMode: account.workspaceMode))
             QuickLogSettings.remove(for: account.id)
         }
@@ -3653,6 +3656,13 @@ extension AppDataStore {
 
     func perform(_ action: CoachAction) -> String {
         switch action.kind {
+        case let .logMany(entries):
+            for entry in entries {
+                _ = perform(CoachAction(title: "", icon: "", kind: .logTransaction(title: entry.title, amount: entry.amount, isIncome: entry.isIncome, categoryId: entry.categoryId)))
+            }
+            return "\(l("Added:")) \(entries.count)"
+        case .openTool:
+            return ""
         case let .logTransaction(title, amount, isIncome, categoryId):
             let tx = applyingMerchantRules(to: AppTransaction(
                 title: title,

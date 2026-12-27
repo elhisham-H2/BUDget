@@ -20,6 +20,7 @@ struct InvestView: View {
             StockScreenCard()
             GrowthExampleCard()
             ZakatCard()
+            GivingCard()
             PurificationCard()
             Text(store.l("General information, not financial, tax or religious advice. Prices can fall. Ask a qualified adviser or scholar about your situation."))
                 .font(.caption)
@@ -470,7 +471,7 @@ struct HalalCard<Content: View>: View {
     }
 }
 
-private struct CardHeader: View {
+struct CardHeader: View {
     @EnvironmentObject private var store: AppDataStore
     let title: String
     let systemImage: String
@@ -596,7 +597,7 @@ extension View {
             .environment(\.layoutDirection, store.activeLayoutDirection)
     }
 
-    fileprivate func h2Editor(_ store: AppDataStore, title: String, canSave: Bool, save: @escaping () -> Void) -> some View {
+    func h2Editor(_ store: AppDataStore, title: String, canSave: Bool, save: @escaping () -> Void) -> some View {
         modifier(EditorChrome(store: store, title: title, canSave: canSave, save: save))
     }
 }

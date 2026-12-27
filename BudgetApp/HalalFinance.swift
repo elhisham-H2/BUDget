@@ -10,6 +10,10 @@ struct GrowthPlan: Codable, Equatable, Sendable {
     var goldPricePerGram: Double = 0
     /// Interest given to charity, by year.
     var interestGivenAway: [Int: Double] = [:]
+    /// Optional, because saves from before this existed don't have it. Use `workLog`.
+    var work: WorkLog?
+    var trials: [FreeTrial]?
+    var receipts: [KeptReceipt]?
 
     var isEmpty: Bool { self == GrowthPlan() }
     var accountsTotal: Double { accounts.reduce(0) { $0 + $1.balance } }
@@ -20,6 +24,9 @@ struct GrowthPlan: Codable, Equatable, Sendable {
         var copy = self
         copy.goldPricePerGram = convert(goldPricePerGram)
         copy.interestGivenAway = interestGivenAway.mapValues(convert)
+        copy.work = work?.converted(convert)
+        copy.trials = trials?.map { var trial = $0; trial.price = convert(trial.price); return trial }
+        copy.receipts = receipts?.map { var receipt = $0; receipt.amount = convert(receipt.amount); return receipt }
         copy.accounts = accounts.map {
             var account = $0
             account.balance = convert(account.balance)
