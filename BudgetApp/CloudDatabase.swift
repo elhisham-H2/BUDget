@@ -67,6 +67,9 @@ final class CloudDatabase: CloudUploadTarget {
     }
 
     /// Deletes every record, including soft-deleted ones, then the account's root document.
+    /// Records this app doesn't sync yet. Deleting an account must still erase them.
+    private static let webOnly = ["jobs", "payEntries", "taxCosts", "freeTrials", "receipts"]
+
     /// Matches `deleteEverything` in the web app. Stop syncing first, so nothing new is written meanwhile.
     func deleteEverything() async throws(CloudUploadProblem) {
         let root = database.collection("users").document(userID)
@@ -75,9 +78,9 @@ final class CloudDatabase: CloudUploadTarget {
         // Each pass reads from the server. The root is deleted only after a pass finds nothing left.
         for _ in 0..<5 {
             var found = 0
-            for kind in CloudKind.allCases {
+            for name in CloudKind.allCases.map(\.rawValue) + Self.webOnly {
                 let records: QuerySnapshot = try await answer {
-                    root.collection(kind.rawValue).getDocuments(source: .server, completion: $0)
+                    root.collection(name).getDocuments(source: .server, completion: $0)
                 }
                 let references = records.documents.map(\.reference)
                 found += references.count
