@@ -8,7 +8,6 @@
 ![Swift](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
 ![SwiftUI](https://img.shields.io/badge/UI-SwiftUI%20%2B%20Liquid%20Glass-0A84FF)
 ![Xcode](https://img.shields.io/badge/Xcode-27-147EFB?logo=xcode&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-80%20passing-34C759)
 ![Warnings](https://img.shields.io/badge/build%20warnings-0-34C759)
 
 [Overview](#overview) •
@@ -27,7 +26,7 @@
 
 **BUDget** helps you plan, track and protect your money across every Apple device. It pairs a full budgeting suite with **H²**, an on-device financial buddy that can actually *do* things — move budget, log expenses, build a 50/30/20 plan or run what-if simulations — in one tap.
 
-Everything is stored **on your device** in SwiftData (SQLite). There is no BUDget server and no analytics; sensitive items like IDs and cards are encrypted separately, and accounts support **two-factor authentication**.
+Everything is stored **on your device** in SwiftData (SQLite), with no analytics. **BUDget Cloud** is optional: sign in to sync a personal budget with the web app and your other devices, or delete the cloud account at any time and keep the budget on your phone. Sensitive items like IDs and cards are encrypted separately and never leave the device, and accounts support **two-factor authentication**.
 
 | | |
 | :--- | :--- |
@@ -75,18 +74,33 @@ Ask in plain English and get buttons you can tap to carry out the request:
 - **CSV / OFX / QFX statement import** with a preview that flags duplicates before anything is saved.
 - **Bank detail pages** with step-by-step statement-export guides for each bank.
 - **Wallet cards** with utilization, APR, cashback and automatic balance updates.
-- **Apple Pay auto-logging** via a per-card Shortcuts recipe (Get Numbers from Input + URL Encode). Understands `$12.50`, `CA$1,234.50` and `1.234,50`; never saves a missing or zero amount.
+- **Apple Pay auto-logging** — a Shortcuts automation with BUDget's *Log Apple Pay Purchase* action logs each tap in the background. Never saves a missing or zero amount.
+- **Interac e-Transfer logging** — paste a bank message or automate it, & BUDget logs the money & settles what a friend owed.
+- **Quick-log buttons** made from what you actually buy, or chosen by you.
 
 ### 👨‍👩‍👧 Family & 💼 Business
 - **Family workspace** — partner, kid (PIN + allowance cap, hides household debt) and roommate profiles, with bill splits and settlements.
 - **Business workspace** — Boss / Finance Manager / Employee roles, expense-claim approvals, client invoices with a VAT reserve, and a restricted employee view.
 
 ### 📲 Widgets, Live Activity, Siri & Sync
-- **4 interactive widgets** (H² Pulse, Category Tracker, Upcoming Bills, Savings Goals) for the Home Screen, Lock Screen and StandBy.
-- **Interactive Live Activity / Dynamic Island** — log a $5 coffee or toggle privacy without opening the app.
+- **4 interactive widgets** (H² Pulse, Category Tracker, Upcoming Bills, Savings Goals) for the Home Screen, Lock Screen and StandBy, up to a **full-page size**.
+- **Home Screen shortcuts** — long-press the icon to add an expense or income, or open your cards or Buddy H².
+- **Separate Dynamic Island & Lock Screen** buttons, each with its own settings.
+- **Interactive Live Activity / Dynamic Island** — log one of your usual purchases or toggle privacy without opening the app.
 - **Control Center & Action Button** controls, and **Siri phrases** such as *"Open my vault in BUDget"* and *"Start a night out in BUDget"*.
 - **Cross-device sync** over App Group, iCloud key-value storage and WatchConnectivity. Watch and TV updates can only add data, never wipe it.
 - **Apple Watch** quick logging and Safe-to-Spend gauge; **Apple TV** living-room wealth board.
+
+### ☁️ BUDget Cloud (optional)
+- **Sign in per profile** with email and password. Each local profile has its own cloud session.
+- **One-time upload, then live two-way sync** with the BUDget web app and other phones, including edits made offline.
+- **Delete BUDget Cloud account** from the BUDget Cloud screen. It checks your password, stops syncing, deletes every cloud record (including deleted ones) and the account, then removes the cloud copy from the phone. The budget on the device is kept, and if a step fails you can try again.
+- Deleting a linked profile explains that the cloud account stays, and offers to delete it too.
+- The card & ID vault, passwords, PINs and locations never sync.
+
+### 🌙 Halal Investing, Gold & Interest-Free
+- Registered accounts (TFSA, FHSA, RRSP, IRA…) with contribution limits, gold by weight and karat, zakat with the gold nisab, Sharia-screened funds and stock screening, and an interest-free coach.
+- The gold price follows currency changes, restored backups and profile switches. Everything is included in backups.
 
 ### 🎨 Personalisation
 Personal / Family / Business workspaces, multiple local accounts, accent themes, Light / Dark / Auto, and **English + Arabic** with full right-to-left layout.
@@ -97,13 +111,16 @@ Personal / Family / Business workspaces, multiple local accounts, accent themes,
 
 | Layer | Protection |
 | :--- | :--- |
-| **Passwords** | PBKDF2-HMAC-SHA512, 210,000 rounds, per-account salt, constant-time comparison. Older hashes upgrade automatically at sign-in. |
+| **Passwords** | PBKDF2-HMAC-SHA512, 210,000 rounds, per-account salt, constant-time comparison. Older hashes upgrade automatically at sign-in. New passwords need 10+ characters with an uppercase & lowercase letter, a number & a symbol, & no personal details. |
+| **Daily unlock** | Face ID, Touch ID or a 6-digit PIN. Changing the lock, resetting or deleting an account asks for Face ID, the passcode or the account password first. |
+| **Private details** | Optional email, phone & birthday stay in the Keychain on this device & never sync. |
 | **Brute force** | After 5 failed attempts, sign-in locks for 30 s, doubling up to 15 min. |
 | **Two-factor** | TOTP (RFC 6238) for any authenticator app: iOS Passwords, Google/Microsoft Authenticator, Authy, 1Password. Works offline. |
-| **Recovery** | 10 single-use recovery codes, stored only as hashes. Forgot-password reset with a recovery code or Face ID. |
+| **Recovery** | 10 single-use recovery codes, stored only as hashes. Forgot-password reset with an authenticator code, a recovery code or Face ID. |
 | **Card & ID Vault** | AES-256-GCM, key in the Keychain (this device only), complete file protection, excluded from backups, Face ID unlock and auto-lock. |
 | **Database** | On-device SwiftData SQLite protected by iOS Data Protection. |
 | **Backups** | Optional password-encrypted backups (AES-256-GCM with a PBKDF2-derived key). Restoring a backup never signs in without the account password. |
+| **BUDget Cloud** | Optional Firebase Auth + Firestore with per-user security rules. Account deletion needs your password and removes all cloud data. Declared in `PrivacyInfo.xcprivacy` (email, user ID, name, financial info, notes; app functionality only, no tracking). |
 | **On screen** | Face ID app lock with a re-lock delay, Hide in App Switcher, Privacy Mode, and a clipboard that clears itself. |
 | **Audit** | Security activity log: sign-ins, failed attempts, lockouts, 2FA changes, recovery-code use. |
 
@@ -173,18 +190,25 @@ open BudgetApp.xcodeproj
 
 ## Testing
 
-The project uses the **Swift Testing** framework: **80 tests, all passing**, with **zero build warnings** across the iOS, widget, watchOS and tvOS targets.
+The project uses the **Swift Testing** framework: most tests run anywhere, and the cloud tests that need a server run only against the local Firebase emulator (never the live project).
 
 ```bash
 xcodebuild test -project BudgetApp.xcodeproj -scheme BudgetApp \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ```
 
+To include the cloud tests, start the emulator from the web project (`firebase emulators:start --only auth,firestore --project demo-budget`), then run the tests with `TEST_RUNNER_BUDGET_CLOUD_EMULATOR=1` (or add `BUDGET_CLOUD_EMULATOR=1` to the scheme's Test environment).
+
 | Suite | Covers |
 | :--- | :--- |
 | `BudgetAppCoreTests` | Onboarding, multi-account isolation, migrations, currency conversion, CSV/JSON backups, widget queue, family & business workflows, sync merge |
 | `BankFeedAndDeepLinkFixTests` | No fake bank data on failures, Connect Bank defaults, Apple Pay amount parsing and rejection |
 | `PowerToolsTests` | Subscription detection, merchant rules, bill-split math, outings, coach commands, password change, Watch-merge safety |
+| `InvestingReleaseTests` | Investing data across relaunch and backups, gold price after currency change / restore / profile switch, empty start for new users, Arabic text |
+| `AccountAndAutomationTests` | Password & PIN rules, unique usernames, connected accounts, erasing an account, e-Transfer messages, reminders, quick-log buttons |
+| `HomeScreenQuickActionTests` | Home Screen shortcuts |
+| `CloudAccountDeletionTests` | Deletion progress survives relaunch, keeps the budget, translated messages; emulator suite deletes every record, the root and the user, handles a wrong password and retry |
+| `Cloud*Tests` | Sign-in, upload, two-way sync and the real security rules (emulator suites) |
 | `SecurityTests` | PBKDF2 and legacy upgrade, lockout timing, RFC 6238 vectors, 2FA flow and expiry, recovery codes, password reset, encrypted backups, restore without a password |
 
 ---
