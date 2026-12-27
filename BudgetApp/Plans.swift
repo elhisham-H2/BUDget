@@ -47,6 +47,32 @@ enum Plan: Int, CaseIterable, Comparable, Identifiable {
         }
     }
 
+    /// Canadian dollars. Enter the same prices in App Store Connect. Once plans are for sale, the app shows Apple's price instead.
+    func plannedPrice(_ period: PlanPeriod) -> Double? {
+        switch (self, period) {
+        case (.bronze, _): nil
+        case (.silver, .weekly): 1.99
+        case (.silver, .monthly): 4.99
+        case (.silver, .yearly): 47.99
+        case (.gold, .weekly): 2.99
+        case (.gold, .monthly): 8.99
+        case (.gold, .yearly): 79.99
+        case (.diamond, .weekly): 4.99
+        case (.diamond, .monthly): 14.99
+        case (.diamond, .yearly): 119.99
+        }
+    }
+
+    /// The free trial to set up in App Store Connect.
+    var trialDays: Int? { switch self { case .bronze: nil; case .silver: 7; case .gold: 14; case .diamond: 30 } }
+
+    func plannedSaving(_ period: PlanPeriod) -> Int? {
+        guard period != .weekly, let price = plannedPrice(period) else { return nil }
+        let shorter: PlanPeriod = period == .yearly ? .monthly : .weekly
+        guard let other = plannedPrice(shorter) else { return nil }
+        return PlanStore.saving(price: price, perYear: period.perYear, comparedTo: other, otherPerYear: shorter.perYear)
+    }
+
     private var key: String { switch self { case .bronze: "bronze"; case .silver: "silver"; case .gold: "gold"; case .diamond: "diamond" } }
     func productID(_ period: PlanPeriod) -> String { "ca.sheridancollege.BudgetApp.\(key).\(period.rawValue)" }
 
@@ -269,6 +295,16 @@ struct PlansView: View {
                 Text("\(trial == nil ? "" : store.l("Then") + " ")\(product.displayPrice) \(store.l(period.unit)). \(store.l("Renews by itself until you cancel."))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            } else if !PlanStore.isSelling, let price = plan.plannedPrice(period), let days = plan.trialDays {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(price, format: .currency(code: "CAD")).font(.system(.title2, design: .rounded, weight: .heavy))
+                    Text(store.l(period.unit)).font(.subheadline).foregroundStyle(.secondary)
+                    Spacer()
+                    if let saving = plan.plannedSaving(period) {
+                        Text("\(store.l("Save")) \(saving)%").font(.subheadline.bold()).foregroundStyle(.green)
+                    }
+                }
+                Text("\(days) \(store.l("days free first"))").font(.caption).foregroundStyle(.secondary)
             }
         }
         .overlay {
@@ -307,7 +343,7 @@ struct PlansView: View {
                 #endif
                 Text(store.l("Cancel at least a day before a trial or period ends and you won't be charged again. One free trial per person."))
             } else {
-                Text(store.l("Plans aren't for sale yet. Until they are, everything is unlocked."))
+                Text(store.l("Plans aren't for sale yet. These are the planned prices in Canadian dollars. Until then, everything is unlocked."))
             }
             HStack(spacing: 20) {
                 Button(store.l("Terms")) { legal = .terms }
