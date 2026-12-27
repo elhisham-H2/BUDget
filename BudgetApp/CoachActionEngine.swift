@@ -3,6 +3,8 @@ import FoundationModels
 
 /// One-tap action Buddy H² can execute from a chat reply.
 struct CoachAction: Identifiable, Hashable, Sendable {
+    struct Entry: Hashable, Sendable { var title: String, amount: Double, isIncome: Bool, categoryId: UUID }
+
     enum Kind: Hashable, Sendable {
         case logTransaction(title: String, amount: Double, isIncome: Bool, categoryId: UUID)
         case moveBudget(fromId: UUID, toId: UUID, amount: Double)
@@ -11,6 +13,8 @@ struct CoachAction: Identifiable, Hashable, Sendable {
         case markBillPaid(billId: UUID)
         case boostGoal(goalId: UUID, amount: Double)
         case startOuting(title: String, budget: Double)
+        case logMany([Entry])
+        case openTool(PowerTool)
     }
 
     let id = UUID()
@@ -65,12 +69,55 @@ enum CoachActionEngine {
     @MainActor
     static func respond(to question: String, store: AppDataStore) async -> CoachTurn {
         let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let turn = help(with: trimmed, store: store) ?? logEverything(in: trimmed, store: store) { return turn }
         let plan = await understand(trimmed, store: store)
         if let turn = executePlan(plan, question: trimmed, store: store) {
             return turn
         }
         let reply = await FinanceIntelligenceService.askCoach(question: trimmed, store: store)
         return CoachTurn(question: trimmed, reply: reply, actions: suggestedFollowUps(store: store))
+    }
+
+    // MARK: - Doing it for you
+
+    private static func help(with question: String, store: AppDataStore) -> CoachTurn? {
+        guard let guide = HowTo.answer(to: question) else { return nil }
+        let steps = guide.steps.enumerated().map { "\($0.offset + 1). \(store.l($0.element))" }.joined(separator: "\n")
+        return CoachTurn(
+            question: question,
+            reply: CoachChatReply(answer: steps, suggestedAction: store.l("There's more in Settings, under Tips & How-To.")),
+            actions: guide.tool.map { [CoachAction(title: "\(store.l("Open")) \(store.l($0.title))", icon: $0.icon, kind: .openTool($0))] } ?? []
+        )
+    }
+
+    /// "Gas 40, lunch 12 and got paid 500" becomes three entries to confirm together.
+    static func splitEntries(_ text: String) -> [String] {
+        let lower = text.lowercased()
+        // These are one request with a number in it, not a list of purchases.
+        guard !["what if", "move ", "shift ", "afford", "budget", "split", "plan ", "save "].contains(where: lower.contains) else { return [] }
+        // The comma in $2,000 isn't a break between two purchases.
+        let parts = text.replacingOccurrences(of: #",(?!\d{3}(?!\d))|[;\n]|\s+(?:and|then|also)\s+"#, with: "\u{1}", options: [.regularExpression, .caseInsensitive])
+            .split(separator: "\u{1}").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard parts.count >= 2, parts.allSatisfy({ $0.contains(where: \.isNumber) }) else { return [] }
+        return parts
+    }
+
+    private static func logEverything(in text: String, store: AppDataStore) -> CoachTurn? {
+        let entries = splitEntries(text).compactMap { part -> CoachAction.Entry? in
+            let draft = FinanceIntelligenceService.deterministicParse(part, categories: store.categories)
+            guard draft.amount > 0 else { return nil }
+            let title = draft.isIncome && ["Paid", "Income Deposit"].contains(draft.title) ? store.l("Paycheque") : draft.title
+            guard let category = store.matchingRule(for: title)?.categoryId ?? store.suggestedCategory(forTitle: title)?.id
+                    ?? store.categories.first(where: { $0.name == draft.categoryHint })?.id ?? store.categories.first?.id else { return nil }
+            return CoachAction.Entry(title: title, amount: draft.amount, isIncome: draft.isIncome, categoryId: category)
+        }
+        guard entries.count >= 2 else { return nil }
+        let list = entries.map { "\($0.isIncome ? "+" : "−") \($0.title): \($0.amount.formattedCurrency) (\(store.category(for: $0.categoryId)?.name ?? ""))" }.joined(separator: "\n")
+        return CoachTurn(
+            question: text,
+            reply: CoachChatReply(answer: "\(store.l("Here's what I got:"))\n\(list)", suggestedAction: store.l("Nothing is saved until you tap.")),
+            actions: [CoachAction(title: "\(store.l("Add all")) (\(entries.count))", icon: "checkmark.circle.fill", kind: .logMany(entries))]
+        )
     }
 
     // MARK: - Understanding

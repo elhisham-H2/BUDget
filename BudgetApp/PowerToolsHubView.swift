@@ -3,6 +3,16 @@ import SwiftUI
 /// Every advanced tool in one place. Shown as a strip on the Plan tab and as a full hub from Settings.
 enum PowerTool: String, CaseIterable, Identifiable {
     case vault
+    case places
+    case receipts
+    case work
+    case payday
+    case afford
+    case recap
+    case dates
+    case trials
+    case hajj
+    case faith
     case friends
     case coach
     case subscriptions
@@ -15,6 +25,16 @@ enum PowerTool: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .vault: return "Card & ID Vault"
+        case .receipts: return "Receipts"
+        case .places: return "Places"
+        case .hajj: return "Hajj & Umrah"
+        case .faith: return "Faith"
+        case .work: return "Work & Taxes"
+        case .payday: return "Payday Mode"
+        case .afford: return "Can I Afford It?"
+        case .recap: return "Weekly Recap"
+        case .dates: return "Save for a Date"
+        case .trials: return "Free Trials"
         case .friends: return "Friends & Going Out"
         case .coach: return "Buddy H² Agent"
         case .subscriptions: return "Subscription Radar"
@@ -27,6 +47,16 @@ enum PowerTool: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .vault: return "Scene+, licence, health card, passport"
+        case .places: return "Go back, gas, food & fun"
+        case .receipts: return "Returns, warranties & taxes"
+        case .hajj: return "Plan & save for the journey"
+        case .faith: return "Giving, times & holidays"
+        case .work: return "Pay, trips & tax receipts"
+        case .payday: return "Split your pay in one tap"
+        case .afford: return "Yes, tight or not this month"
+        case .recap: return "Your last seven days"
+        case .dates: return "Tuition, loans & trips"
+        case .trials: return "A warning before you pay"
         case .friends: return "Split bills, night-out budget, e-Transfer"
         case .coach: return "Ask or tell H² to act"
         case .subscriptions: return "Recurring charges & hikes"
@@ -39,6 +69,16 @@ enum PowerTool: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .vault: return "wallet.pass.fill"
+        case .receipts: return "doc.text.image.fill"
+        case .places: return "map.fill"
+        case .hajj: return "moon.stars.fill"
+        case .faith: return "hands.sparkles.fill"
+        case .work: return "briefcase.fill"
+        case .payday: return "banknote.fill"
+        case .afford: return "questionmark.circle.fill"
+        case .recap: return "chart.bar.fill"
+        case .dates: return "calendar"
+        case .trials: return "bell.badge.fill"
         case .friends: return "person.2.wave.2.fill"
         case .coach: return "sparkles"
         case .subscriptions: return "dot.radiowaves.left.and.right"
@@ -51,6 +91,16 @@ enum PowerTool: String, CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .vault: return .green
+        case .receipts: return .brown
+        case .places: return .teal
+        case .hajj: return .green
+        case .faith: return .purple
+        case .work: return .yellow
+        case .payday: return .mint
+        case .afford: return .teal
+        case .recap: return .purple
+        case .dates: return .blue
+        case .trials: return .orange
         case .friends: return .cyan
         case .coach: return Color(red: 0.753, green: 0.518, blue: 0.988)
         case .subscriptions: return .orange
@@ -60,11 +110,20 @@ enum PowerTool: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Faith tools only show once someone turns their section on.
+    var isTurnedOn: Bool {
+        switch self {
+        case .hajj: return Faith.islamic.isOn
+        case .faith: return Faith.anyOn
+        default: return true
+        }
+    }
+
     /// Tools hidden from Kid / Employee restricted views.
     var isRestrictedHidden: Bool {
         switch self {
-        case .vault, .friends, .rules, .report, .security: return true
-        case .coach, .subscriptions: return false
+        case .vault, .places, .receipts, .hajj, .faith, .work, .payday, .dates, .trials, .friends, .rules, .report, .security: return true
+        case .coach, .subscriptions, .afford, .recap: return false
         }
     }
 }
@@ -77,11 +136,21 @@ struct PowerToolDestination: View {
         Group {
             switch tool {
             case .vault: CardVaultView()
+            case .places: PlanGate(feature: .places) { PlacesView() }
+            case .receipts: PlanGate(feature: .receipts) { ReceiptKeeperView() }
+            case .faith: FaithView()
+            case .hajj: HajjPlanView()
+            case .work: PlanGate(feature: .work) { WorkTaxesView() }
+            case .payday: PlanGate(feature: .payday) { PaydayView() }
+            case .afford: PlanGate(feature: .afford) { AffordView() }
+            case .recap: PlanGate(feature: .recap) { WeeklyRecapView() }
+            case .dates: PlanGate(feature: .dates) { SaveForDateView() }
+            case .trials: PlanGate(feature: .trials) { FreeTrialsView() }
             case .friends: FriendsAndOutingsView()
-            case .coach: AICoachView()
-            case .subscriptions: SubscriptionRadarView()
-            case .rules: MerchantRulesView()
-            case .report: MonthlyReportView()
+            case .coach: PlanGate(feature: .coach) { AICoachView() }
+            case .subscriptions: PlanGate(feature: .subscriptions) { SubscriptionRadarView() }
+            case .rules: PlanGate(feature: .rules) { MerchantRulesView() }
+            case .report: PlanGate(feature: .report) { MonthlyReportView() }
             case .security: SecurityCenterView()
             }
         }
@@ -100,7 +169,7 @@ struct PowerToolsStrip: View {
     @State private var activeTool: PowerTool?
 
     private var tools: [PowerTool] {
-        PowerTool.allCases.filter { !(store.isKidRestrictedMode || store.isEmployeeRestrictedMode) || !$0.isRestrictedHidden }
+        PowerTool.allCases.filter { $0.isTurnedOn && (!(store.isKidRestrictedMode || store.isEmployeeRestrictedMode) || !$0.isRestrictedHidden) }
     }
 
     var body: some View {
@@ -192,7 +261,7 @@ struct PowerToolsHubView: View {
                 H2Theme.obsidianBackdrop(accent: store.activeAccent)
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-                        ForEach(PowerTool.allCases) { tool in
+                        ForEach(PowerTool.allCases.filter(\.isTurnedOn)) { tool in
                             Button { activeTool = tool } label: {
                                 PowerToolTile(tool: tool)
                             }

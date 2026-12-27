@@ -12,7 +12,11 @@ struct AICoachView: View {
     /// Actions already executed, with the confirmation message shown in place of the button.
     @State private var completedActions: [UUID: String] = [:]
 
+    @State private var openedTool: PowerTool?
+
     private let quickPrompts = [
+        "Gas 40, lunch 12, got paid 500",
+        "How do I keep a receipt?",
         "Show my subscriptions",
         "Build a 50/30/20 budget",
         "Log $18 Chipotle lunch",
@@ -161,6 +165,7 @@ struct AICoachView: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .sheet(item: $openedTool) { PowerToolDestination(tool: $0) }
             .task {
                 if report == nil {
                     await loadReport()
@@ -221,6 +226,7 @@ struct AICoachView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         } else {
             Button {
+                if case .openTool(let tool) = action.kind { openedTool = tool; return }
                 let message = store.perform(action)
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                     completedActions[action.id] = message

@@ -21,6 +21,9 @@ struct DashboardView: View {
     }
 
     @State private var daysUntilBirthday: Int?
+    @AppStorage(PrayerReminders.qiblaKey) private var showsQibla = false
+    @State private var showingQibla = false
+    @AppStorage(Faith.islamic.key) private var islamic = false
 
     private func updateBirthday() {
         daysUntilBirthday = store.activeProfileId
@@ -64,11 +67,11 @@ struct DashboardView: View {
                         if let daysUntilBirthday, daysUntilBirthday <= 30 {
                             BirthdayCard(days: daysUntilBirthday) { selectedTab = 4 }
                         }
-                        heroBalanceCard
+                        heroBalanceCard.guideTarget(.balance)
                         quickActionsRow
                         NearbyCardBanner()
                             .padding(.horizontal)
-                        PowerToolsStrip()
+                        PowerToolsStrip().guideTarget(.tools)
                         if store.isBusinessWorkspace {
                             businessQuickTile
                         } else if store.workspaceMode == .family || store.totalOwedToYouFromSplits > 0 || !store.familyMembers.isEmpty {
@@ -94,8 +97,9 @@ struct DashboardView: View {
                     .environment(\.locale, store.activeAppLocale)
                     .environment(\.layoutDirection, store.activeLayoutDirection)
             }
+            .sheet(isPresented: $showingQibla) { QiblaFinderView().h2Sheet(store) }
             .sheet(isPresented: $showingAICoach) {
-                AICoachView()
+                PlanGate(feature: .coach) { AICoachView() }
                     .preferredColorScheme(store.preferredColorScheme)
                     .environment(\.locale, store.activeAppLocale)
                     .environment(\.layoutDirection, store.activeLayoutDirection)
@@ -153,6 +157,7 @@ struct DashboardView: View {
                     H2LogoSettingsButton(size: 36, showBadge: true) {
                         showingSettings = true
                     }
+                    .guideTarget(.settings)
                     .contextMenu {
                         Button {
                             showingSettings = true
@@ -246,6 +251,11 @@ struct DashboardView: View {
 
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 8) {
+                    if showsQibla, islamic {
+                        Button { showingQibla = true } label: { KaabaIcon(size: 17).frame(width: 36, height: 36) }
+                            .glassEffect(.regular.interactive(), in: .circle)
+                            .accessibilityLabel(store.l("Qibla finder"))
+                    }
                     Button {
                         withAnimation(.spring(response: 0.3)) {
                             store.isPrivacyMode.toggle()
@@ -398,6 +408,7 @@ struct DashboardView: View {
             }
             .buttonStyle(.glassProminent)
             .tint(store.activeAccent.primary)
+            .guideTarget(.logEntry)
 
             Button {
                 showingAICoach = true
@@ -409,6 +420,7 @@ struct DashboardView: View {
             }
             .buttonStyle(.glass)
             .tint(store.activeAccent.highlight)
+            .guideTarget(.buddy)
         }
         .padding(.horizontal)
     }
