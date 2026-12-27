@@ -12,6 +12,8 @@ struct ContentView: View {
 
     @State private var selectedTab = 0
     @State private var showSplashScreen = true
+    @AppStorage(SimpleHomeView.enabledKey) private var usesSimpleView = false
+    @AppStorage(WelcomeGuide.pendingKey) private var isGuidePending = false
     @State private var showingAddTransactionSheet = false
     @State private var showingVaultFromLink = false
     @State private var vaultLaunchItemId: UUID?
@@ -26,7 +28,11 @@ struct ContentView: View {
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            if store.isSignedIn {
+            if store.isSignedIn, store.showsKidsView {
+                KidsHomeView().environmentObject(store)
+            } else if store.isSignedIn, usesSimpleView {
+                SimpleHomeView().environmentObject(store)
+            } else if store.isSignedIn {
                 mainAuthenticatedTabs
             } else if !showSplashScreen {
                 AuthPortalView()
@@ -34,6 +40,13 @@ struct ContentView: View {
                     .transition(.opacity)
             } else {
                 H2Theme.obsidianBlack.ignoresSafeArea()
+            }
+
+            if isGuidePending, isReadyForQuickAction, selectedTab == 0, !store.showsKidsView, !usesSimpleView {
+                WelcomeGuide(selectedTab: $selectedTab) { withAnimation { isGuidePending = false } }
+                    .environmentObject(store)
+                    .transition(.opacity)
+                    .zIndex(80)
             }
 
             // Biometric Lock Overlay
@@ -53,6 +66,8 @@ struct ContentView: View {
         .environment(\.locale, store.activeAppLocale)
         .environment(\.layoutDirection, store.activeLayoutDirection)
         .onOpenURL { url in
+            // Links can't open the full app from a child's screen.
+            guard !store.showsKidsView else { return }
             if url.host == "tool", let tool = PowerTool(rawValue: url.lastPathComponent) {
                 pendingPowerTool = tool
             } else if url.host == "vault" {
@@ -71,6 +86,7 @@ struct ContentView: View {
         }
         .task {
             NearbyCardService.shared.onOpenVaultItem = { id in
+                guard !store.showsKidsView else { return }
                 vaultLaunchItemId = id
                 showingVaultFromLink = true
             }
@@ -102,7 +118,7 @@ struct ContentView: View {
                 .environment(\.layoutDirection, store.activeLayoutDirection)
         }
         .sheet(isPresented: $store.shouldOpenAICoach) {
-            AICoachView()
+            PlanGate(feature: .coach) { AICoachView() }
                 .environmentObject(store)
                 .preferredColorScheme(store.preferredColorScheme)
                 .environment(\.locale, store.activeAppLocale)
@@ -116,6 +132,15 @@ struct ContentView: View {
                 .environment(\.layoutDirection, store.activeLayoutDirection)
         }
         .modifier(QuickActionPresenter(store: store, selectedTab: $selectedTab, isReady: isReadyForQuickAction))
+        .task { PlanStore.shared.start() }
+        .task(id: "\(store.activeProfileId?.uuidString ?? "")\(scenePhase == .active)") {
+            guard scenePhase == .active else { return }
+            await MoneyTools.refreshTrialAlerts(for: store)
+            await ReceiptAlerts.refresh(for: store)
+            await PrayerReminders.refresh(language: store.appLanguage)
+            await FaithReminders.refresh(language: store.appLanguage)
+            await CalendarSync.refresh(for: store)
+        }
         .onChange(of: store.requestedTabIndex) { _, newTab in
             guard let newTab else { return }
             selectedTab = min(max(newTab, 0), 4)
@@ -197,7 +222,7 @@ struct ContentView: View {
     private var isReadyForQuickAction: Bool {
         let sheetIsOpen = showingAddTransactionSheet || showingVaultFromLink || pendingPowerTool != nil
             || store.pendingIncomingTransaction != nil || store.shouldOpenAICoach || store.shouldOpenSettings
-        return store.isSignedIn && isUnlocked && !showSplashScreen && !sheetIsOpen
+        return store.isSignedIn && !store.showsKidsView && isUnlocked && !showSplashScreen && !sheetIsOpen
     }
 
     @ViewBuilder

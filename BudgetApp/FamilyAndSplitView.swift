@@ -347,6 +347,7 @@ struct AddEditFamilyMemberSheet: View {
     @State private var allowanceString = "300"
     @State private var pinCode = "1234"
     @State private var alsoCreateLoginProfile = true
+    @State private var isUnder13 = true
 
     private let emojis = ["💜", "👑", "👩", "👨", "🧒", "👧", "🎓", "🕹️", "💎"]
 
@@ -371,6 +372,14 @@ struct AddEditFamilyMemberSheet: View {
                                     .onTapGesture { avatarEmoji = em }
                             }
                         }
+                    }
+                }
+
+                if role == .kid {
+                    Section {
+                        Toggle(store.l("Under 13"), isOn: $isUnder13).tint(store.activeAccent.primary)
+                    } footer: {
+                        Text(store.l("They get Kids View: their allowance, what they bought and a savings jar. No AI, maps, links, purchases or location. Only a grown-up can leave it."))
                     }
                 }
 
@@ -401,6 +410,7 @@ struct AddEditFamilyMemberSheet: View {
 
                         var linkedId = memberToEdit?.linkedAccountId
                         if memberToEdit == nil && alsoCreateLoginProfile {
+                            let parent = store.activeProfile
                             let newAcc = store.createFreshAccount(
                                 displayName: cleanName,
                                 username: cleanName.lowercased().replacingOccurrences(of: " ", with: ""),
@@ -415,8 +425,8 @@ struct AddEditFamilyMemberSheet: View {
                             )
                             linkedId = newAcc.id
                             // Return immediately back to owner profile after provisioning kid/spouse vault
-                            if let owner = store.profiles.first(where: { $0.role == .owner }) {
-                                store.quickSignIn(profile: owner)
+                            if let parent {
+                                store.quickSignIn(profile: parent)
                             }
                         }
 
@@ -431,6 +441,7 @@ struct AddEditFamilyMemberSheet: View {
                             linkedAccountId: linkedId,
                             colorHex: role.badgeColorHex
                         )
+                        if role == .kid { KidsHomeView.setUnder13(isUnder13, for: [member.id, linkedId].compactMap { $0 }) }
                         if memberToEdit != nil {
                             store.updateFamilyMember(member)
                         } else {
@@ -448,6 +459,7 @@ struct AddEditFamilyMemberSheet: View {
                     avatarEmoji = m.avatarEmoji
                     allowanceString = String(format: "%.0f", m.monthlyAllowance)
                     pinCode = m.pinCode
+                    isUnder13 = KidsHomeView.isUnder13(m.id)
                 }
             }
         }
