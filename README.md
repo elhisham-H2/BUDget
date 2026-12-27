@@ -62,6 +62,7 @@ Most budget apps show you what you already spent. BUDget answers the question yo
 | 🤖 **Buddy H²** | Type *"Gas 40, lunch 12, got paid 500"* & confirm it all at once. Runs on the iPhone. |
 | 💼 **Work & Taxes** | Pay, trips, kilometres & receipts, plus what you really made per hour after costs. |
 | 🚗 **My Car** | Real fuel use, cost for each km & service reminders by date or distance. |
+| 💪 **Health** | Food photo estimates, meal prep, gym, sleep, cycle & medicine reminders. Private & on the iPhone only. |
 | 📅 **Payday Mode** | Splits your pay into bills, savings & spending until the next one. |
 | 🧾 **Receipts & trials** | Return dates, warranties & free trials, before they cost you. |
 | 🔐 **Card & ID Vault** | Encrypted, opened with Face ID & never synced. |
@@ -180,7 +181,7 @@ npm test
 ## What's next
 
 - [ ] TestFlight for iPhone
-- [ ] Health, places & faith sections on every platform
+- [ ] Hangouts, places & faith sections on every platform
 - [ ] Tools that sync between the iPhone & the other apps
 - [ ] End-to-end encrypted sync
 - [ ] Hash family & team PINs

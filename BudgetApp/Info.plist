@@ -15,6 +15,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>BUDget uses the camera to photograph your membership cards and IDs and to scan their barcodes and QR codes into your encrypted vault.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>If you turn on Sleep &amp; Steps, BUDget shows your sleep, steps and energy from Apple Health. It never saves or shares them.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>With "Always" access, BUDget can remind you to use a saved card (like Scene+ at Cineplex) when you arrive at a linked place, even when the app is closed.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

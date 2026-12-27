@@ -230,6 +230,40 @@ struct AssistantTests {
         #expect(CarMath.fits(105_000, on: day("2026-01-25"), in: log, ignoring: UUID()))
     }
 
+    @Test func healthMath() throws {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = .gmt
+        func at(_ day: Int, _ hour: Int = 12) -> Date { utc.date(from: DateComponents(year: 2027, month: 1, day: day, hour: hour))! }
+        // Checking a dose off & back on keeps the count right.
+        var pill = Medicine(name: "Example", times: [540, 1_260], left: 10, perDose: 1)
+        #expect(pill.daysLeft == 5)
+        HealthMath.toggle(&pill, 540, on: at(3), calendar: utc)
+        #expect(pill.left == 9 && pill.taken == ["2027-01-03 540"])
+        HealthMath.toggle(&pill, 540, on: at(3), calendar: utc)
+        #expect(pill.left == 10 && pill.taken.isEmpty)
+        // Cycles of 28 & 30 days.
+        let starts = [utc.date(from: DateComponents(year: 2026, month: 11, day: 1))!, utc.date(from: DateComponents(year: 2026, month: 11, day: 29))!, utc.date(from: DateComponents(year: 2026, month: 12, day: 29))!]
+        #expect(HealthMath.cycle(starts, calendar: utc) == HealthMath.Cycle(length: 29, spread: 2, next: utc.date(from: DateComponents(year: 2027, month: 1, day: 27))!))
+        #expect(HealthMath.cycle([starts[0]], calendar: utc) == nil)
+        // A phone & a watch logging the same hours count once.
+        let night = BodyReader.sleepByNight([DateInterval(start: at(1, 23), end: at(2, 5)), DateInterval(start: at(2, 1), end: at(2, 7))], calendar: utc)
+        #expect(night == [utc.startOfDay(for: at(2)): 8 * 3_600])
+        let gym = HealthData(workouts: [Workout(date: at(5)), Workout(date: at(9))], gymMonthlyCost: 50)
+        #expect(HealthMath.costPerVisit(gym, now: at(10))?.each == 25)
+        #expect(TypicalFood.matching(["food", "pizza"]).first?.name == "Pizza (2 slices)")
+        #expect(MealPrep(portions: 5, cost: 20).costEach == 4)
+    }
+
+    @Test func healthIsEncryptedAndErased() throws {
+        let account = UUID()
+        var data = HealthData()
+        data.foods = [FoodEntry(name: "Example meal", calories: 500)]
+        try HealthVault.write(data, account)
+        #expect(try HealthVault.read(account) == data)
+        HealthVault.erase(account)
+        #expect(try HealthVault.read(account) == nil)
+    }
+
     @Test func readsTheWeatherForAPlan() throws {
         func step(_ hour: Int, _ temperature: Double, _ rain: Double, _ symbol: String) -> String {
             #"{"time":"2027-06-05T\#(String(format: "%02d", hour)):00:00Z","data":{"instant":{"details":{"air_temperature":\#(temperature),"wind_speed":5}},"next_1_hours":{"summary":{"symbol_code":"\#(symbol)"},"details":{"precipitation_amount":\#(rain)}}}}"#

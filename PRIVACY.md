@@ -18,6 +18,10 @@ If you sign in to BUDget Cloud, your email, name and that budget are stored with
 
 If you turn on iCloud Backup, BUDget saves a copy in the folder you pick. It is encrypted on your device with your backup password first, so Apple and the developer can't read it. If you forget the password, nobody can open it.
 
+## Health
+
+Health is off until you turn on the parts you want. Food, workouts, medicine and cycle dates are encrypted on your device with a key that never leaves it. They open with Face ID and are never synced, backed up, sold or used for ads, and the developer can't see them. Food photos are checked on the device, then forgotten. If you allow it, BUDget reads sleep, steps and energy from Apple Health to show them, and doesn't save them. You can erase it all inside Health.
+
 ## Location, photos & notifications
 
 Used only if you allow them: to tag where you spent, suggest a card nearby and scan receipts. All of it is handled on your device. You can turn them off in Settings.

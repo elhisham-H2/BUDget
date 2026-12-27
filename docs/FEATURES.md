@@ -58,6 +58,7 @@ Ask in plain English and get buttons you can tap to carry out the request:
 - **Do it for me** — tell Buddy H² "Gas 40, lunch 12, got paid 500" & confirm everything at once, or ask "How do I…?".
 - **Work & Taxes** — pay from every job, delivery trips & kilometres, receipts, donations & a yearly summary to share with an accountant.
 - **My Car** — gas by the litre, real fuel use, cost for each km, & service reminders by date or km. Gas & services count in Work & Taxes by themselves.
+- **Health** (iPhone, optional) — calories estimated from a food photo that you can correct, meal prep, gym, sleep from Apple Health, cycle tracking & medicine reminders. Encrypted, opened with Face ID, kept only on the phone & never synced. Estimates only, not medical advice.
 - **Receipts** — photos with return, warranty & tax dates, & reminders before they run out.
 - **Places** — directions back to places you've been, or gas, food, groceries & fun nearby.
 - **Payday Mode, Can I Afford It?, Weekly Recap, Save for a Date & free trial alerts.**
