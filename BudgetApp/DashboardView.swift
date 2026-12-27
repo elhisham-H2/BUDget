@@ -20,7 +20,16 @@ struct DashboardView: View {
         store.upcomingUnpaidBills.filter { $0.netAmount > 0 }
     }
 
+    @State private var daysUntilBirthday: Int?
+
+    private func updateBirthday() {
+        daysUntilBirthday = store.activeProfileId
+            .flatMap { ContactDetails.load(for: $0).birthDate }
+            .flatMap { FriendlyReminders.daysUntilBirthday($0) }
+    }
+
     private var greetingText: String {
+        if daysUntilBirthday == 0 { return "Happy Birthday" }
         let hour = Calendar.current.component(.hour, from: Date())
         if hour < 12 { return "Good Morning" }
         if hour < 17 { return "Good Afternoon" }
@@ -52,6 +61,9 @@ struct DashboardView: View {
                         }
                         #endif
 
+                        if let daysUntilBirthday, daysUntilBirthday <= 30 {
+                            BirthdayCard(days: daysUntilBirthday) { selectedTab = 4 }
+                        }
                         heroBalanceCard
                         quickActionsRow
                         NearbyCardBanner()
@@ -70,6 +82,8 @@ struct DashboardView: View {
                 }
             }
             .navigationTitle(store.l("Home"))
+            .task(id: store.activeProfileId) { updateBirthday() }
+            .onChange(of: showingSettings) { updateBirthday() }
             .h2InlineNavigationTitle()
             #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
@@ -192,16 +206,19 @@ struct DashboardView: View {
                         .buttonStyle(.plain)
                     } else {
                         Menu {
-                            ForEach(WorkspaceMode.allCases) { mode in
-                                Button {
-                                    withAnimation(.spring(response: 0.3)) {
-                                        store.setWorkspaceMode(mode)
+                            // Only the account types this person has.
+                            if store.linkedAccounts.count > 1 {
+                                ForEach(store.linkedAccounts) { account in
+                                    Button {
+                                        withAnimation(.spring(response: 0.3)) {
+                                            store.switchToLinkedAccount(account.id)
+                                        }
+                                    } label: {
+                                        Label(store.l(account.workspaceMode.rawValue), systemImage: account.workspaceMode.iconName)
                                     }
-                                } label: {
-                                    Label(store.l(mode.rawValue), systemImage: mode.iconName)
                                 }
+                                Divider()
                             }
-                            Divider()
                             Button {
                                 showingAccountSwitcher = true
                             } label: {

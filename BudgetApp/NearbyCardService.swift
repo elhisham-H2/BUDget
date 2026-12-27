@@ -191,6 +191,11 @@ final class NearbyCardService: NSObject, ObservableObject, UNUserNotificationCen
         didReceive response: UNNotificationResponse
     ) async {
         let info = response.notification.request.content.userInfo
+        if info["opensBuddy"] as? Bool == true {
+            // Waits for Face ID or the PIN, like the Home Screen shortcuts.
+            await MainActor.run { QuickActionCenter.shared.pending = .coach }
+            return
+        }
         guard let raw = info["vaultItemId"] as? String, let id = UUID(uuidString: raw) else { return }
         await MainActor.run {
             self.onOpenVaultItem?(id)
