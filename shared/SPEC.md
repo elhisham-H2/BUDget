@@ -237,6 +237,14 @@ Every app uses the same five tabs, in this order: **Home, Plan, Activity, Wallet
 
 Places, Receipts, Work & Taxes, My Car, Payday Mode, Can I Afford It?, Weekly Recap, Save for a Date, Free Trials.
 
+## 5B. Look
+
+Every app uses the colours and app icons in `themes.json`, in that order, with the same names. The colour, light or dark mode and icon belong to one device & never sync.
+
+Backgrounds are mixed from the picked colour: light mode mixes `primary` into white (page 7%, raised 14%, cards stay white) and dark mode mixes `deep` into black (page 6%, cards 20%, raised 32%). Buttons are `primary` with white words. Links are `highlight` in dark mode and `deep` in light mode. The main card on Home fades from `deep` to 42% and 11% of `deep`. An accent with `only` always uses that mode and plain grey backgrounds.
+
+Home has the greeting and logo (which opens Settings), the net balance card, **Log Entry**, the tools and then this budget.
+
 ## 6. Sync and conflicts
 
 - Turn on Firestore offline persistence in every app.

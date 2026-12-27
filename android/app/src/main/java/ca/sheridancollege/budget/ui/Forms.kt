@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -68,6 +68,7 @@ import ca.sheridancollege.budget.core.identify
 import ca.sheridancollege.budget.core.occurredAt
 import ca.sheridancollege.budget.core.parseCsv
 import ca.sheridancollege.budget.core.readForm
+import ca.sheridancollege.budget.core.readingFits
 import ca.sheridancollege.budget.core.readRows
 import ca.sheridancollege.budget.store.NewRecord
 import ca.sheridancollege.budget.store.Store
@@ -83,16 +84,16 @@ import kotlin.math.abs
 /** A full screen with a title and a close button. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Sheet(title: String, close: String, onClose: () -> Unit, action: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+fun Sheet(title: String, close: String, onClose: () -> Unit, action: @Composable () -> Unit = {}, mark: String = "✕", content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = onClose)
-    Scaffold(topBar = {
-        TopAppBar({ Text(title) }, navigationIcon = { Quiet("✕", close, onClose) }, actions = { action() }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
+    Scaffold(containerColor = Color.Transparent, topBar = {
+        TopAppBar({ Text(title) }, navigationIcon = { Quiet(mark, close, onClose) }, actions = { action() }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(14.dp), content = content)
     }
 }
 @Composable
-private fun Check(label: String, value: Boolean, onChange: (Boolean) -> Unit) =
+fun Check(label: String, value: Boolean, onChange: (Boolean) -> Unit) =
     Row(Modifier.fillMaxWidth().toggleable(value, role = Role.Checkbox, onValueChange = onChange).heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Checkbox(value, null); Text(label)
     }
@@ -102,12 +103,23 @@ fun RecordForm(b: Budget, editing: Editing) {
     val (kind, record) = editing.kind to editing.record
     val draft = editing.draft
     val close = { b.model.editing = null }
+    val canAdd = record == null && kind in listOf(Kind.FILLS, Kind.PAY, Kind.TAX)
     fun save() {
         val r = readForm(kind, draft, record, b.exponent, b.today, b.balance(record))
+        val all = record?.v.orEmpty() + r.values
         editing.errors.clear()
+        val reading = if (kind == Kind.FILLS) "odometerMetres" else "lastOdometerMetres"
+        if (r.errors.isEmpty() && kind in listOf(Kind.FILLS, Kind.SERVICES)) (all[reading] as Number?)?.toLong()?.let {
+            if (it > 0 && !readingFits(it, (all["localDate"] ?: all["lastDate"]) as String, b.data, record?.id)) { editing.errors[reading] = "badReading"; return }
+        }
         editing.errors.putAll(r.errors)
         if (r.errors.isNotEmpty()) return
-        if (record == null) b.store.create(kind, listOf(NewRecord(UUID.randomUUID().toString(), r.values)))
+        val id = record?.id ?: UUID.randomUUID().toString()
+        fun amount(key: String) = (all[key] as Number).toLong()
+        if (kind == Kind.RECEIPTS) b.saveTaxCost(id, all["taxKind"] as String?, all["localDate"] as String, amount("amountMinor"), all["store"] as String?)
+        if (kind == Kind.FILLS) b.saveTaxCost(id, "gas", all["localDate"] as String, amount("totalMinor"), null)
+        if (canAdd && draft["alsoAdd"] != "false") b.alsoAdd(kind, r.values)
+        if (record == null) b.store.create(kind, listOf(NewRecord(id, r.values)))
         else if (r.values.isNotEmpty()) b.store.update(kind, record.id, r.values)
         close()
     }
@@ -118,17 +130,19 @@ fun RecordForm(b: Budget, editing: Editing) {
                 editing.errors.remove(f.key)
             }
         }
+        if (canAdd) Check(b.t("alsoAdd"), draft["alsoAdd"] != "false") { draft["alsoAdd"] = it.toString() }
         if (record != null) TextButton({ b.remove(kind, record.id); close() }) { Text(b.t("delete"), color = MaterialTheme.colorScheme.error) }
     }
 }
 
 @Composable
-private fun FieldInput(b: Budget, f: Field, value: String, label: String, error: String?, onChange: (String) -> Unit) {
+fun FieldInput(b: Budget, f: Field, value: String, label: String, error: String?, onChange: (String) -> Unit) {
     val wide = Modifier.fillMaxWidth()
     when (f.kind) {
         FieldKind.BOOL -> Check(label, value == "true") { onChange(it.toString()) }
-        FieldKind.SELECT -> Choice(label, value, f.options.map { it to b.t(if (it == "card") "byCard" else it) }, wide, error, onChange)
+        FieldKind.SELECT -> Choice(label, value, f.options.map { it to b.t(if (it == "card") "byCard" else it.ifEmpty { "none" }) }, wide, error, onChange)
         FieldKind.CATEGORY -> Choice(label, value, listOf("" to b.t("uncategorized")) + b.data.live(Kind.CATEGORIES).map { it.id to it.s("name")!! }, wide, error, onChange)
+        FieldKind.JOB -> Choice(label, value, b.data.live(Kind.JOBS).map { it.id to it.s("name")!! }, wide, error, onChange)
         FieldKind.CARD -> Choice(label, value, cardOptions(b), wide, error, onChange)
         FieldKind.COLOR -> Column {
             Muted(label)
@@ -161,7 +175,7 @@ private fun FieldInput(b: Budget, f: Field, value: String, label: String, error:
                 singleLine = f.kind != FieldKind.LONG,
                 keyboardOptions = KeyboardOptions(keyboardType = when (f.kind) {
                     FieldKind.MONEY -> if (f.min < 0) KeyboardType.Text else KeyboardType.Decimal
-                    FieldKind.PERCENT -> KeyboardType.Decimal
+                    FieldKind.PERCENT, FieldKind.HOURS, FieldKind.KM, FieldKind.LITRES -> KeyboardType.Decimal
                     FieldKind.DAY, FieldKind.LAST4 -> KeyboardType.Number
                     else -> KeyboardType.Text
                 }),
@@ -283,6 +297,7 @@ fun Settings(b: Budget, activity: MainActivity) {
         Choice(b.t("cycleStartDay"), "${b.profile.n("cycleStartDay")}", (1..28).map { "$it" to "$it" }, wide) { b.store.updateProfile(mapOf("cycleStartDay" to it.toLong())) }
         Choice(b.t("language"), if (model.arabic) "ar" else "en", listOf("en" to "English", "ar" to "العربية"), wide) { b.store.updateProfile(mapOf("language" to it)) }
         Choice(b.t("appearance"), model.theme, listOf("auto", "light", "dark").map { it to b.t(it) }, wide, onChange = model::changeTheme)
+        LookPicker(model)
         Muted("${b.t("currency")}: ${b.profile.s("currency")}")
         if (activity.lockSupported) {
             Check(b.t("lock"), model.lock) { on -> if (on && !activity.canLock()) error = b.t("lockOff") else { error = ""; model.changeLock(on) } }

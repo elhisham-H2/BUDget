@@ -67,6 +67,9 @@ struct SettingsAndToolsView: View {
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
 
+                    LookSection(accent: $selectedAccent)
+                        .listRowBackground(H2Theme.obsidianSurface)
+
                     // MARK: - Quick Preferences (Appearance, Language & Workspace)
                     Section(store.l("Quick Preferences")) {
                         Picker(store.l("Theme Mode"), selection: $store.appearanceMode) {
@@ -234,12 +237,6 @@ struct SettingsAndToolsView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 4)
-
-                        Picker("Theme Accent", selection: $selectedAccent) {
-                            ForEach(H2ThemeAccent.allCases) { accent in
-                                Text(accent.rawValue).tag(accent)
-                            }
-                        }
 
                         Stepper("Cycle Start Day: \(cycleStartDay)", value: $cycleStartDay, in: 1...28)
 

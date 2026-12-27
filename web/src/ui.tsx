@@ -14,12 +14,15 @@ export function Dialog({ title, t, onClose, children }: { title: string; t: T; o
     </dialog>
   );
 }
-export function Section({ kind, title, children, count }: { kind: Kind; title: string; children: ReactNode; count: number }) {
+export const Line = ({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) => <p className="line"><span>{label}</span><strong className={tone}><bdi>{value}</bdi></strong></p>;
+export const Panel = ({ title, children }: { title: string; children: ReactNode }) => <section className="panel tool"><header><h2>{title}</h2></header>{children}</section>;
+export function Section({ kind, title, children, count, hint, footer }: { kind: Kind; title: string; children: ReactNode; count: number; hint?: string; footer?: ReactNode }) {
   const { t, edit } = useBudget();
   return (
     <section className="panel">
       <header><h2>{title}</h2><button type="button" className="quiet" onClick={() => edit(kind)} aria-label={`${t('add')} ${t(`one_${kind}`)}`}>+ {t('add')}</button></header>
-      {count ? <ul className="rows">{children}</ul> : <p className="muted">{t('empty')}</p>}
+      {count ? <ul className="rows">{children}</ul> : <p className="muted">{hint ?? t('empty')}</p>}
+      {footer}
     </section>
   );
 }

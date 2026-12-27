@@ -1,3 +1,4 @@
+import { ACCENTS, palette } from './theme';
 import { describe, expect, it, test } from 'vitest';
 import { summarize, type CalcData } from '../../shared/calc/calc.mjs';
 import cases from '../../shared/test-cases.json';
@@ -6,6 +7,7 @@ import { allWords } from './i18n';
 import { FIELDS } from './model';
 import type { Bill, Data, Transaction } from './model';
 import { moneyInput, parseMoney } from './money';
+import { fuelUse, monthlySetAside, per100, readingFits, serviceDue } from './car';
 import { afford, billsBefore, perWeek, recap, splitPay, workYear } from './tools';
 
 for (const c of cases.cases) test(`shared case: ${c.name}`, () => expect(summarize(c.data as unknown as CalcData, c.today)).toEqual(c.expected));
@@ -60,6 +62,37 @@ describe('tools', () => {
     expect(workYear(data, '2026', 0).carClaim).toBe(0);
   });
 });
+describe('my car', () => {
+  const m = { deletedAt: null }, fill = (localDate: string, km: number, litres: number, more = {}) => ({ ...m, id: localDate, localDate, odometerMetres: km * 1000, millilitres: litres * 1000, totalMinor: litres * 150, isFull: true, missedOne: false, ...more });
+  const car = (fillUps: unknown[], carServices: unknown[] = []) => ({ fillUps, carServices }) as unknown as Data;
+  it('needs two full tanks for fuel use', () => {
+    const list = [fill('2026-01-01', 10000, 40), fill('2026-01-08', 10200, 15, { isFull: false }), fill('2026-01-15', 10500, 30)];
+    expect(per100(fuelUse(car(list).fillUps)!)).toBe(9);
+    expect(fuelUse(car(list.slice(0, 2)).fillUps)).toBeNull();
+    expect(fuelUse(car([list[0], list[1], { ...list[2], missedOne: true }]).fillUps)).toBeNull();
+  });
+  it('counts services down by date or distance', () => {
+    const oil = { ...m, id: 'oil', name: 'Oil', lastDate: '2026-01-01', lastOdometerMetres: 1e7, everyMonths: 6, everyMetres: 8e6, costMinor: 8000 };
+    const d = car([fill('2026-01-01', 10000, 40), fill('2026-01-31', 13000, 40)], [oil]);
+    expect(serviceDue(d.carServices[0], d, '2026-01-31')).toEqual({ status: 'fine', date: '2026-03-22', metresLeft: 5e6 });
+    expect(serviceDue(d.carServices[0], car([fill('2026-01-31', 17600, 40)], [oil]), '2026-01-31').status).toBe('soon');
+    expect(serviceDue(d.carServices[0], car([fill('2026-01-31', 18100, 40)], [oil]), '2026-01-31').status).toBe('overdue');
+    expect(serviceDue({ ...d.carServices[0], lastDate: '2026-08-31', everyMetres: null }, d, '2026-09-01').date).toBe('2027-02-28');
+    expect(monthlySetAside(car([], [{ ...oil, everyMonths: 12, everyMetres: null, costMinor: 120000 }]))).toBe(10000);
+  });
+  it('catches odometer typos', () => {
+    const d = car([fill('2026-01-01', 10000, 40), fill('2026-01-20', 11000, 40)]);
+    expect([10.5e6, 1.05e6, 105e6].map((x) => readingFits(x, '2026-01-10', d))).toEqual([true, false, false]);
+  });
+});
 test('every form label has English and Arabic text', () => {
   for (const f of Object.values(FIELDS).flat()) for (const k of [f.label, ...(f.options ?? []).filter(Boolean), ...(f.hint ? [f.hint] : [])]) expect(allWords[k]?.every(Boolean), k).toBe(true);
+});
+test('every colour is readable in light & dark', () => {
+  const lum = (c: string) => { const [r, g, b] = c.match(/\d+/g)!.slice(0, 3).map((x) => { const v = Number(x) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+  const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+  for (const a of ACCENTS) for (const dark of a.only ? [a.only === 'dark'] : [true, false]) {
+    const p = palette(a, dark), at = `${a.name} ${dark ? 'dark' : 'light'}`;
+    for (const back of [p.bg, p.panel, p.raised]) for (const front of [p.text, p.muted, p['accent-text']]) expect(ratio(front, back), at).toBeGreaterThan(4.5);
+  }
 });

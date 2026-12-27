@@ -1,11 +1,9 @@
 import { cycleFor, dueDate } from '../../shared/calc/calc.mjs';
+import { addDays, daysBetween } from './dates';
 import { live, type Bill, type Data, type Transaction } from './model';
 import { taxGroup } from './taxKinds';
 
 // The same answers as the iPhone app. Money is in minor units & dates are YYYY-MM-DD.
-export const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 864e5).toISOString().slice(0, 10);
-export const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 864e5);
-
 export type Verdict = 'yes' | 'tight' | 'no';
 /** `categoryLeft` is null when no category was picked. */
 export function afford(price: number, s: { remaining: number; safeToSpendToday: number; cycle: { daysLeft: number } }, categoryLeft: number | null): { verdict: Verdict; safeAfter: number } {

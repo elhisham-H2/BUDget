@@ -4,6 +4,8 @@ import { ImportDialog } from '../ImportDialog';
 import { live, type Bill, type Debt, type Transaction } from '../model';
 import { moneyInput, parseMoney } from '../money';
 import { Bar, Row, Section } from '../ui';
+import { Gold } from './Gold';
+import { ToolTiles, type ToolId } from './Tools';
 
 function TransactionRow({ x }: { x: Transaction }) {
   const { t, data, money, day, edit } = useBudget();
@@ -26,20 +28,23 @@ function BillRow({ b }: { b: Bill }) {
 }
 const Stat = ({ label, value, tone }: { label: string; value: string; tone?: string }) => <div className="stat"><small>{label}</small><strong className={tone}><bdi>{value}</bdi></strong></div>;
 
-export function Home({ go }: { go: (tab: string) => void }) {
-  const { t, money, summary: s, data } = useBudget();
+export function Home({ go, openTool }: { go: (tab: string) => void; openTool: (id: ToolId) => void }) {
+  const { t, money, summary: s, data, edit } = useBudget();
+  const total = (type: string) => live(data.transactions).reduce((n, x) => n + (x.type === type ? x.amountMinor : 0), 0);
+  const income = total('income'), spent = total('expense');
   const unpaid = live(data.bills).filter((b) => b.lastPaidCycle !== s.cycle.start).sort((a, b) => s.billDueDates[a.id].localeCompare(s.billDueDates[b.id]));
   const recent = live(data.transactions).sort(newest).slice(0, 5);
   return <>
     <section className="hero">
-      <p>{t('safeToday')}</p><h1><bdi>{money(s.safeToSpendToday)}</bdi></h1>
-      {s.budget > 0 ? <>
-        <Bar value={s.expense} max={s.budget} label={t('spent')} />
-        <p><bdi>{money(Math.abs(s.remaining))}</bdi> {t(s.remaining < 0 ? 'over' : 'left')} · {s.cycle.daysLeft} {t('daysLeft')}</p>
-      </> : <p>{t('setLimits')}</p>}
+      <div className="hero-top"><div className="grow"><p className="eyebrow">{t('totalNet')}</p><h2 className="amount"><bdi>{money(income - spent)}</bdi></h2></div>
+        <div className="hero-side"><span className={income >= spent ? 'chip' : 'chip low'}>{t(income >= spent ? 'inGreen' : 'deficit')}</span><strong>{t('safeShort')}: <bdi>{money(s.safeToSpendToday)}</bdi></strong></div></div>
+      <div className="hero-pair"><p className="in"><small>{t('income')}</small><strong><bdi>{money(income)}</bdi></strong></p><p className="out"><small>{t('expenses')}</small><strong><bdi>{money(spent)}</bdi></strong></p></div>
     </section>
-    <div className="stats"><Stat label={t('income')} value={money(s.income)} tone="good" /><Stat label={t('spent')} value={money(s.expense)} /><Stat label={t('net')} value={money(s.net)} tone={s.net < 0 ? 'bad' : ''} /><Stat label={t('savingsRate')} value={`${(s.savingsRateBps / 100).toFixed(0)}%`} /></div>
+    <button type="button" className="primary log" onClick={() => edit('transactions')}>{t('logEntry')}</button>
+    <ToolTiles open={openTool} />
     <div className="columns">
+      <section className="panel"><header><h2>{t('thisBudget')}</h2><strong className={s.net < 0 ? 'bad' : 'good'}><bdi>{money(s.net)}</bdi></strong></header>
+        {s.budget > 0 ? <><Bar value={s.expense} max={s.budget} label={t('spent')} /><p className="muted"><bdi>{money(Math.abs(s.remaining))}</bdi> {t(s.remaining < 0 ? 'over' : 'left')} · {s.cycle.daysLeft} {t('daysLeft')}</p></> : <p className="muted">{t('setLimits')}</p>}</section>
       <section className="panel"><header><h2>{t('comingUp')}</h2><strong><bdi>{money(s.unpaidBills)}</bdi></strong></header>
         {unpaid.length ? <ul className="rows">{unpaid.slice(0, 5).map((b) => <BillRow key={b.id} b={b} />)}</ul> : <p className="muted">{t('allPaid')}</p>}</section>
       <section className="panel"><header><h2>{t('recent')}</h2><button type="button" className="quiet" onClick={() => go('activity')}>{t('seeAll')}</button></header>
@@ -104,6 +109,7 @@ export function Wealth() {
         {goals.map((g) => <Row key={g.id} onOpen={() => edit('savingsGoals', g)} title={g.name} color={g.color} sub={g.deadline && day(g.deadline)} end={money(g.currentMinor)} endSub={<>{t('of')} <bdi>{money(g.targetMinor)}</bdi></>}>
           <div className="bar" role="progressbar" aria-label={g.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={g.targetMinor ? Math.min(100, Math.round(g.currentMinor / g.targetMinor * 100)) : 0}><span style={{ width: `${g.targetMinor ? Math.min(100, g.currentMinor / g.targetMinor * 100) : 0}%`, background: `#${g.color}` }} /></div></Row>)}
       </Section>
+      <Gold />
       <section className="panel"><form className="field" onSubmit={(e) => { e.preventDefault(); if (parsed !== null && parsed >= 0) store.updateProfile({ manualAssetsMinor: parsed }); }}>
         <label htmlFor="assets"><h2>{t('manualAssets')}</h2></label><small id="assets-note">{t('manualAssetsHint')}</small>
         <div className="filters"><input id="assets" aria-describedby="assets-note" inputMode="decimal" dir="ltr" value={assets} onChange={(e) => setAssets(e.target.value)} aria-invalid={parsed === null || parsed < 0} /><button type="submit" disabled={parsed === null || parsed < 0 || parsed === profile.manualAssetsMinor}>{t('save')}</button></div>

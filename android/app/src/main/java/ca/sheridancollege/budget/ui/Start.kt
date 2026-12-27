@@ -1,6 +1,5 @@
 package ca.sheridancollege.budget.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -16,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -34,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
@@ -45,7 +42,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import ca.sheridancollege.budget.AppModel
 import ca.sheridancollege.budget.Notice
-import ca.sheridancollege.budget.R
 import ca.sheridancollege.budget.core.CURRENCIES
 import ca.sheridancollege.budget.core.Kind
 import ca.sheridancollege.budget.store.Cloud
@@ -82,7 +78,7 @@ fun Welcome(model: AppModel) = StartPage(model, { model.changeLanguage(!model.ar
             try { work(); message = done } catch (e: CancellationException) { throw e } catch (e: Exception) { message = t(errorKey(e)) } finally { busy = false }
         }
     }
-    Image(painterResource(R.drawable.ic_logo), null, Modifier.size(84.dp))
+    Logo(model.icon, 84)
     Text("BUDget", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
     Text(t("tagline"), textAlign = TextAlign.Center)
     if (!Cloud.available) Muted(t("cloudOff")) else {

@@ -25,19 +25,21 @@ export interface PayEntry extends Meta { jobId: string; localDate: string; minut
 export interface TaxCost extends Meta { kind: string; localDate: string; amountMinor: number; workBps: number; paidBackMinor: number; isOfficial: boolean; notes: string | null }
 export interface FreeTrial extends Meta { name: string; endsOn: string; priceMinor: number }
 export interface Receipt extends Meta { store: string; item: string | null; localDate: string; amountMinor: number; returnBy: string | null; warrantyUntil: string | null; taxKind: string | null }
+export interface FillUp extends Meta { localDate: string; millilitres: number; totalMinor: number; odometerMetres: number; isFull: boolean; missedOne: boolean }
+export interface CarService extends Meta { name: string; lastDate: string; lastOdometerMetres: number | null; everyMonths: number | null; everyMetres: number | null; costMinor: number }
 export interface Records {
   categories: Category; transactions: Transaction; bills: Bill; incomeSources: IncomeSource; debts: Debt; savingsGoals: SavingsGoal; cards: Card;
-  jobs: Job; payEntries: PayEntry; taxCosts: TaxCost; freeTrials: FreeTrial; receipts: Receipt;
+  jobs: Job; payEntries: PayEntry; taxCosts: TaxCost; freeTrials: FreeTrial; receipts: Receipt; fillUps: FillUp; carServices: CarService;
 }
 export type Kind = keyof Records;
 export type Data = { [K in Kind]: Records[K][] };
 export type Values = Record<string, unknown>;
-export const KINDS: Kind[] = ['categories', 'transactions', 'bills', 'incomeSources', 'debts', 'savingsGoals', 'cards', 'jobs', 'payEntries', 'taxCosts', 'freeTrials', 'receipts'];
+export const KINDS: Kind[] = ['categories', 'transactions', 'bills', 'incomeSources', 'debts', 'savingsGoals', 'cards', 'jobs', 'payEntries', 'taxCosts', 'freeTrials', 'receipts', 'fillUps', 'carServices'];
 export const TIMESTAMPS = ['createdAt', 'updatedAt', 'deletedAt', 'occurredAt', 'anchorAt'];
 export const emptyData = (): Data => Object.fromEntries(KINDS.map((k) => [k, []])) as unknown as Data;
 export const CURRENCIES: Record<string, number> = { CAD: 2, USD: 2, OMR: 3, EUR: 2, GBP: 2, AED: 2, SAR: 2, KWD: 3, BHD: 3, JPY: 0 };
 
-export type FieldKind = 'text' | 'long' | 'money' | 'percent' | 'day' | 'date' | 'select' | 'bool' | 'category' | 'card' | 'color' | 'last4' | 'hours' | 'km' | 'job';
+export type FieldKind = 'text' | 'long' | 'money' | 'percent' | 'day' | 'date' | 'select' | 'bool' | 'category' | 'card' | 'color' | 'last4' | 'hours' | 'km' | 'litres' | 'job';
 export interface Field {
   key: string; kind: FieldKind; label: string; initial: unknown; required?: boolean; min?: number; max?: number;
   options?: string[]; show?: (v: Values) => boolean; hint?: string;
@@ -121,6 +123,19 @@ export const FIELDS: Record<Kind, Field[]> = {
     { key: 'item', kind: 'text', label: 'item', initial: null, max: 200 }, amount, date,
     { key: 'returnBy', kind: 'date', label: 'returnBy', initial: null }, { key: 'warrantyUntil', kind: 'date', label: 'warrantyUntil', initial: null },
     { key: 'taxKind', kind: 'select', label: 'countForTaxes', initial: null, options: ['', ...TAX_KINDS] },
+  ],
+  fillUps: [
+    { key: 'totalMinor', kind: 'money', label: 'totalPaid', initial: null, required: true, min: 1 },
+    { key: 'millilitres', kind: 'litres', label: 'litres', initial: null, required: true, min: 1, max: 1_000_000 },
+    { key: 'odometerMetres', kind: 'km', label: 'dashboardKm', initial: null, required: true, min: 1, max: 5e9 }, date,
+    { key: 'isFull', kind: 'bool', label: 'isFull', initial: true }, { key: 'missedOne', kind: 'bool', label: 'missedOne', initial: false },
+  ],
+  carServices: [
+    name, { key: 'everyMonths', kind: 'day', label: 'everyMonths', initial: null, min: 1, max: 120 },
+    { key: 'everyMetres', kind: 'km', label: 'everyKm', initial: null, min: 1, max: 1e9 },
+    { key: 'costMinor', kind: 'money', label: 'aboutCost', initial: 0, required: true, min: 0 },
+    { key: 'lastDate', kind: 'date', label: 'lastDone', initial: '', required: true },
+    { key: 'lastOdometerMetres', kind: 'km', label: 'kmThen', initial: null, min: 1, max: 5e9, hint: 'kmThenHint' },
   ],
 };
 /** Fields the form doesn't show but the spec requires. */

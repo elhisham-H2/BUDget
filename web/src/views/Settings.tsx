@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useBudget } from '../context';
-import { errorKey } from '../i18n';
+import { errorKey, type Lang } from '../i18n';
+import { Look, type LookState } from '../Look';
+import { accentOf, type Theme } from '../theme';
 import { Dialog } from '../ui';
 
-export type Theme = 'auto' | 'light' | 'dark';
-export function Settings({ theme, setTheme, onLeave, onClose }: { theme: Theme; setTheme: (t: Theme) => void; onLeave: () => void; onClose: () => void }) {
+export function Settings({ look, lang, theme, setTheme, onLeave, onClose }: { look: LookState; lang: Lang; theme: Theme; setTheme: (t: Theme) => void; onLeave: () => void; onClose: () => void }) {
   const { t, store, profile } = useBudget();
   const [name, setName] = useState(profile.displayName), [deleting, setDeleting] = useState(false), [password, setPassword] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const device = store.mode === 'device';
@@ -14,8 +15,9 @@ export function Settings({ theme, setTheme, onLeave, onClose }: { theme: Theme; 
       <div className="field wide"><label htmlFor="set-name">{t('yourName')}</label><input id="set-name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} onBlur={() => { const n = name.trim(); if (n && n !== profile.displayName) store.updateProfile({ displayName: n }); else if (!n) setName(profile.displayName); }} /></div>
       <div className="field"><label htmlFor="set-day">{t('cycleStartDay')}</label><select id="set-day" value={profile.cycleStartDay} onChange={(e) => store.updateProfile({ cycleStartDay: Number(e.target.value) })}>{Array.from({ length: 28 }, (_, i) => <option key={i}>{i + 1}</option>)}</select></div>
       <div className="field"><label htmlFor="set-lang">{t('language')}</label><select id="set-lang" value={profile.language} onChange={(e) => store.updateProfile({ language: e.target.value })}><option value="en">English</option><option value="ar">العربية</option></select></div>
-      <div className="field"><label htmlFor="set-theme">{t('appearance')}</label><select id="set-theme" value={theme} onChange={(e) => setTheme(e.target.value as Theme)}>{['auto', 'light', 'dark'].map((x) => <option key={x} value={x}>{t(x)}</option>)}</select></div>
+      <div className="field"><label htmlFor="set-theme">{t('appearance')}</label><select id="set-theme" disabled={!!accentOf(look.accent).only} value={accentOf(look.accent).only ?? theme} onChange={(e) => setTheme(e.target.value as Theme)}>{['auto', 'light', 'dark'].map((x) => <option key={x} value={x}>{t(x)}</option>)}</select></div>
       <div className="field"><span>{t('currency')}</span><strong>{profile.currency}</strong></div>
+      <Look t={t} lang={lang} {...look} />
       <div className="wide"><button type="button" disabled={busy} onClick={() => { if (!store.hasPendingWrites() || window.confirm(t('signOutPending'))) void run(store.leave); }}>{t(device ? 'switchMode' : 'signOut')}</button></div>
       <div className="wide danger-zone">
         {!deleting ? <button type="button" className="danger" onClick={() => setDeleting(true)}>{t(device ? 'deleteDevice' : 'deleteAccount')}</button>

@@ -371,11 +371,7 @@ struct DashboardView: View {
         .background(
             ZStack {
                 LinearGradient(
-                    colors: [
-                        store.activeAccent.deepTint,
-                        Color(red: 0.10, green: 0.04, blue: 0.20),
-                        Color(red: 0.02, green: 0.01, blue: 0.06)
-                    ],
+                    colors: store.activeAccent.cardColors,
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )

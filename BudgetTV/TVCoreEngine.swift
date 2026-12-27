@@ -7,38 +7,76 @@ import Network
 
 // MARK: - Obsidian Black & Royal Purple Theme
 
+/// The same colours as shared/themes.json. Change that file first.
 enum H2ThemeAccent: String, CaseIterable, Identifiable, Codable, Sendable {
     case royalPurple = "Royal Purple"
     case amethystNeon = "Amethyst Glow"
     case midnightViolet = "Midnight Violet"
     case emeraldObsidian = "Obsidian Emerald"
+    case teal = "Deep Teal"
+    case ocean = "Ocean Blue"
+    case rose = "Rose Pink"
+    case ruby = "Ruby Red"
+    case sunset = "Sunset Orange"
+    case gold = "Gold"
+    case plainBlack = "Plain Black"
+    case plainWhite = "Plain White"
 
     var id: String { rawValue }
 
+    /// A colour from a newer version of the app falls back to purple, so the account still opens.
+    init(from decoder: Decoder) throws {
+        self = H2ThemeAccent(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .royalPurple
+    }
+
     var primary: Color {
         switch self {
-        case .royalPurple: return Color(red: 0.486, green: 0.227, blue: 0.929)
-        case .amethystNeon: return Color(red: 0.659, green: 0.333, blue: 0.969)
-        case .midnightViolet: return Color(red: 0.388, green: 0.400, blue: 0.945)
-        case .emeraldObsidian: return Color(red: 0.063, green: 0.725, blue: 0.506)
+        case .royalPurple: return Color(red: 0.486, green: 0.227, blue: 0.929) // #7C3AED
+        case .amethystNeon: return Color(red: 0.659, green: 0.333, blue: 0.969) // #A855F7
+        case .midnightViolet: return Color(red: 0.388, green: 0.400, blue: 0.945) // #6366F1
+        case .emeraldObsidian: return Color(red: 0.043, green: 0.561, blue: 0.400) // #0B8F66
+        case .teal: return Color(red: 0.059, green: 0.522, blue: 0.482) // #0F857B
+        case .ocean: return Color(red: 0.043, green: 0.455, blue: 0.769) // #0B74C4
+        case .rose: return Color(red: 0.859, green: 0.153, blue: 0.467) // #DB2777
+        case .ruby: return Color(red: 0.831, green: 0.169, blue: 0.169) // #D42B2B
+        case .sunset: return Color(red: 0.761, green: 0.314, blue: 0.047) // #C2500C
+        case .gold: return Color(red: 0.604, green: 0.420, blue: 0.031) // #9A6B08
+        case .plainBlack: return Color(red: 0.322, green: 0.322, blue: 0.357) // #52525B
+        case .plainWhite: return Color(red: 0.153, green: 0.153, blue: 0.165) // #27272A
         }
     }
 
     var highlight: Color {
         switch self {
-        case .royalPurple: return Color(red: 0.753, green: 0.518, blue: 0.988)
-        case .amethystNeon: return Color(red: 0.910, green: 0.475, blue: 0.976)
-        case .midnightViolet: return Color(red: 0.506, green: 0.549, blue: 0.973)
-        case .emeraldObsidian: return Color(red: 0.204, green: 0.827, blue: 0.600)
+        case .royalPurple: return Color(red: 0.753, green: 0.518, blue: 0.988) // #C084FC
+        case .amethystNeon: return Color(red: 0.910, green: 0.475, blue: 0.976) // #E879F9
+        case .midnightViolet: return Color(red: 0.506, green: 0.549, blue: 0.973) // #818CF8
+        case .emeraldObsidian: return Color(red: 0.204, green: 0.827, blue: 0.600) // #34D399
+        case .teal: return Color(red: 0.176, green: 0.831, blue: 0.749) // #2DD4BF
+        case .ocean: return Color(red: 0.220, green: 0.741, blue: 0.973) // #38BDF8
+        case .rose: return Color(red: 0.957, green: 0.447, blue: 0.714) // #F472B6
+        case .ruby: return Color(red: 0.973, green: 0.443, blue: 0.443) // #F87171
+        case .sunset: return Color(red: 0.984, green: 0.573, blue: 0.235) // #FB923C
+        case .gold: return Color(red: 0.980, green: 0.800, blue: 0.082) // #FACC15
+        case .plainBlack: return Color(red: 0.894, green: 0.894, blue: 0.906) // #E4E4E7
+        case .plainWhite: return Color(red: 0.831, green: 0.831, blue: 0.847) // #D4D4D8
         }
     }
 
     var deepTint: Color {
         switch self {
-        case .royalPurple: return Color(red: 0.231, green: 0.075, blue: 0.490)
-        case .amethystNeon: return Color(red: 0.345, green: 0.098, blue: 0.545)
-        case .midnightViolet: return Color(red: 0.169, green: 0.161, blue: 0.478)
-        case .emeraldObsidian: return Color(red: 0.024, green: 0.306, blue: 0.231)
+        case .royalPurple: return Color(red: 0.231, green: 0.075, blue: 0.490) // #3B137D
+        case .amethystNeon: return Color(red: 0.345, green: 0.098, blue: 0.545) // #58198B
+        case .midnightViolet: return Color(red: 0.169, green: 0.161, blue: 0.478) // #2B297A
+        case .emeraldObsidian: return Color(red: 0.024, green: 0.306, blue: 0.231) // #064E3B
+        case .teal: return Color(red: 0.075, green: 0.306, blue: 0.290) // #134E4A
+        case .ocean: return Color(red: 0.047, green: 0.247, blue: 0.400) // #0C3F66
+        case .rose: return Color(red: 0.435, green: 0.071, blue: 0.224) // #6F1239
+        case .ruby: return Color(red: 0.420, green: 0.090, blue: 0.090) // #6B1717
+        case .sunset: return Color(red: 0.420, green: 0.165, blue: 0.043) // #6B2A0B
+        case .gold: return Color(red: 0.329, green: 0.227, blue: 0.024) // #543A06
+        case .plainBlack: return Color(red: 0.153, green: 0.153, blue: 0.165) // #27272A
+        case .plainWhite: return Color(red: 0.094, green: 0.094, blue: 0.106) // #18181B
         }
     }
 }

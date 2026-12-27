@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { logo } from '../theme';
 import { errorKey, type Lang, type T } from '../i18n';
 import { CURRENCIES } from '../model';
 import { cloudAvailable, resetPassword, signIn, signUp } from '../store/firebase';
@@ -8,7 +9,7 @@ export function LanguageButton({ lang, setLang }: { lang: Lang; setLang: (l: Lan
   return <button type="button" className="quiet" lang={lang === 'en' ? 'ar' : 'en'} onClick={() => setLang(lang === 'en' ? 'ar' : 'en')}>{lang === 'en' ? 'العربية' : 'English'}</button>;
 }
 
-export function Welcome({ t, lang, setLang, onDevice }: { t: T; lang: Lang; setLang: (l: Lang) => void; onDevice: () => void }) {
+export function Welcome({ icon, t, lang, setLang, onDevice }: { icon: string; t: T; lang: Lang; setLang: (l: Lang) => void; onDevice: () => void }) {
   const [creating, setCreating] = useState(false), [email, setEmail] = useState(''), [password, setPassword] = useState('');
   const [message, setMessage] = useState(''), [busy, setBusy] = useState(false);
   async function run(work: () => Promise<unknown>, done = '') {
@@ -22,7 +23,7 @@ export function Welcome({ t, lang, setLang, onDevice }: { t: T; lang: Lang; setL
   }
   return <main className="start">
     <LanguageButton lang={lang} setLang={setLang} />
-    <img src="/icon.svg" alt="" width="84" height="84" /><h1>BUDget</h1><p>{t('tagline')}</p>
+    <img src={logo(icon)} alt="" width="84" height="84" /><h1>BUDget</h1><p>{t('tagline')}</p>
     {cloudAvailable ? <form className="panel" onSubmit={submit}>
       <div className="field"><label htmlFor="email">{t('email')}</label><input id="email" type="email" dir="ltr" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
       <div className="field"><label htmlFor="password">{t('password')}</label><input id="password" type="password" dir="ltr" autoComplete={creating ? 'new-password' : 'current-password'} required value={password} onChange={(e) => setPassword(e.target.value)} />{creating && <small>{t('weak')}</small>}</div>

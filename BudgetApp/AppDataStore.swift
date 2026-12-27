@@ -25,7 +25,9 @@ final class AppDataStore: ObservableObject {
     var canDeleteActiveProfile: Bool { activeProfile != nil }
 
     var activeAccent: H2ThemeAccent {
-        activeProfile?.themeAccent ?? .royalPurple
+        let accent = activeProfile?.themeAccent ?? .royalPurple
+        H2Theme.accent = accent
+        return accent
     }
 
     var activeLocaleIdentifier: String {
@@ -57,7 +59,7 @@ final class AppDataStore: ObservableObject {
     }
 
     var preferredColorScheme: ColorScheme? {
-        appearanceMode.colorScheme
+        activeAccent.colorScheme ?? appearanceMode.colorScheme
     }
 
     var activeAppLocale: Locale {

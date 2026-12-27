@@ -1,13 +1,16 @@
 package ca.sheridancollege.budget
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import ca.sheridancollege.budget.core.ICON_CHOICES
 import ca.sheridancollege.budget.core.Kind
 import ca.sheridancollege.budget.core.Rec
 import ca.sheridancollege.budget.core.word
@@ -47,6 +50,8 @@ class AppModel(private val app: Application) {
 
     var arabic by mutableStateOf(prefs.getString("lang", Locale.getDefault().language) == "ar"); private set
     var theme by mutableStateOf(prefs.getString("theme", "auto")!!); private set
+    var accent by mutableStateOf(prefs.getString("accent", "royalPurple")!!); private set
+    var icon by mutableStateOf(prefs.getString("icon", "classic")!!); private set
     var lock by mutableStateOf(prefs.getBoolean("lock", false)); private set
     var locked by mutableStateOf(lock)
     var unlocking = false
@@ -68,6 +73,16 @@ class AppModel(private val app: Application) {
     fun t(key: String) = word(key, arabic)
     fun changeLanguage(value: Boolean) { arabic = value; prefs.edit().putString("lang", if (value) "ar" else "en").apply() }
     fun changeTheme(value: String) { theme = value; prefs.edit().putString("theme", value).apply() }
+    fun changeAccent(value: String) { accent = value; prefs.edit().putString("accent", value).apply() }
+    /** Each icon is its own launcher entry in the manifest, & only one is on at a time. */
+    fun changeIcon(value: String) {
+        fun set(id: String, on: Boolean) = app.packageManager.setComponentEnabledSetting(
+            ComponentName(app, "ca.sheridancollege.budget.Icon_$id"), if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP,
+        )
+        set(value, true)
+        ICON_CHOICES.forEach { if (it.id != value) set(it.id, false) }
+        icon = value; prefs.edit().putString("icon", value).apply()
+    }
     fun changeLock(value: Boolean) { lock = value; prefs.edit().putBoolean("lock", value).apply() }
 
     fun stopped() {

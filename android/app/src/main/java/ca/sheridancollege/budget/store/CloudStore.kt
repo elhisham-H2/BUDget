@@ -55,9 +55,6 @@ object Cloud {
     }
 }
 
-/** Records this app doesn't show yet. Deleting an account must still erase them. */
-private val WEB_ONLY = listOf("jobs", "payEntries", "taxCosts", "freeTrials", "receipts")
-
 class CloudStore(private val user: FirebaseUser) : Store {
     private val db = Cloud.firestore()
     private val root = db.collection("users").document(user.uid)
@@ -120,8 +117,8 @@ class CloudStore(private val user: FirebaseUser) : Store {
 
     override suspend fun deleteEverything(password: String) {
         user.reauthenticate(EmailAuthProvider.getCredential(user.email!!, password)).await()
-        for (name in Kind.entries.map { it.key } + WEB_ONLY) {
-            for (part in root.collection(name).get(Source.SERVER).await().documents.chunked(400)) {
+        for (kind in Kind.entries) {
+            for (part in root.collection(kind.key).get(Source.SERVER).await().documents.chunked(400)) {
                 val batch = db.batch()
                 part.forEach { batch.delete(it.reference) }
                 batch.commit().await()

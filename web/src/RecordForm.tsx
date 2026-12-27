@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useBudget } from './context';
+import { readingFits } from './car';
 import { FIELDS, HIDDEN, live, type Field, type Kind, type Records, type Values } from './model';
 import { moneyInput, parseMoney } from './money';
 import { Dialog } from './ui';
@@ -8,7 +9,7 @@ const COLORS = ['7C3AED', 'DB2777', 'DC2626', 'EA580C', 'CA8A04', '16A34A', '0D9
 /** The local time a transaction happened: now for today, otherwise noon that day. */
 export const occurredAt = (date: string, today: string) => (date === today ? new Date() : new Date(`${date}T12:00:00`)).toISOString();
 
-export function RecordForm<K extends Kind>({ kind, record, onClose }: { kind: K; record?: Records[K]; onClose: () => void }) {
+export function RecordForm<K extends Kind>({ kind, record, preset, onClose }: { kind: K; record?: Records[K]; preset?: Values; onClose: () => void }) {
   const { t, data, profile, store, summary, today, remove } = useBudget();
   const exp = profile.currencyExponent;
   const fields = FIELDS[kind];
@@ -16,17 +17,19 @@ export function RecordForm<K extends Kind>({ kind, record, onClose }: { kind: K;
   const balance = kind === 'cards' && record ? summary.cardBalances[record.id] ?? 0 : null;
 
   const [draft, setDraft] = useState<Values>(() => Object.fromEntries(fields.map((f) => {
-    let v = old ? old[f.key] : f.initial;
+    let v = old ? old[f.key] : preset?.[f.key] ?? f.initial;
     if (f.key === 'anchorBalanceMinor' && balance !== null) v = balance;
-    if (f.key === 'localDate' && !old) v = today;
+    if ((f.key === 'localDate' || f.key === 'lastDate') && !old) v = today;
     if (f.kind === 'money') return [f.key, v === null || (!old && v === 0) ? '' : moneyInput(v as number, exp)];
     if (f.kind === 'percent') return [f.key, !v ? '' : String((v as number) / 100)];
     if (f.kind === 'hours') return [f.key, v ? String(+((v as number) / 60).toFixed(2)) : ''];
-    if (f.kind === 'km') return [f.key, v ? String((v as number) / 1000) : ''];
+    if (f.kind === 'km' || f.kind === 'litres') return [f.key, v ? String((v as number) / 1000) : ''];
     if (f.kind === 'job') return [f.key, v || live(data.jobs)[0]?.id || ''];
     if (f.kind === 'bool') return [f.key, v];
     return [f.key, v === null ? '' : String(v)];
   })));
+  const [adds, setAdds] = useState(true);
+  const canAdd = !record && ['fillUps', 'payEntries', 'taxCosts'].includes(kind);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = (key: string, v: unknown) => { setDraft((d) => ({ ...d, [key]: v })); setErrors(({ [key]: _, ...rest }) => rest); };
   const shown = fields.filter((f) => !f.show || f.show(draft));
@@ -41,11 +44,12 @@ export function RecordForm<K extends Kind>({ kind, record, onClose }: { kind: K;
       if (n === null) return { error: 'badMoney' };
       return n < (f.min ?? 0) || n > (f.max ?? 9e12) ? { error: 'badRange' } : { value: n };
     }
-    if (f.kind === 'hours' || f.kind === 'km') {
-      const n = s ? parseMoney(s, f.kind === 'km' ? 3 : 2) : 0;
+    if (['hours', 'km', 'litres'].includes(f.kind)) {
+      if (!s && f.initial === null) return f.required ? { error: 'needText' } : { value: null };
+      const n = s ? parseMoney(s, f.kind === 'hours' ? 2 : 3) : 0;
       if (n === null) return { error: 'badNumber' };
-      const value = f.kind === 'km' ? n : Math.round(n * 0.6);
-      return value < 0 || value > f.max! ? { error: 'badRange' } : { value };
+      const value = f.kind === 'hours' ? Math.round(n * 0.6) : n;
+      return value < (f.min ?? 0) || value > f.max! ? { error: 'badRange' } : { value };
     }
     if (!s) return f.required ? { error: 'needText' } : { value: null };
     if (f.kind === 'day') { const n = Number(s); return Number.isInteger(n) && n >= f.min! && n <= f.max! ? { value: n } : { error: 'badRange' }; }
@@ -64,6 +68,9 @@ export function RecordForm<K extends Kind>({ kind, record, onClose }: { kind: K;
     if (kind === 'bills' && (values.reimbursementMinor as number) > (values.amountMinor as number)) bad.reimbursementMinor = 'badReimburse';
     if (values.type === 'transfer' && values.cardId === values.toCardId) bad.toCardId = 'badTransfer';
     if (kind === 'payEntries' && (values.takenOffMinor as number) > (values.earnedMinor as number)) bad.takenOffMinor = 'badTakenOff';
+    const reading = (values.odometerMetres ?? values.lastOdometerMetres) as number | null | undefined;
+    if (reading && !readingFits(reading, (values.localDate ?? values.lastDate) as string, data, record?.id)) bad[kind === 'fillUps' ? 'odometerMetres' : 'lastOdometerMetres'] = 'badReading';
+    if (kind === 'carServices' && !values.everyMonths && !(values.everyMetres && values.lastOdometerMetres)) bad[values.everyMetres ? 'lastOdometerMetres' : 'everyMonths'] = values.everyMetres ? 'needText' : 'needEvery';
     if (kind === 'taxCosts' && (values.paidBackMinor as number) > (values.amountMinor as number)) bad.paidBackMinor = 'badPaidBack';
     if (Object.keys(bad).length) {
       setErrors(bad);
@@ -77,6 +84,8 @@ export function RecordForm<K extends Kind>({ kind, record, onClose }: { kind: K;
     }
     const id = record?.id ?? crypto.randomUUID();
     if (kind === 'receipts') saveTaxCost(id, values);
+    if (kind === 'fillUps') saveTaxCost(id, { taxKind: 'gas', localDate: values.localDate, amountMinor: values.totalMinor, store: null });
+    if (canAdd && adds) addToBudget(values);
     if (record) {
       const changes = Object.fromEntries(Object.entries(values).filter(([k, v]) => v !== old![k] || k === 'anchorBalanceMinor'));
       if (Object.keys(changes).length) store.update(kind, record.id, changes);
@@ -94,6 +103,16 @@ export function RecordForm<K extends Kind>({ kind, record, onClose }: { kind: K;
     store.update('taxCosts', id, { ...same, paidBackMinor: Math.min(cost.paidBackMinor, r.amountMinor as number) });
   }
 
+  function addToBudget(v: Values) {
+    const income = kind === 'payEntries';
+    const amountMinor = (income ? (v.earnedMinor as number) - (v.takenOffMinor as number) : v.totalMinor ?? v.amountMinor) as number;
+    if (amountMinor <= 0) return;
+    const title = income ? data.jobs.find((j) => j.id === v.jobId)?.name ?? t('pay') : t(kind === 'fillUps' ? 'gas' : v.kind as string);
+    store.create('transactions', [{ id: crypto.randomUUID(), values: {
+      title, amountMinor, type: income ? 'income' : 'expense', localDate: v.localDate, occurredAt: occurredAt(v.localDate as string, today),
+      categoryId: null, cardId: null, toCardId: null, paymentMethod: 'debit', source: 'manual', importRef: null, notes: null } }]);
+  }
+
   const control = (f: Field) => {
     const common = { id: f.key, name: f.key, 'aria-invalid': !!errors[f.key], 'aria-describedby': errors[f.key] || f.hint ? `${f.key}-note` : undefined };
     const value = String(draft[f.key] ?? '');
@@ -107,7 +126,7 @@ export function RecordForm<K extends Kind>({ kind, record, onClose }: { kind: K;
       case 'date': return <input {...common} type="date" value={value} onChange={change} />;
       case 'text': return <input {...common} maxLength={f.max} value={value} onChange={change} autoComplete="off" />;
       case 'last4': return <input {...common} inputMode="numeric" maxLength={4} value={value} onChange={change} autoComplete="off" />;
-      default: return <input {...common} inputMode={f.min! < 0 ? 'text' : 'decimal'} dir="ltr" value={value} onChange={change} autoComplete="off" placeholder={f.kind === 'money' ? moneyInput(0, exp) : ['percent', 'hours', 'km'].includes(f.kind) ? '0' : ''} />;
+      default: return <input {...common} inputMode={f.min! < 0 ? 'text' : 'decimal'} dir="ltr" value={value} onChange={change} autoComplete="off" placeholder={f.kind === 'money' ? moneyInput(0, exp) : ['percent', 'hours', 'km', 'litres'].includes(f.kind) ? '0' : ''} />;
     }
   };
 
@@ -125,11 +144,12 @@ export function RecordForm<K extends Kind>({ kind, record, onClose }: { kind: K;
             const note = errors[f.key] ?? f.hint;
             return (
               <div key={f.key} className="field">
-                <label htmlFor={f.key}>{label}{!f.required && ['text', 'long', 'last4', 'day', 'date'].includes(f.kind) && <small> ({t('optional')})</small>}</label>
+                <label htmlFor={f.key}>{label}{!f.required && ['text', 'long', 'last4', 'day', 'date', 'km'].includes(f.kind) && <small> ({t('optional')})</small>}</label>
                 {control(f)}
                 {note && <small id={`${f.key}-note`} className={errors[f.key] ? 'error' : ''}>{t(note)}</small>}
               </div>);
           })}
+          {canAdd && <label className="check"><input type="checkbox" checked={adds} onChange={(e) => setAdds(e.target.checked)} />{t('alsoAdd')}</label>}
         </div>
         <footer>
           {record && <button type="button" className="danger" onClick={() => { remove(kind, record.id); onClose(); }}>{t('delete')}</button>}

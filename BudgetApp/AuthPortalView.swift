@@ -73,7 +73,7 @@ struct AuthPortalView: View {
 
                     // Brand Hero with Black & Royal Purple Glass H² Logo
                     VStack(spacing: 14) {
-                        Image("AppLogo")
+                        Image(AppIconChoice.current.logo)
                             .resizable()
                             .aspectRatio(contentMode: .fit)
                             .frame(width: 112, height: 112)

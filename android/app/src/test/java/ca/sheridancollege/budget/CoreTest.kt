@@ -104,7 +104,68 @@ class CoreTest {
         assertEquals(setOf("anchorBalanceMinor", "anchorAt"), readForm(Kind.CARDS, draft + ("anchorBalanceMinor" to "0"), card, 2, today, 1234).values.keys)
     }
 
+    private val dead = "deletedAt" to null
+    private fun x(date: String, amount: Long, type: String = "expense") = Rec(mapOf("id" to date, "localDate" to date, "amountMinor" to amount, "type" to type, "categoryId" to "food", dead))
+    private fun data(vararg lists: Pair<Kind, List<Rec>>) = Data(lists.toMap())
+
+    /** The same cases as web/src/logic.test.ts. */
+    @Test fun tools() {
+        val r = recap(listOf(x("2026-03-10", 500), x("2026-03-04", 700), x("2026-03-03", 900), x("2026-02-24", 99), x("2026-03-10", 5000, "transfer"), x("2026-03-09", 2000, "income"), x("2026-03-11", 1)), "2026-03-10")
+        assertEquals(listOf(1200L, 900L, 2000L, 1200L, 700L), listOf(r.spent, r.before, r.earned, r.topAmount, r.biggest!!.n("amountMinor")))
+        fun bill(id: String, day: Long, paid: String? = null) = Rec(mapOf("id" to id, "dueDay" to day, "lastPaidCycle" to paid, dead))
+        assertEquals(listOf("a", "c", "e"), billsBefore(listOf(bill("a", 25), bill("b", 25, "2026-03-01"), bill("c", 3), bill("d", 10), bill("e", 5, "2026-03-01")), "2026-03-20", "2026-04-10", 1).map { it.id })
+        assertEquals(PaySplit(40000, 12000, 48001, 0), splitPay(100001, 40000, 20))
+        assertEquals(PaySplit(30000, 0, 0, 10000), splitPay(30000, 40000, 20))
+        assertEquals(3500L, perWeek(10000, 3000, "2026-03-24", "2026-03-10"))
+    }
+
+    @Test fun workYearAddsUp() {
+        fun pay(job: String, date: String, minutes: Long, earned: Long, off: Long, metres: Long) = Rec(mapOf("jobId" to job, "localDate" to date, "minutes" to minutes, "earnedMinor" to earned, "takenOffMinor" to off, "metres" to metres, dead))
+        fun cost(kind: String, amount: Long, more: Values = emptyMap()) = Rec(mapOf("kind" to kind, "amountMinor" to amount, "localDate" to "2026-05-01", "workBps" to 10000L, "paidBackMinor" to 0L, "isOfficial" to false, dead) + more)
+        val d = data(
+            Kind.JOBS to listOf(Rec(mapOf("id" to "gig", "isSelfEmployed" to true, dead)), Rec(mapOf("id" to "job", "isSelfEmployed" to false, dead))),
+            Kind.PAY to listOf(pay("gig", "2026-05-01", 600, 20000, 0, 100000), pay("job", "2026-05-01", 480, 15000, 2000, 0), pay("gig", "2025-12-31", 60, 999, 0, 1)),
+            Kind.TAX to listOf(cost("gas", 8000), cost("phone", 5000, mapOf("workBps" to 4000L)), cost("medical", 9000, mapOf("paidBackMinor" to 7000L)), cost("donation", 100), cost("donation", 2500, mapOf("isOfficial" to true))),
+        )
+        assertEquals(WorkYear(15000, 2000, 20000, 0.25, 2000, 2000, 16000, 1600, 2000, 0, 0, 2500), workYear(d, "2026", 400000))
+        assertEquals(0L, workYear(d, "2026", 0).carClaim)
+    }
+
+    private fun fill(date: String, km: Long, litres: Long, more: Values = emptyMap()) =
+        Rec(mapOf("id" to date, "localDate" to date, "odometerMetres" to km * 1000, "millilitres" to litres * 1000, "totalMinor" to litres * 150, "isFull" to true, "missedOne" to false, dead) + more)
+    @Test fun myCar() {
+        val list = listOf(fill("2026-01-01", 10000, 40), fill("2026-01-08", 10200, 15, mapOf("isFull" to false)), fill("2026-01-15", 10500, 30))
+        assertEquals(9.0, fuelUse(list)!!.per100, 0.0001)
+        assertNull(fuelUse(list.take(2)))
+        assertNull(fuelUse(list.take(2) + Rec(list[2].v + ("missedOne" to true))))
+        val oil = mapOf("id" to "oil", "name" to "Oil", "lastDate" to "2026-01-01", "lastOdometerMetres" to 10_000_000L, "everyMonths" to 6L, "everyMetres" to 8_000_000L, "costMinor" to 8000L, dead)
+        val d = data(Kind.FILLS to listOf(fill("2026-01-01", 10000, 40), fill("2026-01-31", 13000, 40)), Kind.SERVICES to listOf(Rec(oil)))
+        assertEquals(ServiceDue(ServiceStatus.FINE, "2026-03-22", 5_000_000), serviceDue(Rec(oil), d, "2026-01-31"))
+        fun at(km: Long) = serviceDue(Rec(oil), data(Kind.FILLS to listOf(fill("2026-01-31", km, 40)), Kind.SERVICES to listOf(Rec(oil))), "2026-01-31").status
+        assertEquals(listOf(ServiceStatus.SOON, ServiceStatus.OVERDUE), listOf(at(17600), at(18100)))
+        assertEquals("2027-02-28", serviceDue(Rec(oil + mapOf("lastDate" to "2026-08-31", "everyMetres" to null)), d, "2026-09-01").date)
+        assertEquals(10000L, monthlySetAside(data(Kind.SERVICES to listOf(Rec(oil + mapOf("everyMonths" to 12L, "everyMetres" to null, "costMinor" to 120000L))))))
+        val two = data(Kind.FILLS to listOf(fill("2026-01-01", 10000, 40), fill("2026-01-20", 11000, 40)))
+        assertEquals(listOf(true, false, false), listOf(10_500_000L, 1_050_000L, 105_000_000L).map { readingFits(it, "2026-01-10", two) })
+    }
+
+    @Test fun carForms() {
+        val typed = draftFor(Kind.FILLS, null, 2, today, null) + mapOf("totalMinor" to "60.10", "millilitres" to "40.25", "odometerMetres" to "152790.5")
+        val saved = readForm(Kind.FILLS, typed, null, 2, today, null)
+        assertEquals(listOf(6010L, 40250L, 152790500L, today, true), listOf("totalMinor", "millilitres", "odometerMetres", "localDate", "isFull").map { saved.values[it] })
+        assertEquals("152790.5", draftFor(Kind.FILLS, Rec(saved.values), 2, today, null)["odometerMetres"])
+        assertEquals("needEvery", readForm(Kind.SERVICES, draftFor(Kind.SERVICES, null, 2, today, null) + ("name" to "Oil"), null, 2, today, null).errors["everyMonths"])
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    @Test fun coloursMatchTheOtherApps() {
+        val file = listOf("../../shared/themes.json", "../shared/themes.json").map(::File).first { it.exists() }
+        val shared = JsonParser.parseString(file.readText()).plain() as Map<String, List<Values>>
+        assertEquals(shared["accents"]!!.map { a -> listOf("id", "name", "ar", "primary", "highlight", "deep", "only").map { a[it] } }, ACCENTS.map { listOf(it.id, it.name, it.ar, it.primary, it.highlight, it.deep, it.only) })
+        assertEquals(shared["icons"]!!.map { i -> listOf("id", "name", "ar", "group").map { i[it] } }, ICON_CHOICES.map { listOf(it.id, it.name, it.ar, it.group) })
+    }
+
     @Test fun everyLabelIsTranslated() {
-        for (f in FIELDS.values.flatten()) for (k in listOf(f.label) + f.options + listOfNotNull(f.hint)) assertTrue(k, WORDS[k]?.let { it.first.isNotBlank() && it.second.isNotBlank() } == true)
+        for (f in FIELDS.values.flatten()) for (k in (listOf(f.label) + f.options + listOfNotNull(f.hint)).filter { it.isNotEmpty() }) assertTrue(k, WORDS[k]?.let { it.first.isNotBlank() && it.second.isNotBlank() } == true)
     }
 }

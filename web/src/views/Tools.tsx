@@ -1,13 +1,13 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useBudget } from '../context';
 import { live } from '../model';
 import { parseMoney } from '../money';
 import { occurredAt } from '../RecordForm';
-import { addDays, afford, billsBefore, daysBetween, perWeek, recap, splitPay, workYear } from '../tools';
-import { Bar, Row, Section } from '../ui';
+import { addDays, daysBetween } from '../dates';
+import { afford, billsBefore, perWeek, recap, splitPay, workYear } from '../tools';
+import { Bar, Line, Panel, Row, Section } from '../ui';
+import { MyCar } from './MyCar';
 
-const Line = ({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) => <p className="line"><span>{label}</span><strong className={tone}><bdi>{value}</bdi></strong></p>;
-const Panel = ({ title, children }: { title: string; children: ReactNode }) => <section className="panel tool"><header><h2>{title}</h2></header>{children}</section>;
 const saved = {
   get: (k: string) => { try { return localStorage.getItem(`budget.${k}`) ?? ''; } catch { return ''; } },
   set: (k: string, v: string) => { try { localStorage.setItem(`budget.${k}`, v); } catch { /* Only a convenience. */ } },
@@ -102,7 +102,7 @@ function Work() {
   const pay = inYear(data.payEntries), costs = inYear(data.taxCosts);
   const years = [...new Set([today, ...live(data.payEntries).map((x) => x.localDate), ...live(data.taxCosts).map((x) => x.localDate)].map((d) => d.slice(0, 4)))].sort().reverse();
   return <>
-    <header className="top"><h1>{t('work')}</h1><select className="year" aria-label={t('year')} value={year} onChange={(e) => setYear(e.target.value)}>{years.map((x) => <option key={x}>{x}</option>)}</select></header>
+    <header className="top"><span className="grow" /><select className="year" aria-label={t('year')} value={year} onChange={(e) => setYear(e.target.value)}>{years.map((x) => <option key={x}>{x}</option>)}</select></header>
     <div className="columns">
       <Panel title={t('yearSoFar')}>
         <Line label={t('jobPay')} value={money(y.jobPay)} /><Line label={t('takenOff')} value={money(y.takenOff)} />
@@ -122,6 +122,26 @@ function Work() {
   </>;
 }
 
-export function Tools() {
-  return <><div className="columns"><Afford /><Payday /><Week /><SaveForDate /><Trials /><Receipts /></div><Work /></>;
+/** The same names, icons & order as every other BUDget app. See section 5A of shared/SPEC.md. */
+const TOOLS = [
+  ['receipts', '#a16207', 'M19.5 3.5 18 2l-1.5 1.5L15 2l-1.5 1.5L12 2l-1.5 1.5L9 2 7.5 3.5 6 2v14H3v3c0 1.66 1.34 3 3 3h12c1.66 0 3-1.34 3-3V2l-1.5 1.5zM19 19c0 .55-.45 1-1 1s-1-.45-1-1v-3H8V5h11v14zM9 7h6v2H9zm7 0h2v2h-2zm-7 3h6v2H9zm7 0h2v2h-2z', Receipts],
+  ['work', '#ca8a04', 'M20 6h-4V4c0-1.11-.89-2-2-2h-4c-1.11 0-2 .89-2 2v2H4c-1.11 0-1.99.89-1.99 2L2 19c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-6 0h-4V4h4v2z', Work],
+  ['car', '#3b82f6', 'M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z', MyCar],
+  ['payday', '#14b8a6', 'M19 14V6c0-1.1-.9-2-2-2H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zm-9-1c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-6v11c0 1.1-.9 2-2 2H4v-2h17V7h2z', Payday],
+  ['afford', '#0d9488', 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17h-2v-2h2v2zm2.07-7.75-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2s-2 .9-2 2H8c0-2.21 1.79-4 4-4s4 1.79 4 4c0 .88-.36 1.68-.93 2.25z', Afford],
+  ['recap', '#a855f7', 'M4 9h4v11H4zm12 4h4v7h-4zm-6-9h4v16h-4z', Week],
+  ['dates', '#2563eb', 'M17 12h-5v5h5v-5zM16 1v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-1V1h-2zm3 18H5V8h14v11z', SaveForDate],
+  ['trials', '#ea580c', 'M7.58 4.08 6.15 2.65C3.75 4.48 2.17 7.3 2.03 10.5h2a8.445 8.445 0 0 1 3.55-6.42zm12.39 6.42h2c-.15-3.2-1.73-6.02-4.12-7.85l-1.42 1.43a8.495 8.495 0 0 1 3.54 6.42zM18 11c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2v-5zm-6 11c.14 0 .27-.01.4-.04.65-.14 1.18-.58 1.44-1.18.1-.24.15-.5.15-.78h-4c.01 1.1.9 2 2.01 2z', Trials],
+] as const;
+export type ToolId = typeof TOOLS[number][0];
+
+export function ToolTiles({ open }: { open: (id: ToolId) => void }) {
+  const { t } = useBudget();
+  return <section aria-labelledby="tools"><h2 id="tools" className="eyebrow">{t('tools')}</h2><div className="tiles">
+    {TOOLS.map(([id, color, path]) => <button key={id} type="button" className="tile" onClick={() => open(id)}><span style={{ color, background: `${color}2e` }}><svg viewBox="0 0 24 24" aria-hidden><path d={path} /></svg></span><strong>{t(`tool_${id}`)}</strong><small>{t(`tool_${id}_sub`)}</small></button>)}
+  </div></section>;
+}
+export function ToolPage({ id }: { id: ToolId }) {
+  const Page = TOOLS.find(([x]) => x === id)![3];
+  return <Page />;
 }

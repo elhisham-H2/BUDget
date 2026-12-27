@@ -40,9 +40,9 @@ class AppTest {
         ui.waitForIdle()
         File(folder, "$name.png").outputStream().use { ui.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
-    private fun setUp(name: String) { type("Your name", name); ui.onNodeWithText("Start budgeting").performScrollTo().performClick(); waitFor("Safe to spend today") }
+    private fun setUp(name: String) { type("Your name", name); ui.onNodeWithText("Start budgeting").performScrollTo().performClick(); waitFor("Safe today") }
     private fun add(title: String, amount: String) {
-        ui.onNodeWithContentDescription("Add transaction").performClick()
+        tap("Log Entry")
         type("Amount", amount); type("Description", title); tap("Save"); waitFor(title)
     }
 
@@ -77,7 +77,12 @@ class AppTest {
         rest("POST", "users/$user/transactions?documentId=${UUID.randomUUID()}", JSONObject().put("fields", JSONObject(fields)))
         waitFor("From the web")
         picture("2-home")
-        for (tab in listOf("Plan", "Activity", "Wallet", "Wealth")) { tap(tab); picture("3-${tab.lowercase()}") }
+        for (tool in listOf("Receipts", "Work & Taxes", "My Car", "Payday Mode", "Can I Afford It?", "Weekly Recap", "Save for a Date", "Free Trials")) {
+            ui.onAllNodesWithText(tool).onFirst().performScrollTo().performClick()
+            waitFor(tool); picture("2-${tool.filter { it.isLetter() }.lowercase()}")
+            ui.onNodeWithContentDescription("Close").performClick()
+        }
+        for (tab in listOf("Plan", "Activity", "Wallet", "Invest")) { tap(tab); picture("3-${tab.lowercase()}") }
 
         tap("Settings"); waitFor("Currency: "); picture("4-settings")
         ui.onNodeWithText("Sign out").performScrollTo().performClick()
@@ -93,11 +98,14 @@ class AppTest {
         waitFor("This device only")
         ui.activityRule.scenario.recreate()
         waitFor("Cafe")
-        tap("Settings"); waitFor("Currency: ")
+        ui.onNodeWithContentDescription("Settings").performClick(); waitFor("Currency: ")
         ui.runOnUiThread { (ui.activity.application as BudgetApplication).model.store!!.updateProfile(mapOf("language" to "ar")) }
         waitFor("الإعدادات")
+        ui.onNodeWithContentDescription("أسود سادة").performScrollTo().performClick()
+        picture("5-plain-black")
+        ui.onNodeWithContentDescription("بنفسجي ملكي").performScrollTo().performClick()
         ui.onNodeWithContentDescription("إغلاق").performClick()
-        waitFor("المتاح للإنفاق اليوم")
+        waitFor("المتاح اليوم")
         picture("5-arabic")
     }
 

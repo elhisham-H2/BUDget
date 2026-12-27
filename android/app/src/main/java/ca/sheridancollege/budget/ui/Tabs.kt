@@ -1,6 +1,13 @@
 package ca.sheridancollege.budget.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,7 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ca.sheridancollege.budget.core.Data
@@ -45,8 +52,12 @@ private fun Page(padding: PaddingValues, content: @Composable ColumnScope.() -> 
     Arrangement.spacedBy(14.dp), content = content,
 )
 @Composable
-private fun Section(b: Budget, kind: Kind, empty: Boolean, content: @Composable ColumnScope.() -> Unit) =
-    Panel(b.t(kind.key), { Quiet("+ ${b.t("add")}", "${b.t("add")} ${b.t("one_${kind.key}")}") { b.edit(kind) } }) { if (empty) Muted(b.t("empty")) else content() }
+fun Section(
+    b: Budget, kind: Kind, empty: Boolean, title: String = b.t(kind.key), hint: String = b.t("empty"), footer: @Composable ColumnScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit,
+) = Panel(title, { Quiet("+ ${b.t("add")}", "${b.t("add")} ${b.t("one_${kind.key}")}") { b.edit(kind) } }) {
+    if (empty) Muted(hint) else content()
+    footer()
+}
 
 private val newest = compareByDescending<Rec> { it.s("localDate") }.thenByDescending { it.s("occurredAt") }
 
@@ -82,18 +93,41 @@ private fun BillRow(b: Budget, r: Rec) = ItemRow(
 @Composable
 fun Home(b: Budget, padding: PaddingValues) = Page(padding) {
     val s = b.summary
-    val plain = MaterialTheme.colorScheme.onSurface
-    val good = MaterialTheme.colorScheme.tertiary
-    Hero(b.t("safeToday"), b.money(s.safeToSpendToday)) {
-        if (s.budget > 0) {
-            Bar(s.expense, s.budget, b.t("spent"), Color(0xFFC4A5FD), warnOver = false)
-            Text("${b.money(abs(s.remaining))} ${b.t(if (s.remaining < 0) "over" else "left")} · ${s.cycle.daysLeft} ${b.t("daysLeft")}", color = Color.White)
-        } else Text(b.t("setLimits"), color = Color.White)
+    fun total(type: String) = b.data.live(Kind.TRANSACTIONS).filter { it.s("type") == type }.sumOf { it.n("amountMinor") }
+    val income = total("income")
+    val spent = total("expense")
+    val look = LocalLook.current
+    Column(Modifier.fillMaxWidth().mainCard(look), Arrangement.spacedBy(14.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
+            Column {
+                Text(b.t("totalNet").uppercase(), color = Color.White.copy(alpha = .78f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text(b.money(income - spent), color = Color.White, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold)
+            }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "● ${b.t(if (income >= spent) "inGreen" else "deficit")}", Modifier.background(Color.White.copy(alpha = .14f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+                    if (income >= spent) Color(0xFFBBF7D0) else Color(0xFFFECDD3), style = MaterialTheme.typography.labelMedium,
+                )
+                Text("${b.t("safeShort")}: ${b.money(s.safeToSpendToday)}", color = look.highlight, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for ((label, amount, color) in listOf(Triple("income", income, Color(0xFF4ADE80)), Triple("expenses", spent, Color(0xFFFF6B8F)))) {
+                Row(Modifier.weight(1f).background(Color.Black.copy(alpha = .3f), RoundedCornerShape(14.dp)).padding(11.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).background(color, CircleShape))
+                    Column { Text(b.t(label), color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.labelMedium); Text(b.money(amount), color = Color.White, fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
     }
-    Stats(
-        Triple(b.t("income"), b.money(s.income), good), Triple(b.t("spent"), b.money(s.expense), plain),
-        Triple(b.t("net"), b.money(s.net), if (s.net < 0) MaterialTheme.colorScheme.error else plain), Triple(b.t("savingsRate"), "${(s.savingsRateBps + 50) / 100}%", plain),
-    )
+    Button({ b.edit(Kind.TRANSACTIONS) }, Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text(b.t("logEntry"), fontWeight = FontWeight.Bold) }
+    ToolTiles(b)
+    Panel(b.t("thisBudget"), { Text(b.money(s.net), color = if (s.net < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.SemiBold) }) {
+        if (s.budget > 0) {
+            Bar(s.expense, s.budget, b.t("spent"))
+            Muted("${b.money(abs(s.remaining))} ${b.t(if (s.remaining < 0) "over" else "left")} · ${s.cycle.daysLeft} ${b.t("daysLeft")}")
+        } else Muted(b.t("setLimits"))
+    }
     val unpaid = b.data.live(Kind.BILLS).filter { it.s("lastPaidCycle") != s.cycle.start }.sortedBy { s.billDueDates[it.id] }.take(5)
     Panel(b.t("comingUp"), { Text(b.money(s.unpaidBills)) }) { if (unpaid.isEmpty()) Muted(b.t("allPaid")) else unpaid.forEach { BillRow(b, it) } }
     val recent = b.data.live(Kind.TRANSACTIONS).sortedWith(newest).take(5)
@@ -185,6 +219,7 @@ fun Wealth(b: Budget, padding: PaddingValues) = Page(padding) {
             ) { Bar(g.n("currentMinor"), g.n("targetMinor"), g.s("name")!!, hex(g.s("color")), warnOver = false) }
         }
     }
+    GoldPanel(b)
     val saved = b.profile.n("manualAssetsMinor")
     var text by rememberSaveable(saved) { mutableStateOf(moneyInput(saved, b.exponent)) }
     val amount = parseMoney(text.ifBlank { "0" }, b.exponent)?.takeIf { it >= 0 }

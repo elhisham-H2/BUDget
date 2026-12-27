@@ -28,7 +28,7 @@ struct SplashScreenView: View {
                 .animation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true), value: pulseGlow)
 
             VStack(spacing: 22) {
-                Image("AppLogo")
+                Image(AppIconChoice.current.logo)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 132, height: 132)

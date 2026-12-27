@@ -1,9 +1,8 @@
 package ca.sheridancollege.budget.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,8 +26,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,11 +34,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -52,36 +49,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-private val Light = lightColorScheme(
-    primary = Color(0xFF6D28D9), onPrimary = Color.White, background = Color(0xFFF6F4FB), onBackground = Color(0xFF1B1530),
-    surface = Color(0xFFF6F4FB), onSurface = Color(0xFF1B1530), surfaceVariant = Color(0xFFF0ECF9), onSurfaceVariant = Color(0xFF655D7C),
-    surfaceContainer = Color.White, surfaceContainerHigh = Color.White, secondaryContainer = Color(0xFFE5DAFB), onSecondaryContainer = Color(0xFF4C1D95),
-    outline = Color(0xFF8B82A3), outlineVariant = Color(0xFFDDD6EC), error = Color(0xFFB91C1C), tertiary = Color(0xFF15803D),
-)
-private val Dark = darkColorScheme(
-    primary = Color(0xFFC4A5FD), onPrimary = Color(0xFF2D1258), background = Color(0xFF0D0916), onBackground = Color(0xFFF4F1FB),
-    surface = Color(0xFF0D0916), onSurface = Color(0xFFF4F1FB), surfaceVariant = Color(0xFF231A36), onSurfaceVariant = Color(0xFFAAA0C4),
-    surfaceContainer = Color(0xFF171124), surfaceContainerHigh = Color(0xFF231A36), secondaryContainer = Color(0xFF3B2368), onSecondaryContainer = Color(0xFFE9DDFF),
-    outline = Color(0xFF7D7298), outlineVariant = Color(0xFF33284B), error = Color(0xFFFCA5A5), tertiary = Color(0xFF4ADE80),
-)
-@Composable fun isDark(theme: String) = theme == "dark" || (theme == "auto" && isSystemInDarkTheme())
-@Composable fun BudgetTheme(dark: Boolean, content: @Composable () -> Unit) = MaterialTheme(if (dark) Dark else Light, content = content)
-
 fun hex(color: String?) = Color(0xFF000000 or (color?.toLongOrNull(16) ?: 0x64748B))
 
+/** Shapes from Material Symbols (Apache 2.0), picked to match the iPhone app. */
 private val ICONS = mapOf(
-    "home" to "M3 11L12 4L21 11V20H15V14H9V20H3Z", "plan" to "M4 5H20V20H4ZM4 10H20M9 3V7M15 3V7", "activity" to "M4 6H20M4 12H20M4 18H14",
-    "wallet" to "M3 7H21V19H3ZM3 11H21M16 15H18", "wealth" to "M4 18L10 12L14 16L20 7M15 7H20V12", "add" to "M12 5V19M5 12H19",
-).mapValues { (name, path) ->
-    ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).addPath(
-        addPathNodes(path), stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
-    ).build()
-}
+    "home" to "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
+    "plan" to "M16.53 11.06 15.47 10l-4.88 4.88-2.12-2.12-1.06 1.06L10.59 17l5.94-5.94zM19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11z",
+    "activity" to "M19 5v14H5V5h14m1.1-2H3.9c-.5 0-.9.4-.9.9v16.2c0 .4.4.9.9.9h16.2c.4 0 .9-.5.9-.9V3.9c0-.5-.5-.9-.9-.9zM11 7h6v2h-6V7zm0 4h6v2h-6v-2zm0 4h6v2h-6zM7 7h2v2H7zm0 4h2v2H7zm0 4h2v2H7z",
+    "wallet" to "M21 18v1c0 1.1-.9 2-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14c1.1 0 2 .9 2 2v1h-9a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z",
+    "wealth" to "M6.05 8.05c-2.73 2.73-2.73 7.15-.02 9.88 1.47-3.4 4.09-6.24 7.36-7.93-2.77 2.34-4.71 5.61-5.39 9.32 2.6 1.23 5.8.78 7.95-1.37C19.43 14.47 20 4 20 4S9.53 4.57 6.05 8.05z",
+    "add" to "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
+    "tool_receipts" to "M19.5 3.5 18 2l-1.5 1.5L15 2l-1.5 1.5L12 2l-1.5 1.5L9 2 7.5 3.5 6 2v14H3v3c0 1.66 1.34 3 3 3h12c1.66 0 3-1.34 3-3V2l-1.5 1.5zM19 19c0 .55-.45 1-1 1s-1-.45-1-1v-3H8V5h11v14zM9 7h6v2H9zm7 0h2v2h-2zm-7 3h6v2H9zm7 0h2v2h-2z",
+    "tool_work" to "M20 6h-4V4c0-1.11-.89-2-2-2h-4c-1.11 0-2 .89-2 2v2H4c-1.11 0-1.99.89-1.99 2L2 19c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-6 0h-4V4h4v2z",
+    "tool_car" to "M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z",
+    "tool_payday" to "M19 14V6c0-1.1-.9-2-2-2H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zm-9-1c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-6v11c0 1.1-.9 2-2 2H4v-2h17V7h2z",
+    "tool_afford" to "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17h-2v-2h2v2zm2.07-7.75-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2s-2 .9-2 2H8c0-2.21 1.79-4 4-4s4 1.79 4 4c0 .88-.36 1.68-.93 2.25z",
+    "tool_recap" to "M4 9h4v11H4zm12 4h4v7h-4zm-6-9h4v16h-4z",
+    "tool_dates" to "M17 12h-5v5h5v-5zM16 1v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-1V1h-2zm3 18H5V8h14v11z",
+    "tool_trials" to "M7.58 4.08 6.15 2.65C3.75 4.48 2.17 7.3 2.03 10.5h2a8.445 8.445 0 0 1 3.55-6.42zm12.39 6.42h2c-.15-3.2-1.73-6.02-4.12-7.85l-1.42 1.43a8.495 8.495 0 0 1 3.54 6.42zM18 11c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2v-5zm-6 11c.14 0 .27-.01.4-.04.65-.14 1.18-.58 1.44-1.18.1-.24.15-.5.15-.78h-4c.01 1.1.9 2 2.01 2z",
+).mapValues { (name, path) -> ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).addPath(addPathNodes(path), fill = SolidColor(Color.Black)).build() }
 fun icon(name: String): ImageVector = ICONS.getValue(name)
 
 @Composable
 fun Panel(title: String?, action: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), RoundedCornerShape(18.dp), MaterialTheme.colorScheme.surfaceContainer, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+    Surface(Modifier.fillMaxWidth(), RoundedCornerShape(20.dp), MaterialTheme.colorScheme.surfaceContainer, border = LocalLook.current.edge) {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(4.dp)) {
             if (title != null) Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -117,17 +108,20 @@ fun ItemRow(
     }
 }
 @Composable
-fun Bar(value: Long, max: Long, label: String, color: Color = MaterialTheme.colorScheme.primary, warnOver: Boolean = true) {
+fun Bar(value: Long, max: Long, label: String, color: Color = LocalLook.current.primary, warnOver: Boolean = true) {
     val part = if (max > 0) (value.toDouble() / max).coerceIn(0.0, 1.0).toFloat() else if (value > 0) 1f else 0f
     LinearProgressIndicator(
         progress = { part }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(6.dp).semantics { contentDescription = label },
         color = if (warnOver && value > max) MaterialTheme.colorScheme.error else color, trackColor = MaterialTheme.colorScheme.surfaceVariant,
     )
 }
+fun Modifier.mainCard(look: Look) = clip(RoundedCornerShape(24.dp)).background(look.card).drawBehind {
+    drawRect(Brush.radialGradient(listOf(look.primary.copy(alpha = .38f), Color.Transparent), Offset.Zero, 260.dp.toPx()))
+}.border(look.edge, RoundedCornerShape(24.dp)).padding(20.dp)
 @Composable
 fun Hero(label: String, amount: String, content: @Composable ColumnScope.() -> Unit = {}) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF6D28D9), Color(0xFF2D1258)))).padding(22.dp),
+        Modifier.fillMaxWidth().mainCard(LocalLook.current),
         Arrangement.spacedBy(8.dp),
     ) {
         Text(label, color = Color.White)
@@ -140,7 +134,7 @@ fun Stats(vararg items: Triple<String, String, Color>) = Column(verticalArrangem
     items.toList().chunked(2).forEach { pair ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             pair.forEach { (label, value, color) ->
-                Surface(Modifier.weight(1f), RoundedCornerShape(16.dp), MaterialTheme.colorScheme.surfaceContainer, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                Surface(Modifier.weight(1f), RoundedCornerShape(16.dp), MaterialTheme.colorScheme.surfaceContainer, border = LocalLook.current.edge) {
                     Column(Modifier.padding(14.dp)) { Muted(label); Text(value, color = color, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
                 }
             }

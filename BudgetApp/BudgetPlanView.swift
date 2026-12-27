@@ -226,11 +226,7 @@ struct BudgetPlanView: View {
                 .padding(20)
                 .background(
                     LinearGradient(
-                        colors: [
-                            store.activeAccent.deepTint,
-                            Color(red: 0.08, green: 0.03, blue: 0.16),
-                            Color(red: 0.02, green: 0.01, blue: 0.06)
-                        ],
+                        colors: store.activeAccent.cardColors,
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
