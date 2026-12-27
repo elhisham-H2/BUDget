@@ -170,6 +170,20 @@ struct AssistantTests {
         #expect(FaithDates.greeting(for: "Yom Kippur")?.title.contains("Happy") == false)
     }
 
+    @Test func emptyBudgetsAreNeverBackedUp() throws {
+        let suite = "backup-\(UUID().uuidString)"
+        let store = AppDataStore(database: BudgetDatabase(inMemory: true), defaults: try #require(UserDefaults(suiteName: suite)), enableExternalSyncEffects: false, seedDefaultOwnerAccounts: false)
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        _ = store.createFreshAccount(displayName: "Layla Noor", username: "layla", email: "layla.n@example.com", password: "", role: .personal, avatarEmoji: "💜", currency: .cad, themeAccent: .royalPurple)
+        #expect(!store.hasSomethingToBackUp)
+        #expect(CloudBackup.fileName("Lay/la.1") == "BUDget backup (Layla1).json")
+    }
+
+    /// The Android app has the same test, so each can always open the other's locked files.
+    @Test func opensTheSharedLockedFile() throws {
+        #expect(try EncryptedBackupEnvelope.open(Data(#"{"createdAt":"2027-01-01T00:00:00Z","format":"h2-encrypted-backup","iterations":1000,"kdf":"pbkdf2","salt":"AAECAwQFBgcICQoLDA0ODw==","sealed":"AAECAwQFBgcICQoLgweofkLPs8UwhHDHuiomX1nFjKd/4Fwk9nGSZjB3mdGeUA==","version":1}"#.utf8), password: "made-up-password") == Data("{\"hello\":\"BUDget\"}".utf8))
+    }
+
     @Test func plansUnlockWhatTheyInclude() {
         #expect(Plan.from(productID: Plan.gold.productID(.yearly)) == .gold)
         #expect(Plan.from(productID: "something.else") == nil)
@@ -177,6 +191,9 @@ struct AssistantTests {
         // $4.99 a month next to $47.99 a year.
         #expect(PlanStore.saving(price: 47.99, perYear: 1, comparedTo: 4.99, otherPerYear: 12) == 19)
         #expect(PlanStore.saving(price: 70, perYear: 1, comparedTo: 5, otherPerYear: 12) == nil)
+        // Bigger plans save more over a year.
+        #expect([Plan.silver, .gold, .diamond].map { $0.plannedSaving(.yearly) } == [19, 25, 33])
+        #expect(Plan.bronze.plannedPrice(.monthly) == nil)
         #expect(PlanStore.allows(.cloud, on: .bronze, isSelling: false))
     }
 }

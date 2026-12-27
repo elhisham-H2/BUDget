@@ -14,6 +14,10 @@ Accounts, transactions, cards, pay, tax receipts and everything else you enter. 
 
 If you sign in to BUDget Cloud, your email, name and that budget are stored with Google Firebase so your other devices can show them. Rules allow only your account to open it. It isn't end-to-end encrypted, so the developer and Google could technically reach it to run or fix the service, or if the law requires it. The vault, passwords, PINs, private details, work & tax records and locations are never sent.
 
+## Your own backup
+
+If you turn on iCloud Backup, BUDget saves a copy in the folder you pick. It is encrypted on your device with your backup password first, so Apple and the developer can't read it. If you forget the password, nobody can open it.
+
 ## Location, photos & notifications
 
 Used only if you allow them: to tag where you spent, suggest a card nearby and scan receipts. All of it is handled on your device. You can turn them off in Settings.

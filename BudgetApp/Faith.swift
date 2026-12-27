@@ -224,7 +224,11 @@ struct FaithSettingsView: View {
 
     var body: some View {
         Form {
-            Text(store.l("Optional. If faith is part of how you handle money, turn on what fits you. You can leave everything off, and nobody else sees your choice.")).font(.subheadline).foregroundStyle(.secondary).listRowBackground(Color.clear)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(store.l("Want to budget with your faith? ✨")).font(.system(.title2, design: .rounded, weight: .heavy))
+                Text(store.l("Giving, holidays and a little reminder of what matters more than money. Pick what fits you, or skip it. It's all optional, and only you can see it.")).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .listRowBackground(Color.clear)
             section(.christian, $christian) {
                 Toggle(store.l("Remind me to go to church"), isOn: $sunday)
                 if sunday { DatePicker(store.l("Sunday at"), selection: sundayTime, displayedComponents: .hourAndMinute) }
@@ -252,7 +256,7 @@ struct FaithSettingsView: View {
         .tint(store.activeAccent.primary)
         .h2HideScrollBackground()
         .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
-        .navigationTitle(store.l("Faith (Optional)"))
+        .navigationTitle(store.l("Budget With Your Faith"))
         .onChange(of: greetings) { _, isOn in refresh(asking: isOn) }
         .onChange(of: isOrthodox) { refresh() }
         .h2InlineNavigationTitle()

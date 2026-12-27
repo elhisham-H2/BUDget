@@ -106,6 +106,7 @@ Ask in plain English and get buttons you can tap to carry out the request:
 - **A guided tour** that points at each button, plus Tips & How-To in Settings.
 
 ### ☁️ BUDget Cloud (optional)
+- **iCloud Backup** — an automatic copy in a folder you pick, encrypted on the device with your own password. It needs no BUDget Cloud account.
 - **Sign in per profile** with email and password. Each local profile has its own cloud session.
 - **One-time upload, then live two-way sync** with the BUDget web app and other phones, including edits made offline.
 - **Delete BUDget Cloud account** from the BUDget Cloud screen. It checks your password, stops syncing, deletes every cloud record (including deleted ones) and the account, then removes the cloud copy from the phone. The budget on the device is kept, and if a step fails you can try again.

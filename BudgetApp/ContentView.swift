@@ -195,6 +195,7 @@ struct ContentView: View {
                     attemptBiometricUnlock()
                 }
             case .background:
+                Task { await CloudBackup.saveIfDue(store) }
                 isAuthenticatingBiometrics = false
                 if isUnlocked { lastBackgroundedAt = Date() }
                 if store.isSignedIn && store.isBiometricLockEnabled {

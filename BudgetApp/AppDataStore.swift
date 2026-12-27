@@ -1171,6 +1171,7 @@ final class AppDataStore: ObservableObject {
         onCloudUnlink?(id)
         CloudAccount.forget(profileID: id)
         ReceiptPhotos.delete((id == activeProfileId ? growth : database.fetchBundle(for: id)?.growth)?.keptReceipts ?? [])
+        CloudBackup.turnOff(id)
         QuickLogSettings.remove(for: id)
         ContactDetails.remove(for: id)
         disconnectAccount(id)

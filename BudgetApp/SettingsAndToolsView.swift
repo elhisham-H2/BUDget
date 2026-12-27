@@ -274,6 +274,11 @@ struct SettingsAndToolsView: View {
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
 
+                    Section {
+                        NavigationLink { CloudBackupView().environmentObject(store) } label: { Label(store.l("iCloud Backup"), systemImage: "lock.icloud.fill") }
+                    }
+                    .listRowBackground(H2Theme.obsidianSurface)
+
                     if CloudConfiguration.isAvailable {
                         Section {
                             Button {
@@ -380,7 +385,7 @@ struct SettingsAndToolsView: View {
                         }
 
                         NavigationLink { CalendarSettingsView().environmentObject(store) } label: { Label(store.l("Calendar"), systemImage: "calendar") }
-                        NavigationLink { FaithSettingsView().environmentObject(store) } label: { Label(store.l("Faith (Optional)"), systemImage: "hands.sparkles.fill") }
+                        NavigationLink { FaithSettingsView().environmentObject(store) } label: { Label(store.l("Budget with your faith"), systemImage: "hands.sparkles.fill") }
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
 
