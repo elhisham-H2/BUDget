@@ -335,10 +335,6 @@ struct WalletCardsView: View {
             .background(store.activeAccent.primary.opacity(0.14))
             .clipShape(Capsule())
 
-            Text("Set up Shortcuts → Automation → Transaction, then pass the real Amount and Merchant into BUDget with Get Numbers from Input and URL Encode.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
             ApplePayShortcutRecipeView(showsSteps: false)
         }
         .padding(16)

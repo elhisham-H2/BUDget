@@ -69,6 +69,17 @@ final class WalletPassService: ObservableObject {
         let detail: String
     }
 
+    /// The short recipe: BUDget's own action logs every tap in the background.
+    func automaticRecipeSteps(for card: WalletCard? = nil) -> [ShortcutRecipeStep] {
+        let cardText = card.map { "your \($0.nickname) card (••\($0.last4))" } ?? "the card(s) you want to track"
+        return [
+            ShortcutRecipeStep(id: 1, title: "Create the automation", detail: "Open Shortcuts → Automation → + → Transaction. Choose \(cardText), pick \"Run Immediately\", then tap Next → New Blank Automation."),
+            ShortcutRecipeStep(id: 2, title: "Add \"Log Apple Pay Purchase\"", detail: "Search for BUDget and add Log Apple Pay Purchase."),
+            ShortcutRecipeStep(id: 3, title: "Fill in the three blanks", detail: "Tap Amount, choose Shortcut Input, tap it again and pick Amount. Do the same for Merchant, then for Card pick Card or Pass."),
+            ShortcutRecipeStep(id: 4, title: "Done", detail: "Every Apple Pay tap is now logged by itself, without opening BUDget.")
+        ]
+    }
+
     /// Step-by-step recipe for a Wallet "Transaction" automation that passes real values to BUDget.
     func shortcutsRecipeSteps(for card: WalletCard? = nil) -> [ShortcutRecipeStep] {
         let cardText = card.map { "your \($0.nickname) card (••\($0.last4))" } ?? "the card(s) you want to track"

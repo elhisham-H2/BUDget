@@ -13,6 +13,7 @@ struct FriendsAndOutingsView: View {
     @State private var showingNewOuting = false
     @State private var editingFriend: FriendContact?
     @State private var copiedMessage: String?
+    @State private var transferMessage: String?
 
     private var preferredBank: ETransferBank { ETransferBank(rawValue: preferredBankRaw) ?? .koho }
 
@@ -291,9 +292,44 @@ struct FriendsAndOutingsView: View {
             .tint(store.activeAccent.primary)
             Text("Interac doesn't offer a public payment link, so BUDget prepares the request message (amount, reason and your e-Transfer contact) and opens your bank. Money only moves inside your bank's app.")
                 .font(.caption2).foregroundStyle(.secondary)
+
+            Divider()
+            Text("Log e-Transfers by themselves")
+                .font(.system(.subheadline, design: .rounded, weight: .bold))
+                .foregroundStyle(H2Theme.primaryText)
+            Text("1. In Shortcuts, tap Automation → + and choose Email (Apple Mail) or Message.\n2. Set \"Subject Contains\" or \"Message Contains\" to e-Transfer, and pick Run Immediately.\n3. Add BUDget's \"Log e-Transfer\" action and set Message to Shortcut Input.\n\nBUDget reads the amount and name. If it matches what a friend owes you, their share is marked paid.")
+                .font(.caption).foregroundStyle(.secondary)
+            #if !os(tvOS)
+            HStack {
+                PasteButton(payloadType: String.self) { pasted in
+                    logPastedTransfer(pasted.first ?? "")
+                }
+                .tint(store.activeAccent.primary)
+                Text("or copy an e-Transfer message and paste it here.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            #endif
+            if let transferMessage {
+                Text(transferMessage).font(.caption.weight(.semibold)).foregroundStyle(store.activeAccent.highlight)
+            }
         }
         .padding(14)
         .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+
+    private func logPastedTransfer(_ text: String) {
+        guard let transfer = ETransferMessage.parse(text) else {
+            transferMessage = "That isn't a completed e-Transfer, so nothing was logged."
+            return
+        }
+        if let reference = transfer.reference, store.transactions.contains(where: { $0.bankReferenceId == reference }) {
+            transferMessage = "That e-Transfer is already logged."
+            return
+        }
+        BudgetSharedBridge.enqueueAction(transfer.pendingAction)
+        store.syncPendingWidgetActions()
+        let amount = transfer.amount.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier)
+        transferMessage = transfer.isIncoming ? "Logged \(amount) from \(transfer.person)." : "Logged \(amount) to \(transfer.person)."
     }
 
     private func copyText(_ text: String) {

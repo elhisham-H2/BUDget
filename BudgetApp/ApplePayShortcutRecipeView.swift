@@ -36,52 +36,67 @@ struct ApplePayShortcutRecipeView: View {
                 .tint(store.activeAccent.highlight)
             }
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("LINK TO PASTE IN \"OPEN URLS\"")
-                    .font(.system(size: 10, weight: .black, design: .rounded))
-                    .foregroundStyle(store.activeAccent.highlight)
-                Text(walletPassService.shortcutsBaseURL(for: selectedCard))
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(H2Theme.primaryText)
-                    .textSelection(.enabled)
-                Text("Then insert variables so it reads:")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                Text(walletPassService.shortcutsURLPreview(for: selectedCard))
-                    .font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(.secondary)
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(H2Theme.obsidianElevated)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-            Button {
-                copy(walletPassService.shortcutsBaseURL(for: selectedCard))
-                copiedCardId = .some(selectedCardId)
-            } label: {
-                Label(
-                    copiedCardId == .some(selectedCardId) ? "Copied" : "Copy Link",
-                    systemImage: copiedCardId == .some(selectedCardId) ? "checkmark" : "doc.on.doc"
-                )
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(store.activeAccent.primary)
-
             if showsSteps {
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(walletPassService.shortcutsRecipeSteps(for: selectedCard)) { step in
-                        StepRow(number: "\(step.id)", title: step.title, description: step.detail, accent: store.activeAccent)
-                    }
-                }
-                .padding(.top, 4)
+                steps(walletPassService.automaticRecipeSteps(for: selectedCard))
             } else {
-                Text("In Shortcuts, insert the \"\(WalletPassService.amountVariableName)\" variable (from Get Numbers from Input → Amount) after amount= and \"\(WalletPassService.merchantVariableName)\" (from URL Encode → Merchant) after title=. Typed placeholder text is never filled in.")
+                Text("In Shortcuts, make a Transaction automation and add BUDget's \"Log Apple Pay Purchase\" action. Purchases are then logged by themselves. Full steps: Plan → Apple Pay Setup.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+
+            DisclosureGroup("Use a link instead (opens BUDget to confirm)") {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("LINK TO PASTE IN \"OPEN URLS\"")
+                            .font(.system(size: 10, weight: .black, design: .rounded))
+                            .foregroundStyle(store.activeAccent.highlight)
+                        Text(walletPassService.shortcutsBaseURL(for: selectedCard))
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(H2Theme.primaryText)
+                            .textSelection(.enabled)
+                        Text("Then insert variables so it reads:")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text(walletPassService.shortcutsURLPreview(for: selectedCard))
+                            .font(.system(.caption2, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(H2Theme.obsidianElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                    Button {
+                        copy(walletPassService.shortcutsBaseURL(for: selectedCard))
+                        copiedCardId = .some(selectedCardId)
+                    } label: {
+                        Label(
+                            copiedCardId == .some(selectedCardId) ? "Copied" : "Copy Link",
+                            systemImage: copiedCardId == .some(selectedCardId) ? "checkmark" : "doc.on.doc"
+                        )
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(store.activeAccent.primary)
+
+                    if showsSteps {
+                        VStack(alignment: .leading, spacing: 14) {
+                            ForEach(walletPassService.shortcutsRecipeSteps(for: selectedCard)) { step in
+                                StepRow(number: "\(step.id)", title: step.title, description: step.detail, accent: store.activeAccent)
+                            }
+                        }
+                        .padding(.top, 4)
+                    } else {
+                        Text("In Shortcuts, insert the \"\(WalletPassService.amountVariableName)\" variable (from Get Numbers from Input → Amount) after amount= and \"\(WalletPassService.merchantVariableName)\" (from URL Encode → Merchant) after title=. Typed placeholder text is never filled in.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.top, 8)
+            }
+            .font(.caption)
+            .tint(store.activeAccent.highlight)
         }
         .onChange(of: selectedCardId) { _, _ in
             copiedCardId = nil
@@ -89,6 +104,14 @@ struct ApplePayShortcutRecipeView: View {
         .onAppear {
             if selectedCardId == nil {
                 selectedCardId = store.cards.first(where: { $0.isApplePayLinked })?.id
+            }
+        }
+    }
+
+    private func steps(_ list: [WalletPassService.ShortcutRecipeStep]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(list) { step in
+                StepRow(number: "\(step.id)", title: step.title, description: step.detail, accent: store.activeAccent)
             }
         }
     }

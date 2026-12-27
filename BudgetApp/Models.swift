@@ -1749,6 +1749,8 @@ struct H2CrossDeviceSyncPacket: Codable, Sendable {
     var activeAccountId: UUID?
     var lastSyncedAt: Date
     var sourceDeviceName: String
+    /// Quick-log buttons for the Apple Watch, by profile ID.
+    var quickEntries: [String: [WidgetQuickEntry]]? = nil
 }
 
 // MARK: - Color Hex Helpers
