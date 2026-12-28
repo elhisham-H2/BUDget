@@ -143,7 +143,8 @@ private fun Main(model: AppModel, store: Store, activity: MainActivity) {
     LaunchedEffect(Unit) { while (true) { delay(30_000); now = Instant.now() } }
     val today = localDate(now, profile.s("timeZone")!!)
     val summary = remember(profile, state.data, today) { summarize(profile, state.data, today) }
-    val budget = remember(summary, model.arabic) { Budget(model, store, profile, state.data, summary, today) }
+    // Trials & hangouts change no totals, so the data itself has to be a key too.
+    val budget = remember(profile, state.data, today, model.arabic) { Budget(model, store, profile, state.data, summary, today) }
 
     val editing = model.editing
     when {
