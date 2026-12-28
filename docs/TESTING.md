@@ -77,6 +77,7 @@ Tests also cover the bad days, not just the good ones.
 - Logging a purchase from the watch on a real account.
 - The watch updating while BUDget is fully closed on the iPhone.
 - Android on a physical phone, including finding the area for prayer times & reading Simple View aloud.
+- Every iPhone screen in Arabic. Settings, Home, Plan & Wallet were checked. Tool names & labels that mix words with numbers still show in English.
 - iPad, Mac, Vision Pro & Apple TV.
 
 ## Run the tests
