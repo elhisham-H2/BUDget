@@ -1,0 +1,73 @@
+# Testing
+
+How BUDget is checked, what testing caught & what still hasn't been tested. Last full pass: **December 27, 2026**.
+
+## Results
+
+| Where | What ran | Result |
+| :--- | :--- | :--- |
+| **iPhone** | 202 tests on an iPhone 18 Pro Max simulator, iOS 27.3 | ✅ 184 passed, 0 failed. The other 18 need the local test server & were skipped |
+| **Web** | 53 tests, a full type check & a production build | ✅ All passed |
+| **Android** | 16 unit tests, lint, a build & 2 full walkthroughs on an emulated phone | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/android.yml)) |
+| **Shared calculations** | 8 tests of the money math all three apps follow | ✅ All passed |
+| **Security rules** | Every kind of record against the real Firestore rules: owner only, exact fields & sensible values | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/shared.yml)) |
+
+Android & the shared rules are tested again on GitHub whenever their code changes. The iPhone & web tests are run by hand.
+
+## Checked by hand on real devices
+
+| Device | What was checked |
+| :--- | :--- |
+| **iPhone Air, iOS 27.4** | Installing, signing in, switching the theme colour & the live forecast in a hangout plan |
+| **Apple Watch Series 10, watchOS 27.4** | Installing, opening & syncing. A theme picked on the iPhone showed up on the watch |
+| **Live website** | Finding a place, its forecast & saving a plan. Also laid out for a computer, a phone & Arabic |
+
+## What testing caught
+
+Each of these was found by a test or on a real device, then fixed.
+
+| What went wrong | Why | Fix |
+| :--- | :--- | :--- |
+| The watch kept showing old data after an update | It asked the iPhone for data before the connection was ready | It now asks once connected, when the iPhone comes back in range & each time the app opens |
+| The watch only worked for some accounts | An old filter let only the first few accounts through | The iPhone now sends the open account & the ones connected to it, without passwords or PINs |
+| Android lists didn't update after an edit | The screen only refreshed when a total changed | It now refreshes whenever the data does |
+| All 8 kinds of pass codes failed to scan in the simulator | Apple's newest code reader didn't work there | BUDget now tries the older readers too, which also gives real photos more than one chance |
+| The sync button on the watch covered the page dots | It sat too close to the edge | It was moved & made easier to tap |
+| A test for older saves failed | The test's own sample was wrong, not the app | The sample was corrected & the test passes |
+
+## When things go wrong
+
+Tests also cover the bad days, not just the good ones.
+
+| Situation | What BUDget does |
+| :--- | :--- |
+| No internet | Keeps working, saves on the device & sends changes later |
+| The same purchase arrives twice | Counts it once |
+| Two devices edit the same record | Keeps both edits when they touched different details |
+| A big part of the budget is suddenly deleted | Stops syncing & asks first |
+| More tax than pay, or a missing amount | Fits it to the limit or skips it, & says so before uploading |
+| Too many wrong passwords | Locks sign-in, for longer each time |
+| A bank link fails | Shows an error, never made-up transactions |
+| Someone else tries to open your data | The security rules refuse it |
+| A barcode with a wrong check digit | Isn't drawn, so a till never gets a bad code |
+
+## Not tested yet
+
+- The new iPhone tool sync with a real BUDget Cloud login on two devices. It passed its automated tests.
+- The 18 iPhone tests that need the local test server, in this pass.
+- Health with real Apple Health data.
+- Logging a purchase from the watch on a real account.
+- The watch updating while BUDget is fully closed on the iPhone.
+- Android on a physical phone.
+- iPad, Mac, Vision Pro & Apple TV.
+
+## Run the tests
+
+| Part | Command |
+| :--- | :--- |
+| iPhone | See [docs/IPHONE.md](IPHONE.md#testing) |
+| Web | `cd web && npm install && npx vitest run` |
+| Android | `cd android && ./gradlew testDebugUnitTest lintDebug` |
+| Shared math & security rules | `npm install && npm test` (needs Java 25) |
+
+Every name & amount in the tests is made up. Nothing is tested against real people's data.

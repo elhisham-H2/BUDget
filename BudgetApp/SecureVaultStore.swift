@@ -437,12 +437,15 @@ enum VaultBarcodeService {
     static func detectBarcode(in imageData: Data) async -> (value: String, format: VaultBarcodeFormat)? {
         guard let cgImage = cgImage(from: imageData) else { return nil }
         return await Task.detached(priority: .userInitiated) {
-            let request = VNDetectBarcodesRequest()
-            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-            try? handler.perform([request])
-            guard let first = (request.results ?? []).first(where: { $0.payloadStringValue?.isEmpty == false }),
-                  let payload = first.payloadStringValue else { return nil }
-            return (payload, format(for: first.symbology, value: payload))
+            // The newest reader first. The older ones can still find a code when it fails or sees nothing.
+            for revision in VNDetectBarcodesRequest.supportedRevisions.reversed() {
+                let request = VNDetectBarcodesRequest()
+                request.revision = revision
+                try? VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
+                if let first = (request.results ?? []).first(where: { $0.payloadStringValue?.isEmpty == false }),
+                   let payload = first.payloadStringValue { return (payload, format(for: first.symbology, value: payload)) }
+            }
+            return nil
         }.value
     }
 

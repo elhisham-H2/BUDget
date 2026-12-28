@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var store: WatchFinanceStore
     @State private var customAmount: Double = 20.0
     @State private var selectedCardIndex: Int = 0
@@ -32,6 +33,9 @@ struct ContentView: View {
         }
         .tint(accent.primary)
         .onAppear { store.syncNow() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { store.appOpened() }
+        }
     }
 
     private var emptyWatchState: some View {

@@ -12,7 +12,7 @@
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF?logo=kotlin&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-React-3178C6?logo=typescript&logoColor=white)
 
-[**Try the web app**](https://budget-connected.web.app) · [Features](docs/FEATURES.md) · [Platforms](#platforms) · [Security](#security--privacy) · [Run it](#run-it)
+[**Try the web app**](https://budget-connected.web.app) · [Features](docs/FEATURES.md) · [Platforms](#platforms) · [Security](#security--privacy) · [Testing](docs/TESTING.md) · [Run it](#run-it)
 
 </div>
 
@@ -84,7 +84,7 @@ Most budget apps show you what you already spent. BUDget answers the question yo
 | Live gold prices | ✅ | ✅ | ✅ |
 | 12 colours & 28 icons | ✅ | ✅ | ✅ |
 | Places, faith sections, Simple & Kids View | ✅ | 🔜 | 🔜 |
-| **Status** | Preparing for TestFlight | [Online](https://budget-connected.web.app), newest tools coming soon | In testing |
+| **Status** | Preparing for TestFlight | [Online](https://budget-connected.web.app) | In testing |
 
 One BUDget Cloud login covers all three: budgets, bills, cards, goals, debts & transactions, plus work & taxes, free trials, receipts, your car & hangouts.
 
@@ -130,6 +130,18 @@ flowchart LR
 | **Audit** | Security activity log: sign-ins, failed attempts, lockouts, 2FA changes, recovery-code use. |
 
 [Privacy Policy](PRIVACY.md) · [Terms](TERMS.md) · [Report a vulnerability](SECURITY.md)
+
+## Tested
+
+| | Latest full pass, December 27, 2026 |
+| :--- | :--- |
+| 📱 **iPhone** | 184 tests passed, 0 failed. 18 that need a test server were skipped |
+| 🌐 **Web** | 53 tests passed |
+| 🤖 **Android** | 16 unit tests & 2 walkthroughs on an emulated phone passed |
+| 🔐 **Shared math & security rules** | All passed |
+| ⌚ **Real devices** | Tried on an iPhone Air & Apple Watch Series 10 |
+
+**[What testing caught, how BUDget handles problems & what isn't tested yet →](docs/TESTING.md)**
 
 ## Run it
 

@@ -58,7 +58,7 @@ struct WorkTaxesTests {
     }
 
     @Test func olderSavesStillOpen() throws {
-        let old = Data(#"{"accounts":[],"gold":[],"goldPricePerGram":5,"interestGivenAway":[]}"#.utf8)
+        let old = Data(#"{"accounts":[],"gold":[],"goldPricePerGram":5,"interestGivenAway":{}}"#.utf8)
         var plan = try JSONDecoder().decode(GrowthPlan.self, from: old)
         #expect(plan.goldPricePerGram == 5 && plan.workLog.isEmpty)
         plan.workLog = log

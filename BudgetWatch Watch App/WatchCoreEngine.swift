@@ -527,6 +527,7 @@ final class WatchFinanceStore: NSObject, ObservableObject {
     @Published var bundles: [AccountLedgerBundle] = []
     @Published var activeAccountId: UUID?
     @Published var syncStatus: String = "iCloud • Watch"
+    private var lastSnapshotRequest = Date.distantPast
     @Published var lastSyncAt: Date?
     @Published var quickEntriesByAccount: [String: [WatchQuickEntry]] = [:]
 
@@ -741,14 +742,17 @@ final class WatchFinanceStore: NSObject, ObservableObject {
     }
 
     /// Asks the iPhone for data when the Watch has none yet.
-    private func requestSnapshotIfEmpty() {
-        if profiles.isEmpty { requestSnapshot() }
+    /// Asks when the app opens or the iPhone comes back in range. This also wakes BUDget on the iPhone, so not more than once a minute.
+    private func requestFreshSnapshot() {
+        guard profiles.isEmpty || Date().timeIntervalSince(lastSnapshotRequest) > 60 else { return }
+        requestSnapshot()
     }
 
     private func requestSnapshot() {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
         guard session.activationState == .activated, session.isReachable else { return }
+        lastSnapshotRequest = Date()
         session.sendMessage([WatchSharedConstants.watchSnapshotRequestKey: true], replyHandler: nil, errorHandler: nil)
     }
 
@@ -761,6 +765,12 @@ final class WatchFinanceStore: NSObject, ObservableObject {
         WKInterfaceDevice.current().play(.click)
         persistLocally()
         broadcastSyncPacket()
+    }
+
+    /// Coming back to the app shows the latest, even if it was open earlier.
+    func appOpened() {
+        pullRemoteSync()
+        requestFreshSnapshot()
     }
 
     /// "Sync Now" reads what already arrived, then asks the iPhone for anything newer.
@@ -948,13 +958,13 @@ extension WatchFinanceStore: WCSessionDelegate {
         Task { @MainActor in
             self.pullRemoteSync()
             self.resendUnconfirmedOutbox()
-            self.requestSnapshotIfEmpty()
+            self.requestFreshSnapshot()
         }
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         Task { @MainActor in
-            self.requestSnapshotIfEmpty()
+            self.requestFreshSnapshot()
         }
     }
 

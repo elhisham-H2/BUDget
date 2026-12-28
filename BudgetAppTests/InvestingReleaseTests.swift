@@ -17,9 +17,9 @@ struct InvestingReleaseTests {
         return (AppDataStore(database: database, defaults: defaults, enableExternalSyncEffects: false), database, defaults, suite)
     }
 
-    private func addProfile(_ store: AppDataStore, _ name: String, currency: SupportedCurrency = .cad) -> UUID {
+    private func addProfile(_ store: AppDataStore, _ name: String, currency: SupportedCurrency? = nil) -> UUID {
         store.createFreshAccount(displayName: name, username: name.lowercased(), email: "", password: "", role: .personal,
-                                 avatarEmoji: "💜", currency: currency, themeAccent: .royalPurple).id
+                                 avatarEmoji: "💜", currency: currency ?? .cad, themeAccent: .royalPurple).id
     }
 
     // MARK: Saved data
