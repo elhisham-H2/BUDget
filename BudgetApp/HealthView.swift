@@ -115,7 +115,7 @@ private struct FoodCard: View {
             ForEach(today) { food in
                 Button { editing = food } label: {
                     HStack {
-                        Text(food.name)
+                        Text(H2L10n.t(food.name))
                         Spacer()
                         if !vault.data.hidesCalories { Text(food.calories.formatted(.number.precision(.fractionLength(0)))).monospacedDigit().foregroundStyle(.secondary) }
                     }

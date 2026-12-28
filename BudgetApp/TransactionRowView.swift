@@ -105,7 +105,7 @@ struct TransactionRowView: View {
                         .foregroundStyle(.secondary)
 
                     if let status = transaction.clearingStatus, !status.isEmpty {
-                        Text(status)
+                        Text(H2L10n.t(status))
                             .font(.system(size: 9, weight: .bold, design: .rounded))
                             .foregroundStyle(status.localizedCaseInsensitiveContains("Pending") ? .orange : .green)
                             .padding(.horizontal, 5)
@@ -169,7 +169,7 @@ struct TransactionRowView: View {
                         Text("••\(card.last4)")
                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     } else {
-                        Text(transaction.paymentMethod.rawValue)
+                        Text(H2L10n.t(transaction.paymentMethod.rawValue))
                             .font(.system(size: 10, weight: .medium))
                     }
                 }

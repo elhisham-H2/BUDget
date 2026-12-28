@@ -194,7 +194,7 @@ struct TransactionsLedgerView: View {
                 HStack(spacing: 10) {
                     Picker("Type", selection: $selectedTypeFilter) {
                         ForEach(typeFilters, id: \.self) { type in
-                            Text(type).tag(type)
+                            Text(H2L10n.t(type)).tag(type)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -206,9 +206,9 @@ struct TransactionsLedgerView: View {
                                     selectedTimeFilter = time
                                 } label: {
                                     if selectedTimeFilter == time {
-                                        Label(time.rawValue, systemImage: "checkmark")
+                                        Label(H2L10n.t(time.rawValue), systemImage: "checkmark")
                                     } else {
-                                        Text(time.rawValue)
+                                        Text(H2L10n.t(time.rawValue))
                                     }
                                 }
                             }
@@ -219,9 +219,9 @@ struct TransactionsLedgerView: View {
                                     selectedSort = sort
                                 } label: {
                                     if selectedSort == sort {
-                                        Label(sort.rawValue, systemImage: "checkmark")
+                                        Label(H2L10n.t(sort.rawValue), systemImage: "checkmark")
                                     } else {
-                                        Text(sort.rawValue)
+                                        Text(H2L10n.t(sort.rawValue))
                                     }
                                 }
                             }
@@ -229,7 +229,7 @@ struct TransactionsLedgerView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "line.3.horizontal.decrease.circle")
-                            Text(selectedTimeFilter.rawValue)
+                            Text(H2L10n.t(selectedTimeFilter.rawValue))
                                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                         }
                         .foregroundStyle(store.activeAccent.inkHighlight)

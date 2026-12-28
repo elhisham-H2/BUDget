@@ -89,7 +89,7 @@ struct AICoachView: View {
                                             questionText = prompt
                                             Task { await sendQuestion() }
                                         } label: {
-                                            Text(prompt)
+                                            Text(H2L10n.t(prompt))
                                                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 8)
@@ -244,7 +244,7 @@ struct AICoachView: View {
 
     private func bulletSection(title: String, icon: String, color: Color, items: [String]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title)
+            Text(H2L10n.t(title))
                 .font(.system(size: 10, weight: .black, design: .rounded))
                 .foregroundStyle(color)
                 .kerning(0.8)

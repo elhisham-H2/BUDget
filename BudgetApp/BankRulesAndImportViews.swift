@@ -104,7 +104,7 @@ struct StatementImportPreviewView: View {
     }
 
     private func tag(_ text: String, color: Color) -> some View {
-        Text(text)
+        Text(H2L10n.t(text))
             .font(.system(size: 9, weight: .bold, design: .rounded))
             .padding(.horizontal, 6).padding(.vertical, 2)
             .background(color.opacity(0.18))
@@ -215,7 +215,7 @@ struct BankAccountDetailView: View {
 
     private func row(_ label: String, _ value: String) -> some View {
         HStack(alignment: .top) {
-            Text(label).foregroundStyle(.secondary)
+            Text(H2L10n.t(label)).foregroundStyle(.secondary)
             Spacer()
             Text(value).multilineTextAlignment(.trailing).textSelection(.enabled)
         }

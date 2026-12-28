@@ -35,7 +35,7 @@ struct InsightsWealthView: View {
 
     private var planCard: some View {
         HalalCard {
-            Label(Plan.gold.title, systemImage: Plan.gold.icon).font(.headline)
+            Label(H2L10n.t(Plan.gold.title), systemImage: Plan.gold.icon).font(.headline)
             Text(store.l("Investing is part of this plan. Everything you've already saved stays yours.")).font(.subheadline)
             Button(store.l("See Plans")) { showingPlans = true }.buttonStyle(.borderedProminent).tint(store.activeAccent.primary)
         }
@@ -645,7 +645,7 @@ struct InsightsWealthView: View {
     private func metricTile(title: String, value: String, subtitle: String, color: Color, icon: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(title)
+                Text(H2L10n.t(title))
                     .font(.system(size: 10, weight: .black, design: .rounded))
                     .foregroundStyle(color)
                 Spacer()
@@ -657,7 +657,7 @@ struct InsightsWealthView: View {
                 .foregroundStyle(H2Theme.primaryText)
                 .minimumScaleFactor(0.75)
                 .lineLimit(1)
-            Text(subtitle)
+            Text(H2L10n.t(subtitle))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

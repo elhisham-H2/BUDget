@@ -257,7 +257,7 @@ struct WalletCardsView: View {
                     HStack {
                         Text("Limit: \(card.creditLimit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
                         Spacer()
-                        Text(String(format: "%.0f%% used", card.utilization * 100))
+                        Text(String(format: store.l("%.0f%% used"), card.utilization * 100))
                     }
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.8))
@@ -269,7 +269,7 @@ struct WalletCardsView: View {
                     .font(.system(size: 12, weight: .bold, design: .monospaced))
                     .foregroundStyle(.white.opacity(0.9))
                 Spacer()
-                Text(String(format: "%.1f%% Back", card.cashbackPercent))
+                Text(String(format: store.l("%.1f%% Back"), card.cashbackPercent))
                     .font(.system(size: 11, weight: .bold, design: .rounded))
                     .foregroundStyle(.green)
                     .padding(.horizontal, 8)
@@ -303,7 +303,7 @@ struct WalletCardsView: View {
                     Text("Option 1 • Apple Pay Tap Sync")
                         .font(.system(.headline, design: .rounded, weight: .bold))
                         .foregroundStyle(H2Theme.primaryText)
-                    Text(walletPassService.lastStatusMessage)
+                    Text(H2L10n.t(walletPassService.lastStatusMessage))
                         .font(.caption)
                         .foregroundStyle(store.activeAccent.inkHighlight)
                 }
@@ -671,7 +671,7 @@ struct AddEditWalletCardSheet: View {
                     TextField("Bank / Issuer (e.g. RBC, Apple)", text: $issuer)
                     Picker("Network", selection: $network) {
                         ForEach(CardNetwork.allCases) { net in
-                            Label(net.rawValue, systemImage: net.iconName).tag(net)
+                            Label(H2L10n.t(net.rawValue), systemImage: net.iconName).tag(net)
                         }
                     }
                     TextField("Last 4 Digits", text: $last4)
@@ -804,7 +804,7 @@ struct ConnectBankSheet: View {
 
                     Picker("Connection Rail", selection: $provider) {
                         ForEach(BankConnectionProvider.allCases) { item in
-                            Label(item.rawValue, systemImage: item.iconName).tag(item)
+                            Label(H2L10n.t(item.rawValue), systemImage: item.iconName).tag(item)
                         }
                     }
                 }
@@ -814,7 +814,7 @@ struct ConnectBankSheet: View {
                     TextField("Account Nickname", text: $accountNickname)
                     Picker("Account Type", selection: $accountType) {
                         ForEach(BankAccountType.allCases) { type in
-                            Text(type.rawValue).tag(type)
+                            Text(H2L10n.t(type.rawValue)).tag(type)
                         }
                     }
                     TextField("Last 4 Digits", text: $accountMask)

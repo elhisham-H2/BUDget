@@ -504,7 +504,7 @@ struct PlanMetricCell: View {
                 .foregroundStyle(color)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(H2L10n.t(title))
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.72))
                 Text(amount)
@@ -568,7 +568,7 @@ struct MonthlyBillRow: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.teal)
                 } else {
-                    Text(bill.group)
+                    Text(H2L10n.t(bill.group))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
@@ -680,7 +680,7 @@ struct AddEditBillSheet: View {
                         Stepper("Due Day: \(dayOfMonth)", value: $dayOfMonth, in: 1...31)
                         Picker("Group", selection: $group) {
                             ForEach(groups, id: \.self) { g in
-                                Text(g).tag(g)
+                                Text(H2L10n.t(g)).tag(g)
                             }
                         }
                     }
@@ -939,10 +939,10 @@ struct StepRow: View {
                 .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(title)
+                Text(H2L10n.t(title))
                     .font(.system(.subheadline, design: .rounded, weight: .bold))
                     .foregroundStyle(H2Theme.primaryText)
-                Text(description)
+                Text(H2L10n.t(description))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }

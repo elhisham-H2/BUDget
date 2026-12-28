@@ -277,7 +277,7 @@ struct ContentView: View {
 
     @ViewBuilder
     private func tabLabel(_ title: String, systemImage: String) -> some View {
-        Label(title, systemImage: systemImage)
+        Label(H2L10n.t(title), systemImage: systemImage)
     }
 
     @TabContentBuilder<Int>

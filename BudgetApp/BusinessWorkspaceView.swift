@@ -733,7 +733,7 @@ private struct BusinessMetricTile: View {
                 .font(.system(size: 16))
                 .foregroundStyle(color)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(H2L10n.t(title))
                     .font(.system(size: 10, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.75))
                     .lineLimit(1)

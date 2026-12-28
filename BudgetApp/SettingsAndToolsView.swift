@@ -666,10 +666,10 @@ struct SettingsAndToolsView: View {
                 .foregroundStyle(color)
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(H2L10n.t(title))
                     .font(.subheadline.bold())
                     .foregroundStyle(H2Theme.primaryText)
-                Text(detail)
+                Text(H2L10n.t(detail))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

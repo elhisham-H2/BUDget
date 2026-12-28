@@ -162,7 +162,7 @@ struct SubscriptionRadarView: View {
     }
 
     private func badge(_ text: String, color: Color, icon: String) -> some View {
-        Label(text, systemImage: icon)
+        Label(H2L10n.t(text), systemImage: icon)
             .font(.system(size: 10, weight: .bold, design: .rounded))
             .lineLimit(1)
             .padding(.horizontal, 8)

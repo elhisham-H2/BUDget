@@ -972,7 +972,7 @@ struct CreateFreshAccountSheet: View {
 
                     Picker("Theme Glow", selection: $accent) {
                         ForEach(H2ThemeAccent.allCases) { a in
-                            Text(a.rawValue).tag(a)
+                            Text(H2L10n.t(a.rawValue)).tag(a)
                         }
                     }
 

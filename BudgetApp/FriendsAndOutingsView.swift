@@ -445,7 +445,7 @@ struct FriendSplitComposer: View {
 
     private func row(_ label: String, _ value: Double, bold: Bool = false) -> some View {
         HStack {
-            Text(label)
+            Text(H2L10n.t(label))
             Spacer()
             Text(value.formattedCurrency).monospacedDigit().fontWeight(bold ? .bold : .regular)
         }

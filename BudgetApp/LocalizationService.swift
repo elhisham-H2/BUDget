@@ -69,8 +69,14 @@ enum H2L10n {
     static func t(_ key: String, language: AppLanguage? = nil) -> String {
         let lang = language ?? currentLanguage
         guard lang == .arabic else { return key }
-        return arabicMap[key] ?? key
+        return arabicMap[key] ?? arabicFile[key] ?? key
     }
+
+    /// Labels written directly in the screens. SwiftUI reads the same file by itself.
+    private static let arabicFile: [String: String] = {
+        guard let url = Bundle.main.url(forResource: "Localizable", withExtension: "strings", subdirectory: nil, localization: "ar") else { return [:] }
+        return NSDictionary(contentsOf: url) as? [String: String] ?? [:]
+    }()
 
     private static let arabicMap: [String: String] = [
         // Backups, plans, prayer times, receipts, taxes & more

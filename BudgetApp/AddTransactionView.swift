@@ -119,7 +119,7 @@ struct AddTransactionView: View {
                                 } label: {
                                     HStack(spacing: 6) {
                                         Image(systemName: type == .expense ? "arrow.up.right.circle.fill" : "arrow.down.left.circle.fill")
-                                        Text(type.rawValue)
+                                        Text(H2L10n.t(type.rawValue))
                                             .font(.system(.subheadline, design: .rounded, weight: .bold))
                                     }
                                     .frame(maxWidth: .infinity)
@@ -333,7 +333,7 @@ struct AddTransactionView: View {
                                         Button {
                                             selectedPaymentMethod = method
                                         } label: {
-                                            Label(method.rawValue, systemImage: method.iconName)
+                                            Label(H2L10n.t(method.rawValue), systemImage: method.iconName)
                                                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 8)

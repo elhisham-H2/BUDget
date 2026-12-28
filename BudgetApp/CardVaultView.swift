@@ -61,7 +61,7 @@ struct CardVaultView: View {
                                 Button {
                                     editingItem = VaultItem(kind: kind, title: kind == .membership ? "" : kind.rawValue)
                                 } label: {
-                                    Label(kind.rawValue, systemImage: kind.icon)
+                                    Label(H2L10n.t(kind.rawValue), systemImage: kind.icon)
                                 }
                             }
                         } label: {
@@ -205,7 +205,7 @@ struct CardVaultView: View {
             if kind == .membership { item.barcodeFormat = .code128 }
             editingItem = item
         } label: {
-            Label(title, systemImage: kind.icon)
+            Label(H2L10n.t(title), systemImage: kind.icon)
                 .font(.system(size: 13, weight: .bold, design: .rounded))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
@@ -218,7 +218,7 @@ struct CardVaultView: View {
 
     private func section(title: String, items: [VaultItem]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
+            Text(H2L10n.t(title))
                 .font(.system(size: 11, weight: .black, design: .rounded))
                 .foregroundStyle(store.activeAccent.inkHighlight)
                 .kerning(1.1)
@@ -574,7 +574,7 @@ struct VaultItemEditor: View {
                     TextField("Issuer (e.g. Cineplex, ServiceOntario)", text: $item.issuer)
                     TextField("Name on card", text: $item.holderName)
                         .textContentType(.name)
-                    TextField(item.kind.numberLabel, text: $item.number)
+                    TextField(H2L10n.t(item.kind.numberLabel), text: $item.number)
                         .autocorrectionDisabled()
                         .onChange(of: item.number) { _, value in
                             // Payment cards: never store more than the last 4 digits (and never a CVV).
@@ -584,7 +584,7 @@ struct VaultItemEditor: View {
                             }
                         }
                     if let secondary = item.kind.secondaryLabel {
-                        TextField(secondary, text: $item.secondaryValue)
+                        TextField(H2L10n.t(secondary), text: $item.secondaryValue)
                     }
                     if item.kind.isPaymentCard {
                         Text("For your security BUDget stores only the last 4 digits — never the full number or CVV. Balances, limits and APR live in Wallet → Cards.")
@@ -804,7 +804,7 @@ struct VaultItemEditor: View {
                 RoundedRectangle(cornerRadius: 6).fill(H2Theme.obsidianElevated).frame(width: 64, height: 42)
                     .overlay(Image(systemName: "photo").foregroundStyle(.secondary))
             }
-            Text(title)
+            Text(H2L10n.t(title))
             Spacer()
             #if canImport(UIKit) && os(iOS)
             if UIImagePickerController.isSourceTypeAvailable(.camera) {

@@ -428,8 +428,8 @@ struct SecurityCenterView: View {
                     Image(systemName: item.isPassing ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                         .foregroundStyle(item.isPassing ? .green : .orange)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.title).font(.subheadline.weight(.semibold))
-                        Text(item.detail).font(.caption).foregroundStyle(.secondary)
+                        Text(H2L10n.t(item.title)).font(.subheadline.weight(.semibold))
+                        Text(H2L10n.t(item.detail)).font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -525,7 +525,7 @@ struct SecurityCenterView: View {
                 }
             )) {
                 ForEach(H2SecurityPreferences.relockGraceOptions, id: \.seconds) { option in
-                    Text(option.label).tag(option.seconds)
+                    Text(H2L10n.t(option.label)).tag(option.seconds)
                 }
             }
             .disabled(!store.isBiometricLockEnabled)
@@ -827,7 +827,7 @@ struct PasswordAndCodeSheet: View {
             }
             .h2HideScrollBackground()
             .background(H2Theme.obsidianBackdrop(accent: .royalPurple))
-            .navigationTitle(title)
+            .navigationTitle(H2L10n.t(title))
             .h2InlineNavigationTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
@@ -980,7 +980,7 @@ struct ForgotPasswordSheet: View {
                         Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.red)
                     }
                     if let success {
-                        Label(success, systemImage: "checkmark.seal.fill").font(.caption).foregroundStyle(.green)
+                        Label(H2L10n.t(success), systemImage: "checkmark.seal.fill").font(.caption).foregroundStyle(.green)
                     }
                     Button {
                         reset()

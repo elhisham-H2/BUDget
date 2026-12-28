@@ -316,7 +316,7 @@ struct PlansView: View {
     }
 
     private func tag(_ text: String, _ plan: Plan) -> some View {
-        Text(text)
+        Text(H2L10n.t(text))
             .font(.caption.bold())
             .foregroundStyle(.black)
             .padding(.horizontal, 10)

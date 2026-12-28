@@ -87,7 +87,7 @@ struct InvestView: View {
                 ForEach(limits) { status in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text(status.group.title)
+                            Text(H2L10n.t(status.group.title))
                             Spacer()
                             if status.over > 0 {
                                 Pair("Over by", store.money(status.over)).foregroundStyle(.red)
