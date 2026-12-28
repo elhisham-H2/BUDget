@@ -202,6 +202,7 @@ extension AppDataStore {
         groups[first.uuidString] = kept
         groups[second.uuidString] = kept
         accountGroups = groups
+        broadcastCrossDeviceSync()
     }
 
     func disconnectAccount(_ id: UUID) {
@@ -210,6 +211,7 @@ extension AppDataStore {
         let left = groups.filter { $0.value == group }.keys
         if left.count == 1 { left.forEach { groups[$0] = nil } }
         accountGroups = groups
+        broadcastCrossDeviceSync()
     }
 
     func switchToLinkedAccount(_ id: UUID) {

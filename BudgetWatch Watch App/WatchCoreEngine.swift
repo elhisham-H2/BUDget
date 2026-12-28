@@ -97,6 +97,7 @@ enum WatchSharedConstants {
     static let watchTransactionKey = "watchTransaction"
     static let watchAccountIdKey = "accountId"
     static let watchSnapshotRequestKey = "requestSnapshot"
+    nonisolated static let eraseKey = "erase"
     /// The iPhone imports only Watch transactions carrying this tag.
     static let watchOriginTag = "watch"
     static let outboxDefaultsKey = "h2_watch_outbox_v1"
@@ -781,9 +782,11 @@ final class WatchFinanceStore: NSObject, ObservableObject {
         }
         if WCSession.isSupported(), WCSession.default.activationState == .activated {
             let ctx = WCSession.default.receivedApplicationContext
-            if let data = ctx["syncPacket"] as? Data,
+            if ctx[WatchSharedConstants.eraseKey] != nil {
+                eraseEverything()
+            } else if let data = ctx["syncPacket"] as? Data,
                let packet = decodePacket(data) {
-                mergeRemotePacket(packet)
+                mergeRemotePacket(packet, fromPairedPhone: true)
             }
         }
     }
@@ -798,8 +801,7 @@ final class WatchFinanceStore: NSObject, ObservableObject {
             let ctx = container.mainContext
             if let saved = try? ctx.fetch(FetchDescriptor<SDWatchVault>()).first,
                let packet = decodePacket(saved.packetData) {
-                // Reuse the owner-only merge so a cached vault can't revive stale test profiles.
-                mergeRemotePacket(packet)
+                mergeRemotePacket(packet, fromPairedPhone: true)
                 return
             }
         }
@@ -860,11 +862,23 @@ final class WatchFinanceStore: NSObject, ObservableObject {
         syncStatus = "Synced • Watch"
     }
 
-    func mergeRemotePacket(_ packet: H2CrossDeviceSyncPacket) {
-        // Only the owner vaults (h2 / h2e / h2b) are mirrored on companion devices. The iPhone is the
-        // source of truth for the account list, so stale test or demo profiles are dropped instead of merged.
+    /// The iPhone deleted its last account, so nothing of it stays here.
+    private func eraseEverything() {
+        guard !profiles.isEmpty || !outbox.isEmpty else { return }
+        profiles = []
+        bundles = []
+        quickEntriesByAccount = [:]
+        activeAccountId = nil
+        outbox = []
+        saveOutbox()
+        persistLocally()
+    }
+
+    /// The paired iPhone decides which accounts are shown here. It only sends the open account & the ones connected to it.
+    /// Anything that comes another way is limited to the owner accounts, so old test profiles can't come back.
+    func mergeRemotePacket(_ packet: H2CrossDeviceSyncPacket, fromPairedPhone: Bool = false) {
         let ownerUsernames: Set<String> = ["h2", "h2e", "h2b"]
-        let incomingOwners = packet.profiles.filter {
+        let incomingOwners = fromPairedPhone ? packet.profiles : packet.profiles.filter {
             ownerUsernames.contains($0.username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
         }
         guard !incomingOwners.isEmpty else { return }
@@ -950,16 +964,20 @@ extension WatchFinanceStore: WCSessionDelegate {
         guard let data = try? Data(contentsOf: file.fileURL) else { return }
         Task { @MainActor in
             if let packet = self.decodePacket(data) {
-                self.mergeRemotePacket(packet)
+                self.mergeRemotePacket(packet, fromPairedPhone: true)
             }
         }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        if applicationContext[WatchSharedConstants.eraseKey] != nil {
+            Task { @MainActor in self.eraseEverything() }
+            return
+        }
         guard let data = applicationContext["syncPacket"] as? Data else { return }
         Task { @MainActor in
             if let packet = self.decodePacket(data) {
-                self.mergeRemotePacket(packet)
+                self.mergeRemotePacket(packet, fromPairedPhone: true)
             }
         }
     }
@@ -967,7 +985,7 @@ extension WatchFinanceStore: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, didReceiveMessageData messageData: Data) {
         Task { @MainActor in
             if let packet = self.decodePacket(messageData) {
-                self.mergeRemotePacket(packet)
+                self.mergeRemotePacket(packet, fromPairedPhone: true)
             }
         }
     }

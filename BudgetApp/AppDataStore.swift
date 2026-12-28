@@ -426,6 +426,8 @@ final class AppDataStore: ObservableObject {
            enableExternalSyncEffects,
            !Self.isRunningUnitTests,
            let cloudPacket = CrossDeviceSyncService.shared.pullLatestPacketFromCloudOrGroup(),
+           // A Watch or TV copy leaves things out, so it can never start an account.
+           !CrossDeviceSyncService.isCompanionSource(cloudPacket.sourceDeviceName),
            !cloudPacket.profiles.isEmpty {
             let tombstones = deletedAccountIDs
             let candidateProfiles = cloudPacket.profiles.filter { !tombstones.contains($0.id) }
@@ -1337,11 +1339,31 @@ final class AppDataStore: ObservableObject {
     }
 
     func buildSyncPacket() -> H2CrossDeviceSyncPacket {
-        var bundles: [AccountLedgerBundle] = []
         // Only owner vaults leave this device when the owner accounts are seeded (production builds).
-        let outgoingProfiles = seedDefaultOwnerAccounts
+        buildSyncPacket(for: seedDefaultOwnerAccounts
             ? profiles.filter { CrossDeviceSyncService.isSyncableOwner($0.username) }
-            : profiles
+            : profiles)
+    }
+
+    /// What the paired Watch gets: the open account & the ones connected to it, never someone else's.
+    /// The Watch can't sign in, so passwords, PINs & 2-step secrets stay on the iPhone.
+    func buildWatchPacket() -> H2CrossDeviceSyncPacket {
+        var packet = buildSyncPacket(for: linkedAccounts)
+        for i in packet.profiles.indices {
+            packet.profiles[i].passwordHash = ""
+            packet.profiles[i].salt = ""
+            packet.profiles[i].twoFactorSecret = nil
+            packet.profiles[i].recoveryCodeHashes = []
+        }
+        for i in packet.bundles.indices {
+            for j in packet.bundles[i].familyMembers.indices { packet.bundles[i].familyMembers[j].pinCode = "" }
+            for j in packet.bundles[i].businessMembers.indices { packet.bundles[i].businessMembers[j].pinCode = "" }
+        }
+        return packet
+    }
+
+    private func buildSyncPacket(for outgoingProfiles: [UserAccountProfile]) -> H2CrossDeviceSyncPacket {
+        var bundles: [AccountLedgerBundle] = []
         for profile in outgoingProfiles {
             if profile.id == activeProfileId, let active = currentBundleSnapshot() {
                 bundles.append(active)
@@ -1380,7 +1402,7 @@ final class AppDataStore: ObservableObject {
         iCloudPacket.profiles.removeAll { cloudLinks[$0.id] != nil }
         iCloudPacket.bundles.removeAll { cloudLinks[$0.accountId] != nil }
         if let id = iCloudPacket.activeAccountId, cloudLinks[id] != nil { iCloudPacket.activeAccountId = iCloudPacket.profiles.first?.id }
-        CrossDeviceSyncService.shared.broadcastPacket(packet, iCloudPacket: iCloudPacket)
+        CrossDeviceSyncService.shared.broadcastPacket(packet, iCloudPacket: iCloudPacket, watchPacket: buildWatchPacket())
     }
 
     func pullRemoteSyncNow() {
@@ -1494,11 +1516,12 @@ final class AppDataStore: ObservableObject {
         let tombstones = deletedAccountIDs
         var seen = importedCompanionTransactionIDs
         var didChangeAnything = false
+        let linked = Set(linkedAccounts.map(\.id))
 
         for remote in packet.bundles {
             guard !tombstones.contains(remote.accountId),
                   let profile = profiles.first(where: { $0.id == remote.accountId }) else { continue }
-            if seedDefaultOwnerAccounts && !CrossDeviceSyncService.isSyncableOwner(profile.username) { continue }
+            if seedDefaultOwnerAccounts && !CrossDeviceSyncService.isSyncableOwner(profile.username) && !linked.contains(profile.id) { continue }
 
             let isActive = remote.accountId == activeProfileId
             guard var local = isActive ? currentBundleSnapshot() : database.fetchBundle(for: remote.accountId) else { continue }
@@ -1558,9 +1581,8 @@ final class AppDataStore: ObservableObject {
     /// Imports expenses queued from the Watch (transferUserInfo). Each ID is imported at most once,
     /// even if the same expense also arrives inside a Watch snapshot.
     func importCompanionTransactions(_ incoming: [AppTransaction], accountId: UUID) {
-        guard !deletedAccountIDs.contains(accountId),
-              let profile = profiles.first(where: { $0.id == accountId }) else { return }
-        if seedDefaultOwnerAccounts && !CrossDeviceSyncService.isSyncableOwner(profile.username) { return }
+        // Only the paired Watch sends these, & it only knows accounts this iPhone gave it.
+        guard !deletedAccountIDs.contains(accountId), profiles.contains(where: { $0.id == accountId }) else { return }
 
         let isActive = accountId == activeProfileId
         guard var local = isActive ? currentBundleSnapshot() : database.fetchBundle(for: accountId) else { return }

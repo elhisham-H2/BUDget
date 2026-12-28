@@ -47,6 +47,7 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
     nonisolated static let watchTransactionKey = "watchTransaction"
     nonisolated static let watchAccountIdKey = "accountId"
     nonisolated static let watchSnapshotRequestKey = "requestSnapshot"
+    nonisolated static let watchEraseKey = "erase"
 
     /// Expenses logged on the Watch. Buffered until the store is ready so a queued delivery is never dropped.
     var onReceiveCompanionTransactions: (([AppTransaction], UUID) -> Void)? {
@@ -62,6 +63,7 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     private var peerNames: [ObjectIdentifier: String] = [:]
     private var lastOutgoingPayload: Data?
+    private var lastWatchPayload: Data?
 
     override init() {
         super.init()
@@ -90,8 +92,10 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
 
     // MARK: - Broadcast Outgoing Packet
 
-    /// - Parameter iCloudPacket: What other devices get. Profiles that sync with BUDget Cloud are left out.
-    func broadcastPacket(_ packet: H2CrossDeviceSyncPacket, iCloudPacket: H2CrossDeviceSyncPacket) {
+    /// - Parameters:
+    ///   - iCloudPacket: What other devices get. Profiles that sync with BUDget Cloud are left out.
+    ///   - watchPacket: What the paired Watch gets, without passwords or PINs.
+    func broadcastPacket(_ packet: H2CrossDeviceSyncPacket, iCloudPacket: H2CrossDeviceSyncPacket, watchPacket: H2CrossDeviceSyncPacket) {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         guard let rawData = try? encoder.encode(packet) else { return }
@@ -112,8 +116,10 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
 
         // 3. WatchConnectivity
         #if canImport(WatchConnectivity) && (os(iOS) || os(watchOS))
-        if isWatchConnectivityEnabled && WCSession.isSupported() {
-            sendSnapshotToWatch(compressed, session: WCSession.default)
+        if isWatchConnectivityEnabled, WCSession.isSupported(), let raw = try? encoder.encode(watchPacket) {
+            let forWatch = (try? (raw as NSData).compressed(using: .lzfse) as Data) ?? raw
+            lastWatchPayload = forWatch
+            sendSnapshotToWatch(forWatch, session: WCSession.default)
         }
         #endif
 
@@ -157,7 +163,14 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
 
     func clearSyncPacket() {
         lastOutgoingPayload = nil
+        lastWatchPayload = nil
         lastSyncDate = nil
+        #if os(iOS) && canImport(WatchConnectivity)
+        // The last account is gone, so the Watch forgets its copy too.
+        if WCSession.isSupported(), WCSession.default.activationState == .activated {
+            try? WCSession.default.updateApplicationContext([Self.watchEraseKey: Date().timeIntervalSince1970])
+        }
+        #endif
         let shared = UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard
         shared.removeObject(forKey: appGroupPacketKey)
         if isICloudKVSEnabled {
@@ -329,7 +342,7 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
     }
 
     fileprivate func watchSessionBecameAvailable(_ session: WCSession) {
-        if let payload = lastOutgoingPayload {
+        if let payload = lastWatchPayload {
             sendSnapshotToWatch(payload, session: session)
         } else {
             onWatchNeedsSnapshot?()

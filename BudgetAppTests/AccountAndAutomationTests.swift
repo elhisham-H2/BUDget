@@ -64,6 +64,27 @@ struct AccountAndAutomationTests {
         #expect(store.linkedAccounts.map(\.id) == [personal.id])
     }
 
+    @Test func theWatchGetsOnlyMyAccountsWithoutSecrets() throws {
+        let (store, suite) = makeStore()
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let personal = try #require(store.activeProfile)
+        _ = addProfile(store, name: "Omar", username: "omar", password: "Someone-Else-33")
+        let business = addProfile(store, name: "Layla Shop", username: "laylashop", password: "Shop-Window-41")
+        store.connectAccounts(business.id, personal.id)
+
+        let packet = store.buildWatchPacket()
+        #expect(Set(packet.profiles.map(\.id)) == [personal.id, business.id])
+        #expect(Set(packet.bundles.map(\.accountId)) == [personal.id, business.id])
+        #expect(packet.activeAccountId == business.id)
+        #expect(packet.profiles.allSatisfy { $0.passwordHash.isEmpty && $0.salt.isEmpty && $0.twoFactorSecret == nil && $0.recoveryCodeHashes.isEmpty })
+
+        // What's logged on the Watch reaches the right account, once.
+        let coffee = AppTransaction(title: "Coffee", amount: 4, type: .expense, categoryId: try #require(store.categories.first).id)
+        store.importCompanionTransactions([coffee], accountId: business.id)
+        store.importCompanionTransactions([coffee], accountId: business.id)
+        #expect(store.transactions.filter { $0.id == coffee.id }.count == 1)
+    }
+
     @Test func kidsCannotBeConnectedToAParent() throws {
         let (store, suite) = makeStore()
         defer { UserDefaults().removePersistentDomain(forName: suite) }
