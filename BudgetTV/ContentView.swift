@@ -5,6 +5,8 @@ struct ContentView: View {
     @EnvironmentObject private var store: TVFinanceStore
 
     private var accent: H2ThemeAccent { store.activeAccent }
+    /// The boxes follow the theme picked on the iPhone.
+    private var surface: Color { accent.primary.opacity(0.18) }
 
     var body: some View {
         ZStack {
@@ -78,7 +80,7 @@ struct ContentView: View {
         .padding(56)
         .background(
             RoundedRectangle(cornerRadius: 32, style: .continuous)
-                .fill(H2Theme.obsidianSurface)
+                .fill(surface)
                 .overlay(
                     RoundedRectangle(cornerRadius: 32, style: .continuous)
                         .stroke(accent.highlight.opacity(0.35), lineWidth: 1.5)
@@ -118,7 +120,7 @@ struct ContentView: View {
                             Capsule().fill(
                                 profile.id == store.activeProfile?.id
                                     ? accent.primary
-                                    : H2Theme.obsidianSurface
+                                    : surface
                             )
                         )
                     }
@@ -196,7 +198,7 @@ struct ContentView: View {
         .padding(28)
         .background(
             RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(H2Theme.obsidianSurface)
+                .fill(surface)
                 .overlay(
                     RoundedRectangle(cornerRadius: 26, style: .continuous)
                         .stroke(accent.highlight.opacity(0.35), lineWidth: 1.5)
@@ -231,7 +233,7 @@ struct ContentView: View {
             }
             .padding(28)
             .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 26).fill(H2Theme.obsidianSurface))
+            .background(RoundedRectangle(cornerRadius: 26).fill(surface))
 
             VStack(alignment: .leading, spacing: 16) {
                 Text("UPCOMING BILLS & SUBSCRIPTIONS")
@@ -266,7 +268,7 @@ struct ContentView: View {
             }
             .padding(28)
             .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 26).fill(H2Theme.obsidianSurface))
+            .background(RoundedRectangle(cornerRadius: 26).fill(surface))
         }
     }
 
@@ -317,7 +319,7 @@ struct ContentView: View {
                                     LinearGradient(
                                         colors: [
                                             Color(hex: card.colorStartHex) ?? accent.primary,
-                                            Color(hex: card.colorEndHex) ?? H2Theme.obsidianSurface
+                                            Color(hex: card.colorEndHex) ?? surface
                                         ],
                                         startPoint: .topLeading,
                                         endPoint: .bottomTrailing
@@ -358,7 +360,7 @@ struct ContentView: View {
             }
             .padding(28)
             .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 26).fill(H2Theme.obsidianSurface))
+            .background(RoundedRectangle(cornerRadius: 26).fill(surface))
 
             VStack(alignment: .leading, spacing: 14) {
                 Text("FAMILY SHARING & SPLITS")
@@ -391,7 +393,7 @@ struct ContentView: View {
             }
             .padding(28)
             .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 26).fill(H2Theme.obsidianSurface))
+            .background(RoundedRectangle(cornerRadius: 26).fill(surface))
         }
     }
 }
