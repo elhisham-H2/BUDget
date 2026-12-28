@@ -24,4 +24,8 @@ Please **do not open a public issue** for security problems.
 - **Two-factor:** TOTP (RFC 6238) plus single-use, hashed recovery codes.
 - **Card & ID Vault:** AES-256-GCM with a device-only Keychain key; Face ID unlock.
 - **Backups:** optional AES-256-GCM encryption with a PBKDF2-derived key.
-- **Storage:** all data stays on the device (SwiftData/SQLite under iOS Data Protection); there is no BUDget server.
+- **Storage:** data stays on the device by default (SwiftData/SQLite under iOS Data Protection on iPhone).
+- **BUDget Cloud (optional):** someone who signs up has their budget stored in Google Firebase so it can sync. The rules in [`shared/firestore.rules`](shared/firestore.rules) only let an account read or change its own data, & they check every field. Google encrypts it in transit & at rest. It isn't end-to-end encrypted, so whoever runs the Firebase project could technically open it. Cloud passwords are handled by Firebase & can't be read.
+- **Never uploaded to BUDget Cloud:** full card numbers, the ID Vault & health details.
+- **Backup files:** a file that was changed, or that asks for an unsafe amount of work to open, is refused.
+- **Website:** only its own scripts & Google's sign-in can run, other sites can't put it in a frame, & the camera, microphone & payment features are switched off.

@@ -271,6 +271,8 @@ nonisolated enum RecoveryCodes {
 nonisolated struct EncryptedBackupEnvelope: Codable, Sendable {
     static let formatTag = "h2-encrypted-backup"
     static let iterations: UInt32 = 210_000
+    /// The same limits as the web & Android versions.
+    static let acceptedIterations: ClosedRange<UInt32> = 1...5_000_000
 
     var format: String = formatTag
     var version: Int = 1
@@ -327,8 +329,10 @@ nonisolated struct EncryptedBackupEnvelope: Codable, Sendable {
 
     static func open(_ data: Data, password: String) throws -> Data {
         guard let envelope = envelope(from: data) else { throw EnvelopeError.notEncrypted }
-        guard let salt = Data(base64Encoded: envelope.salt),
-              let combined = Data(base64Encoded: envelope.sealed) else { throw EnvelopeError.wrongPassword }
+        // A file someone changed could ask for zero rounds, which would crash, or billions, which would freeze the app.
+        guard let salt = Data(base64Encoded: envelope.salt), !salt.isEmpty,
+              let combined = Data(base64Encoded: envelope.sealed),
+              acceptedIterations.contains(envelope.iterations) else { throw EnvelopeError.wrongPassword }
         let key = SymmetricKey(data: PasswordHasher.pbkdf2(password: Data(password.utf8), salt: salt, iterations: envelope.iterations, length: 32))
         do {
             return try AES.GCM.open(AES.GCM.SealedBox(combined: combined), using: key)

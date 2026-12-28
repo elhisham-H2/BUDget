@@ -233,6 +233,14 @@ struct SecurityTests {
         #expect(store.categories.first?.name == "Rent")
     }
 
+    /// Zero rounds used to crash the app, & a huge number would have frozen it.
+    @Test(arguments: [("0", "AAECAwQFBgcICQoLDA0ODw=="), ("4294967295", "AAECAwQFBgcICQoLDA0ODw=="), ("210000", "")])
+    func tamperedBackupIsRefused(iterations: String, salt: String) {
+        let file = Data(#"{"createdAt":"2027-01-01T00:00:00Z","format":"h2-encrypted-backup","iterations":\#(iterations),"kdf":"pbkdf2-sha512","salt":"\#(salt)","sealed":"AAECAwQFBgcICQoLgweofkLPs8UwhHDHuiomX1nFjKd/4Fwk9nGSZjB3mdGeUA==","version":1}"#.utf8)
+        #expect(EncryptedBackupEnvelope.isEncrypted(file))
+        #expect(throws: EncryptedBackupEnvelope.EnvelopeError.self) { try EncryptedBackupEnvelope.open(file, password: "made-up-password") }
+    }
+
     @Test func restoringBackupNeverSignsInWithoutThePassword() throws {
         let (source, suiteA) = makeStore()
         defer { cleanup(suiteA) }
