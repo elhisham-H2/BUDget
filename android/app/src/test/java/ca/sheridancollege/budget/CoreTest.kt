@@ -178,6 +178,46 @@ class CoreTest {
         assertEquals(shared["icons"]!!.map { i -> listOf("id", "name", "ar", "group").map { i[it] } }, ICON_CHOICES.map { listOf(it.id, it.name, it.ar, it.group) })
     }
 
+    @Test fun faithMatchesTheOtherApps() {
+        fun on(list: List<Holiday>, name: String) = list.first { it.name == name }.date
+        val days = jewish("2027-01-01")
+        assertEquals(listOf("2027-03-23", "2027-04-22", "2027-10-02"), listOf("Purim", "Passover", "Rosh Hashanah").map { on(days, it) })
+        assertEquals(7, days.size)
+        assertEquals("2027-03-28", on(christian("2027-01-01", false), "Easter"))
+        assertEquals("2027-05-02", on(christian("2027-01-01", true), "Easter"))
+        assertEquals("2028-12-25", on(christian("2027-12-26", false), "Christmas"))
+        assertEquals(listOf("Ramadan", "Eid al-Fitr", "Hajj", "Eid al-Adha"), islamic("2027-01-01").map { it.name })
+        assertEquals("2027-02-08", on(islamic("2027-01-01"), "Ramadan"))
+
+        fun ms(text: String) = java.time.OffsetDateTime.parse(text).toInstant().toEpochMilli()
+        val times = prayerTimes("2026-12-26", 43.65, -79.38)!!
+        listOf("06:23", "12:18", "14:29", "16:47", "18:13").forEachIndexed { i, clock -> assertTrue(clock, kotlin.math.abs(times[i] - ms("2026-12-26T$clock:00-05:00")) <= 120_000) }
+        assertEquals(5, prayerTimes("2026-06-21", 57.0, -2.0, "muslimWorldLeague")!!.size)
+        assertNull(prayerTimes("2026-12-21", 80.0, 0.0))
+        assertEquals(54.6, qibla(43.65, -79.38), .5)
+        val (start, end) = shabbat("2026-12-28", ms("2026-12-28T12:00:00-05:00"), 43.65, -79.38)!!
+        assertTrue(start in ms("2027-01-01T16:00:00-05:00")..ms("2027-01-01T17:00:00-05:00"))
+        assertTrue(end in ms("2027-01-02T17:00:00-05:00")..ms("2027-01-02T18:30:00-05:00"))
+
+        assertEquals(1_700_000L to 50_000L, zakat(2_000_000, 0, 20_000.0)!!.let { it.nisab to it.due })
+        assertEquals(0L, zakat(2_000_000, 500_000, 20_000.0)!!.due)
+        assertNull(zakat(1, 0, null))
+        for (k in FAITHS.flatMap { listOf(it, "${it}Hint", "${it}Saving") } + PRAYERS + FAITHS.flatMap { f -> holidaysFor(f, "2027-01-01", false).map { it.name } }) assertTrue(k, k in WORDS)
+    }
+    @Test fun storesAreGroupedByName() {
+        fun buy(title: String, amount: Long, date: String, type: String = "expense") = Rec(mapOf("title" to title, "amountMinor" to amount, "localDate" to date, "type" to type))
+        val list = visited(listOf(buy("Tims", 300, "2026-12-01"), buy("tims ", 500, "2026-12-03"), buy("Pay", 9000, "2026-12-03", "income"), buy("Gas", 4000, "2026-12-04")))
+        assertEquals(listOf(Triple("tims", 2, 400L), Triple("Gas", 1, 4000L)), list.map { Triple(it.name, it.visits, it.average) })
+    }
+    @Test fun kidsViewPin() {
+        assertEquals("1234", pinDigits("1a2\u0663 4"))
+        assertEquals("12345678", pinDigits("123456789"))
+        assertEquals(64, hashPin("1234", "salt").length)
+        assertNotEquals(hashPin("1234", "salt"), hashPin("1234", "other"))
+        assertEquals(listOf(0L, 30_000L, 60_000L, 960_000L), listOf(4, 5, 6, 50).map(::pinWait))
+        assertEquals(listOf(false, false, true), listOf(canLeaveWithoutPin(null, 9), canLeaveWithoutPin(0, 86_400_000), canLeaveWithoutPin(0, 86_400_001)))
+    }
+
     @Test fun everyLabelIsTranslated() {
         for (f in FIELDS.values.flatten()) for (k in (listOf(f.label) + f.options + listOfNotNull(f.hint)).filter { it.isNotEmpty() }) assertTrue(k, WORDS[k]?.let { it.first.isNotBlank() && it.second.isNotBlank() } == true)
     }

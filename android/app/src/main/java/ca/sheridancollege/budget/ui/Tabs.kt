@@ -193,7 +193,9 @@ fun Activity(b: Budget, padding: PaddingValues) {
 }
 
 @Composable
-fun Wallet(b: Budget, padding: PaddingValues) = Page(padding) {
+fun Wallet(b: Budget, padding: PaddingValues) = Page(padding) { Cards(b) }
+@Composable
+fun Cards(b: Budget) {
     val cards = b.data.live(Kind.CARDS)
     Section(b, Kind.CARDS, cards.isEmpty()) {
         cards.forEach { c ->

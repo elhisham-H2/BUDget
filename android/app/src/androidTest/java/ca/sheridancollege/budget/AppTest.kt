@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -51,6 +52,7 @@ class AppTest {
         ui.waitForIdle()
         File(folder, "$name.png").outputStream().use { ui.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+    private fun press(text: String) { waitFor(text); ui.onAllNodesWithText(text).onFirst().performScrollTo().performClick() }
     private fun setUp(name: String) { type("Your name", name); ui.onNodeWithText("Start budgeting").performScrollTo().performClick(); waitFor("Safe today") }
     private fun add(title: String, amount: String) {
         tap("Log Entry")
@@ -88,7 +90,7 @@ class AppTest {
         rest("POST", "users/$user/transactions?documentId=${UUID.randomUUID()}", JSONObject().put("fields", JSONObject(fields)))
         waitFor("From the web")
         picture("2-home")
-        for (tool in listOf("Receipts", "Work & Taxes", "My Car", "Payday Mode", "Can I Afford It?", "Weekly Recap", "Save for a Date", "Free Trials", "Friends & Going Out")) {
+        for (tool in listOf("Places", "Receipts", "Work & Taxes", "My Car", "Payday Mode", "Can I Afford It?", "Weekly Recap", "Save for a Date", "Free Trials", "Friends & Going Out")) {
             ui.onAllNodesWithText(tool).onFirst().performScrollTo().performClick()
             waitFor(tool); picture("2-${tool.filter { it.isLetter() }.lowercase()}")
             ui.onNodeWithContentDescription("Close").performClick()
@@ -103,8 +105,10 @@ class AppTest {
         for (tab in listOf("Plan", "Activity", "Wallet", "Invest")) { tap(tab); picture("3-${tab.lowercase()}") }
 
         tap("Settings"); waitFor("Currency: "); picture("4-settings")
+        ui.runOnUiThread { (ui.activity.application as BudgetApplication).model.own["faith.islamic"] = "1" }
         ui.onNodeWithText("Sign out").performScrollTo().performClick()
         waitFor("Create a new account")
+        assertEquals("", (ui.activity.application as BudgetApplication).model.own["faith.islamic"])
         assertEquals(0, ui.onAllNodesWithText("From the web").fetchSemanticsNodes().size)
     }
 
@@ -116,6 +120,7 @@ class AppTest {
         waitFor("This device only")
         ui.activityRule.scenario.recreate()
         waitFor("Cafe")
+        faithAndCalmViews()
         ui.onNodeWithContentDescription("Settings").performClick(); waitFor("Currency: ")
         ui.runOnUiThread { (ui.activity.application as BudgetApplication).model.store!!.updateProfile(mapOf("language" to "ar")) }
         waitFor("الإعدادات")
@@ -125,6 +130,35 @@ class AppTest {
         ui.onNodeWithContentDescription("إغلاق").performClick()
         waitFor("المتاح اليوم")
         picture("5-arabic")
+    }
+
+    private fun faithAndCalmViews() {
+        val own = (ui.activity.application as BudgetApplication).model.own
+        fun settings() { ui.onNodeWithContentDescription("Settings").performClick(); waitFor("Currency: ") }
+        assertEquals(0, ui.onAllNodesWithText("Faith").fetchSemanticsNodes().size)
+        settings(); press("Christian"); press("Islamic"); press("Jewish"); picture("6-settings"); ui.onNodeWithContentDescription("Close").performClick()
+        press("Faith"); waitFor("Tithes & offerings"); waitFor("Easter"); picture("6-christian")
+        ui.runOnUiThread { own["area"] = "43.65,-79.38" }
+        press("Islamic"); waitFor("Fajr"); waitFor("Ramadan"); waitFor("55°"); picture("6-islamic")
+        press("Jewish"); waitFor("Candle lighting"); waitFor("Passover"); picture("6-jewish")
+        ui.onNodeWithContentDescription("Close").performClick()
+
+        settings(); press("Simple View"); ui.onNodeWithContentDescription("Close").performClick()
+        waitFor("You can spend today"); picture("7-simple")
+        press("My bills"); waitFor("No bills yet."); ui.onNodeWithContentDescription("Close").performClick()
+        press("My cards"); ui.onNodeWithContentDescription("Close").performClick()
+        press("Settings"); waitFor("Currency: ")
+
+        // A child can't spend past the allowance or leave without the PIN.
+        press("Kids View"); type("Allowance each budget", "20"); type("Grown-up PIN", "4321"); tap("Turn on")
+        waitFor("You have left"); waitFor("15.50"); picture("8-kids")
+        press("I bought something"); type("Ice cream", "Cone"); type("How much?", "99"); waitFor("That's more than you have left")
+        ui.onNodeWithText("Done").assertIsNotEnabled(); tap("Cancel")
+        press("I bought something"); type("Ice cream", "Cone"); type("How much?", "3"); tap("Done"); waitFor("12.50")
+        ui.activityRule.scenario.recreate(); waitFor("You have left")
+        val out = ui.onNodeWithContentDescription("For grown-ups")
+        out.performScrollTo().performClick(); type("Grown-up PIN", "1111"); tap("Leave Kids View"); waitFor("That's not the PIN.")
+        type("Grown-up PIN", "4321"); tap("Leave Kids View"); waitFor("Safe today")
     }
 
     private fun rest(method: String, path: String, body: JSONObject? = null): JSONObject {

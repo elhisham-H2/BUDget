@@ -324,6 +324,8 @@ fun Settings(b: Budget, activity: MainActivity) {
         Choice(b.t("cycleStartDay"), "${b.profile.n("cycleStartDay")}", (1..28).map { "$it" to "$it" }, wide) { b.store.updateProfile(mapOf("cycleStartDay" to it.toLong())) }
         Choice(b.t("language"), if (model.arabic) "ar" else "en", listOf("en" to "English", "ar" to "العربية"), wide) { b.store.updateProfile(mapOf("language" to it)) }
         Choice(b.t("appearance"), model.theme, listOf("auto", "light", "dark").map { it to b.t(it) }, wide, onChange = model::changeTheme)
+        ViewPicker(b)
+        FaithSettings(b)
         LookPicker(model)
         Muted("${b.t("currency")}: ${b.profile.s("currency")}")
         if (activity.lockSupported) {

@@ -56,21 +56,21 @@ import kotlin.math.roundToLong
 
 /** The same names, icons & order as every other BUDget app. See section 5A of shared/SPEC.md. */
 private val TOOLS = listOf(
-    "receipts" to "A16207", "work" to "CA8A04", "car" to "3B82F6", "payday" to "14B8A6", "afford" to "0D9488", "recap" to "A855F7", "dates" to "2563EB", "trials" to "EA580C", "friends" to "0891B2",
+    "places" to "0F766E", "receipts" to "A16207", "work" to "CA8A04", "car" to "3B82F6", "payday" to "14B8A6", "afford" to "0D9488", "recap" to "A855F7", "dates" to "2563EB", "trials" to "EA580C", "faith" to "9333EA", "friends" to "0891B2",
 )
-private val MONEY = Field("amount", FieldKind.MONEY, "amount", null, required = true)
+internal val MONEY = Field("amount", FieldKind.MONEY, "amount", null, required = true)
 private val KM = Field("km", FieldKind.KM, "km", null, required = true)
 private val DATE = Field("date", FieldKind.DATE, "date", "", required = true)
 
-private val good: Color @Composable get() = MaterialTheme.colorScheme.tertiary
-private val bad: Color @Composable get() = MaterialTheme.colorScheme.error
-@Composable private fun prefs() = LocalContext.current.getSharedPreferences("budget-tools", Context.MODE_PRIVATE)
+internal val good: Color @Composable get() = MaterialTheme.colorScheme.tertiary
+internal val bad: Color @Composable get() = MaterialTheme.colorScheme.error
+@Composable internal fun prefs() = LocalContext.current.getSharedPreferences("budget-tools", Context.MODE_PRIVATE)
 
 @Composable
 fun ToolTiles(b: Budget) {
     Text(b.t("tools").uppercase(), Modifier.semantics { heading() }, MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
     Row(Modifier.horizontalScroll(rememberScrollState()).height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
-        TOOLS.forEach { (id, color) ->
+        TOOLS.filter { (id) -> id != "faith" || b.faiths.isNotEmpty() }.forEach { (id, color) ->
             Surface({ b.model.screen = "tool:$id" }, Modifier.width(156.dp).fillMaxHeight(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, border = LocalLook.current.edge) {
                 Column(Modifier.padding(14.dp), Arrangement.spacedBy(4.dp)) {
                     Box(Modifier.padding(bottom = 4.dp).size(38.dp).background(hex(color).copy(alpha = .18f), RoundedCornerShape(10.dp)), Alignment.Center) { Icon(icon("tool_$id"), null, tint = hex(color)) }
@@ -85,6 +85,8 @@ fun ToolTiles(b: Budget) {
 @Composable
 fun ToolPage(b: Budget, id: String) = Sheet(b.t("tool_$id"), b.t("close"), { b.model.screen = null }, mark = "‹") {
     when (id) {
+        "places" -> Places(b)
+        "faith" -> Faith(b)
         "receipts" -> Receipts(b)
         "work" -> Work(b)
         "car" -> MyCar(b)
@@ -98,10 +100,10 @@ fun ToolPage(b: Budget, id: String) = Sheet(b.t("tool_$id"), b.t("close"), { b.m
 }
 
 @Composable
-private fun Line(label: String, value: String, color: Color = Color.Unspecified) = Row(Modifier.fillMaxWidth().heightIn(min = 38.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+internal fun Line(label: String, value: String, color: Color = Color.Unspecified) = Row(Modifier.fillMaxWidth().heightIn(min = 38.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     Text(label, Modifier.weight(1f)); Text(value, color = color, fontWeight = FontWeight.SemiBold)
 }
-@Composable private fun BigText(text: String, color: Color = Color.Unspecified) = Text(text, color = color, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+@Composable internal fun BigText(text: String, color: Color = Color.Unspecified) = Text(text, color = color, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
 
 private fun number(value: Double, digits: Int = 0) = "\u2066${String.format(Locale.CANADA, "%,.${digits}f", value)}\u2069"
 private fun km(metres: Long, digits: Int = 0) = number(metres / 1000.0, digits)

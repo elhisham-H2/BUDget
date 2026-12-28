@@ -3,6 +3,7 @@ package ca.sheridancollege.budget
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.util.Log
@@ -40,6 +41,16 @@ class Editing(val kind: Kind, val record: Rec?, draft: Map<String, String>) {
 }
 class Notice(val text: String, val undo: (() -> Unit)? = null)
 
+/** Choices that stay on this phone, like the faith sections & Kids View. They never sync & are erased at sign-out. */
+class PrivateChoices(private val saved: SharedPreferences) {
+    private val all = mutableStateMapOf<String, String>().apply { saved.all.forEach { (key, value) -> if (value is String) put(key, value) } }
+    operator fun get(key: String): String = all[key].orEmpty()
+    operator fun set(key: String, value: String) {
+        if (value.isEmpty()) { all.remove(key); saved.edit().remove(key).apply() } else { all[key] = value; saved.edit().putString(key, value).apply() }
+    }
+    fun erase() { all.clear(); saved.edit().clear().apply() }
+}
+
 /** Everything that outlives a screen. Use it on the main thread only. */
 class AppModel(private val app: Application) {
     private val prefs = app.getSharedPreferences("budget", Context.MODE_PRIVATE)
@@ -47,6 +58,7 @@ class AppModel(private val app: Application) {
     private var busy = false
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val backup = Backup(app, prefs)
+    val own = PrivateChoices(app.getSharedPreferences("budget-private", Context.MODE_PRIVATE))
 
     var arabic by mutableStateOf(prefs.getString("lang", Locale.getDefault().language) == "ar"); private set
     var theme by mutableStateOf(prefs.getString("theme", "auto")!!); private set
@@ -95,7 +107,7 @@ class AppModel(private val app: Application) {
     private fun followUser() {
         checkingAccount = false
         val user = Cloud.auth.currentUser
-        if (user?.uid != store?.uid) attach(user?.let(::CloudStore))
+        if (user?.uid != store?.uid) { if (store != null) own.erase(); attach(user?.let(::CloudStore)) }
     }
     private fun attach(next: Store?) {
         store?.unsubscribe()
@@ -117,6 +129,7 @@ class AppModel(private val app: Application) {
             setDeviceMode(false)
             changeLock(false)
             backup.turnOff()
+            own.erase()
             attach(null)
         } finally { busy = false }
         if (Cloud.available) followUser()

@@ -241,7 +241,7 @@ Every app uses the same five tabs, in this order: **Home, Plan, Activity, Wallet
 
 Places, Receipts, Work & Taxes, My Car, Payday Mode, Can I Afford It?, Weekly Recap, Save for a Date, Free Trials, Faith, Friends & Going Out.
 
-Faith shows only after someone turns on a section in Settings. That choice, the prayer area, giving goals & Kids View belong to one device, never sync, & are erased from a browser at sign-out. Simple View & Kids View replace the tabs with a few big buttons.
+Faith shows only after someone turns on a section in Settings. That choice, the prayer area, giving goals & Kids View belong to one device, never sync, & are erased from a browser or Android phone at sign-out. Simple View & Kids View replace the tabs with a few big buttons.
 
 ## 5B. Look
 

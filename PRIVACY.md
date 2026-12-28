@@ -28,7 +28,7 @@ Used only if you allow them: to tag where you spent, suggest a card nearby and s
 
 ## When BUDget uses the internet
 
-It downloads exchange rates & gold prices, which doesn't include any of your information. If you plan a hangout with a place, it asks MET Norway for the weather in that area, rounded to about 1 km, with no name or account. Maps and place search use Apple Maps on iPhone. On the website, the words you type for a place go to OpenStreetMap only when you press Find this place. On the website, Use my area asks your browser where you are to work out prayer or Shabbat times. It's rounded to about 1 km, stays in that browser & is erased when you sign out. Places opens your map app & doesn't use your location in BUDget. If you add a bank feed link, BUDget contacts that address. Buddy H² uses Apple Intelligence on the device.
+It downloads exchange rates & gold prices, which doesn't include any of your information. If you plan a hangout with a place, it asks MET Norway for the weather in that area, rounded to about 1 km, with no name or account. Maps and place search use Apple Maps on iPhone. On the website, the words you type for a place go to OpenStreetMap only when you press Find this place. On the website & Android, Use my area asks your browser or phone where you are to work out prayer or Shabbat times. It's rounded to about 1 km, stays on that device & is erased when you sign out. Places opens your map app & doesn't use your location in BUDget. If you add a bank feed link, BUDget contacts that address. Buddy H² uses Apple Intelligence on the device.
 
 ## Purchases
 
