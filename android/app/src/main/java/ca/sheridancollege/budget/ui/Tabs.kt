@@ -81,7 +81,7 @@ private fun TransactionRow(b: Budget, x: Rec) {
 private fun PaidChip(b: Budget, kind: Kind, r: Rec) {
     val paid = r.s("lastPaidCycle") == b.summary.cycle.start
     FilterChip(
-        paid, { b.store.update(kind, r.id, mapOf("lastPaidCycle" to if (paid) null else b.summary.cycle.start)) },
+        paid, { b.togglePaid(kind, r) },
         { Text(if (paid) "✓ ${b.t("paid")}" else b.t("markPaid")) },
         Modifier.semantics { contentDescription = "${b.t(if (paid) "markUnpaid" else "markPaid")}: ${r.s("name")}" },
     )

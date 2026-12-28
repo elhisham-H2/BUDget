@@ -141,7 +141,7 @@ fun SimplePage(b: Budget, id: String) = Sheet(b.t(if (id == "bills") "myBills" e
         Panel(bill.s("name")!!) {
             Text(b.money(b.owed(bill)), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             Text(if (paid) b.t("paid") else "${b.t("dueOnDay")} ${bill.n("dueDay")}", color = if (paid) good else bad, style = MaterialTheme.typography.titleMedium)
-            OutlinedButton({ b.store.update(Kind.BILLS, bill.id, mapOf("lastPaidCycle" to if (paid) null else b.summary.cycle.start)) }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(b.t(if (paid) "markUnpaid" else "markPaid"), style = MaterialTheme.typography.titleMedium) }
+            OutlinedButton({ b.togglePaid(Kind.BILLS, bill) }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(b.t(if (paid) "markUnpaid" else "markPaid"), style = MaterialTheme.typography.titleMedium) }
         }
     }
     Button({ b.edit(Kind.BILLS) }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("+ ${b.t("addBill")}", style = MaterialTheme.typography.titleMedium) }

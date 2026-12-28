@@ -1,14 +1,14 @@
 # Testing
 
-How BUDget is checked, what testing caught & what still hasn't been tested. Last full pass: **December 27, 2026**.
+How BUDget is checked, what testing caught & what still hasn't been tested. Last full pass: **December 28, 2026**.
 
 ## Results
 
 | Where | What ran | Result |
 | :--- | :--- | :--- |
-| **iPhone** | 209 tests on an iPhone 18 Pro Max simulator, iOS 27.3, with a local test server for cloud sync | ✅ 0 failed. 1 is skipped when cloud sync is set up |
-| **Web** | 59 tests, a full type check & a production build | ✅ All passed |
-| **Android** | 19 unit tests, lint, a build & 2 full walkthroughs on an emulated phone | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/android.yml)) |
+| **iPhone** | 212 tests on an iPhone 18 Pro Max simulator, iOS 27.3, with a local test server for cloud sync | ✅ 0 failed. 1 is skipped when cloud sync is set up |
+| **Web** | 63 tests, a full type check & a production build | ✅ All passed |
+| **Android** | 20 unit tests, lint, a build & 2 full walkthroughs on an emulated phone | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/android.yml)) |
 | **Shared calculations** | 8 tests of the money math all three apps follow | ✅ All passed |
 | **Security rules** | 51 tests of every kind of record against the real Firestore rules: owner only, exact fields & sensible values | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/shared.yml)) |
 

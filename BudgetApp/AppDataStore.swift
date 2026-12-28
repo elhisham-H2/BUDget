@@ -1557,9 +1557,7 @@ final class AppDataStore: ObservableObject {
                     addTransaction(tx)
                 }
                 for (billId, paid) in paidOverrides {
-                    if let idx = monthlyBills.firstIndex(where: { $0.id == billId }) {
-                        monthlyBills[idx].isPaidThisMonth = paid
-                    }
+                    setBillPaid(id: billId, paid)
                 }
             } else {
                 for tx in newTransactions.sorted(by: { $0.date < $1.date }) {
@@ -1569,6 +1567,14 @@ final class AppDataStore: ObservableObject {
                 for (billId, paid) in paidOverrides {
                     if let idx = local.monthlyBills.firstIndex(where: { $0.id == billId }) {
                         local.monthlyBills[idx].isPaidThisMonth = paid
+                        let purchaseID = BillPayment.purchaseID(for: billId, cycleStartDay: profile.cycleStartDay)
+                        let existing = local.transactions.first { $0.id == purchaseID }
+                        if paid, existing == nil, local.monthlyBills[idx].amount > 0 {
+                            local.transactions.insert(BillPayment.purchase(for: local.monthlyBills[idx], id: purchaseID, categories: local.categories), at: 0)
+                        } else if !paid, let existing {
+                            Self.applyCardBalanceDelta(for: existing, multiplier: -1.0, cards: &local.cards)
+                            local.transactions.removeAll { $0.id == purchaseID }
+                        }
                     }
                 }
                 local.updatedAt = Date()
@@ -2600,28 +2606,20 @@ final class AppDataStore: ObservableObject {
 
     // MARK: - Bill Payment & CRUD
 
+    private var paymentCycleDay: Int { activeProfile?.cycleStartDay ?? 1 }
+
     func toggleBillPaid(_ bill: MonthlyBill) {
-        if let idx = monthlyBills.firstIndex(where: { $0.id == bill.id }) {
-            monthlyBills[idx].isPaidThisMonth.toggle()
+        guard let current = monthlyBills.first(where: { $0.id == bill.id }) else { return }
+        setBillPaid(id: bill.id, !current.isPaidThisMonth)
+    }
 
-            if monthlyBills[idx].isPaidThisMonth {
-                let categoryId = categories.first(where: {
-                    bill.group == "Shelter" ? ($0.name.contains("Shelter") || $0.name.contains("Housing")) : $0.name.contains("Subscriptions")
-                })?.id ?? categories.first?.id ?? UUID()
-
-                let tx = AppTransaction(
-                    title: bill.name,
-                    amount: bill.amount,
-                    type: .expense,
-                    categoryId: categoryId,
-                    date: Date(),
-                    notes: bill.reimbursement > 0 ? "Reimbursement due: \(bill.reimbursement.formattedCurrency)" : "Monthly Bill",
-                    isRecurring: true,
-                    paymentMethod: .card
-                )
-                addTransaction(tx)
-            }
-        }
+    func setBillPaid(id: UUID, _ paid: Bool) {
+        guard let idx = monthlyBills.firstIndex(where: { $0.id == id }), monthlyBills[idx].isPaidThisMonth != paid else { return }
+        monthlyBills[idx].isPaidThisMonth = paid
+        let purchaseID = BillPayment.purchaseID(for: id, cycleStartDay: paymentCycleDay)
+        guard paid else { return deleteTransaction(id: purchaseID) }
+        guard monthlyBills[idx].amount > 0, !transactions.contains(where: { $0.id == purchaseID }) else { return }
+        addTransaction(BillPayment.purchase(for: monthlyBills[idx], id: purchaseID, categories: categories))
     }
 
     func addBill(_ bill: MonthlyBill) {
@@ -2666,26 +2664,20 @@ final class AppDataStore: ObservableObject {
         debts.removeAll { $0.id == id }
     }
 
-    func payDebtToLedger(_ debt: DebtItem) {
-        let debtCatId = categories.first(where: { $0.name.localizedCaseInsensitiveContains("Debt") })?.id
-            ?? categories.first?.id
-            ?? UUID()
-
-        let tx = AppTransaction(
-            title: debt.name,
-            amount: debt.monthlyPayment,
-            type: .expense,
-            categoryId: debtCatId,
-            date: Date(),
-            notes: "Monthly debt payment",
-            isRecurring: true,
-            paymentMethod: .eTransfer
-        )
-        addTransaction(tx)
-
-        if let idx = debts.firstIndex(where: { $0.id == debt.id }) {
-            debts[idx].isPaidThisMonth = true
-            debts[idx].totalBalance = max(0, debts[idx].totalBalance - debt.monthlyPayment)
+    /// Paying lowers what's owed. Undoing it puts back exactly what the purchase took off.
+    func toggleDebtPaid(_ debt: DebtItem) {
+        guard let idx = debts.firstIndex(where: { $0.id == debt.id }) else { return }
+        debts[idx].isPaidThisMonth.toggle()
+        let purchaseID = BillPayment.purchaseID(for: debt.id, cycleStartDay: paymentCycleDay)
+        let existing = transactions.first { $0.id == purchaseID }
+        if debts[idx].isPaidThisMonth {
+            let purchase = BillPayment.purchase(for: debts[idx], id: purchaseID, categories: categories)
+            guard existing == nil, purchase.amount > 0 else { return }
+            addTransaction(purchase)
+            debts[idx].totalBalance = max(0, debts[idx].totalBalance - purchase.amount)
+        } else if let existing {
+            deleteTransaction(id: purchaseID)
+            debts[idx].totalBalance += existing.amount
         }
     }
 

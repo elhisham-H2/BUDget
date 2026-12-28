@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useBudget } from '../context';
 import { live, type SavingsGoal } from '../model';
 import { parseMoney } from '../money';
+import { togglePaid } from '../paid';
 import { prefs, usePref } from '../prefs';
 import { occurredAt } from '../RecordForm';
 import { Bar, Dialog } from '../ui';
@@ -13,7 +14,7 @@ const Big = ({ picture, color, onClick, children }: { picture: string; color: st
 
 /** Big text & a few big buttons. It can also read the numbers aloud. */
 export function SimpleHome({ openSettings }: { openSettings: () => void }) {
-  const { t, money, summary: s, data, edit, store, profile, say } = useBudget();
+  const { t, money, summary: s, data, today, edit, store, profile, say } = useBudget();
   const [screen, setScreen] = useState<'bills' | 'cards' | null>(null);
   const bills = live(data.bills).sort((a, b) => a.dueDay - b.dueDay), waiting = bills.find((b) => b.lastPaidCycle !== s.cycle.start);
   useEffect(() => () => window.speechSynthesis?.cancel(), []);
@@ -36,7 +37,7 @@ export function SimpleHome({ openSettings }: { openSettings: () => void }) {
     {screen && <Dialog title={t(screen === 'bills' ? 'myBills' : 'myCards')} t={t} onClose={() => setScreen(null)}><div className="calm inside">
       {screen === 'cards' ? <Wallet /> : <>{bills.length === 0 && <p>{t('noBills')}</p>}
         {bills.map((b) => { const paid = b.lastPaidCycle === s.cycle.start; return <section key={b.id} className="panel"><h3>{b.name}</h3><p className="huge small"><bdi>{money(b.amountMinor - b.reimbursementMinor)}</bdi></p><p className={paid ? 'good' : 'warn'}>{paid ? t('paid') : `${t('dueOnDay')} ${b.dueDay}`}</p>
-          <button type="button" onClick={() => store.update('bills', b.id, { lastPaidCycle: paid ? null : s.cycle.start })}>{t(paid ? 'markUnpaid' : 'markPaid')}</button></section>; })}
+          <button type="button" onClick={() => void togglePaid(store, data, 'bills', b, s.cycle.start, today, occurredAt(today, today))}>{t(paid ? 'markUnpaid' : 'markPaid')}</button></section>; })}
         <button type="button" onClick={() => edit('bills')}>+ {t('addBill')}</button></>}
     </div></Dialog>}
   </main>;

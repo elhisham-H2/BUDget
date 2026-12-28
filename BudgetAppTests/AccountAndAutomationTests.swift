@@ -16,6 +16,43 @@ struct AccountAndAutomationTests {
                                  avatarEmoji: "💜", currency: .cad, themeAccent: .royalPurple)
     }
 
+    // MARK: Paying bills & debts
+
+    @Test func paidPurchaseIDMatchesTheOtherApps() throws {
+        let id = try #require(UUID(uuidString: "11111111-1111-4111-8111-111111111111"))
+        let day = CloudBudget.Day(year: 2027, month: 1, day: 1)
+        #expect(BillPayment.purchaseID(for: id, cycleStart: day) == UUID(uuidString: "7b062a38-82db-574c-8f85-0d5385a28722"))
+    }
+
+    @Test func payingABillAddsOnePurchaseAndUndoingRemovesIt() {
+        let (store, suite) = makeStore()
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let bill = MonthlyBill(name: "Rent", amount: 900, dayOfMonth: 1, group: "Shelter")
+        store.addBill(bill)
+        let before = store.transactions.count
+        store.toggleBillPaid(bill)
+        #expect(store.transactions.count == before + 1)
+        store.setBillPaid(id: bill.id, true)
+        #expect(store.transactions.count == before + 1)
+        store.toggleBillPaid(bill)
+        #expect(store.transactions.count == before)
+        #expect(store.monthlyBills.first { $0.id == bill.id }?.isPaidThisMonth == false)
+    }
+
+    @Test func payingADebtTwiceUndoesIt() {
+        let (store, suite) = makeStore()
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let debt = DebtItem(name: "Loan", monthlyPayment: 50, totalBalance: 30)
+        store.addDebt(debt)
+        let before = store.transactions.count
+        store.toggleDebtPaid(debt)
+        #expect(store.debts.first?.totalBalance == 0)
+        #expect(store.transactions.first?.amount == 30)
+        store.toggleDebtPaid(debt)
+        #expect(store.debts.first?.totalBalance == 30)
+        #expect(store.transactions.count == before)
+    }
+
     // MARK: Passwords & usernames
 
     @Test func passwordRules() throws {

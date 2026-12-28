@@ -212,6 +212,10 @@ Transfers never count as income, expense or cashback. They only change card bala
 
 - The due date is `dueDay` within the cycle. In a shorter month, use the last day of that month.
 - Something is paid when `lastPaidCycle` equals the current cycle's start date. It becomes unpaid by itself when a new cycle starts.
+- Marking a bill paid adds one expense for `amountMinor`, dated today. Its ID is a UUIDv5 with the namespace in section 7 and name `paid:billId:cycleStart`, so two devices can't add it twice. If that record was deleted, restore it. An amount of 0 adds nothing.
+- Its category is the first one whose name contains a word for the bill's `group`, otherwise `null`.
+- Marking a debt paid does the same for `paymentMinor`, up to `balanceMinor`, and takes that amount off `balanceMinor`.
+- Marking either one unpaid deletes that expense. For a debt, add the expense's amount back to `balanceMinor`. A new cycle never deletes past expenses.
 - `unpaidBills` is the sum of `amountMinor - reimbursementMinor` for unpaid bills.
 
 ### 5.4 Card balances

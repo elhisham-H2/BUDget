@@ -218,6 +218,23 @@ class CoreTest {
         assertEquals(listOf(false, false, true), listOf(canLeaveWithoutPin(null, 9), canLeaveWithoutPin(0, 86_400_000), canLeaveWithoutPin(0, 86_400_001)))
     }
 
+    @Test fun payingAddsAPurchaseOnce() {
+        val id = "11111111-1111-4111-8111-111111111111"
+        assertEquals("7b062a38-82db-574c-8f85-0d5385a28722", paidId(id, "2027-01-01"))
+        fun pay(kind: Kind, r: Rec, data: Data = Data()) = paidChange(kind, r, data, "2027-01-01", "2027-01-05", "2027-01-05T12:00:00.000Z")
+        val rent = Rec(mapOf("id" to id, "name" to "Rent", "amountMinor" to 90_000L, "group" to "shelter", "lastPaidCycle" to null))
+        val home = Data().with(Kind.CATEGORIES, listOf(Rec(mapOf("id" to "home", "name" to "Housing"))))
+        val paid = pay(Kind.BILLS, rent, home)
+        assertEquals("2027-01-01", paid.record["lastPaidCycle"])
+        assertEquals(listOf("Rent", 90_000L, "home"), listOf("title", "amountMinor", "categoryId").map { paid.purchase!![it] })
+        val loan = Rec(mapOf("id" to id, "name" to "Loan", "balanceMinor" to 3_000L, "paymentMinor" to 5_000L, "lastPaidCycle" to null))
+        val first = pay(Kind.DEBTS, loan)
+        assertEquals(listOf(0L, 3_000L), listOf(first.record["balanceMinor"], first.purchase!!["amountMinor"]))
+        val logged = Data().with(Kind.TRANSACTIONS, listOf(Rec(first.purchase!! + ("id" to first.purchaseId))))
+        val undone = pay(Kind.DEBTS, Rec(loan.v + first.record), logged)
+        assertEquals(listOf(null, 3_000L, true), listOf(undone.record["lastPaidCycle"], undone.record["balanceMinor"], undone.removes))
+        assertNull(pay(Kind.DEBTS, loan, logged).purchase)
+    }
     @Test fun everyLabelIsTranslated() {
         for (f in FIELDS.values.flatten()) for (k in (listOf(f.label) + f.options + listOfNotNull(f.hint)).filter { it.isNotEmpty() }) assertTrue(k, WORDS[k]?.let { it.first.isNotBlank() && it.second.isNotBlank() } == true)
     }

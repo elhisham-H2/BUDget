@@ -203,10 +203,10 @@ struct BudgetPlanView: View {
 
                         Text(store.planProjectedSavings.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                             .font(.system(size: 24, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.green)
+                            .foregroundStyle(store.planProjectedSavings < 0 ? .red : .green)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 6)
-                            .background(Color.green.opacity(0.2))
+                            .background((store.planProjectedSavings < 0 ? Color.red : .green).opacity(0.2))
                             .clipShape(Capsule())
                     }
 
@@ -632,9 +632,9 @@ struct DebtRow: View {
                     .foregroundStyle(.red)
 
                 Button {
-                    store.payDebtToLedger(debt)
+                    store.toggleDebtPaid(debt)
                 } label: {
-                    Text(debt.isPaidThisMonth ? "Paid ✓" : "Pay to Ledger")
+                    Text(debt.isPaidThisMonth ? "\(store.l("Paid")) ✓" : store.l("Mark Paid"))
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)

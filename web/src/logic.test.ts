@@ -6,6 +6,7 @@ import { describe, expect, it, test } from 'vitest';
 import { summarize, type CalcData } from '../../shared/calc/calc.mjs';
 import cases from '../../shared/test-cases.json';
 import { guessMapping, identify, importId, parseCsv, parseDate, readRows } from './csv';
+import { paidCategory, paidId, togglePaid } from './paid';
 import { allWords } from './i18n';
 import { emptyData, FIELDS } from './model';
 import { advice, decode, invite, startsAt, weatherAt } from './hangout';
@@ -37,6 +38,36 @@ describe('csv', () => {
     expect((await identify('someone else', null, rows))[0].id).not.toBe(a[0].id);
   });
   it('matches a standard UUIDv5', async () => expect(await importId('uid', 'ref')).toBe('92e4140e-cf86-503a-96c4-3951ceb1ad7b'));
+});
+describe('paying bills and debts', () => {
+  const id = '11111111-1111-4111-8111-111111111111', cycle = '2027-01-01', live = { deletedAt: null, lastPaidCycle: null };
+  /** Applies each change the way a store would. */
+  const run = async (data: Data, kind: 'bills' | 'debts') => {
+    const change = (k: keyof Data, key: string, values: object) => { const list = data[k] as { id: string }[]; Object.assign(list.find((x) => x.id === key)!, values); };
+    await togglePaid({
+      create: (k, records) => { for (const r of records) (data[k] as object[]).push({ ...r.values, id: r.id, deletedAt: null }); },
+      update: change, setDeleted: (k, key, deleted) => change(k, key, { deletedAt: deleted ? 'now' : null }),
+    }, data, kind, data[kind][0], cycle, '2027-01-05', '2027-01-05T12:00:00.000Z');
+  };
+  it('uses the same ID as the other apps', async () => expect(await paidId(id, cycle)).toBe('7b062a38-82db-574c-8f85-0d5385a28722'));
+  it('adds one purchase, takes it away and brings it back', async () => {
+    const data = { ...emptyData(), categories: [{ id: 'home', name: 'Housing', deletedAt: null }], bills: [{ ...live, id, name: 'Rent', amountMinor: 90000, reimbursementMinor: 0, group: 'shelter' }] } as unknown as Data;
+    await run(data, 'bills');
+    expect(data.bills[0].lastPaidCycle).toBe(cycle);
+    expect(data.transactions).toMatchObject([{ title: 'Rent', amountMinor: 90000, type: 'expense', categoryId: 'home', deletedAt: null }]);
+    await run(data, 'bills');
+    expect(data.bills[0].lastPaidCycle).toBeNull(); expect(data.transactions[0].deletedAt).toBe('now');
+    await run(data, 'bills');
+    expect(data.transactions).toHaveLength(1); expect(data.transactions[0].deletedAt).toBeNull();
+  });
+  it('lowers a debt by no more than what is owed, and puts it back', async () => {
+    const data = { ...emptyData(), debts: [{ ...live, id, name: 'Loan', balanceMinor: 3000, paymentMinor: 5000, aprBps: 0 }] } as unknown as Data;
+    await run(data, 'debts');
+    expect(data.debts[0].balanceMinor).toBe(0); expect(data.transactions[0].amountMinor).toBe(3000);
+    await run(data, 'debts');
+    expect(data.debts[0].balanceMinor).toBe(3000); expect(data.transactions[0].deletedAt).toBe('now');
+  });
+  it('skips deleted categories', () => expect(paidCategory('utility', [{ id: 'a', name: 'Utilities', deletedAt: 'now' }, { id: 'b', name: 'Bills', deletedAt: null }] as never)).toBe('b'));
 });
 describe('tools', () => {
   const summary = { remaining: 30000, safeToSpendToday: 3000, cycle: { daysLeft: 10 } };

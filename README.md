@@ -133,11 +133,11 @@ flowchart LR
 
 ## Tested
 
-| | Latest full pass, December 27, 2026 |
+| | Latest full pass, December 28, 2026 |
 | :--- | :--- |
-| 📱 **iPhone** | 209 tests, 0 failed, including two phones syncing one account |
-| 🌐 **Web** | 59 tests passed |
-| 🤖 **Android** | 19 unit tests & 2 walkthroughs on an emulated phone passed |
+| 📱 **iPhone** | 212 tests, 0 failed, including two phones syncing one account |
+| 🌐 **Web** | 63 tests passed |
+| 🤖 **Android** | 20 unit tests & 2 walkthroughs on an emulated phone passed |
 | 🔐 **Shared math & security rules** | 8 & 51 tests passed |
 | ⌚ **Real devices** | Tried on an iPhone Air & Apple Watch Series 10 |
 

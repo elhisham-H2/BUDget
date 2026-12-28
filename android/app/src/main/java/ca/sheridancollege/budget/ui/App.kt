@@ -53,6 +53,9 @@ import ca.sheridancollege.budget.MainActivity
 import ca.sheridancollege.budget.Notice
 import ca.sheridancollege.budget.core.Data
 import ca.sheridancollege.budget.core.Kind
+import ca.sheridancollege.budget.store.NewRecord
+import ca.sheridancollege.budget.core.paidChange
+import ca.sheridancollege.budget.core.occurredAt
 import ca.sheridancollege.budget.core.Rec
 import ca.sheridancollege.budget.core.Summary
 import ca.sheridancollege.budget.core.Values
@@ -80,6 +83,16 @@ class Budget(val model: AppModel, val store: Store, val profile: Rec, val data: 
     fun edit(kind: Kind, record: Rec? = null, preset: Values = emptyMap()) {
         val start = if (kind == Kind.PAY) preset + ("jobId" to data.live(Kind.JOBS).firstOrNull()?.id) else preset
         model.editing = Editing(kind, record, draftFor(kind, record, exponent, today, balance(record), start))
+    }
+    fun togglePaid(kind: Kind, r: Rec) {
+        val change = paidChange(kind, r, data, summary.cycle.start, today, occurredAt(today, today))
+        store.update(kind, r.id, change.record)
+        if (change.removes) store.setDeleted(Kind.TRANSACTIONS, change.purchaseId, true)
+        val purchase = change.purchase ?: return
+        if (change.exists) {
+            store.update(Kind.TRANSACTIONS, change.purchaseId, purchase)
+            store.setDeleted(Kind.TRANSACTIONS, change.purchaseId, false)
+        } else store.create(Kind.TRANSACTIONS, listOf(NewRecord(change.purchaseId, purchase + mapOf("source" to "manual", "importRef" to null))))
     }
     fun remove(kind: Kind, id: String) {
         store.setDeleted(kind, id, true)

@@ -3,6 +3,8 @@ import { useBudget } from '../context';
 import { ImportDialog } from '../ImportDialog';
 import { live, type Bill, type Debt, type Transaction } from '../model';
 import { moneyInput, parseMoney } from '../money';
+import { togglePaid } from '../paid';
+import { occurredAt } from '../RecordForm';
 import { Bar, Row, Section } from '../ui';
 import { Gold } from './Gold';
 import { ToolTiles, type ToolId } from './Tools';
@@ -18,9 +20,9 @@ function TransactionRow({ x }: { x: Transaction }) {
 const newest = (a: Transaction, b: Transaction) => b.localDate.localeCompare(a.localDate) || b.occurredAt.localeCompare(a.occurredAt);
 
 function PaidButton({ kind, record }: { kind: 'bills' | 'debts'; record: Bill | Debt }) {
-  const { t, store, summary } = useBudget();
+  const { t, store, data, today, summary } = useBudget();
   const paid = record.lastPaidCycle === summary.cycle.start;
-  return <button type="button" className={paid ? 'pill on' : 'pill'} aria-label={`${t(paid ? 'markUnpaid' : 'markPaid')}: ${record.name}`} onClick={() => store.update(kind, record.id, { lastPaidCycle: paid ? null : summary.cycle.start })}>{paid ? `✓ ${t('paid')}` : t('markPaid')}</button>;
+  return <button type="button" className={paid ? 'pill on' : 'pill'} aria-label={`${t(paid ? 'markUnpaid' : 'markPaid')}: ${record.name}`} onClick={() => void togglePaid(store, data, kind, record, summary.cycle.start, today, occurredAt(today, today))}>{paid ? `✓ ${t('paid')}` : t('markPaid')}</button>;
 }
 function BillRow({ b }: { b: Bill }) {
   const { t, money, day, summary, edit } = useBudget();
