@@ -84,7 +84,7 @@ fun Welcome(model: AppModel) = StartPage(model, { model.changeLanguage(!model.ar
     if (!Cloud.available) Muted(t("cloudOff")) else {
         OutlinedTextField(
             email, { email = it }, Modifier.fillMaxWidth().semantics { contentType = ContentType.EmailAddress }, label = { Text(t("email")) }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            supportingText = if (creating) null else { { Text(t("whichLogin")) } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
         )
         OutlinedTextField(
             password, { password = it }, Modifier.fillMaxWidth().semantics { contentType = if (creating) ContentType.NewPassword else ContentType.Password },

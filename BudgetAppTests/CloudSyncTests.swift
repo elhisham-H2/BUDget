@@ -406,6 +406,46 @@ struct CloudSyncServerTests {
         await second.close()
     }
 
+    /// Someone types their cloud email on a device that has never seen the account.
+    @Test func aNewDeviceBringsTheBudgetOver() async throws {
+        let first = try Phone()
+        let email = "test-\(UUID().uuidString.lowercased())@example.com"
+        try await first.account.signUp(email: email, password: "made-up-password")
+        first.store.addCategory(name: "Food", limit: 500, colorHex: "10B981", icon: "fork.knife")
+        try await first.connect()
+
+        let suite = "ca.sheridancollege.BudgetApp.arrival.\(UUID().uuidString)"
+        let store = AppDataStore(database: BudgetDatabase(inMemory: true), defaults: try #require(UserDefaults(suiteName: suite)), enableExternalSyncEffects: false)
+        #expect(store.attemptSignIn(usernameOrEmail: email, password: "made-up-password") == .noSuchAccount)
+
+        // A wrong password leaves nothing behind.
+        await #expect(throws: CloudArrival.Problem.signIn(.badLogin)) { try await CloudArrival.signIn(email: email, password: "wrong-password", store: store) }
+        #expect(store.profiles.isEmpty && store.cloudLinks.isEmpty)
+
+        let profile = try await CloudArrival.signIn(email: " \(email) ", password: "made-up-password", store: store)
+        #expect(profile.displayName == "Layla Noor" && profile.email == email && profile.currency == .cad)
+        #expect(store.categories.isEmpty && store.cloudLinks[profile.id] == first.account.userID)
+        let userID = try #require(first.account.userID)
+        let database = try #require(CloudDatabase(profileID: profile.id, userID: userID))
+        let session = CloudSyncSession(profileID: profile.id, database: database, store: store)
+        try await wait("The budget arrives") { store.categories.map(\.name) == ["Food"] }
+        #expect(first.store.categories.count == 1)
+
+        // From now on the same email & password work here, even offline.
+        store.signOut()
+        #expect(store.attemptSignIn(usernameOrEmail: email, password: "made-up-password") == .success)
+        // The cloud password can't be used to get around this profile's own lock.
+        await #expect(throws: CloudArrival.Problem.alreadyHere(username: profile.username)) { try await CloudArrival.signIn(email: email, password: "made-up-password", store: store) }
+        #expect(store.profiles.count == 1)
+
+        session.stop()
+        CloudSyncSession.eraseMemory(profile.id)
+        await CloudDatabase.eraseCache(profileID: profile.id)
+        CloudAccount.forget(profileID: profile.id)
+        UserDefaults().removePersistentDomain(forName: suite)
+        await first.close()
+    }
+
     /// One of everything the tools save goes to the other phone through the real security rules, & edits come back.
     @Test func theToolsStayTheSameOnBothPhones() async throws {
         let (first, second) = try await twoPhones()

@@ -6,7 +6,7 @@ How BUDget is checked, what testing caught & what still hasn't been tested. Last
 
 | Where | What ran | Result |
 | :--- | :--- | :--- |
-| **iPhone** | 203 tests on an iPhone 18 Pro Max simulator, iOS 27.3, with a local test server for cloud sync | ✅ 202 passed, 0 failed. 1 was skipped because it only applies when cloud sync isn't set up |
+| **iPhone** | 209 tests on an iPhone 18 Pro Max simulator, iOS 27.3, with a local test server for cloud sync | ✅ 0 failed. 1 is skipped when cloud sync is set up |
 | **Web** | 59 tests, a full type check & a production build | ✅ All passed |
 | **Android** | 19 unit tests, lint, a build & 2 full walkthroughs on an emulated phone | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/android.yml)) |
 | **Shared calculations** | 8 tests of the money math all three apps follow | ✅ All passed |
@@ -34,7 +34,7 @@ A backup locked by the Android code opened on the website & one locked on the we
 
 ## After the Arabic update
 
-The iPhone tests ran again on December 27, 2026 after about 1,000 labels were translated, with 2 new Arabic tests. None failed. The cloud sync tests weren't part of that run, because syncing hadn't changed since the full pass.
+The full iPhone run was repeated on December 28, 2026 with the cloud sync tests, after sign-in changed. None failed.
 
 ## Checked by hand on real devices
 
@@ -60,6 +60,7 @@ Each of these was found by a test or on a real device, then fixed.
 | The sync button on the watch covered the page dots | It sat too close to the edge | It was moved & made easier to tap |
 | The watch & widgets kept purple boxes under every theme | Their box colour was fixed | They now use the colour picked on the iPhone. Checked on the watch by switching to green & back to Plain Black |
 | A tampered backup file could crash or freeze the iPhone app | It trusted the file's own setting for how much work to do | It now has the same limits as the web & Android versions, & a test covers it |
+| Nobody could sign in to the iPhone app on a second device | Accounts were only saved on the device they were made on, & the message didn't explain it | A BUDget Cloud email & password now bring the budget to a new device. A test signs in on a device that has never seen the account |
 | A test for older saves failed | The test's own sample was wrong, not the app | The sample was corrected & the test passes |
 
 ## When things go wrong

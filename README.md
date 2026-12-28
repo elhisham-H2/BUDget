@@ -135,7 +135,7 @@ flowchart LR
 
 | | Latest full pass, December 27, 2026 |
 | :--- | :--- |
-| 📱 **iPhone** | 202 tests passed, 0 failed, including two phones syncing one account |
+| 📱 **iPhone** | 209 tests, 0 failed, including two phones syncing one account |
 | 🌐 **Web** | 59 tests passed |
 | 🤖 **Android** | 19 unit tests & 2 walkthroughs on an emulated phone passed |
 | 🔐 **Shared math & security rules** | 8 & 51 tests passed |

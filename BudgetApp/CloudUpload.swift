@@ -7,6 +7,7 @@ nonisolated struct CloudContents: Equatable, Sendable {
     var currency: String?
     /// Every record, including deleted ones, so an upload never brings one back.
     var records: [CloudKind: [String: CloudDocument]] = [:]
+    var displayName: String?
 
     var recordCount: Int { records.values.reduce(0) { $0 + $1.count } }
 }

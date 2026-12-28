@@ -538,6 +538,16 @@ struct SignInExistingAccountSheet: View {
     @State private var isAuthenticatingBiometrics: Bool = false
     @State private var showingTwoFactorPrompt = false
     @State private var forgotPasswordTarget: ForgotPasswordTarget?
+    @State private var isReachingCloud = false
+
+    /// An email that isn't on this device can still be a BUDget Cloud account.
+    private var isCloudEmail: Bool {
+        #if canImport(FirebaseFirestore)
+        CloudConfiguration.isAvailable && matchingSavedProfile == nil && CloudArrival.isEmail(usernameOrEmail)
+        #else
+        false
+        #endif
+    }
 
     private var matchingSavedProfile: UserAccountProfile? {
         store.matchingProfile(forUsernameOrEmail: usernameOrEmail)
@@ -598,7 +608,7 @@ struct SignInExistingAccountSheet: View {
                     .listRowBackground(H2Theme.obsidianSurface)
                 }
 
-                Section(store.l("Existing Account Sign In")) {
+                Section {
                     TextField(store.l("Username or Email"), text: $usernameOrEmail)
                         .h2EmailKeyboard()
                         .autocorrectionDisabled(true)
@@ -623,21 +633,25 @@ struct SignInExistingAccountSheet: View {
                     }
 
                     Button("Forgot password?") {
-                        forgotPasswordTarget = ForgotPasswordTarget(username: usernameOrEmail)
+                        if isCloudEmail { sendCloudReset() } else { forgotPasswordTarget = ForgotPasswordTarget(username: usernameOrEmail) }
                     }
+                    .disabled(isReachingCloud)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(store.activeAccent.inkHighlight)
 
                     Button {
                         attemptSignIn()
                     } label: {
-                        Text(store.l("Sign In to Account"))
-                            .font(.headline.bold())
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
+                        Group {
+                            if isReachingCloud { ProgressView() } else { Text(store.l("Sign In to Account")) }
+                        }
+                        .font(.headline.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(H2Theme.royalPurple)
+                    .disabled(isReachingCloud)
 
                     if NotificationAndSecurityService.canUseBiometrics(),
                        let bioProfile = preferredBiometricProfile {
@@ -659,6 +673,12 @@ struct SignInExistingAccountSheet: View {
                         .buttonStyle(.bordered)
                         .tint(store.activeAccent.inkHighlight)
                         .disabled(isAuthenticatingBiometrics)
+                    }
+                } header: {
+                    Text(store.l("Existing Account Sign In"))
+                } footer: {
+                    if CloudConfiguration.isAvailable {
+                        Text(store.l("New device? Use your BUDget Cloud email & password to bring your budget here."))
                     }
                 }
                 .listRowBackground(H2Theme.obsidianSurface)
@@ -738,7 +758,11 @@ struct SignInExistingAccountSheet: View {
             return
         }
         guard let matched = store.matchingProfile(forUsernameOrEmail: trimmed) else {
-            if store.profiles.isEmpty {
+            if isCloudEmail {
+                signInFromCloud(trimmed)
+            } else if CloudConfiguration.isAvailable {
+                statusError = store.l("That username isn't on this device. Accounts stay where they were made. If you use BUDget Cloud, sign in with its email to bring your budget here.")
+            } else if store.profiles.isEmpty {
                 statusError = "No account is saved on this device yet. Create an account or import a JSON backup below."
             } else {
                 statusError = "No saved account matching \"\(trimmed)\" on this device. Select one above or import a JSON backup below."
@@ -756,6 +780,44 @@ struct SignInExistingAccountSheet: View {
         default:
             password = ""
             statusError = outcome.message
+        }
+    }
+
+    private func signInFromCloud(_ email: String) {
+        #if canImport(FirebaseFirestore)
+        guard !isReachingCloud else { return }
+        guard !password.isEmpty else {
+            statusError = store.l("Enter your BUDget Cloud password.")
+            return
+        }
+        isReachingCloud = true
+        Task {
+            defer { isReachingCloud = false }
+            do throws(CloudArrival.Problem) {
+                try await CloudArrival.signIn(email: email, password: password, store: store)
+                usernameOrEmail = ""
+                password = ""
+                dismiss()
+            } catch {
+                password = ""
+                statusError = store.l(error.message)
+                if case .alreadyHere(let username) = error { statusError?.append(" @\(username)") }
+            }
+        }
+        #endif
+    }
+
+    private func sendCloudReset() {
+        statusError = nil
+        statusInfo = nil
+        guard let account = CloudAccount(profileID: UUID()) else { return }
+        isReachingCloud = true
+        Task {
+            defer { isReachingCloud = false }
+            do throws(CloudAccount.Problem) {
+                try await account.sendPasswordReset(email: usernameOrEmail, language: store.appLanguage)
+                statusInfo = store.l("If that email has an account, a reset link is on its way.")
+            } catch { statusError = store.l(error.message) }
         }
     }
 

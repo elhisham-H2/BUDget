@@ -25,7 +25,7 @@ export function Welcome({ icon, t, lang, setLang, onDevice }: { icon: string; t:
     <LanguageButton lang={lang} setLang={setLang} />
     <img src={logo(icon)} alt="" width="84" height="84" /><h1>BUDget</h1><p>{t('tagline')}</p>
     {cloudAvailable ? <form className="panel" onSubmit={submit}>
-      <div className="field"><label htmlFor="email">{t('email')}</label><input id="email" type="email" dir="ltr" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+      <div className="field"><label htmlFor="email">{t('email')}</label><input id="email" type="email" dir="ltr" autoComplete="email" required value={email} aria-describedby={creating ? undefined : 'which-login'} onChange={(e) => setEmail(e.target.value)} />{!creating && <small id="which-login">{t('whichLogin')}</small>}</div>
       <div className="field"><label htmlFor="password">{t('password')}</label><input id="password" type="password" dir="ltr" autoComplete={creating ? 'new-password' : 'current-password'} required value={password} onChange={(e) => setPassword(e.target.value)} />{creating && <small>{t('weak')}</small>}</div>
       <p role="status" className="error">{message}</p>
       <button type="submit" className="primary" disabled={busy}>{t(creating ? 'signUp' : 'signIn')}</button>

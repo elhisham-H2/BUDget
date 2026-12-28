@@ -40,6 +40,7 @@ final class CloudDatabase: CloudUploadTarget {
         // Always asks the server. A saved copy could be out of date.
         let profile: DocumentSnapshot = try await answer { root.getDocument(source: .server, completion: $0) }
         result.currency = profile.data()?["currency"] as? String
+        result.displayName = profile.data()?["displayName"] as? String
         for kind in CloudKind.allCases {
             let records: QuerySnapshot = try await answer {
                 root.collection(kind.rawValue).getDocuments(source: .server, completion: $0)

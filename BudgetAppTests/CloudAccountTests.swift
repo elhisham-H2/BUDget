@@ -28,6 +28,18 @@ struct CloudAccountTests {
         }
     }
 
+    @Test func tellsEmailsFromUsernames() {
+        for email in ["name@example.com", " first.last@school.ca "] { #expect(CloudArrival.isEmail(email), "\(email)") }
+        for name in ["h2", "@h2", "layla", "name@", "@example.com", "a@b@c.com", "name@example", ""] { #expect(!CloudArrival.isEmail(name), "\(name)") }
+    }
+
+    @Test func signingInOnANewDeviceIsTranslated() {
+        let problems: [CloudArrival.Problem] = [.alreadyHere(username: "layla"), .unreadable, .notSetUp]
+        for text in problems.map(\.message) + ["Enter your BUDget Cloud password.", "New device? Use your BUDget Cloud email & password to bring your budget here."] {
+            #expect(H2L10n.t(text, language: .arabic) != text, "\(text)")
+        }
+    }
+
     @Test(.disabled(if: CloudConfiguration.isAvailable)) func isOffWhenTheBuildIsNotSetUp() {
         #expect(CloudAccount(profileID: UUID()) == nil)
         CloudAccount.forget(profileID: UUID())

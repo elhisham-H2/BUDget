@@ -904,6 +904,7 @@ final class AppDataStore: ObservableObject {
     }
 
     func createFreshAccount(
+        id: UUID = UUID(),
         displayName: String,
         username: String,
         email: String,
@@ -922,6 +923,7 @@ final class AppDataStore: ObservableObject {
         let resolvedWorkspace = workspaceMode ?? role.defaultWorkspaceMode
 
         let newProfile = UserAccountProfile(
+            id: id,
             username: uniqueUsername(from: cleanUsername.isEmpty ? displayName.lowercased().replacingOccurrences(of: " ", with: "") : cleanUsername),
             displayName: displayName.trimmingCharacters(in: .whitespacesAndNewlines),
             email: email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
