@@ -2,6 +2,10 @@ package ca.sheridancollege.budget
 
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -32,7 +36,14 @@ import java.util.UUID
 class AppTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
-    private fun waitFor(text: String) = ui.waitUntil(30_000) { ui.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitFor(text: String) = try {
+        ui.waitUntil(30_000) { ui.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    } catch (e: ComposeTimeoutException) {
+        val seen = ui.onAllNodes(SemanticsMatcher("anything") { true }).fetchSemanticsNodes().flatMap { n ->
+            n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + listOfNotNull(n.config.getOrNull(SemanticsProperties.EditableText)?.let { "[${it.text}]" })
+        }
+        throw AssertionError("Waited for \"$text\" but the screen had: ${seen.joinToString(" | ")}", e)
+    }
     private fun tap(text: String) { waitFor(text); ui.onAllNodesWithText(text).onFirst().performClick() }
     private fun type(label: String, text: String) { waitFor(label); ui.onNode(hasText(label) and androidx.compose.ui.test.hasSetTextAction()).performScrollTo().performTextInput(text) }
     private fun picture(name: String) {
