@@ -58,6 +58,7 @@ Each of these was found by a test or on a real device, then fixed.
 | Android lists didn't update after an edit | The screen only refreshed when a total changed | It now refreshes whenever the data does |
 | All 8 kinds of pass codes failed to scan in the simulator | Apple's newest code reader didn't work there | BUDget now tries the older readers too, which also gives real photos more than one chance |
 | The sync button on the watch covered the page dots | It sat too close to the edge | It was moved & made easier to tap |
+| The watch & widgets kept purple boxes under every theme | Their box colour was fixed | They now use the colour picked on the iPhone. Checked on the watch by switching to green & back to Plain Black |
 | A test for older saves failed | The test's own sample was wrong, not the app | The sample was corrected & the test passes |
 
 ## When things go wrong

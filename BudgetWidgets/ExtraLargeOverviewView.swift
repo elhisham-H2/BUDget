@@ -9,8 +9,8 @@ struct ExtraLargeOverviewView: View {
     let snap: WidgetBudgetSnapshot
     let hidden: Bool
 
-    private static let glow = Color(red: 0.753, green: 0.518, blue: 0.988)
-    private static let purple = Color(red: 0.486, green: 0.227, blue: 0.929)
+    private static var glow: Color { WidgetLook.glow }
+    private static var purple: Color { WidgetLook.fill }
 
     private struct Rows {
         let categories: Int

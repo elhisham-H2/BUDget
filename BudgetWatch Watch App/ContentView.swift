@@ -8,6 +8,8 @@ struct ContentView: View {
     @State private var justLoggedLabel: String? = nil
 
     private var accent: H2ThemeAccent { store.activeAccent }
+    /// The boxes take their colour from the theme picked on the iPhone.
+    private var surface: Color { accent.primary.opacity(0.18) }
 
     var body: some View {
         ZStack {
@@ -152,7 +154,7 @@ struct ContentView: View {
         .padding(.vertical, 6)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(H2Theme.obsidianSurface)
+                .fill(surface)
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .stroke(accent.primary.opacity(0.35), lineWidth: 1)
@@ -184,7 +186,7 @@ struct ContentView: View {
                         .font(.system(size: 10, weight: .semibold, design: .rounded))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(Capsule().fill(H2Theme.obsidianSurface))
+                        .background(Capsule().fill(surface))
                     }
                     .buttonStyle(.plain)
                 }
@@ -223,7 +225,7 @@ struct ContentView: View {
                     .font(.caption2.bold())
                 }
                 .padding(6)
-                .background(RoundedRectangle(cornerRadius: 12).fill(H2Theme.obsidianSurface))
+                .background(RoundedRectangle(cornerRadius: 12).fill(surface))
 
                 if let justLoggedLabel {
                     Text(justLoggedLabel)
@@ -254,7 +256,7 @@ struct ContentView: View {
             .padding(.vertical, 8)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(H2Theme.obsidianSurface)
+                    .fill(surface)
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(accent.primary.opacity(0.35), lineWidth: 1))
             )
         }
@@ -304,7 +306,7 @@ struct ContentView: View {
                                 LinearGradient(
                                     colors: [
                                         Color(hex: card.colorStartHex) ?? accent.primary,
-                                        Color(hex: card.colorEndHex) ?? H2Theme.obsidianSurface
+                                        Color(hex: card.colorEndHex) ?? surface
                                     ],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
@@ -365,7 +367,7 @@ struct ContentView: View {
                                 .font(.system(size: 11, weight: .heavy))
                         }
                         .padding(8)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(H2Theme.obsidianSurface))
+                        .background(RoundedRectangle(cornerRadius: 10).fill(surface))
                     }
                     .buttonStyle(.plain)
                 }

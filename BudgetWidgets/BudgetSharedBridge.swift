@@ -12,6 +12,8 @@ enum BudgetSharedConstants {
     static let liveActivityEnabledKey = "h2_live_activity_enabled_v1"
     static let localeIdentifierKey = "h2_active_locale_identifier_v1"
     static let currencyCodeKey = "h2_active_currency_code_v1"
+    static let accentKey = "h2_accent_hex_v1"
+    static let accentGlowKey = "h2_accent_glow_hex_v1"
 }
 
 // MARK: - Shared Widget Snapshot Models
@@ -296,6 +298,16 @@ enum BudgetSharedBridge {
 
     static func clearSnapshot() {
         sharedDefaults.removeObject(forKey: BudgetSharedConstants.snapshotKey)
+    }
+
+    /// The theme picked in the app, so the widgets match it. Royal Purple until one is saved.
+    static func accentHexes() -> (fill: String, glow: String) {
+        (sharedDefaults.string(forKey: BudgetSharedConstants.accentKey) ?? "7C3AED", sharedDefaults.string(forKey: BudgetSharedConstants.accentGlowKey) ?? "C084FC")
+    }
+
+    static func setAccent(fill: String, glow: String) {
+        sharedDefaults.set(fill, forKey: BudgetSharedConstants.accentKey)
+        sharedDefaults.set(glow, forKey: BudgetSharedConstants.accentGlowKey)
     }
 
     static func isPrivacyModeEnabled() -> Bool {

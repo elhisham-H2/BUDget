@@ -3,6 +3,18 @@ import SwiftUI
 import Charts
 import AppIntents
 
+/// The theme picked in the app.
+enum WidgetLook {
+    static var fill: Color { Color(hexString: BudgetSharedBridge.accentHexes().fill) ?? .purple }
+    static var glow: Color { Color(hexString: BudgetSharedBridge.accentHexes().glow) ?? .purple }
+    /// The theme colour made darker, for backgrounds. White text stays easy to read on it.
+    static func shade(_ amount: Double) -> Color {
+        let hex = Int(BudgetSharedBridge.accentHexes().fill, radix: 16) ?? 0x7C3AED
+        func part(_ shift: Int) -> Double { Double((hex >> shift) & 0xFF) / 255 * amount }
+        return Color(red: part(16), green: part(8), blue: part(0))
+    }
+}
+
 // MARK: - Timeline Entries
 
 struct BudgetOverviewEntry: TimelineEntry {
@@ -222,11 +234,7 @@ struct NetBalanceOverviewWidgetView: View {
                 Color.clear
             } else {
                 LinearGradient(
-                    colors: [
-                        Color(red: 0.02, green: 0.01, blue: 0.04),
-                        Color(red: 0.08, green: 0.03, blue: 0.16),
-                        Color(red: 0.23, green: 0.08, blue: 0.49)
-                    ],
+                    colors: [WidgetLook.shade(0.04), WidgetLook.shade(0.17), WidgetLook.shade(0.47)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -241,12 +249,12 @@ struct NetBalanceOverviewWidgetView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("H² PULSE")
                         .font(.system(size: 10, weight: .black, design: .rounded))
-                        .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                        .foregroundStyle(WidgetLook.glow)
                         .kerning(1.0)
                     Spacer(minLength: 0)
                     Image(systemName: "person.crop.circle.badge.plus")
                         .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                        .foregroundStyle(WidgetLook.glow)
                     Text("Set Up BUDget")
                         .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
@@ -259,7 +267,7 @@ struct NetBalanceOverviewWidgetView: View {
                     HStack {
                         Text("H² PULSE")
                             .font(.system(size: 10, weight: .black, design: .rounded))
-                            .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                            .foregroundStyle(WidgetLook.glow)
                             .kerning(1.0)
                         Spacer()
                         Gauge(value: snap.overallProgress) {
@@ -270,7 +278,7 @@ struct NetBalanceOverviewWidgetView: View {
                                 .foregroundStyle(.white)
                         }
                         .gaugeStyle(.accessoryCircularCapacity)
-                        .tint(snap.overallProgress >= 0.9 ? .red : Color(red: 0.753, green: 0.518, blue: 0.988))
+                        .tint(snap.overallProgress >= 0.9 ? .red : WidgetLook.glow)
                         .scaleEffect(0.72)
                         .frame(width: 28, height: 28)
                     }
@@ -326,11 +334,11 @@ struct NetBalanceOverviewWidgetView: View {
                 HStack(spacing: 14) {
                     Image(systemName: "person.crop.circle.badge.plus")
                         .font(.system(size: 32, weight: .semibold))
-                        .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                        .foregroundStyle(WidgetLook.glow)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("H² FINANCE")
                             .font(.system(size: 10, weight: .black, design: .rounded))
-                            .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                            .foregroundStyle(WidgetLook.glow)
                             .kerning(1.0)
                         Text("Set Up BUDget")
                             .font(.system(size: 18, weight: .bold, design: .rounded))
@@ -348,7 +356,7 @@ struct NetBalanceOverviewWidgetView: View {
                         HStack(spacing: 6) {
                             Text("H² FINANCE")
                                 .font(.system(size: 10, weight: .black, design: .rounded))
-                                .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                                .foregroundStyle(WidgetLook.glow)
                                 .kerning(1.0)
                             Spacer()
                         }
@@ -404,7 +412,7 @@ struct NetBalanceOverviewWidgetView: View {
                                 Spacer()
                                 Text("Today \(BudgetSharedBridge.formatCurrency(snap.todaySpend, privacyHidden: hidden, compact: true))")
                                     .font(.system(size: 9, weight: .bold, design: .rounded))
-                                    .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                                    .foregroundStyle(WidgetLook.glow)
                             }
 
                             Chart(snap.dailySpendSeries) { point in
@@ -412,7 +420,7 @@ struct NetBalanceOverviewWidgetView: View {
                                     x: .value("Day", point.dayLabel + "\(point.dayOffset)"),
                                     y: .value("Spend", point.amount)
                                 )
-                                .foregroundStyle(point.dayOffset == 0 ? Color(red: 0.753, green: 0.518, blue: 0.988) : Color(red: 0.486, green: 0.227, blue: 0.929).opacity(0.75))
+                                .foregroundStyle(point.dayOffset == 0 ? WidgetLook.glow : WidgetLook.fill.opacity(0.75))
                                 .cornerRadius(4)
                             }
                             .chartXAxis {
@@ -446,7 +454,7 @@ struct NetBalanceOverviewWidgetView: View {
                     Spacer()
                     Image(systemName: "person.crop.circle.badge.plus")
                         .font(.system(size: 42, weight: .semibold))
-                        .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                        .foregroundStyle(WidgetLook.glow)
                     Text("Welcome to BUDget")
                         .font(.system(size: 20, weight: .heavy, design: .rounded))
                         .foregroundStyle(.white)
@@ -463,7 +471,7 @@ struct NetBalanceOverviewWidgetView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("H² COMMAND CENTER")
                                 .font(.system(size: 10, weight: .black, design: .rounded))
-                                .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                                .foregroundStyle(WidgetLook.glow)
                                 .kerning(1.1)
 
                             Text(BudgetSharedBridge.formatCurrency(snap.netBalance, privacyHidden: hidden))
@@ -697,7 +705,7 @@ struct CategoryBudgetWidgetView: View {
                 Color.clear
             } else {
                 LinearGradient(
-                    colors: [Color(red: 0.02, green: 0.01, blue: 0.04), Color(red: 0.11, green: 0.04, blue: 0.22)],
+                    colors: [WidgetLook.shade(0.04), WidgetLook.shade(0.23)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -727,7 +735,7 @@ struct CategoryBudgetWidgetView: View {
             VStack(spacing: 6) {
                 Image(systemName: "folder.badge.plus")
                     .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                    .foregroundStyle(WidgetLook.glow)
                 Text("No Categories Yet")
                     .font(.system(size: 13, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
@@ -741,7 +749,7 @@ struct CategoryBudgetWidgetView: View {
         VStack(spacing: 6) {
             Image(systemName: "folder.badge.plus")
                 .font(.system(size: 24, weight: .semibold))
-                .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                .foregroundStyle(WidgetLook.glow)
             Text("No Categories Yet")
                 .font(.system(size: 13, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
@@ -960,7 +968,7 @@ struct UpcomingBillsWidgetView: View {
                 Color.clear
             } else {
                 LinearGradient(
-                    colors: [Color(red: 0.02, green: 0.01, blue: 0.04), Color(red: 0.11, green: 0.04, blue: 0.22)],
+                    colors: [WidgetLook.shade(0.04), WidgetLook.shade(0.23)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -1056,7 +1064,7 @@ struct UpcomingBillsWidgetView: View {
                 VStack(spacing: 8) {
                     Image(systemName: "calendar.badge.plus")
                         .font(.system(size: 28))
-                        .foregroundStyle(Color(red: 0.753, green: 0.518, blue: 0.988))
+                        .foregroundStyle(WidgetLook.glow)
                     Text("No Upcoming Bills")
                         .font(.system(size: 14, weight: .bold, design: .rounded))
                     Text("Add bills in BUDget Plan")
@@ -1167,7 +1175,7 @@ struct SavingsGoalsWidgetView: View {
                 Color.clear
             } else {
                 LinearGradient(
-                    colors: [Color(red: 0.02, green: 0.01, blue: 0.04), Color(red: 0.11, green: 0.04, blue: 0.22)],
+                    colors: [WidgetLook.shade(0.04), WidgetLook.shade(0.23)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )

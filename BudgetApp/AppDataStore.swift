@@ -3282,6 +3282,7 @@ final class AppDataStore: ObservableObject {
         } else {
             let snapshot = buildWidgetSnapshot()
             BudgetSharedBridge.saveSnapshot(snapshot)
+            BudgetSharedBridge.setAccent(fill: activeAccent.primaryHex, glow: activeAccent.highlightHex)
         }
 
         #if canImport(WidgetKit) && !os(tvOS)
