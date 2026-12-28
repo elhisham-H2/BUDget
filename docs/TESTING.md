@@ -8,7 +8,7 @@ How BUDget is checked, what testing caught & what still hasn't been tested. Last
 | :--- | :--- | :--- |
 | **iPhone** | 203 tests on an iPhone 18 Pro Max simulator, iOS 27.3, with a local test server for cloud sync | ✅ 202 passed, 0 failed. 1 was skipped because it only applies when cloud sync isn't set up |
 | **Web** | 57 tests, a full type check & a production build | ✅ All passed |
-| **Android** | 16 unit tests, lint, a build & 2 full walkthroughs on an emulated phone | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/android.yml)) |
+| **Android** | 19 unit tests, lint, a build & 2 full walkthroughs on an emulated phone | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/android.yml)) |
 | **Shared calculations** | 8 tests of the money math all three apps follow | ✅ All passed |
 | **Security rules** | 51 tests of every kind of record against the real Firestore rules: owner only, exact fields & sensible values | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/shared.yml)) |
 
@@ -23,6 +23,10 @@ The cloud tests set up two made-up phones & a made-up web app on one account, th
 - Receipt photos stay on the phone that took them, & a hangout's place is rounded before it's sent.
 - Edits made offline, or just before the app closed, are sent later & nothing is lost.
 - Deleting the cloud account erases every record in it, & the phone keeps its budget.
+
+## Same faith dates & times everywhere
+
+Android & the website worked out holidays, prayer times (5 methods), qibla & Shabbat for 1,500 days in 4 cities, from Oman to Scotland. All 1,500 days matched exactly. The iPhone, web & Android tests also share the same known answers, such as Easter, Passover & a day of Toronto prayer times.
 
 ## Checked by hand on real devices
 
@@ -40,6 +44,7 @@ Each of these was found by a test or on a real device, then fixed.
 | :--- | :--- | :--- |
 | The watch kept showing old data after an update | It asked the iPhone for data before the connection was ready | It now asks once connected, when the iPhone comes back in range & each time the app opens |
 | The watch only worked for some accounts | An old filter let only the first few accounts through | The iPhone now sends the open account & the ones connected to it, without passwords or PINs |
+| A GitHub test run failed before it started | A download the build needed couldn't be reached | The next run passed, & downloads are now saved between runs |
 | Android lists didn't update after an edit | The screen only refreshed when a total changed | It now refreshes whenever the data does |
 | All 8 kinds of pass codes failed to scan in the simulator | Apple's newest code reader didn't work there | BUDget now tries the older readers too, which also gives real photos more than one chance |
 | The sync button on the watch covered the page dots | It sat too close to the edge | It was moved & made easier to tap |
@@ -67,7 +72,7 @@ Tests also cover the bad days, not just the good ones.
 - Health with real Apple Health data.
 - Logging a purchase from the watch on a real account.
 - The watch updating while BUDget is fully closed on the iPhone.
-- Android on a physical phone.
+- Android on a physical phone, including finding the area for prayer times & reading Simple View aloud.
 - iPad, Mac, Vision Pro & Apple TV.
 
 ## Run the tests
