@@ -83,7 +83,7 @@ Most budget apps show you what you already spent. BUDget answers the question yo
 | Plan a hangout with the weather | ✅ | ✅ | ✅ |
 | Live gold prices | ✅ | ✅ | ✅ |
 | 12 colours & 28 icons | ✅ | ✅ | ✅ |
-| Places, faith sections, Simple & Kids View | ✅ | 🔜 | 🔜 |
+| Places, faith sections, Simple & Kids View | ✅ | ✅ | 🔜 |
 | **Status** | Preparing for TestFlight | [Online](https://budget-connected.web.app) | In testing |
 
 One BUDget Cloud login covers all three: budgets, bills, cards, goals, debts & transactions, plus work & taxes, free trials, receipts, your car & hangouts.
@@ -136,7 +136,7 @@ flowchart LR
 | | Latest full pass, December 27, 2026 |
 | :--- | :--- |
 | 📱 **iPhone** | 202 tests passed, 0 failed, including two phones syncing one account |
-| 🌐 **Web** | 53 tests passed |
+| 🌐 **Web** | 57 tests passed |
 | 🤖 **Android** | 16 unit tests & 2 walkthroughs on an emulated phone passed |
 | 🔐 **Shared math & security rules** | 8 & 51 tests passed |
 | ⌚ **Real devices** | Tried on an iPhone Air & Apple Watch Series 10 |

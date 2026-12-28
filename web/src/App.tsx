@@ -10,23 +10,21 @@ import { deviceStore } from './store/device';
 import { cloudAvailable, cloudStore, watchUser } from './store/firebase';
 import type { Store, StoreState } from './store/types';
 import type { LookState } from './Look';
+import { prefs as pref, usePref } from './prefs';
 import { accentOf, applyTheme, iconOf, logo, type Theme } from './theme';
+import { KidsHome, SimpleHome } from './views/Calm';
 import { Settings } from './views/Settings';
 import { Onboarding, Welcome } from './views/Start';
 import { Activity, Home, Plan, Wallet, Wealth } from './views/Tabs';
 import { ToolPage, type ToolId } from './views/Tools';
 
-const pref = {
-  get: (k: string) => { try { return localStorage.getItem(`budget.${k}`); } catch { return null; } },
-  set: (k: string, v: string) => { try { localStorage.setItem(`budget.${k}`, v); } catch { /* Preferences are optional. */ } },
-};
 const TABS = [['home', 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z'], ['plan', 'M16.53 11.06 15.47 10l-4.88 4.88-2.12-2.12-1.06 1.06L10.59 17l5.94-5.94zM19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11z'], ['activity', 'M19 5v14H5V5h14m1.1-2H3.9c-.5 0-.9.4-.9.9v16.2c0 .4.4.9.9.9h16.2c.4 0 .9-.5.9-.9V3.9c0-.5-.5-.9-.9-.9zM11 7h6v2h-6V7zm0 4h6v2h-6v-2zm0 4h6v2h-6zM7 7h2v2H7zm0 4h2v2H7zm0 4h2v2H7z'], ['wallet', 'M21 18v1c0 1.1-.9 2-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14c1.1 0 2 .9 2 2v1h-9a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z'], ['wealth', 'M6.05 8.05c-2.73 2.73-2.73 7.15-.02 9.88 1.47-3.4 4.09-6.24 7.36-7.93-2.77 2.34-4.71 5.61-5.39 9.32 2.6 1.23 5.8.78 7.95-1.37C19.43 14.47 20 4 20 4S9.53 4.57 6.05 8.05z']] as const;
 
 export function App() {
-  const [mode, setMode] = useState(pref.get('mode') ?? '');
+  const [mode, setMode] = useState(pref.get('mode'));
   const [user, setUser] = useState<User | null | undefined>(cloudAvailable ? undefined : null);
-  const [lang, setLangState] = useState<Lang>(() => (pref.get('lang') ?? navigator.language).startsWith('ar') ? 'ar' : 'en');
-  const [theme, setThemeState] = useState<Theme>((pref.get('theme') as Theme | null) ?? 'auto');
+  const [lang, setLangState] = useState<Lang>(() => (pref.get('lang') || navigator.language).startsWith('ar') ? 'ar' : 'en');
+  const [theme, setThemeState] = useState<Theme>((pref.get('theme') as Theme) || 'auto');
   const setLang = useCallback((l: Lang) => { pref.set('lang', l); setLangState(l); }, []);
   const setTheme = (x: Theme) => { pref.set('theme', x); setThemeState(x); };
   const [accent, setAccentState] = useState(() => accentOf(pref.get('accent')).id), [icon, setIconState] = useState(() => iconOf(pref.get('icon')).id);
@@ -43,7 +41,7 @@ export function App() {
   const t = useMemo(() => translator(lang), [lang]);
   const store = useMemo(() => (mode === 'device' ? deviceStore() : user ? cloudStore(user) : null), [mode, user]);
 
-  if (store) return <Main key={store.uid} store={store} lang={lang} setLang={setLang} look={look} theme={theme} setTheme={setTheme} onLeave={() => choose('')} />;
+  if (store) return <Main key={store.uid} store={store} lang={lang} setLang={setLang} look={look} theme={theme} setTheme={setTheme} onLeave={() => { pref.erasePrivate(); choose(''); }} />;
   if (user === undefined) return <p className="loading">{t('loading')}</p>;
   return <Welcome icon={icon} t={t} lang={lang} setLang={setLang} onDevice={() => choose('device')} />;
 }
@@ -59,6 +57,7 @@ function Main({ store, lang, setLang, look, theme, setTheme, onLeave }: { store:
   const [settings, setSettings] = useState(false);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
   const [clock, setClock] = useState(() => new Date());
+  const [view] = usePref('private.view');
   const tRef = useRef(t); tRef.current = t;
 
   useEffect(() => store.subscribe(setState, (e) => { console.error(e); setToast({ text: tRef.current(errorKey(e)) }); }), [store]);
@@ -90,8 +89,9 @@ function Main({ store, lang, setLang, look, theme, setTheme, onLeave }: { store:
   };
   const hour = clock.getHours();
   const status = store.mode === 'device' ? 'deviceOnly' : state.pending ? 'waiting' : state.offline ? 'offline' : 'synced';
+  if (view === 'kids') return <BudgetContext value={budget}><KidsHome />{banner}</BudgetContext>;
   return <BudgetContext value={budget}>
-    <div className="app">
+    {view === 'simple' ? <SimpleHome openSettings={() => setSettings(true)} /> : <div className="app">
       <nav aria-label="BUDget"><img src={logo(look.icon)} alt="" width="40" height="40" />
         {TABS.map(([id, path]) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); window.scrollTo(0, 0); }}><svg viewBox="0 0 24 24" aria-hidden><path d={path} /></svg>{t(id)}</button>)}</nav>
       <main>
@@ -101,7 +101,7 @@ function Main({ store, lang, setLang, look, theme, setTheme, onLeave }: { store:
         {tool ? <ToolPage id={tool} /> : tab === 'home' ? <Home go={setTab} openTool={openTool} /> : tab === 'plan' ? <Plan /> : tab === 'activity' ? <Activity /> : tab === 'wallet' ? <Wallet /> : <Wealth />}
       </main>
       {(tab !== 'home' || tool) && <button type="button" className="fab primary" onClick={() => setEditing({ kind: 'transactions' })} aria-label={t('addTransaction')}>+</button>}
-    </div>
+    </div>}
     {editing && <RecordForm kind={editing.kind} record={editing.record} preset={editing.preset} onClose={() => setEditing(null)} />}
     {settings && <Settings look={look} lang={lang} theme={theme} setTheme={setTheme} onLeave={onLeave} onClose={() => setSettings(false)} />}
     {banner}

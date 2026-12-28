@@ -1,3 +1,5 @@
+import { christian, islamic, jewish, prayerTimes, qibla, shabbat, zakat } from './faith';
+import { visited } from './views/Places';
 import { ACCENTS, palette } from './theme';
 import { describe, expect, it, test } from 'vitest';
 import { summarize, type CalcData } from '../../shared/calc/calc.mjs';
@@ -105,4 +107,39 @@ test('every colour is readable in light & dark', () => {
     const p = palette(a, dark), at = `${a.name} ${dark ? 'dark' : 'light'}`;
     for (const back of [p.bg, p.panel, p.raised]) for (const front of [p.text, p.muted, p['accent-text']]) expect(ratio(front, back), at).toBeGreaterThan(4.5);
   }
+});
+
+describe('faith', () => {
+  const on = (list: { name: string; date: string }[], name: string) => list.find((h) => h.name === name)?.date;
+  it('finds the same days as the iPhone app', () => {
+    const jewishDays = jewish('2027-01-01');
+    expect([on(jewishDays, 'Purim'), on(jewishDays, 'Passover'), on(jewishDays, 'Rosh Hashanah')]).toEqual(['2027-03-23', '2027-04-22', '2027-10-02']);
+    expect(jewishDays).toHaveLength(7);
+    expect(on(christian('2027-01-01', false), 'Easter')).toBe('2027-03-28');
+    expect(on(christian('2027-01-01', true), 'Easter')).toBe('2027-05-02');
+    expect(on(christian('2027-12-26', false), 'Christmas')).toBe('2028-12-25');
+    expect(islamic('2027-01-01').map((h) => h.name)).toEqual(['Ramadan', 'Eid al-Fitr', 'Hajj', 'Eid al-Adha']);
+    expect(on(islamic('2027-01-01'), 'Ramadan')).toBe('2027-02-08');
+  });
+  it('works out prayer times, qibla & Shabbat for Toronto', () => {
+    const times = prayerTimes('2026-12-26', 43.65, -79.38)!;
+    ['06:23', '12:18', '14:29', '16:47', '18:13'].forEach((clock, i) => expect(Math.abs(times[i] - Date.parse(`2026-12-26T${clock}:00-05:00`))).toBeLessThanOrEqual(120_000));
+    expect(prayerTimes('2026-06-21', 57, -2, 'muslimWorldLeague')).toHaveLength(5);
+    expect(Math.abs(qibla(43.65, -79.38) - 54.6)).toBeLessThan(.5);
+    const s = shabbat('2026-12-28', Date.parse('2026-12-28T17:00:00Z'), 43.65, -79.38)!;
+    expect(new Date(s.start - 5 * 36e5).toISOString().slice(0, 10)).toBe('2027-01-01');
+    expect(new Date(s.end - 5 * 36e5).toISOString().slice(0, 10)).toBe('2027-01-02');
+  });
+  it('only asks for zakat above nisab', () => {
+    expect(zakat(2_000_000, 0, 20_000)).toEqual({ nisab: 1_700_000, due: 50_000 });
+    expect(zakat(2_000_000, 500_000, 20_000)).toEqual({ nisab: 1_700_000, due: 0 });
+    expect(zakat(1, 0, null)).toBeNull();
+  });
+});
+describe('places', () => {
+  it('groups purchases by store', () => {
+    const buy = (title: string, amountMinor: number, localDate: string, type = 'expense') => ({ title, amountMinor, localDate, type, deletedAt: null }) as unknown as Transaction;
+    const list = visited([buy('Tims', 300, '2026-12-01'), buy('tims ', 500, '2026-12-03'), buy('Pay', 9000, '2026-12-03', 'income'), buy('Gas', 4000, '2026-12-04')]);
+    expect(list.map((p) => [p.name, p.visits, p.average])).toEqual([['tims', 2, 400], ['Gas', 1, 4000]]);
+  });
 });

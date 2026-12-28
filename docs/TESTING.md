@@ -7,7 +7,7 @@ How BUDget is checked, what testing caught & what still hasn't been tested. Last
 | Where | What ran | Result |
 | :--- | :--- | :--- |
 | **iPhone** | 203 tests on an iPhone 18 Pro Max simulator, iOS 27.3, with a local test server for cloud sync | ✅ 202 passed, 0 failed. 1 was skipped because it only applies when cloud sync isn't set up |
-| **Web** | 53 tests, a full type check & a production build | ✅ All passed |
+| **Web** | 57 tests, a full type check & a production build | ✅ All passed |
 | **Android** | 16 unit tests, lint, a build & 2 full walkthroughs on an emulated phone | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/android.yml)) |
 | **Shared calculations** | 8 tests of the money math all three apps follow | ✅ All passed |
 | **Security rules** | 51 tests of every kind of record against the real Firestore rules: owner only, exact fields & sensible values | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/shared.yml)) |
