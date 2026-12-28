@@ -63,7 +63,7 @@ class Backup(private val context: Context, private val prefs: SharedPreferences)
             context.contentResolver.openInputStream(file)!!.use { it.readBytes().decodeToString() }
         } catch (_: Exception) { throw BackupProblem("backupFailed") }
         val plain = LockedFile.open(text, password) ?: throw BackupProblem("backupWrong")
-        runCatching { JSONObject(plain.decodeToString()) }.getOrNull()?.takeIf { it.optString("app") == APP } ?: throw BackupProblem("backupOther")
+        runCatching { JSONObject(plain.decodeToString()) }.getOrNull()?.takeIf { it.optString("app") in APPS } ?: throw BackupProblem("backupOther")
     }
 
     /** Puts back everything in the backup. Anything added since then stays. */
@@ -106,6 +106,8 @@ class Backup(private val context: Context, private val prefs: SharedPreferences)
 
     private companion object {
         const val APP = "budget-android"
+        /** The website keeps records in the same shape, so each can open the other's backup. */
+        val APPS = listOf(APP, "budget-web")
         const val FILE = "backupFile"
         const val SECRET = "backupSecret"
         const val DATE = "backupDate"

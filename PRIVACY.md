@@ -16,7 +16,7 @@ If you sign in to BUDget Cloud, your email, name and that budget are stored with
 
 ## Your own backup
 
-If you turn on iCloud Backup, BUDget saves a copy in the folder you pick. It is encrypted on your device with your backup password first, so Apple and the developer can't read it. If you forget the password, nobody can open it.
+If you turn on iCloud Backup, BUDget saves a copy in the folder you pick. It is encrypted on your device with your backup password first, so Apple and the developer can't read it. On the website & Android you can save the same kind of locked file yourself, & nothing is uploaded unless you pick a cloud folder. If you forget the password, nobody can open it.
 
 ## Health
 

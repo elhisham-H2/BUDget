@@ -66,7 +66,7 @@ Most budget apps show you what you already spent. BUDget answers the question yo
 | 📅 **Payday Mode** | Splits your pay into bills, savings & spending until the next one. |
 | 🧾 **Receipts & trials** | Return dates, warranties & free trials, before they cost you. |
 | 🔐 **Card & ID Vault** | Encrypted, opened with Face ID & never synced. |
-| ☁️ **Your own backup** | Locked with your password, then saved to iCloud Drive or Google Drive. |
+| ☁️ **Your own backup** | Locked with your password, then saved to iCloud Drive, Google Drive or a file. The website & Android open each other's backups. |
 | 📲 **Everywhere on iPhone** | Widgets, Dynamic Island, Siri, Control Center & Apple Watch. |
 
 **[See every feature →](docs/FEATURES.md)**
@@ -77,7 +77,7 @@ Most budget apps show you what you already spent. BUDget answers the question yo
 | :--- | :---: | :---: | :---: |
 | Budget, bills, cards, goals & debts | ✅ | ✅ | ✅ |
 | Works offline, no account needed | ✅ | ✅ | ✅ |
-| Encrypted backup | ✅ | 🔜 | ✅ |
+| Encrypted backup | ✅ | ✅ | ✅ |
 | Payday, recap, trials & receipts | ✅ | ✅ | ✅ |
 | Work & Taxes, My Car | ✅ | ✅ | ✅ |
 | Plan a hangout with the weather | ✅ | ✅ | ✅ |
@@ -136,7 +136,7 @@ flowchart LR
 | | Latest full pass, December 27, 2026 |
 | :--- | :--- |
 | 📱 **iPhone** | 202 tests passed, 0 failed, including two phones syncing one account |
-| 🌐 **Web** | 57 tests passed |
+| 🌐 **Web** | 59 tests passed |
 | 🤖 **Android** | 19 unit tests & 2 walkthroughs on an emulated phone passed |
 | 🔐 **Shared math & security rules** | 8 & 51 tests passed |
 | ⌚ **Real devices** | Tried on an iPhone Air & Apple Watch Series 10 |

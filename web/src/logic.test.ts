@@ -1,4 +1,5 @@
 import { christian, islamic, jewish, prayerTimes, qibla, shabbat, zakat } from './faith';
+import { lockedBackup, open, restore } from './backup';
 import { visited } from './views/Places';
 import { ACCENTS, palette } from './theme';
 import { describe, expect, it, test } from 'vitest';
@@ -6,9 +7,9 @@ import { summarize, type CalcData } from '../../shared/calc/calc.mjs';
 import cases from '../../shared/test-cases.json';
 import { guessMapping, identify, importId, parseCsv, parseDate, readRows } from './csv';
 import { allWords } from './i18n';
-import { FIELDS } from './model';
+import { emptyData, FIELDS } from './model';
 import { advice, decode, invite, startsAt, weatherAt } from './hangout';
-import type { Bill, Data, Transaction } from './model';
+import type { Bill, Data, Profile, Transaction } from './model';
 import { moneyInput, parseMoney } from './money';
 import { fuelUse, monthlySetAside, per100, readingFits, serviceDue } from './car';
 import { afford, billsBefore, perWeek, recap, splitPay, workYear } from './tools';
@@ -134,6 +135,26 @@ describe('faith', () => {
     expect(zakat(2_000_000, 0, 20_000)).toEqual({ nisab: 1_700_000, due: 50_000 });
     expect(zakat(2_000_000, 500_000, 20_000)).toEqual({ nisab: 1_700_000, due: 0 });
     expect(zakat(1, 0, null)).toBeNull();
+  });
+});
+describe('encrypted backup', () => {
+  const file = '{"createdAt":"2027-01-01T00:00:00Z","format":"h2-encrypted-backup","iterations":1000,"kdf":"pbkdf2","salt":"AAECAwQFBgcICQoLDA0ODw==","sealed":"AAECAwQFBgcICQoLgweofkLPs8UwhHDHuiomX1nFjKd/4Fwk9nGSZjB3mdGeUA==","version":1}';
+  it('opens the same file as the iPhone & Android apps', async () => {
+    expect(await open(file, 'made-up-password')).toBe('{"hello":"BUDget"}');
+    expect(await open(file, 'wrong-password')).toBeNull();
+    expect(await open('not a backup', 'made-up-password')).toBeNull();
+  });
+  it('puts back what was deleted or changed & keeps what is new', async () => {
+    const goal = (id: string, name: string, deletedAt: string | null = null) => ({ id, name, targetMinor: 5, createdAt: 'a', updatedAt: 'b', deletedAt, schemaVersion: 1 });
+    const profile = { currency: 'CAD' } as unknown as Profile, state = (...list: object[]) => ({ profile, data: { ...emptyData(), savingsGoals: list } as unknown as Data });
+    const saved = await lockedBackup(profile, state(goal('1', 'Bike'), goal('2', 'Trip'), goal('3', 'Car'), goal('4', 'Same'), goal('5', 'Erased', 'x')).data, 'made-up-password');
+    expect(saved).not.toContain('Bike');
+    const calls: unknown[] = [], store = { create: (...a: unknown[]) => void calls.push(['create', ...a]), update: (...a: unknown[]) => void calls.push(['update', ...a]), setDeleted: (...a: unknown[]) => void calls.push(['setDeleted', ...a]) };
+    await restore(saved, 'made-up-password', store, state(goal('2', 'Trip', 'x'), goal('3', 'Old car'), goal('4', 'Same'), goal('9', 'New')));
+    expect(calls).toEqual([['create', 'savingsGoals', [{ id: '1', values: { name: 'Bike', targetMinor: 5 } }]], ['setDeleted', 'savingsGoals', '2', false], ['update', 'savingsGoals', '3', { name: 'Car', targetMinor: 5 }]]);
+    await expect(restore(saved, 'nope', store, state())).rejects.toThrow('backupWrong');
+    await expect(restore(saved, 'made-up-password', store, { ...state(), profile: { currency: 'USD' } as unknown as Profile })).rejects.toThrow('backupCurrency');
+    await expect(lockedBackup(profile, emptyData(), 'made-up-password')).rejects.toThrow('backupEmpty');
   });
 });
 describe('places', () => {

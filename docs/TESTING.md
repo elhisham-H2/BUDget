@@ -7,7 +7,7 @@ How BUDget is checked, what testing caught & what still hasn't been tested. Last
 | Where | What ran | Result |
 | :--- | :--- | :--- |
 | **iPhone** | 203 tests on an iPhone 18 Pro Max simulator, iOS 27.3, with a local test server for cloud sync | ✅ 202 passed, 0 failed. 1 was skipped because it only applies when cloud sync isn't set up |
-| **Web** | 57 tests, a full type check & a production build | ✅ All passed |
+| **Web** | 59 tests, a full type check & a production build | ✅ All passed |
 | **Android** | 19 unit tests, lint, a build & 2 full walkthroughs on an emulated phone | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/android.yml)) |
 | **Shared calculations** | 8 tests of the money math all three apps follow | ✅ All passed |
 | **Security rules** | 51 tests of every kind of record against the real Firestore rules: owner only, exact fields & sensible values | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/shared.yml)) |
@@ -27,6 +27,10 @@ The cloud tests set up two made-up phones & a made-up web app on one account, th
 ## Same faith dates & times everywhere
 
 Android & the website worked out holidays, prayer times (5 methods), qibla & Shabbat for 1,500 days in 4 cities, from Oman to Scotland. All 1,500 days matched exactly. The iPhone, web & Android tests also share the same known answers, such as Easter, Passover & a day of Toronto prayer times.
+
+## Encrypted backups
+
+A backup locked by the Android code opened on the website & one locked on the website opened with the Android code. In a browser, a budget lost its purchases & a bill, a wrong password was refused, & the right one brought back every record. The locked file held none of the budget in readable form.
 
 ## Checked by hand on real devices
 

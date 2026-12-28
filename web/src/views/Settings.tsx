@@ -5,6 +5,7 @@ import { Look, type LookState } from '../Look';
 import { accentOf, type Theme } from '../theme';
 import { prefs, usePref } from '../prefs';
 import { Dialog } from '../ui';
+import { Backup } from './Backup';
 import { KidsSetup, type View } from './Calm';
 import { FaithSettings } from './Faith';
 
@@ -23,6 +24,7 @@ export function Settings({ look, lang, theme, setTheme, onLeave, onClose }: { lo
       <fieldset className="wide group"><legend>{t('view')}</legend>
         {(['', 'simple', 'kids'] as View[]).map((v) => <label key={v} className="check"><input type="radio" name="view" checked={view === v} onChange={() => { if (v === 'kids') setKids(true); else setView(v); }} /><span>{t(v ? `${v}View` : 'fullView')}{v && <small>{t(`${v}ViewHint`)}</small>}</span></label>)}</fieldset>
       <FaithSettings />
+      <Backup />
       <Look t={t} lang={lang} {...look} />
       <div className="wide"><button type="button" disabled={busy} onClick={() => { if (!store.hasPendingWrites() || window.confirm(t('signOutPending'))) void run(store.leave); }}>{t(device ? 'switchMode' : 'signOut')}</button></div>
       <div className="wide danger-zone">
