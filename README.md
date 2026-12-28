@@ -135,10 +135,10 @@ flowchart LR
 
 | | Latest full pass, December 27, 2026 |
 | :--- | :--- |
-| 📱 **iPhone** | 184 tests passed, 0 failed. 18 that need a test server were skipped |
+| 📱 **iPhone** | 202 tests passed, 0 failed, including two phones syncing one account |
 | 🌐 **Web** | 53 tests passed |
 | 🤖 **Android** | 16 unit tests & 2 walkthroughs on an emulated phone passed |
-| 🔐 **Shared math & security rules** | All passed |
+| 🔐 **Shared math & security rules** | 8 & 51 tests passed |
 | ⌚ **Real devices** | Tried on an iPhone Air & Apple Watch Series 10 |
 
 **[What testing caught, how BUDget handles problems & what isn't tested yet →](docs/TESTING.md)**

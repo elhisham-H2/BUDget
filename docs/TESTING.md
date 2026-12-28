@@ -6,13 +6,23 @@ How BUDget is checked, what testing caught & what still hasn't been tested. Last
 
 | Where | What ran | Result |
 | :--- | :--- | :--- |
-| **iPhone** | 202 tests on an iPhone 18 Pro Max simulator, iOS 27.3 | ✅ 184 passed, 0 failed. The other 18 need the local test server & were skipped |
+| **iPhone** | 203 tests on an iPhone 18 Pro Max simulator, iOS 27.3, with a local test server for cloud sync | ✅ 202 passed, 0 failed. 1 was skipped because it only applies when cloud sync isn't set up |
 | **Web** | 53 tests, a full type check & a production build | ✅ All passed |
 | **Android** | 16 unit tests, lint, a build & 2 full walkthroughs on an emulated phone | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/android.yml)) |
 | **Shared calculations** | 8 tests of the money math all three apps follow | ✅ All passed |
-| **Security rules** | Every kind of record against the real Firestore rules: owner only, exact fields & sensible values | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/shared.yml)) |
+| **Security rules** | 51 tests of every kind of record against the real Firestore rules: owner only, exact fields & sensible values | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/shared.yml)) |
 
 Android & the shared rules are tested again on GitHub whenever their code changes. The iPhone & web tests are run by hand.
+
+## Two phones, one account
+
+The cloud tests set up two made-up phones & a made-up web app on one account, then check that:
+
+- A purchase, an edit, a deletion & a corrected card balance reach every device, & each purchase counts once.
+- Jobs, pay, tax costs, trials, receipts, fill-ups, car services & hangouts arrive on the other phone, & changes come back.
+- Receipt photos stay on the phone that took them, & a hangout's place is rounded before it's sent.
+- Edits made offline, or just before the app closed, are sent later & nothing is lost.
+- Deleting the cloud account erases every record in it, & the phone keeps its budget.
 
 ## Checked by hand on real devices
 
@@ -53,8 +63,7 @@ Tests also cover the bad days, not just the good ones.
 
 ## Not tested yet
 
-- The new iPhone tool sync with a real BUDget Cloud login on two devices. It passed its automated tests.
-- The 18 iPhone tests that need the local test server, in this pass.
+- The new iPhone tool sync with a real BUDget Cloud login on real devices. It passed on the test server.
 - Health with real Apple Health data.
 - Logging a purchase from the watch on a real account.
 - The watch updating while BUDget is fully closed on the iPhone.

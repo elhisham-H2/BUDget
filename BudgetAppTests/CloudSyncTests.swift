@@ -406,6 +406,43 @@ struct CloudSyncServerTests {
         await second.close()
     }
 
+    /// One of everything the tools save goes to the other phone through the real security rules, & edits come back.
+    @Test func theToolsStayTheSameOnBothPhones() async throws {
+        let (first, second) = try await twoPhones()
+        let (a, b) = (first.store, second.store)
+        let today = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
+        let job = WorkJob(name: "Courier", isSelfEmployed: true, hourlyRate: 20)
+        let receipt = KeptReceipt(store: "Shoe shop", item: "Boots", date: today, amount: 80, returnBy: today, taxKind: .supplies, hasPhoto: true)
+        var growth = a.growth
+        growth.workLog.jobs = [job]
+        growth.workLog.pay = [PayEntry(jobID: job.id, date: today, hours: 4.5, earned: 90, takenOff: 10, kilometres: 61.25, note: "Downtown")]
+        growth.workLog.costs = [TaxCost(id: receipt.id, kind: .supplies, date: today, amount: 80, workPercent: 50)]
+        growth.freeTrials = [FreeTrial(name: "Music", ends: today, price: 11.99)]
+        growth.keptReceipts = [receipt]
+        growth.carLog.fills = [FillUp(date: today, litres: 41.237, total: 60, odometer: 120_500)]
+        growth.carLog.services = [CarService(name: "Oil change", lastDate: today, lastOdometer: 118_000, everyMonths: 6, everyKilometres: 8_000, cost: 70)]
+        growth.plannedHangouts = [Hangout(title: "Dinner", date: today, place: "Port Credit", latitude: 43.5512, longitude: -79.5824, budget: 40)]
+        a.growth = growth
+
+        try await wait("Everything arrives") {
+            let got = b.growth
+            return got.workLog.jobs == [job] && got.workLog.pay.first?.kilometres == 61.25 && got.workLog.costs.first?.workPercent == 50
+                && got.freeTrials.first?.price == 11.99 && got.keptReceipts.first?.item == "Boots" && got.carLog.fills.first?.litres == 41.237
+                && got.carLog.services.first?.everyKilometres == 8_000 && got.plannedHangouts.first?.place == "Port Credit"
+        }
+        // The photo stays on the first phone & the place was rounded before it was sent.
+        #expect(b.growth.keptReceipts.first?.hasPhoto == false && a.growth.keptReceipts.first?.hasPhoto == true)
+        #expect(b.growth.plannedHangouts.first?.latitude == 43.55 && a.growth.plannedHangouts.first?.latitude == 43.5512)
+
+        b.growth.plannedHangouts[0].budget = 55
+        b.growth.freeTrials = []
+        try await wait("The other phone's changes come back") { a.growth.plannedHangouts.first?.budget == 55 && a.growth.freeTrials.isEmpty }
+        try await wait("Everything is saved") { first.session?.status == .upToDate && second.session?.status == .upToDate }
+        #expect(first.session?.wasRefused == false && second.session?.wasRefused == false)
+        await first.close()
+        await second.close()
+    }
+
     @Test func offlineEditsAreSentLaterAndNothingIsLost() async throws {
         let (first, second) = try await twoPhones()
         let (a, b) = (first.store, second.store)
