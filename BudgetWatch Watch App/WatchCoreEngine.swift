@@ -741,7 +741,11 @@ final class WatchFinanceStore: NSObject, ObservableObject {
 
     /// Asks the iPhone for data when the Watch has none yet.
     private func requestSnapshotIfEmpty() {
-        guard profiles.isEmpty, WCSession.isSupported() else { return }
+        if profiles.isEmpty { requestSnapshot() }
+    }
+
+    private func requestSnapshot() {
+        guard WCSession.isSupported() else { return }
         let session = WCSession.default
         guard session.activationState == .activated, session.isReachable else { return }
         session.sendMessage([WatchSharedConstants.watchSnapshotRequestKey: true], replyHandler: nil, errorHandler: nil)
@@ -756,6 +760,12 @@ final class WatchFinanceStore: NSObject, ObservableObject {
         WKInterfaceDevice.current().play(.click)
         persistLocally()
         broadcastSyncPacket()
+    }
+
+    /// "Sync Now" reads what already arrived, then asks the iPhone for anything newer.
+    func syncNow() {
+        pullRemoteSync()
+        requestSnapshot()
     }
 
     func pullRemoteSync() {

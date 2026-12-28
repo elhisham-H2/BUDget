@@ -402,7 +402,8 @@ extension CrossDeviceSyncService: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         guard message[CrossDeviceSyncService.watchSnapshotRequestKey] as? Bool == true else { return }
         Task { @MainActor in
-            self.watchSessionBecameAvailable(session)
+            // A repeat of the last snapshot isn't delivered again, so build a new one when the store is ready.
+            if let rebuild = self.onWatchNeedsSnapshot { rebuild() } else { self.watchSessionBecameAvailable(session) }
         }
     }
 

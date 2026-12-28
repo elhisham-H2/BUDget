@@ -31,7 +31,7 @@ struct ContentView: View {
             }
         }
         .tint(accent.primary)
-        .onAppear { store.pullRemoteSync() }
+        .onAppear { store.syncNow() }
     }
 
     private var emptyWatchState: some View {
@@ -51,7 +51,7 @@ struct ContentView: View {
                     .multilineTextAlignment(.center)
 
                 Button {
-                    store.pullRemoteSync()
+                    store.syncNow()
                 } label: {
                     Label("Sync Now", systemImage: "arrow.triangle.2.circlepath")
                         .font(.caption2.bold())
@@ -324,7 +324,7 @@ struct ContentView: View {
                         .foregroundStyle(accent.highlight)
                     Spacer()
                     Button {
-                        store.pullRemoteSync()
+                        store.syncNow()
                     } label: {
                         Image(systemName: "arrow.triangle.2.circlepath")
                             .font(.caption2)
