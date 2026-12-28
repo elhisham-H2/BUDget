@@ -74,6 +74,38 @@ struct CloudSyncTests {
         #expect(transaction.locationName == "Only here" && transaction.sourceChannel == .receiptOCR)
     }
 
+    @Test func toolsSyncBothWaysAndKeepWhatIsOnlyHere() throws {
+        var start = ledger()
+        let friend = UUID()
+        start.growth.plannedHangouts = [Hangout(title: "Dinner", date: now, latitude: 43.5512, longitude: -79.7049, friendIds: [friend])]
+        start.growth.workLog.costs = [TaxCost(kind: .donation, date: now, amount: 25, isZakat: true)]
+        start.growth.gold = [GoldHolding(name: "Ring", grams: 5, karat: 21)]
+        let (first, before) = synced(start)
+        #expect(first.changes.isEmpty && first.ledger.growth == start.growth)
+
+        var snapshot = before
+        let plan = CloudMigration.cloudID(start.growth.plannedHangouts[0].id), gift = CloudMigration.cloudID(start.growth.workLog.costs[0].id)
+        snapshot.records[.hangouts]![plan]!.fields["localTime"] = .string("18:45")
+        snapshot.records[.taxCosts]![gift]!.fields["amountMinor"] = .int(4_000)
+        let job = UUID()
+        snapshot.records[.jobs] = [CloudMigration.cloudID(job): CloudDocument(fields: ["name": .string("Courier"), "isSelfEmployed": .bool(true), "hourlyRateMinor": .int(2_000)])]
+        let result = run(first.ledger, first.memory, snapshot)
+        #expect(result.changes.isEmpty)
+        let hangout = result.ledger.growth.plannedHangouts[0]
+        #expect(hangout.date == (try Date("2026-03-10T18:45:00Z", strategy: .iso8601)))
+        #expect(hangout.latitude == 43.5512 && hangout.friendIds == [friend])
+        #expect(result.ledger.growth.workLog.costs[0].amount == 40 && result.ledger.growth.workLog.costs[0].isZakat == true)
+        #expect(result.ledger.growth.workLog.jobs == [WorkJob(id: job, name: "Courier", isSelfEmployed: true, hourlyRate: 20)])
+        #expect(result.ledger.growth.gold == start.growth.gold)
+
+        var edited = result.ledger
+        edited.growth.plannedHangouts = []
+        edited.growth.workLog.jobs[0].name = "Driver"
+        let sent = run(edited, result.memory, snapshot).changes
+        #expect(sent.count == 2 && sent.contains(.delete(.hangouts, plan)))
+        #expect(sent.contains(.update(.jobs, CloudMigration.cloudID(job), ["name": .string("Driver")])))
+    }
+
     @Test func countsAPurchaseOnceOnEveryDevice() throws {
         let (first, start) = synced(ledger())
         #expect(first.ledger.cards[0].currentBalance == 100)

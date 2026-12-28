@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 // MARK: - What gets saved
 
-/// Jobs, pay, work driving & tax receipts. Stays on this device (& in its backups).
+/// Jobs, pay, work driving & tax receipts. Syncs with BUDget Cloud when that's on.
 struct WorkLog: Codable, Equatable, Sendable {
     var jobs: [WorkJob] = []
     var pay: [PayEntry] = []

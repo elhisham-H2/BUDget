@@ -328,8 +328,13 @@ struct ContentView: View {
                     } label: {
                         Image(systemName: "arrow.triangle.2.circlepath")
                             .font(.caption2)
+                            // A bigger spot to tap, clear of the page dots.
+                            .frame(width: 32, height: 24)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Sync now")
+                    .padding(.trailing, 14)
                 }
 
                 Text(store.syncStatus)

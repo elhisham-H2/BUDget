@@ -7,7 +7,7 @@ enum LegalDocument: String, Identifiable {
     /// Raise this when either one changes in a way people should agree to again.
     static let version = 1
     static let support = URL(string: "https://github.com/elhisham-H2/BUDget/issues")
-    static let updated = "December 26, 2026"
+    static let updated = "December 27, 2026"
 
     var id: String { rawValue }
     var title: String { self == .terms ? "Terms & Conditions" : "Privacy Policy" }
@@ -27,7 +27,7 @@ enum LegalDocument: String, Identifiable {
         case .privacy: [
             ("The short version", "Your budget stays on your device. There are no ads, no tracking and no analytics, and your information is never sold."),
             ("What stays on your device", "Accounts, transactions, cards, pay, tax receipts and everything else you enter. Your phone number and birthday are kept only in the device's Keychain. The Card & ID Vault is encrypted with a key that never leaves the device. Passwords and PINs are stored only as one-way codes, so nobody can read them. Your Apple Watch, Apple TV and widgets get a copy of the budget they show."),
-            ("BUDget Cloud is your choice", "If you sign in to BUDget Cloud, your email, name and that budget are stored with Google Firebase so your other devices can show them. Rules allow only your account to open it. It isn't end-to-end encrypted, so the developer and Google could technically reach it to run or fix the service, or if the law requires it. The vault, passwords, PINs, private details, work & tax records and locations are never sent."),
+            ("BUDget Cloud is your choice", "If you sign in to BUDget Cloud, your email, name and that budget are stored with Google Firebase so your other devices can show them. Rules allow only your account to open it. It isn't end-to-end encrypted, so the developer and Google could technically reach it to run or fix the service, or if the law requires it. Work, tax, receipt, car and hangout records are part of it, without receipt photos, and a hangout's place is rounded to about 1 km. The vault, passwords, PINs, private details, faith, health, investments and the places where you spent are never sent."),
             ("Your own backup", "If you turn on iCloud Backup, BUDget saves a copy in the folder you pick. It is encrypted on your device with your backup password first, so Apple and the developer can't read it. If you forget the password, nobody can open it."),
             ("Location, photos & notifications", "Used only if you allow them: to tag where you spent, suggest a card nearby and scan receipts. All of it is handled on your device. You can turn them off in Settings."),
             ("When BUDget uses the internet", "It downloads exchange rates, which doesn't include any of your information. Maps and place search use Apple Maps. If you add a bank feed link, BUDget contacts that address. Buddy H² uses Apple Intelligence on the device."),

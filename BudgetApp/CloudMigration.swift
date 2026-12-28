@@ -17,12 +17,13 @@ nonisolated struct CloudRecord: Equatable, Sendable {
 
 nonisolated enum CloudKind: String, CaseIterable, Codable, CodingKeyRepresentable, Sendable {
     case categories, transactions, bills, incomeSources, debts, savingsGoals, cards
+    case jobs, payEntries, taxCosts, freeTrials, receipts, fillUps, carServices, hangouts
 }
 
 /// Converts a local profile to the cloud format, following section 8 of `shared/SPEC.md`.
 ///
-/// This only reads the data it is given. Sign-in secrets, bank connections, locations, receipts, and
-/// family, business and vault data are never included.
+/// This only reads the data it is given. Sign-in secrets, bank connections, places where money was spent,
+/// receipt photos, zakat, and family, business and vault data are never included.
 enum CloudMigration {
     /// Something that can't be uploaded exactly as it is. Show these before asking the user to confirm.
     struct Issue: Equatable {
@@ -187,6 +188,110 @@ enum CloudMigration {
             ]
         }
 
+        func day(_ date: Date) -> CloudValue { .string(CloudBudget.Day(date, in: timeZone).description) }
+        let work = ledger.growth.workLog
+
+        let jobs = convert(.jobs, work.jobs, name: \.name) { item, draft in
+            [
+                "name": draft.text("name", item.name, max: 80),
+                "isSelfEmployed": .bool(item.isSelfEmployed),
+                "hourlyRateMinor": draft.money("hourly rate", item.hourlyRate),
+            ]
+        }
+
+        let payEntries = convert(.payEntries, work.pay, name: \.note) { item, draft in
+            let earned = draft.money("pay", item.earned)
+            return [
+                "jobId": .string(cloudID(item.jobID)),
+                "localDate": day(item.date),
+                "minutes": draft.units("hours", item.hours, per: 60, in: 0...60_000),
+                "earnedMinor": earned,
+                "takenOffMinor": draft.money("tax taken off", item.takenOff, upTo: earned),
+                "metres": draft.units("distance", item.kilometres, per: 1000, in: 0...100_000_000),
+                "notes": draft.optionalText("notes", item.note, max: 1000),
+            ]
+        }
+
+        let taxCosts = convert(.taxCosts, work.costs, name: { $0.note.isEmpty ? $0.kind.title : $0.note }) { item, draft in
+            let amount = draft.money("amount", item.amount)
+            return [
+                "kind": .string(item.kind.rawValue),
+                "localDate": day(item.date),
+                "amountMinor": amount,
+                "workBps": draft.percent("work share", item.workPercent, max: 10_000),
+                "paidBackMinor": draft.money("amount paid back", item.paidBack, upTo: amount),
+                "isOfficial": .bool(item.isOfficial == true),
+                "notes": draft.optionalText("notes", item.note, max: 1000),
+            ]
+        }
+
+        let freeTrials = convert(.freeTrials, ledger.growth.freeTrials, name: \.name) { item, draft in
+            [
+                "name": draft.text("name", item.name, max: 80),
+                "endsOn": day(item.ends),
+                "priceMinor": draft.money("price", item.price),
+            ]
+        }
+
+        // Only the details. The photo stays on the device.
+        let receipts = convert(.receipts, ledger.growth.keptReceipts, name: { $0.item.isEmpty ? $0.store : $0.item }) { item, draft in
+            [
+                "store": draft.text("store", item.store, max: 80),
+                "item": draft.optionalText("item", item.item, max: 200),
+                "localDate": day(item.date),
+                "amountMinor": draft.money("amount", item.amount),
+                "returnBy": item.returnBy.map(day) ?? .null,
+                "warrantyUntil": item.warrantyUntil.map(day) ?? .null,
+                "taxKind": item.taxKind.map { .string($0.rawValue) } ?? .null,
+            ]
+        }
+
+        let fillUps = convert(.fillUps, ledger.growth.carLog.fills, name: { CloudBudget.Day($0.date, in: timeZone).description }) { item, draft in
+            [
+                "localDate": day(item.date),
+                "millilitres": draft.units("litres", item.litres, per: 1000, in: 1...1_000_000),
+                "totalMinor": draft.money("total", item.total, min: 1),
+                "odometerMetres": draft.units("odometer", item.odometer, per: 1000, in: 1...5_000_000_000),
+                "isFull": .bool(item.isFull),
+                "missedOne": .bool(item.missedOne == true),
+            ]
+        }
+
+        let carServices = convert(.carServices, ledger.growth.carLog.services, name: \.name) { item, draft in
+            let reading = item.lastOdometer.flatMap { $0 > 0 ? $0 : nil }
+            let distance = item.everyKilometres.flatMap { $0 > 0 ? $0 : nil }
+            if item.everyMonths == nil, distance == nil || reading == nil {
+                draft.skipReason = "It needs a number of months, or a distance and the odometer"
+            }
+            return [
+                "name": draft.text("name", item.name, max: 80),
+                "lastDate": day(item.lastDate),
+                "lastOdometerMetres": reading.map { draft.units("odometer", $0, per: 1000, in: 1...5_000_000_000) } ?? .null,
+                "everyMonths": item.everyMonths.map { draft.whole("months", $0, in: 1...120) } ?? .null,
+                "everyMetres": distance.map { draft.units("distance", $0, per: 1000, in: 1...1_000_000_000) } ?? .null,
+                "costMinor": draft.money("cost", item.cost),
+            ]
+        }
+
+        // Friends aren't sent. A place is rounded to about 1 km first.
+        let hangouts = convert(.hangouts, ledger.growth.plannedHangouts, name: \.title) { item, draft in
+            var hasSpot = false
+            if let latitude = item.latitude, let longitude = item.longitude {
+                hasSpot = (-90...90).contains(latitude) && (-180...180).contains(longitude)
+            }
+            return [
+                "title": draft.text("title", item.title, max: 120),
+                "emoji": .string((1...16).contains(item.emoji.utf16.count) ? item.emoji : "🎉"),
+                "localDate": day(item.date),
+                "localTime": .string(clock(item.date, in: timeZone)),
+                "place": draft.optionalText("place", item.place, max: 120),
+                "latE2": hasSpot ? .int(hundredths(item.latitude!)) : .null,
+                "lonE2": hasSpot ? .int(hundredths(item.longitude!)) : .null,
+                "budgetMinor": draft.money("budget", item.budget),
+                "notes": draft.optionalText("notes", item.notes, max: 1000),
+            ]
+        }
+
         var profileDraft = Draft(exponent: exponent)
         return Plan(
             profile: [
@@ -201,6 +306,8 @@ enum CloudMigration {
             records: [
                 .categories: categories, .transactions: transactions, .bills: bills, .incomeSources: incomeSources,
                 .debts: debts, .savingsGoals: savingsGoals, .cards: cards,
+                .jobs: jobs, .payEntries: payEntries, .taxCosts: taxCosts, .freeTrials: freeTrials,
+                .receipts: receipts, .fillUps: fillUps, .carServices: carServices, .hangouts: hangouts,
             ],
             issues: issues
         )
@@ -245,6 +352,24 @@ private extension CloudMigration {
             return .int(minor)
         }
 
+        /// An amount that can't be more than another one, such as tax taken off a pay.
+        mutating func money(_ field: String, _ amount: Double, upTo total: CloudValue) -> CloudValue {
+            let value = money(field, amount)
+            guard case .int(let part) = value, case .int(let whole) = total, part > whole else { return value }
+            adjusted.append(field)
+            return total
+        }
+
+        /// Hours to minutes, kilometres to metres & litres to millilitres.
+        mutating func units(_ field: String, _ value: Double, per scale: Double, in range: ClosedRange<Int>) -> CloudValue {
+            let scaled = (value * scale).rounded()
+            guard scaled.isFinite, scaled >= Double(range.lowerBound), scaled <= Double(range.upperBound) else {
+                skipReason = skipReason ?? "The \(field) is missing or too large"
+                return .null
+            }
+            return .int(Int(scaled))
+        }
+
         mutating func percent(_ field: String, _ value: Double, max: Int) -> CloudValue {
             let bps = minorUnits(value, exponent: 2) ?? 0
             let fitted = Swift.min(Swift.max(bps, 0), max)
@@ -285,6 +410,17 @@ private extension CloudMigration {
             }
             return result
         }
+    }
+
+    static func hundredths(_ degrees: Double) -> Int { Int((degrees * 100).rounded()) }
+
+    /// The time as `HH:MM`, on a 24-hour clock.
+    static func clock(_ date: Date, in timeZone: TimeZone) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        func pad(_ value: Int?) -> String { (value ?? 0) < 10 ? "0\(value ?? 0)" : "\(value ?? 0)" }
+        return "\(pad(parts.hour)):\(pad(parts.minute))"
     }
 
     static func color(_ hex: String) -> CloudValue {

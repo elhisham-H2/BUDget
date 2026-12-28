@@ -156,7 +156,7 @@ final class AppDataStore: ObservableObject {
         didSet { persistActiveAccountState() }
     }
 
-    /// Investment accounts & gold. Never sent to BUDget Cloud.
+    /// Investment accounts, gold & the tools. Investments & gold are never sent to BUDget Cloud.
     @Published var growth = GrowthPlan() {
         didSet { persistActiveAccountState() }
     }
@@ -297,6 +297,10 @@ final class AppDataStore: ObservableObject {
         set(\.savingsGoals, ledger.savingsGoals)
         set(\.cards, ledger.cards)
         set(\.manualAssetsBalance, ledger.manualAssetsBalance)
+        // A receipt deleted on another device takes its photo here with it.
+        let kept = Set(ledger.growth.keptReceipts.map(\.id))
+        ReceiptPhotos.delete(growth.keptReceipts.filter { !kept.contains($0.id) })
+        set(\.growth, ledger.growth)
         isHydrating = false
         guard changed else { return }
         accountUpdatedAt = Date()

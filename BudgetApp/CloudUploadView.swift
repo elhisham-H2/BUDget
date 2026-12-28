@@ -160,6 +160,14 @@ extension CloudKind {
         case .debts: "Debts"
         case .savingsGoals: "Savings Goals"
         case .cards: "Cards"
+        case .jobs: "Jobs"
+        case .payEntries: "Pay"
+        case .taxCosts: "Tax costs"
+        case .freeTrials: "Free trials"
+        case .receipts: "Receipt details"
+        case .fillUps: "Gas fill-ups"
+        case .carServices: "Car services"
+        case .hangouts: "Hangout plans"
         }
     }
 }

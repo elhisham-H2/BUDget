@@ -86,7 +86,7 @@ Most budget apps show you what you already spent. BUDget answers the question yo
 | Places, faith sections, Simple & Kids View | ✅ | 🔜 | 🔜 |
 | **Status** | Preparing for TestFlight | [Online](https://budget-connected.web.app), newest tools coming soon | In testing |
 
-One BUDget Cloud login covers all three for budgets, bills, cards, goals, debts & transactions. Tools sync between Android & the web, & stay on the device on iPhone for now.
+One BUDget Cloud login covers all three: budgets, bills, cards, goals, debts & transactions, plus work & taxes, free trials, receipts, your car & hangouts.
 
 ## How it fits together
 
@@ -183,7 +183,7 @@ npm test
 
 - [ ] TestFlight for iPhone
 - [ ] Places & faith sections on every platform
-- [ ] Tools that sync between the iPhone & the other apps
+- [x] Tools that sync between the iPhone & the other apps
 - [ ] End-to-end encrypted sync
 - [ ] Hash family & team PINs
 - [ ] More languages

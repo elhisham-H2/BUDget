@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - What gets saved
 
-/// Investment accounts, gold and interest given away. Stays on this device (& in its backups).
+/// Investment accounts, gold & interest given away stay on this device (& in its backups). The tools below them can sync.
 struct GrowthPlan: Codable, Equatable, Sendable {
     var accounts: [InvestmentAccount] = []
     var gold: [GoldHolding] = []

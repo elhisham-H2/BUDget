@@ -371,6 +371,92 @@ private extension CloudSync {
                 item.currentBalance = amount(now, context.exponent)
             }
         }
+
+        func day(_ value: CloudValue?) -> Date? { value?.text.flatMap(CloudBudget.Day.init)?.noon(in: context.timeZone) }
+        func thousandths(_ value: CloudValue?) -> Double? { value?.number.map { Double($0) / 1000 } }
+
+        update(.jobs, &ledger.growth.workLog.jobs, new: { WorkJob(id: $0, name: "") }) { item, fields, changed in
+            if changed.contains("name") { item.name = fields["name"]?.text ?? item.name }
+            if changed.contains("isSelfEmployed") { item.isSelfEmployed = fields["isSelfEmployed"] == .bool(true) }
+            if changed.contains("hourlyRateMinor") { item.hourlyRate = money(fields["hourlyRateMinor"]) }
+        }
+
+        update(.payEntries, &ledger.growth.workLog.pay, new: { PayEntry(id: $0, jobID: uncategorized) }) { item, fields, changed in
+            if changed.contains("jobId") { item.jobID = fields["jobId"]?.text.flatMap(UUID.init) ?? item.jobID }
+            if changed.contains("localDate") { item.date = day(fields["localDate"]) ?? item.date }
+            if changed.contains("minutes") { item.hours = Double(fields["minutes"]?.number ?? 0) / 60 }
+            if changed.contains("earnedMinor") { item.earned = money(fields["earnedMinor"]) }
+            if changed.contains("takenOffMinor") { item.takenOff = money(fields["takenOffMinor"]) }
+            if changed.contains("metres") { item.kilometres = thousandths(fields["metres"]) ?? 0 }
+            if changed.contains("notes") { item.note = fields["notes"]?.text ?? "" }
+        }
+
+        update(.taxCosts, &ledger.growth.workLog.costs, new: { TaxCost(id: $0, kind: .otherWork) }) { item, fields, changed in
+            if changed.contains("kind") { item.kind = fields["kind"]?.text.flatMap(TaxCostKind.init) ?? item.kind }
+            if changed.contains("localDate") { item.date = day(fields["localDate"]) ?? item.date }
+            if changed.contains("amountMinor") { item.amount = money(fields["amountMinor"]) }
+            if changed.contains("workBps") { item.workPercent = percent(fields["workBps"]) }
+            if changed.contains("paidBackMinor") { item.paidBack = money(fields["paidBackMinor"]) }
+            if changed.contains("isOfficial") { item.isOfficial = fields["isOfficial"] == .bool(true) }
+            if changed.contains("notes") { item.note = fields["notes"]?.text ?? "" }
+        }
+
+        update(.freeTrials, &ledger.growth.freeTrials, new: { FreeTrial(id: $0, name: "", ends: Date()) }) { item, fields, changed in
+            if changed.contains("name") { item.name = fields["name"]?.text ?? item.name }
+            if changed.contains("endsOn") { item.ends = day(fields["endsOn"]) ?? item.ends }
+            if changed.contains("priceMinor") { item.price = money(fields["priceMinor"]) }
+        }
+
+        update(.receipts, &ledger.growth.keptReceipts, new: { KeptReceipt(id: $0, store: "") }) { item, fields, changed in
+            if changed.contains("store") { item.store = fields["store"]?.text ?? item.store }
+            if changed.contains("item") { item.item = fields["item"]?.text ?? "" }
+            if changed.contains("localDate") { item.date = day(fields["localDate"]) ?? item.date }
+            if changed.contains("amountMinor") { item.amount = money(fields["amountMinor"]) }
+            if changed.contains("returnBy") { item.returnBy = day(fields["returnBy"]) }
+            if changed.contains("warrantyUntil") { item.warrantyUntil = day(fields["warrantyUntil"]) }
+            if changed.contains("taxKind") { item.taxKind = fields["taxKind"]?.text.flatMap(TaxCostKind.init) }
+        }
+
+        update(.fillUps, &ledger.growth.carLog.fills, new: { FillUp(id: $0) }) { item, fields, changed in
+            if changed.contains("localDate") { item.date = day(fields["localDate"]) ?? item.date }
+            if changed.contains("millilitres") { item.litres = thousandths(fields["millilitres"]) ?? item.litres }
+            if changed.contains("totalMinor") { item.total = money(fields["totalMinor"]) }
+            if changed.contains("odometerMetres") { item.odometer = thousandths(fields["odometerMetres"]) ?? item.odometer }
+            if changed.contains("isFull") { item.isFull = fields["isFull"] == .bool(true) }
+            if changed.contains("missedOne") { item.missedOne = fields["missedOne"] == .bool(true) }
+        }
+
+        update(.carServices, &ledger.growth.carLog.services, new: { CarService(id: $0, name: "") }) { item, fields, changed in
+            if changed.contains("name") { item.name = fields["name"]?.text ?? item.name }
+            if changed.contains("lastDate") { item.lastDate = day(fields["lastDate"]) ?? item.lastDate }
+            if changed.contains("lastOdometerMetres") { item.lastOdometer = thousandths(fields["lastOdometerMetres"]) }
+            if changed.contains("everyMonths") { item.everyMonths = fields["everyMonths"]?.number }
+            if changed.contains("everyMetres") { item.everyKilometres = thousandths(fields["everyMetres"]) }
+            if changed.contains("costMinor") { item.cost = money(fields["costMinor"]) }
+        }
+
+        update(.hangouts, &ledger.growth.plannedHangouts, new: { Hangout(id: $0, title: "", date: Date()) }) { item, fields, changed in
+            if changed.contains("title") { item.title = fields["title"]?.text ?? item.title }
+            if changed.contains("emoji") { item.emoji = fields["emoji"]?.text ?? item.emoji }
+            if changed.contains("localDate") || changed.contains("localTime") {
+                item.date = time(fields["localDate"]?.text, fields["localTime"]?.text, context.timeZone) ?? item.date
+            }
+            if changed.contains("place") { item.place = fields["place"]?.text ?? "" }
+            // The cloud only has the rounded spot, so the exact one here is kept until the place changes.
+            if changed.contains("latE2") || changed.contains("lonE2") {
+                item.latitude = fields["latE2"]?.number.map { Double($0) / 100 }
+                item.longitude = fields["lonE2"]?.number.map { Double($0) / 100 }
+            }
+            if changed.contains("budgetMinor") { item.budget = money(fields["budgetMinor"]) }
+            if changed.contains("notes") { item.notes = fields["notes"]?.text ?? "" }
+        }
+    }
+
+    static func time(_ day: String?, _ clock: String?, _ timeZone: TimeZone) -> Date? {
+        guard let day = day.flatMap(CloudBudget.Day.init), let parts = clock?.split(separator: ":").compactMap({ Int($0) }), parts.count == 2 else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: parts[0], minute: parts[1]))
     }
 
     /// Matches no category, so the app shows the transaction without one.

@@ -42,8 +42,40 @@ struct CloudMigrationTests {
             savingsGoals: [SavingsGoal(name: "Trip", targetAmount: 1000, currentAmount: 400, deadline: date("2026-07-02T03:00:00Z"))],
             cards: [visa, debit],
             bankConnections: [],
-            manualAssetsBalance: 50
+            manualAssetsBalance: 50,
+            growth: tools
         )
+    }
+
+    /// One of everything the tools save.
+    private var tools: GrowthPlan {
+        var growth = GrowthPlan()
+        let job = WorkJob(name: "Courier", isSelfEmployed: true, hourlyRate: 20)
+        growth.workLog.jobs = [job]
+        growth.workLog.pay = [PayEntry(jobID: job.id, date: date("2026-03-05T17:00:00Z"), hours: 4.5, earned: 90, takenOff: 100, kilometres: 61.25)]
+        growth.workLog.costs = [TaxCost(kind: .donation, date: date("2026-03-05T17:00:00Z"), amount: 25, isOfficial: true, isZakat: true)]
+        growth.freeTrials = [FreeTrial(name: "Music", ends: date("2026-04-01T17:00:00Z"), price: 11.99)]
+        growth.keptReceipts = [KeptReceipt(store: "Shoe shop", date: date("2026-03-05T17:00:00Z"), amount: 80, returnBy: date("2026-04-04T17:00:00Z"), hasPhoto: true)]
+        growth.carLog.fills = [FillUp(date: date("2026-03-05T17:00:00Z"), litres: 41.237, total: 60, odometer: 120_500)]
+        growth.carLog.services = [CarService(name: "Oil change", lastDate: date("2026-03-05T17:00:00Z"), everyMonths: 6)]
+        growth.plannedHangouts = [Hangout(title: "Dinner", date: date("2026-03-20T23:30:00Z"), latitude: 43.5512, longitude: -79.7049, friendIds: [UUID()])]
+        return growth
+    }
+
+    @Test func convertsTheTools() throws {
+        let result = plan(sample)
+        func fields(_ kind: CloudKind) throws -> [String: CloudValue] { try #require(result.records[kind]?.first).fields }
+        let pay = try fields(.payEntries)
+        #expect(pay["jobId"] == .string(try #require(result.records[.jobs]?.first).id))
+        #expect(pay["minutes"] == .int(270) && pay["metres"] == .int(61_250))
+        #expect(pay["takenOffMinor"] == .int(9_000))
+        #expect(try fields(.taxCosts)["isOfficial"] == .bool(true))
+        #expect(try fields(.fillUps)["millilitres"] == .int(41_237))
+        let hangout = try fields(.hangouts)
+        #expect(hangout["localDate"] == .string("2026-03-20") && hangout["localTime"] == .string("19:30"))
+        #expect(hangout["latE2"] == .int(4355) && hangout["lonE2"] == .int(-7970))
+        // Whether a gift was zakat stays on the phone.
+        #expect(!"\(result)".lowercased().contains("zakat"))
     }
 
     /// The security rules reject a document with a missing or extra field.
@@ -56,10 +88,19 @@ struct CloudMigrationTests {
             .debts: ["name", "balanceMinor", "paymentMinor", "aprBps", "lastPaidCycle"],
             .savingsGoals: ["name", "targetMinor", "currentMinor", "color", "icon", "deadline", "notes"],
             .cards: ["nickname", "issuer", "network", "last4", "isCredit", "anchorBalanceMinor", "anchorAt", "limitMinor", "aprBps", "cashbackBps", "dueDay"],
+            .jobs: ["name", "isSelfEmployed", "hourlyRateMinor"],
+            .payEntries: ["jobId", "localDate", "minutes", "earnedMinor", "takenOffMinor", "metres", "notes"],
+            .taxCosts: ["kind", "localDate", "amountMinor", "workBps", "paidBackMinor", "isOfficial", "notes"],
+            .freeTrials: ["name", "endsOn", "priceMinor"],
+            .receipts: ["store", "item", "localDate", "amountMinor", "returnBy", "warrantyUntil", "taxKind"],
+            .fillUps: ["localDate", "millilitres", "totalMinor", "odometerMetres", "isFull", "missedOne"],
+            .carServices: ["name", "lastDate", "lastOdometerMetres", "everyMonths", "everyMetres", "costMinor"],
+            .hangouts: ["title", "emoji", "localDate", "localTime", "place", "latE2", "lonE2", "budgetMinor", "notes"],
         ]
         let result = plan(sample)
-        #expect(result.recordCount == 10)
-        #expect(result.issues.isEmpty)
+        #expect(result.recordCount == 18)
+        // More tax than pay is fitted to the pay.
+        #expect(result.issues.map(\.problem) == [.adjusted(field: "tax taken off")])
         for kind in CloudKind.allCases {
             let records = try #require(result.records[kind])
             #expect(!records.isEmpty, "\(kind)")

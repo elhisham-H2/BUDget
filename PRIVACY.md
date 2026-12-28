@@ -1,6 +1,6 @@
 # BUDget Privacy Policy
 
-Updated December 26, 2026
+Updated December 27, 2026
 
 ## The short version
 
@@ -12,7 +12,7 @@ Accounts, transactions, cards, pay, tax receipts and everything else you enter. 
 
 ## BUDget Cloud is your choice
 
-If you sign in to BUDget Cloud, your email, name and that budget are stored with Google Firebase so your other devices can show them. Rules allow only your account to open it. It isn't end-to-end encrypted, so the developer and Google could technically reach it to run or fix the service, or if the law requires it. If you add them on the web or Android, work, tax, car and hangout records are stored there too, and a hangout's place is rounded to about 1 km. The vault, passwords, PINs, private details, health and the places where you spent are never sent.
+If you sign in to BUDget Cloud, your email, name and that budget are stored with Google Firebase so your other devices can show them. Rules allow only your account to open it. It isn't end-to-end encrypted, so the developer and Google could technically reach it to run or fix the service, or if the law requires it. Work, tax, receipt, car and hangout records are part of it, without receipt photos, and a hangout's place is rounded to about 1 km. The vault, passwords, PINs, private details, faith, health, investments and the places where you spent are never sent.
 
 ## Your own backup
 
