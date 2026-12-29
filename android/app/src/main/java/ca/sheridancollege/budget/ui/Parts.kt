@@ -1,7 +1,6 @@
 package ca.sheridancollege.budget.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,9 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -77,7 +73,7 @@ fun icon(name: String): ImageVector = ICONS.getValue(name)
 
 @Composable
 fun Panel(title: String?, action: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), RoundedCornerShape(20.dp), MaterialTheme.colorScheme.surfaceContainer, border = LocalLook.current.edge) {
+    Surface(Modifier.fillMaxWidth(), RoundedCornerShape(24.dp), MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(4.dp)) {
             if (title != null) Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -120,18 +116,37 @@ fun Bar(value: Long, max: Long, label: String, color: Color = LocalLook.current.
         color = if (warnOver && value > max) MaterialTheme.colorScheme.error else color, trackColor = MaterialTheme.colorScheme.surfaceVariant,
     )
 }
-fun Modifier.mainCard(look: Look) = clip(RoundedCornerShape(24.dp)).background(look.card).drawBehind {
-    drawRect(Brush.radialGradient(listOf(look.primary.copy(alpha = .38f), Color.Transparent), Offset.Zero, 260.dp.toPx()))
-}.border(look.edge, RoundedCornerShape(24.dp)).padding(20.dp)
+/** The top of every page: the one number that matters, & Buddy. */
 @Composable
-fun Hero(label: String, amount: String, content: @Composable ColumnScope.() -> Unit = {}) {
-    Column(
-        Modifier.fillMaxWidth().mainCard(LocalLook.current),
-        Arrangement.spacedBy(8.dp),
-    ) {
-        Text(label, color = Color.White)
-        Text(amount, color = Color.White, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+fun Hero(label: String, amount: String, note: String? = null, big: Boolean = false, content: @Composable ColumnScope.() -> Unit = {}) {
+    val soft = Color.White.copy(alpha = .84f)
+    Column(Modifier.fillMaxWidth().background(LocalLook.current.hero, RoundedCornerShape(28.dp)).padding(20.dp), Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, color = soft, fontWeight = FontWeight.Bold)
+                Text(amount, color = Color.White, style = if (big) MaterialTheme.typography.displayLarge else MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold)
+                if (note != null) Text(note, color = soft, fontWeight = FontWeight.SemiBold)
+            }
+            Buddy(if (big) 150 else 96)
+        }
         content()
+    }
+}
+/** How much of the budget is used, with a few words under it. */
+@Composable
+fun HeroBar(value: Long, max: Long, label: String, start: String, end: String) {
+    val part = if (max > 0) (value.toDouble() / max).coerceIn(0.0, 1.0).toFloat() else 0f
+    LinearProgressIndicator(
+        progress = { part }, modifier = Modifier.fillMaxWidth().height(8.dp).semantics { contentDescription = label },
+        color = if (value > max) Color(0xFFF5AD61) else Color(0xFF8DF0B0), trackColor = Color.White.copy(alpha = .16f),
+    )
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { for (words in listOf(start, end)) Text(words, color = Color.White.copy(alpha = .84f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold) }
+}
+@Composable
+fun HeroPair(vararg items: Pair<String, String>) = Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    for ((label, amount) in items) Column(Modifier.weight(1f)) {
+        Text(label, color = Color.White.copy(alpha = .76f), style = MaterialTheme.typography.bodyMedium)
+        Text(amount, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
 }
 @Composable
@@ -139,7 +154,7 @@ fun Stats(vararg items: Triple<String, String, Color>) = Column(verticalArrangem
     items.toList().chunked(2).forEach { pair ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             pair.forEach { (label, value, color) ->
-                Surface(Modifier.weight(1f), RoundedCornerShape(16.dp), MaterialTheme.colorScheme.surfaceContainer, border = LocalLook.current.edge) {
+                Surface(Modifier.weight(1f), RoundedCornerShape(16.dp), MaterialTheme.colorScheme.surfaceContainer) {
                     Column(Modifier.padding(14.dp)) { Muted(label); Text(value, color = color, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
                 }
             }

@@ -190,6 +190,15 @@ struct TransactionsLedgerView: View {
     @ViewBuilder
     private var ledgerContent: some View {
         VStack(spacing: 0) {
+            BuddyHero(
+                label: store.l("Spent this month"),
+                amount: store.money(store.totalExpense),
+                note: "\(store.money(store.totalIncome)) \(store.l("came in"))",
+                buddyHeight: 76
+            )
+            .padding(.horizontal)
+            .padding(.bottom, 10)
+
             // Filters Toolbar
             VStack(spacing: 10) {
                 HStack(spacing: 10) {

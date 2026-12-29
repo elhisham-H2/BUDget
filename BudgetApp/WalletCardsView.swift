@@ -110,42 +110,14 @@ struct WalletCardsView: View {
     }
 
     private var walletSummaryHeader: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("LIQUID WALLET")
-                    .font(.system(size: 10, weight: .black, design: .rounded))
-                    .foregroundStyle(store.activeAccent.inkHighlight)
-                Text(store.totalCardCashBalances.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                    .font(.system(size: 20, weight: .heavy, design: .rounded))
-                    .foregroundStyle(H2Theme.primaryText)
+        BuddyHero(
+            label: store.l("Your own money"),
+            amount: store.money(store.totalCardCashBalances)
+        ) {
+            HStack(spacing: 12) {
+                HeroAmount(label: store.l("Card debt"), amount: store.money(store.totalCardCreditDebt), tint: store.totalCardCreditDebt > 0 ? H2Theme.overBudget : .white)
+                HeroAmount(label: store.l("Cashback"), amount: store.money(store.estimatedCashbackEarnedThisMonth))
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("CARD DEBT")
-                    .font(.system(size: 10, weight: .black, design: .rounded))
-                    .foregroundStyle(H2Theme.overBudget)
-                Text(store.totalCardCreditDebt.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                    .font(.system(size: 20, weight: .heavy, design: .rounded))
-                    .foregroundStyle(H2Theme.primaryText)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("CASHBACK")
-                    .font(.system(size: 10, weight: .black, design: .rounded))
-                    .foregroundStyle(.green)
-                Text(store.estimatedCashbackEarnedThisMonth.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                    .font(.system(size: 20, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.green)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
         }
     }
 

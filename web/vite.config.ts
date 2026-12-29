@@ -7,7 +7,7 @@ export default defineConfig({
     react(),
     VitePWA({
       // The picked logo is saved for offline use when it's first shown.
-      workbox: { runtimeCaching: [{ urlPattern: /\/icons\/.*\.webp$/, handler: 'CacheFirst', options: { cacheName: 'logos' } }], globIgnores: ['icons/*'] },
+      workbox: { runtimeCaching: [{ urlPattern: /\/(icons|buddies)\/.*\.webp$/, handler: 'CacheFirst', options: { cacheName: 'logos' } }], globIgnores: ['icons/*', 'buddies/*'] },
       registerType: 'autoUpdate',
       includeAssets: ['apple-touch-icon.png', 'fonts/*.woff2'],
       manifest: {

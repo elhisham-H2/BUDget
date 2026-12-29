@@ -13,7 +13,7 @@ private struct FaithBackground: ViewModifier {
             .widgetURL(URL(string: "budgetapp://tab/dashboard"))
             .containerBackground(for: .widget) {
                 if family == .systemSmall || family == .systemMedium {
-                    LinearGradient(colors: [WidgetLook.shade(0.04), WidgetLook.shade(0.23)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    WidgetLook.shade(0.36)
                 } else {
                     Color.clear
                 }

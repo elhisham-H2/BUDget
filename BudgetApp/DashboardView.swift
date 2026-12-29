@@ -54,7 +54,8 @@ struct DashboardView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 16) {
-                        dashboardHeaderRow
+                        homeHero
+                        tellBuddyBar
 
                         #if os(iOS)
                         if showLivePulseHUD {
@@ -69,20 +70,18 @@ struct DashboardView: View {
                         }
                         HealthCardButton()
                             .padding(.horizontal)
+                        NearbyCardBanner()
+                            .padding(.horizontal)
                         H2Columns {
-                            heroBalanceCard.guideTarget(.balance)
-                            quickActionsRow
-                            NearbyCardBanner()
-                                .padding(.horizontal)
+                            nextUpSection
+                            moneySummary
                             PowerToolsStrip().guideTarget(.tools)
                             if store.isBusinessWorkspace {
                                 businessQuickTile
                             } else if store.workspaceMode == .family || store.totalOwedToYouFromSplits > 0 || !store.familyMembers.isEmpty {
                                 familyQuickTile
                             }
-                            budgetHealthSection
                         } trailing: {
-                            upcomingBillsStrip
                             recentActivitySection
                             moreInsightsSection
                         }
@@ -289,152 +288,112 @@ struct DashboardView: View {
         .padding(.top, 4)
     }
 
-    @ViewBuilder
-    private var heroBalanceCard: some View {
-        let heroHeaderTitle: String = {
-            if store.isEmployeeRestrictedMode { return store.l("EMPLOYEE EXPENSE PORTAL") }
-            if store.isBusinessWorkspace { return store.l("BUSINESS NET PROFIT") }
-            if store.isKidRestrictedMode { return store.l("ALLOWANCE BALANCE") }
-            return store.l(store.cards.isEmpty ? "NET THIS MONTH" : "MONEY LEFT")
+    /// Employees, businesses & kids see one balance. Everyone else sees what's safe to spend.
+    private var showsPersonalMoney: Bool {
+        !store.isEmployeeRestrictedMode && !store.isBusinessWorkspace && !store.isKidRestrictedMode
+    }
+
+    /// What's safe to spend today, but never more than what's really there.
+    private var spendableToday: Double {
+        store.cards.isEmpty ? store.safeToSpendToday : max(0, min(store.safeToSpendToday, store.moneyLeft))
+    }
+
+    private var homeHero: some View {
+        let showsToday = showsPersonalMoney && spendableToday > 0
+        let label: String = {
+            if store.isEmployeeRestrictedMode { return store.l("EMPLOYEE EXPENSE PORTAL").capitalized }
+            if store.isBusinessWorkspace { return store.l("BUSINESS NET PROFIT").capitalized }
+            if store.isKidRestrictedMode { return store.l("ALLOWANCE BALANCE").capitalized }
+            if showsToday { return store.l("You can spend") }
+            return store.l(store.cards.isEmpty ? "NET THIS MONTH" : "MONEY LEFT").capitalized
         }()
-        let heroAmount = store.isEmployeeRestrictedMode || store.isBusinessWorkspace || store.isKidRestrictedMode ? store.netBalance : store.moneyLeft
-        let showsDebt = !store.cards.isEmpty && !store.isEmployeeRestrictedMode && !store.isBusinessWorkspace && !store.isKidRestrictedMode
+        let amount = showsToday ? spendableToday : showsPersonalMoney ? store.moneyLeft : store.netBalance
+        let left = store.totalBudgetLimit - store.totalExpense
 
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(heroHeaderTitle)
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.75))
-                        .kerning(1.2)
-
-                    Text(heroAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                        .font(.system(size: 36, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
-                        .minimumScaleFactor(0.75)
-                        .lineLimit(1)
-
-                    if showsDebt {
-                        Text("\(store.l("After debt")): \(store.moneyAfterDebt.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
-                            .foregroundStyle(store.moneyAfterDebt < 0 ? H2Theme.overBudget : .white)
-                    }
-                }
-                Spacer()
-
-                VStack(alignment: .trailing, spacing: 6) {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(heroAmount >= 0 ? Color.green : H2Theme.overBudget)
-                            .frame(width: 8, height: 8)
-                        Text(heroAmount >= 0 ? store.l("In the green") : store.l("Deficit"))
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color.white.opacity(0.14))
-                    .clipShape(Capsule())
-
-                    Text("\(store.l("Safe today")): \(store.safeToSpendToday.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(store.activeAccent.highlight)
+        return VStack(spacing: 16) {
+            dashboardHeaderRow
+            VStack(spacing: 14) {
+                BuddyNumber(label: label, amount: store.money(amount), note: showsToday ? store.l("Today").lowercased() : nil, size: 60, buddyHeight: 156)
+                if store.totalBudgetLimit > 0 {
+                    BuddyProgress(
+                        progress: store.overallBudgetProgress,
+                        leading: left >= 0 ? "\(store.money(left)) \(store.l("left"))" : "\(store.l("Over your budget by")) \(store.money(-left))",
+                        trailing: "\(store.daysRemainingInMonth) \(store.l("days to go"))"
+                    )
                 }
             }
-
-            HStack(spacing: 12) {
-                HStack(spacing: 10) {
-                    Image(systemName: "arrow.down.left.circle.fill")
-                        .font(.system(size: 22))
-                        .foregroundStyle(.green)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(store.l("Income"))
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.72))
-                        Text(store.totalIncome.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                            .font(.system(size: 15, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                    }
-                    Spacer()
-                }
-                .padding(11)
-                .background(Color.black.opacity(0.30))
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-                HStack(spacing: 10) {
-                    Image(systemName: "arrow.up.right.circle.fill")
-                        .font(.system(size: 22))
-                        .foregroundStyle(Color(red: 1.0, green: 0.42, blue: 0.56))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(store.l("Expenses"))
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.72))
-                        Text(store.totalExpense.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                            .font(.system(size: 15, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                    }
-                    Spacer()
-                }
-                .padding(11)
-                .background(Color.black.opacity(0.30))
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
+            .padding(.horizontal, 22)
+            .guideTarget(.balance)
         }
-        .padding(20)
-        .background(
-            ZStack {
-                LinearGradient(
-                    colors: store.activeAccent.cardColors,
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-
-                Circle()
-                    .fill(store.activeAccent.primary.opacity(0.38))
-                    .blur(radius: 55)
-                    .offset(x: -90, y: -70)
-            }
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(H2Theme.borderGradient(accent: store.activeAccent), lineWidth: 1.2)
-        )
-        .shadow(color: store.activeAccent.primary.opacity(0.35), radius: 18, x: 0, y: 10)
-        .padding(.horizontal)
+        .padding(.bottom, 22)
+        .background(alignment: .top) {
+            // It reaches up past the top, so there's no gap when the page is pulled down.
+            UnevenRoundedRectangle(bottomLeadingRadius: 36, bottomTrailingRadius: 36, style: .continuous)
+                .fill(store.activeAccent.heroColor)
+                .padding(.top, -900)
+        }
+        .environment(\.colorScheme, .dark)
     }
 
-    @ViewBuilder
-    private var quickActionsRow: some View {
-        HStack(spacing: 12) {
-            Button {
-                onRequestAddTransaction()
-            } label: {
-                Label(store.l("Log Entry"), systemImage: "plus.circle.fill")
-                    .font(.system(.subheadline, design: .rounded, weight: .bold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
+    /// Type it the way you'd say it, or press + for the full form.
+    private var tellBuddyBar: some View {
+        HStack(spacing: 10) {
+            Button { showingAICoach = true } label: {
+                Text(store.l("Try “gas 20, lunch 12”"))
+                    .font(.system(.body, design: .rounded, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .background(H2Theme.obsidianElevated, in: .capsule)
+                    .contentShape(.capsule)
             }
-            .buttonStyle(.glassProminent)
-            .tint(store.activeAccent.primary)
-            .guideTarget(.logEntry)
-
-            Button {
-                showingAICoach = true
-            } label: {
-                Label(store.l("AI Coach"), systemImage: "sparkles")
-                    .font(.system(.subheadline, design: .rounded, weight: .semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-            }
-            .buttonStyle(.glass)
-            .tint(store.activeAccent.inkHighlight)
+            .buttonStyle(.plain)
+            .accessibilityLabel(store.l("Tell Buddy"))
             .guideTarget(.buddy)
+
+            Button { onRequestAddTransaction() } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 22, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .frame(width: 54, height: 54)
+                    .background(store.activeAccent.primary, in: .circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(store.l("Log Entry"))
+            .guideTarget(.logEntry)
         }
         .padding(.horizontal)
     }
 
     @ViewBuilder
+    private var moneySummary: some View {
+        if showsPersonalMoney {
+            VStack(spacing: 0) {
+                if !store.cards.isEmpty {
+                    if spendableToday > 0 {
+                        Button { selectedTab = 3 } label: { SimpleRow(title: store.l("Money left"), amount: store.money(store.moneyLeft), showsArrow: true) }
+                        rowDivider
+                    }
+                    Button { selectedTab = 3 } label: {
+                        SimpleRow(title: store.l("After debt"), amount: store.money(store.moneyAfterDebt), tint: store.moneyAfterDebt < 0 ? H2Theme.overBudget : H2Theme.primaryText, showsArrow: true)
+                    }
+                    rowDivider
+                }
+                Button { selectedTab = 2 } label: { SimpleRow(title: store.l("Money in"), amount: store.money(store.totalIncome), tint: .green, showsArrow: true) }
+                rowDivider
+                Button { selectedTab = 2 } label: { SimpleRow(title: store.l("Money out"), amount: store.money(store.totalExpense), showsArrow: true) }
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 16)
+            .h2ObsidianCard(cornerRadius: 22, accent: store.activeAccent)
+            .padding(.horizontal)
+        }
+    }
+
+    private var rowDivider: some View { Divider().overlay(H2Theme.subtleStroke) }
+
+@ViewBuilder
     private var walletCardsStrip: some View {
         if !store.cards.isEmpty && !store.isEmployeeRestrictedMode {
             VStack(alignment: .leading, spacing: 10) {
@@ -571,70 +530,49 @@ struct DashboardView: View {
     }
 
     @ViewBuilder
-    private var upcomingBillsStrip: some View {
+    private var nextUpSection: some View {
         if !activeUnpaidBills.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("\(store.l("Next Bills")) (\(activeUnpaidBills.count))")
+                    Text(store.l("Next up"))
                         .font(.system(.headline, design: .rounded))
                         .foregroundStyle(H2Theme.primaryText)
                     Spacer()
-                    Button(store.l("Edit Plan")) {
-                        selectedTab = 1
-                    }
-                    .font(.caption.bold())
-                    .foregroundStyle(store.activeAccent.inkHighlight)
+                    Button("\(store.l("See All")) (\(activeUnpaidBills.count))") { selectedTab = 1 }
+                        .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                 }
-                .padding(.horizontal)
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(activeUnpaidBills.prefix(4)) { bill in
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Image(systemName: bill.iconName)
-                                        .foregroundStyle(.white)
-                                        .frame(width: 28, height: 28)
-                                        .background(bill.color)
-                                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                    Spacer()
-                                    let days = bill.daysUntilDue()
-                                    Text(days == 0 ? "Today" : (days > 0 ? "In \(days)d" : "Day \(bill.dayOfMonth)"))
-                                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                                        .foregroundStyle(days <= 2 && days >= 0 ? .orange : .secondary)
-                                }
-
-                                Text(bill.name)
-                                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                                    .foregroundStyle(H2Theme.primaryText)
-                                    .lineLimit(1)
-
-                                Text(bill.netAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                                    .font(.system(size: 15, weight: .heavy, design: .rounded))
-                                    .foregroundStyle(H2Theme.primaryText)
-
-                                Button {
-                                    store.toggleBillPaid(bill)
-                                } label: {
-                                    Text(store.l("Mark Paid"))
-                                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 5)
-                                        .background(Color.green.opacity(0.2))
-                                        .foregroundStyle(.green)
-                                        .clipShape(Capsule())
-                                }
-                                .buttonStyle(.plain)
+                VStack(spacing: 0) {
+                    ForEach(activeUnpaidBills.prefix(3)) { bill in
+                        HStack(spacing: 12) {
+                            SimpleRow(title: bill.name, detail: dueText(bill), amount: store.money(bill.netAmount))
+                            Button { store.toggleBillPaid(bill) } label: {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 15, weight: .heavy))
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                                    .frame(width: 40, height: 40)
+                                    .overlay(Circle().stroke(store.activeAccent.inkHighlight.opacity(0.45), lineWidth: 2))
+                                    .contentShape(.circle)
                             }
-                            .frame(width: 132)
-                            .padding(12)
-                            .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(store.l("Mark Paid")): \(bill.name)")
                         }
+                        if bill.id != activeUnpaidBills.prefix(3).last?.id { rowDivider }
                     }
-                    .padding(.horizontal)
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+                .h2ObsidianCard(cornerRadius: 22, accent: store.activeAccent)
             }
+            .padding(.horizontal)
         }
+    }
+
+    private func dueText(_ bill: MonthlyBill) -> String {
+        let days = bill.daysUntilDue()
+        if days == 0 { return store.l("Due today") }
+        if days > 0 { return "\(store.l("Due in")) \(days) \(store.l(days == 1 ? "day" : "days"))" }
+        return "\(store.l("Due on day")) \(bill.dayOfMonth)"
     }
 
     @ViewBuilder
@@ -672,69 +610,7 @@ struct DashboardView: View {
         .padding(.bottom, 96)
     }
 
-    @ViewBuilder
-    private var budgetHealthSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(store.l("Monthly Budget Health"))
-                        .font(.system(.subheadline, design: .rounded, weight: .bold))
-                        .foregroundStyle(H2Theme.primaryText)
-                    Text("\(store.totalExpense.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) of \(store.totalBudgetLimit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-
-                Text(String(format: "%.0f%%", store.overallBudgetProgress * 100))
-                    .font(.system(.subheadline, design: .rounded, weight: .heavy))
-                    .foregroundStyle(store.overallBudgetProgress >= 1.0 ? H2Theme.overBudget : (store.overallBudgetProgress >= 0.8 ? Color.orange : store.activeAccent.inkHighlight))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(H2Theme.obsidianElevated)
-                    .clipShape(Capsule())
-            }
-
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(H2Theme.trackFill)
-                        .frame(height: 10)
-
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: store.overallBudgetProgress >= 1.0
-                                    ? [.orange, H2Theme.overBudget]
-                                    : [store.activeAccent.inkHighlight, store.activeAccent.primary],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: max(0, min(geo.size.width * CGFloat(store.overallBudgetProgress), geo.size.width)), height: 10)
-                }
-            }
-            .frame(height: 10)
-
-            HStack {
-                let leftToSpend = max(0, store.totalBudgetLimit - store.totalExpense)
-                Text(store.totalExpense > store.totalBudgetLimit ? "Over total monthly budget" : "\(leftToSpend.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) remaining • \(store.daysRemainingInMonth)d left")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(store.totalExpense > store.totalBudgetLimit ? H2Theme.overBudget : Color.secondary)
-                Spacer()
-                Button("\(store.l("Edit Plan")) →") {
-                    selectedTab = 1
-                }
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(store.activeAccent.inkHighlight)
-            }
-        }
-        .padding(18)
-        .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
-        .padding(.horizontal)
-    }
-
-    @ViewBuilder
+@ViewBuilder
     private var savingsGoalsStrip: some View {
         if !store.savingsGoals.isEmpty {
             VStack(alignment: .leading, spacing: 10) {

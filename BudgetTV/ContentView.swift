@@ -1,6 +1,25 @@
 import SwiftUI
 import Charts
 
+extension H2ThemeAccent {
+    /// Buddy in the colour that was picked on the iPhone.
+    var buddy: String {
+        switch self {
+        case .royalPurple: return "BuddyClassic"
+        case .amethystNeon: return "BuddyAmethyst"
+        case .midnightViolet: return "BuddyMidnight"
+        case .emeraldObsidian: return "BuddyEmerald"
+        case .teal: return "BuddyTeal"
+        case .ocean: return "BuddyOcean"
+        case .rose: return "BuddyRose"
+        case .ruby: return "BuddyRuby"
+        case .sunset: return "BuddySunset"
+        case .gold: return "BuddyGold"
+        case .plainBlack, .plainWhite: return "BuddyBlack"
+        }
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject private var store: TVFinanceStore
 
@@ -11,14 +30,6 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             H2Theme.obsidianBlack.ignoresSafeArea()
-
-            RadialGradient(
-                colors: [accent.primary.opacity(0.28), accent.deepTint.opacity(0.10), .clear],
-                center: .topTrailing,
-                startRadius: 40,
-                endRadius: 850
-            )
-            .ignoresSafeArea()
 
             ScrollView {
                 if store.activeProfile == nil {
@@ -47,14 +58,7 @@ struct ContentView: View {
 
     private var emptyTVState: some View {
         VStack(spacing: 28) {
-            Image(systemName: "iphone.gen3")
-                .font(.system(size: 72, weight: .semibold))
-                .foregroundStyle(accent.highlight)
-
-            Text("BUDget • LIVING ROOM BOARD (BUDDY H²)")
-                .font(.system(size: 20, weight: .black, design: .rounded))
-                .foregroundStyle(accent.highlight)
-                .kerning(1.8)
+            Image(accent.buddy).resizable().scaledToFit().frame(height: 220).accessibilityHidden(true)
 
             Text("Set up BUDget on your iPhone")
                 .font(.system(size: 46, weight: .heavy, design: .rounded))
@@ -81,10 +85,6 @@ struct ContentView: View {
         .background(
             RoundedRectangle(cornerRadius: 32, style: .continuous)
                 .fill(surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 32, style: .continuous)
-                        .stroke(accent.highlight.opacity(0.35), lineWidth: 1.5)
-                )
         )
     }
 
@@ -93,10 +93,9 @@ struct ContentView: View {
     private var topHeaderBar: some View {
         HStack(spacing: 24) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("BUDget • LIVING ROOM BOARD (BUDDY H²)")
-                    .font(.system(size: 18, weight: .black, design: .rounded))
-                    .foregroundStyle(accent.highlight)
-                    .kerning(1.8)
+                Text("BUDget")
+                    .font(.system(size: 40, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
                 Text(store.syncStatus)
                     .font(.system(size: 18, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
@@ -153,57 +152,42 @@ struct ContentView: View {
     // MARK: - Hero KPIs
 
     private var heroKpiGrid: some View {
-        HStack(spacing: 24) {
-            kpiCard(
-                title: "NET BALANCE",
-                value: store.netBalance.tvCurrency(localeIdentifier: store.localeIdentifier, hidden: store.isPrivacyMode),
-                subtitle: "Monthly Income vs Actual Outflow",
-                highlight: .green
-            )
-
-            kpiCard(
-                title: "SAFE TO SPEND TODAY",
-                value: store.safeToSpendToday.tvCurrency(localeIdentifier: store.localeIdentifier, hidden: store.isPrivacyMode),
-                subtitle: "Daily Pace Allowance Remaining",
-                highlight: accent.highlight
-            )
-
-            if !(store.activeProfile?.role.isKidMode ?? false) {
-                kpiCard(
-                    title: "TOTAL NET WORTH",
-                    value: store.netWorth.tvCurrency(localeIdentifier: store.localeIdentifier, hidden: store.isPrivacyMode),
-                    subtitle: "Savings & Assets minus Debts",
-                    highlight: store.netWorth >= 0 ? .green : .orange
-                )
+        let spendable = max(0, store.safeToSpendToday)
+        return HStack(alignment: .center, spacing: 40) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(spendable > 0 ? "You can spend today" : "Net this month")
+                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.85))
+                Text((spendable > 0 ? spendable : store.netBalance).tvCurrency(localeIdentifier: store.localeIdentifier, hidden: store.isPrivacyMode))
+                    .font(.system(size: 110, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                HStack(spacing: 56) {
+                    if spendable > 0 { heroAmount("Net this month", store.netBalance) }
+                    if !(store.activeProfile?.role.isKidMode ?? false) { heroAmount("Net worth", store.netWorth) }
+                }
+                .padding(.top, 10)
             }
+            Spacer(minLength: 0)
+            Image(accent.buddy)
+                .resizable()
+                .scaledToFit()
+                .frame(height: 320)
+                .rotationEffect(.degrees(6))
+                .accessibilityHidden(true)
         }
+        .padding(48)
+        .background(accent.deepTint, in: .rect(cornerRadius: 48, style: .continuous))
     }
 
-    private func kpiCard(title: String, value: String, subtitle: String, highlight: Color) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.system(size: 16, weight: .heavy, design: .rounded))
-                .foregroundStyle(accent.highlight)
-                .kerning(1.2)
-            Text(value)
-                .font(.system(size: 46, weight: .heavy, design: .rounded))
-                .foregroundStyle(highlight)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(subtitle)
-                .font(.system(size: 16, weight: .medium, design: .rounded))
-                .foregroundStyle(.secondary)
+    private func heroAmount(_ title: String, _ value: Double) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.system(size: 22, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.75))
+            Text(value.tvCurrency(localeIdentifier: store.localeIdentifier, hidden: store.isPrivacyMode))
+                .font(.system(size: 34, weight: .bold, design: .rounded))
+                .foregroundStyle(value < 0 ? Color(red: 0.96, green: 0.68, blue: 0.38) : .white)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(28)
-        .background(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .stroke(accent.highlight.opacity(0.35), lineWidth: 1.5)
-                )
-        )
     }
 
     // MARK: - 7-Day Velocity + Upcoming Bills
@@ -211,9 +195,9 @@ struct ContentView: View {
     private var velocityAndBillsRow: some View {
         HStack(alignment: .top, spacing: 24) {
             VStack(alignment: .leading, spacing: 16) {
-                Text("7-DAY SPENDING VELOCITY")
-                    .font(.system(size: 18, weight: .black, design: .rounded))
-                    .foregroundStyle(accent.highlight)
+                Text("Last 7 days")
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
 
                 Chart(store.last7DaysSpendPoints) { point in
                     BarMark(
@@ -236,9 +220,9 @@ struct ContentView: View {
             .background(RoundedRectangle(cornerRadius: 26).fill(surface))
 
             VStack(alignment: .leading, spacing: 16) {
-                Text("UPCOMING BILLS & SUBSCRIPTIONS")
-                    .font(.system(size: 18, weight: .black, design: .rounded))
-                    .foregroundStyle(accent.highlight)
+                Text("Next up")
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
 
                 VStack(spacing: 12) {
                     ForEach((store.activeBundle?.monthlyBills ?? []).prefix(5)) { bill in
@@ -276,9 +260,9 @@ struct ContentView: View {
 
     private var walletCardsDeck: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("APPLE PAY & WALLET CARDS")
-                .font(.system(size: 18, weight: .black, design: .rounded))
-                .foregroundStyle(accent.highlight)
+            Text("Cards")
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 22) {
@@ -337,9 +321,9 @@ struct ContentView: View {
     private var familyAndGoalsRow: some View {
         HStack(alignment: .top, spacing: 24) {
             VStack(alignment: .leading, spacing: 14) {
-                Text("SAVINGS GOALS & DEBT")
-                    .font(.system(size: 18, weight: .black, design: .rounded))
-                    .foregroundStyle(accent.highlight)
+                Text("Savings goals")
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
 
                 ForEach(store.activeBundle?.savingsGoals ?? []) { goal in
                     VStack(alignment: .leading, spacing: 6) {
@@ -363,9 +347,9 @@ struct ContentView: View {
             .background(RoundedRectangle(cornerRadius: 26).fill(surface))
 
             VStack(alignment: .leading, spacing: 14) {
-                Text("FAMILY SHARING & SPLITS")
-                    .font(.system(size: 18, weight: .black, design: .rounded))
-                    .foregroundStyle(accent.highlight)
+                Text("Family & splits")
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
 
                 HStack {
                     Text("Owed to You")

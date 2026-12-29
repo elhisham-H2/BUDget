@@ -109,7 +109,7 @@ fun App(model: AppModel, activity: MainActivity) {
         WindowCompat.getInsetsController(activity.window, view).run { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
     }
     LaunchedEffect(model.notice) { if (model.notice != null) { delay(7000); model.notice = null } }
-    BudgetTheme(model.accent, dark) {
+    BudgetTheme(model.accent, dark, model.icon) {
         CompositionLocalProvider(LocalLayoutDirection provides if (model.arabic) LayoutDirection.Rtl else LayoutDirection.Ltr) {
             Surface(Modifier.fillMaxSize().backdrop(LocalLook.current), color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
                 Box(Modifier.fillMaxSize()) {

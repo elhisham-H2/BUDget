@@ -34,21 +34,19 @@ struct InvestView: View {
     }
 
     private var total: some View {
-        HalalCard {
-            Text(store.l("Total invested"))
-                .font(.caption.bold())
-                .foregroundStyle(store.activeAccent.inkHighlight)
-            Text(store.money(store.growth.total))
-                .font(.system(size: 30, weight: .heavy, design: .rounded))
-                .foregroundStyle(H2Theme.primaryText)
-            HStack {
-                LabeledAmount("Accounts", store.growth.accountsTotal)
-                LabeledAmount("Gold", store.growth.goldValue)
+        VStack(alignment: .leading, spacing: 8) {
+            BuddyHero(label: store.l("Total invested"), amount: store.money(store.growth.total)) {
+                HStack(spacing: 12) {
+                    HeroAmount(label: store.l("Accounts"), amount: store.money(store.growth.accountsTotal))
+                    HeroAmount(label: store.l("Gold"), amount: store.money(store.growth.goldValue))
+                }
             }
             Text(store.l("Saved on this device and in your backups. It doesn't sync to the web or Android."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
         }
+        .padding(.horizontal)
     }
 
     // MARK: - Accounts

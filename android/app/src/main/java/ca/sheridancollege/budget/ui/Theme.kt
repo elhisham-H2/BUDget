@@ -2,7 +2,6 @@
 
 package ca.sheridancollege.budget.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
@@ -34,8 +34,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -72,8 +71,8 @@ class Look(accent: Accent, val dark: Boolean) {
     val muted = if (dark) mix(raised, Color.White, .62f) else mix(text, back, .36f)
     val line = if (dark) Color.White.copy(alpha = if (plain) .14f else .08f) else primary.copy(alpha = .14f)
     val words = if (dark) highlight else deep
-    val edge = BorderStroke(1.dp, Brush.linearGradient(listOf(highlight.copy(alpha = .45f), primary.copy(alpha = .2f), line)))
-    val card = Brush.linearGradient(listOf(deep, mix(Color.Black, deep, .42f), mix(Color.Black, deep, .11f)))
+    /** The solid colour behind the big number on every page. White words always sit on it. */
+    val hero = if (plain) grey(.13f) else mix(Color.Black, deep, .82f)
     val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
         primary = words, onPrimary = if (dark) mix(Color.Black, deep, .6f) else Color.White, background = back, onBackground = text, surface = back, onSurface = text,
         surfaceVariant = raised, onSurfaceVariant = muted, surfaceContainer = panel, surfaceContainerHigh = raised, surfaceContainerHighest = raised, surfaceContainerLow = panel,
@@ -82,6 +81,7 @@ class Look(accent: Accent, val dark: Boolean) {
     )
 }
 val LocalLook = staticCompositionLocalOf { Look(ACCENTS[0], true) }
+val LocalIcon = staticCompositionLocalOf { "classic" }
 
 private val Rounded = FontFamily(listOf(400, 500, 600, 700, 800).map { Font(R.font.nunito, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) })
 private val Type = Typography().run {
@@ -96,16 +96,12 @@ fun accentOf(id: String) = ACCENTS.firstOrNull { it.id == id } ?: ACCENTS[0]
 @Composable fun isDark(model: AppModel) = accentOf(model.accent).only?.let { it == "dark" } ?: (model.theme == "dark" || (model.theme == "auto" && isSystemInDarkTheme()))
 
 @Composable
-fun BudgetTheme(accent: String, dark: Boolean, content: @Composable () -> Unit) {
+fun BudgetTheme(accent: String, dark: Boolean, icon: String = "classic", content: @Composable () -> Unit) {
     val look = remember(accent, dark) { Look(accentOf(accent), dark) }
-    CompositionLocalProvider(LocalLook provides look) { MaterialTheme(look.scheme, typography = Type, content = content) }
+    CompositionLocalProvider(LocalLook provides look, LocalIcon provides icon) { MaterialTheme(look.scheme, typography = Type, content = content) }
 }
-/** The soft glow behind every screen. */
-fun Modifier.backdrop(look: Look) = background(look.back).drawBehind {
-    if (look.plain) return@drawBehind
-    drawRect(Brush.radialGradient(listOf(look.primary.copy(alpha = .18f), Color.Transparent), Offset(size.width, 0f), 460.dp.toPx()))
-    drawRect(Brush.radialGradient(listOf(look.highlight.copy(alpha = .1f), Color.Transparent), Offset(0f, size.height), 400.dp.toPx()))
-}
+/** One plain colour, so the numbers stand out. */
+fun Modifier.backdrop(look: Look) = background(look.back)
 
 /** The main button: the picked colour with white words, like the iPhone app. */
 @Composable
@@ -116,37 +112,204 @@ fun Button(
 
 private val LOGOS = mapOf(
     "classic" to R.drawable.logo_classic,
+    "lavender" to R.drawable.logo_lavender,
+    "violet" to R.drawable.logo_violet,
     "amethyst" to R.drawable.logo_amethyst,
-    "midnight" to R.drawable.logo_midnight,
-    "emerald" to R.drawable.logo_emerald,
-    "teal" to R.drawable.logo_teal,
-    "ocean" to R.drawable.logo_ocean,
+    "orchid" to R.drawable.logo_orchid,
+    "magenta" to R.drawable.logo_magenta,
+    "bubblegum" to R.drawable.logo_bubblegum,
     "rose" to R.drawable.logo_rose,
+    "cherry" to R.drawable.logo_cherry,
     "ruby" to R.drawable.logo_ruby,
+    "burgundy" to R.drawable.logo_burgundy,
+    "coral" to R.drawable.logo_coral,
+    "peach" to R.drawable.logo_peach,
     "sunset" to R.drawable.logo_sunset,
+    "orange" to R.drawable.logo_orange,
+    "amber" to R.drawable.logo_amber,
     "gold" to R.drawable.logo_gold,
+    "lemon" to R.drawable.logo_lemon,
+    "lime" to R.drawable.logo_lime,
+    "olive" to R.drawable.logo_olive,
+    "emerald" to R.drawable.logo_emerald,
+    "forest" to R.drawable.logo_forest,
+    "mint" to R.drawable.logo_mint,
+    "teal" to R.drawable.logo_teal,
+    "turquoise" to R.drawable.logo_turquoise,
+    "cyan" to R.drawable.logo_cyan,
+    "sky" to R.drawable.logo_sky,
+    "ocean" to R.drawable.logo_ocean,
+    "sapphire" to R.drawable.logo_sapphire,
+    "navy" to R.drawable.logo_navy,
+    "midnight" to R.drawable.logo_midnight,
+    "slate" to R.drawable.logo_slate,
+    "bronze" to R.drawable.logo_bronze,
+    "chocolate" to R.drawable.logo_chocolate,
+    "cream" to R.drawable.logo_cream,
     "black" to R.drawable.logo_black,
     "white" to R.drawable.logo_white,
+    "rainbow" to R.drawable.logo_rainbow,
+    "cottoncandy" to R.drawable.logo_cottoncandy,
+    "aurora" to R.drawable.logo_aurora,
+    "newyear" to R.drawable.logo_newyear,
+    "threekings" to R.drawable.logo_threekings,
+    "lunarnewyear" to R.drawable.logo_lunarnewyear,
+    "blackhistory" to R.drawable.logo_blackhistory,
+    "valentines" to R.drawable.logo_valentines,
+    "familyday" to R.drawable.logo_familyday,
+    "carnival" to R.drawable.logo_carnival,
+    "womensday" to R.drawable.logo_womensday,
+    "holi" to R.drawable.logo_holi,
+    "stpatricks" to R.drawable.logo_stpatricks,
+    "nowruz" to R.drawable.logo_nowruz,
+    "spring" to R.drawable.logo_spring,
     "ramadan" to R.drawable.logo_ramadan,
     "eid" to R.drawable.logo_eid,
-    "christmas" to R.drawable.logo_christmas,
+    "eidaladha" to R.drawable.logo_eidaladha,
     "easter" to R.drawable.logo_easter,
-    "hanukkah" to R.drawable.logo_hanukkah,
-    "roshhashanah" to R.drawable.logo_roshhashanah,
-    "diwali" to R.drawable.logo_diwali,
-    "holi" to R.drawable.logo_holi,
-    "vaisakhi" to R.drawable.logo_vaisakhi,
-    "vesak" to R.drawable.logo_vesak,
+    "passover" to R.drawable.logo_passover,
+    "purim" to R.drawable.logo_purim,
+    "cherryblossom" to R.drawable.logo_cherryblossom,
     "mahavir" to R.drawable.logo_mahavir,
-    "nowruz" to R.drawable.logo_nowruz,
-    "lunarnewyear" to R.drawable.logo_lunarnewyear,
+    "vaisakhi" to R.drawable.logo_vaisakhi,
+    "songkran" to R.drawable.logo_songkran,
+    "earthday" to R.drawable.logo_earthday,
+    "vesak" to R.drawable.logo_vesak,
+    "mothersday" to R.drawable.logo_mothersday,
+    "victoriaday" to R.drawable.logo_victoriaday,
+    "fathersday" to R.drawable.logo_fathersday,
+    "graduation" to R.drawable.logo_graduation,
+    "juneteenth" to R.drawable.logo_juneteenth,
+    "pride" to R.drawable.logo_pride,
+    "summer" to R.drawable.logo_summer,
+    "canadaday" to R.drawable.logo_canadaday,
+    "independenceday" to R.drawable.logo_independenceday,
+    "islamicnewyear" to R.drawable.logo_islamicnewyear,
+    "mawlid" to R.drawable.logo_mawlid,
+    "rakshabandhan" to R.drawable.logo_rakshabandhan,
+    "onam" to R.drawable.logo_onam,
+    "labourday" to R.drawable.logo_labourday,
+    "backtoschool" to R.drawable.logo_backtoschool,
+    "roshhashanah" to R.drawable.logo_roshhashanah,
+    "midautumn" to R.drawable.logo_midautumn,
+    "navratri" to R.drawable.logo_navratri,
+    "autumn" to R.drawable.logo_autumn,
+    "diwali" to R.drawable.logo_diwali,
+    "thanksgiving" to R.drawable.logo_thanksgiving,
+    "halloween" to R.drawable.logo_halloween,
+    "dayofthedead" to R.drawable.logo_dayofthedead,
+    "hanukkah" to R.drawable.logo_hanukkah,
+    "winter" to R.drawable.logo_winter,
     "solstice" to R.drawable.logo_solstice,
+    "christmas" to R.drawable.logo_christmas,
+    "boxingday" to R.drawable.logo_boxingday,
     "kwanzaa" to R.drawable.logo_kwanzaa,
-    "newyear" to R.drawable.logo_newyear,
+    "newyearseve" to R.drawable.logo_newyearseve,
+    "birthday" to R.drawable.logo_birthday,
+)
+private val BUDDIES = mapOf(
+    "classic" to R.drawable.buddy_classic,
+    "lavender" to R.drawable.buddy_lavender,
+    "violet" to R.drawable.buddy_violet,
+    "amethyst" to R.drawable.buddy_amethyst,
+    "orchid" to R.drawable.buddy_orchid,
+    "magenta" to R.drawable.buddy_magenta,
+    "bubblegum" to R.drawable.buddy_bubblegum,
+    "rose" to R.drawable.buddy_rose,
+    "cherry" to R.drawable.buddy_cherry,
+    "ruby" to R.drawable.buddy_ruby,
+    "burgundy" to R.drawable.buddy_burgundy,
+    "coral" to R.drawable.buddy_coral,
+    "peach" to R.drawable.buddy_peach,
+    "sunset" to R.drawable.buddy_sunset,
+    "orange" to R.drawable.buddy_orange,
+    "amber" to R.drawable.buddy_amber,
+    "gold" to R.drawable.buddy_gold,
+    "lemon" to R.drawable.buddy_lemon,
+    "lime" to R.drawable.buddy_lime,
+    "olive" to R.drawable.buddy_olive,
+    "emerald" to R.drawable.buddy_emerald,
+    "forest" to R.drawable.buddy_forest,
+    "mint" to R.drawable.buddy_mint,
+    "teal" to R.drawable.buddy_teal,
+    "turquoise" to R.drawable.buddy_turquoise,
+    "cyan" to R.drawable.buddy_cyan,
+    "sky" to R.drawable.buddy_sky,
+    "ocean" to R.drawable.buddy_ocean,
+    "sapphire" to R.drawable.buddy_sapphire,
+    "navy" to R.drawable.buddy_navy,
+    "midnight" to R.drawable.buddy_midnight,
+    "slate" to R.drawable.buddy_slate,
+    "bronze" to R.drawable.buddy_bronze,
+    "chocolate" to R.drawable.buddy_chocolate,
+    "cream" to R.drawable.buddy_cream,
+    "black" to R.drawable.buddy_black,
+    "white" to R.drawable.buddy_white,
+    "rainbow" to R.drawable.buddy_rainbow,
+    "cottoncandy" to R.drawable.buddy_cottoncandy,
+    "aurora" to R.drawable.buddy_aurora,
+    "newyear" to R.drawable.buddy_newyear,
+    "threekings" to R.drawable.buddy_threekings,
+    "lunarnewyear" to R.drawable.buddy_lunarnewyear,
+    "blackhistory" to R.drawable.buddy_blackhistory,
+    "valentines" to R.drawable.buddy_valentines,
+    "familyday" to R.drawable.buddy_familyday,
+    "carnival" to R.drawable.buddy_carnival,
+    "womensday" to R.drawable.buddy_womensday,
+    "holi" to R.drawable.buddy_holi,
+    "stpatricks" to R.drawable.buddy_stpatricks,
+    "nowruz" to R.drawable.buddy_nowruz,
+    "spring" to R.drawable.buddy_spring,
+    "ramadan" to R.drawable.buddy_ramadan,
+    "eid" to R.drawable.buddy_eid,
+    "eidaladha" to R.drawable.buddy_eidaladha,
+    "easter" to R.drawable.buddy_easter,
+    "passover" to R.drawable.buddy_passover,
+    "purim" to R.drawable.buddy_purim,
+    "cherryblossom" to R.drawable.buddy_cherryblossom,
+    "mahavir" to R.drawable.buddy_mahavir,
+    "vaisakhi" to R.drawable.buddy_vaisakhi,
+    "songkran" to R.drawable.buddy_songkran,
+    "earthday" to R.drawable.buddy_earthday,
+    "vesak" to R.drawable.buddy_vesak,
+    "mothersday" to R.drawable.buddy_mothersday,
+    "victoriaday" to R.drawable.buddy_victoriaday,
+    "fathersday" to R.drawable.buddy_fathersday,
+    "graduation" to R.drawable.buddy_graduation,
+    "juneteenth" to R.drawable.buddy_juneteenth,
+    "pride" to R.drawable.buddy_pride,
+    "summer" to R.drawable.buddy_summer,
+    "canadaday" to R.drawable.buddy_canadaday,
+    "independenceday" to R.drawable.buddy_independenceday,
+    "islamicnewyear" to R.drawable.buddy_islamicnewyear,
+    "mawlid" to R.drawable.buddy_mawlid,
+    "rakshabandhan" to R.drawable.buddy_rakshabandhan,
+    "onam" to R.drawable.buddy_onam,
+    "labourday" to R.drawable.buddy_labourday,
+    "backtoschool" to R.drawable.buddy_backtoschool,
+    "roshhashanah" to R.drawable.buddy_roshhashanah,
+    "midautumn" to R.drawable.buddy_midautumn,
+    "navratri" to R.drawable.buddy_navratri,
+    "autumn" to R.drawable.buddy_autumn,
+    "diwali" to R.drawable.buddy_diwali,
+    "thanksgiving" to R.drawable.buddy_thanksgiving,
+    "halloween" to R.drawable.buddy_halloween,
+    "dayofthedead" to R.drawable.buddy_dayofthedead,
+    "hanukkah" to R.drawable.buddy_hanukkah,
+    "winter" to R.drawable.buddy_winter,
+    "solstice" to R.drawable.buddy_solstice,
+    "christmas" to R.drawable.buddy_christmas,
+    "boxingday" to R.drawable.buddy_boxingday,
+    "kwanzaa" to R.drawable.buddy_kwanzaa,
+    "newyearseve" to R.drawable.buddy_newyearseve,
+    "birthday" to R.drawable.buddy_birthday,
 )
 fun logo(icon: String) = LOGOS[icon] ?: R.drawable.logo_classic
 @Composable
-fun Logo(icon: String, size: Int, modifier: Modifier = Modifier) = Image(painterResource(logo(icon)), null, modifier.size(size.dp).clip(RoundedCornerShape((size * .26f).dp)).border(LocalLook.current.edge, RoundedCornerShape((size * .26f).dp)))
+fun Logo(icon: String, size: Int, modifier: Modifier = Modifier) = Image(painterResource(logo(icon)), null, modifier.size(size.dp).clip(RoundedCornerShape((size * .26f).dp)))
+/** Buddy on his own, in the colour or holiday outfit of the picked icon. */
+@Composable
+fun Buddy(height: Int) = Image(painterResource(BUDDIES[LocalIcon.current] ?: R.drawable.buddy_classic), null, Modifier.height(height.dp).rotate(6f))
 
 @Composable
 fun LookPicker(model: AppModel) {

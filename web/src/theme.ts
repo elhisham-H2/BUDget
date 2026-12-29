@@ -6,6 +6,8 @@ export const ACCENTS: Accent[] = themes.accents, ICONS = themes.icons;
 export const accentOf = (id: string | null) => ACCENTS.find((a) => a.id === id) ?? ACCENTS[0];
 export const iconOf = (id: string | null) => ICONS.find((i) => i.id === id) ?? ICONS[0];
 export const logo = (id: string) => `/icons/${id}.webp`;
+/** Buddy on his own, in the colour or holiday outfit of the picked logo. */
+export const buddy = (id: string) => `/buddies/${id}.webp`;
 
 type Rgb = [number, number, number];
 const rgb = (hex: string) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as Rgb;
@@ -23,8 +25,7 @@ export function palette(a: Accent, dark: boolean): Record<string, string> {
   return {
     bg: css(bg), panel: css(panel), raised: css(raised), text: css(text), muted: css(dark ? mix(raised, white, .62) : mix(text, bg, .36)),
     line: dark ? css(white, plain ? .14 : .08) : css(p, .14), accent: css(p), 'accent-text': css(dark ? hi : deep), highlight: css(hi),
-    edge: css(hi, .45), 'edge-mid': css(p, .2), shadow: css(p, dark ? .16 : .12), glow: css(p, plain ? 0 : .18), 'glow-low': css(hi, plain ? 0 : .1), blob: css(p, .38),
-    'card-1': css(deep), 'card-2': css(mix(black, deep, .42)), 'card-3': css(mix(black, deep, .11)),
+    hero: css(plain ? grey(.13) : mix(black, deep, .82)),
     good: dark ? '#4ade80' : '#15803d', bad: dark ? '#fca5a5' : '#b91c1c', warn: dark ? '#fbbf24' : '#b45309',
   };
 }

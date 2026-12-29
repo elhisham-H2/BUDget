@@ -141,31 +141,14 @@ enum H2Theme {
         )
     }
 
+    /// One plain colour, so the numbers stand out.
     static func obsidianBackdrop(accent: H2ThemeAccent = .royalPurple) -> some View {
-        ZStack {
-            obsidianBlack.ignoresSafeArea()
-
-            if !accent.isPlain { RadialGradient(
-                colors: [accent.primary.opacity(0.18), accent.deepTint.opacity(0.07), .clear],
-                center: .topTrailing,
-                startRadius: 20,
-                endRadius: 460
-            )
-            .ignoresSafeArea()
-
-            RadialGradient(
-                colors: [accent.highlight.opacity(0.10), .clear],
-                center: .bottomLeading,
-                startRadius: 20,
-                endRadius: 400
-            )
-            .ignoresSafeArea() }
-        }
+        obsidianBlack.ignoresSafeArea()
     }
 
     static func borderGradient(accent: H2ThemeAccent = .royalPurple) -> LinearGradient {
         LinearGradient(
-            colors: [accent.highlight.opacity(0.45), accent.primary.opacity(0.20), subtleStroke],
+            colors: [subtleStroke, subtleStroke],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -179,15 +162,7 @@ struct H2ObsidianCardModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(H2Theme.obsidianSurface.opacity(0.95))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .stroke(H2Theme.borderGradient(accent: accent), lineWidth: 1)
-                    )
-            )
-            .shadow(color: accent.primary.opacity(glowIntensity), radius: 14, x: 0, y: 6)
+            .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: max(cornerRadius, 20), style: .continuous))
     }
 }
 

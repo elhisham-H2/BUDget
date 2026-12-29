@@ -1,13 +1,7 @@
 package ca.sheridancollege.budget.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -33,7 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -98,40 +90,20 @@ fun Home(b: Budget, padding: PaddingValues) = Page(padding) {
     fun total(type: String) = b.data.live(Kind.TRANSACTIONS).filter { it.s("type") == type }.sumOf { it.n("amountMinor") }
     val income = total("income")
     val spent = total("expense")
-    val look = LocalLook.current
-    Column(Modifier.fillMaxWidth().mainCard(look), Arrangement.spacedBy(14.dp)) {
-        FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
-            Column {
-                Text(b.t("totalNet").uppercase(), color = Color.White.copy(alpha = .78f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                Text(b.money(income - spent), color = Color.White, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold)
-            }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    "● ${b.t(if (income >= spent) "inGreen" else "deficit")}", Modifier.background(Color.White.copy(alpha = .14f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
-                    if (income >= spent) Color(0xFFBBF7D0) else Color(0xFFFECDD3), style = MaterialTheme.typography.labelMedium,
-                )
-                Text("${b.t("safeShort")}: ${b.money(s.safeToSpendToday)}", color = look.highlight, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for ((label, amount, color) in listOf(Triple("income", income, Color(0xFF4ADE80)), Triple("expenses", spent, Color(0xFFFF6B8F)))) {
-                Row(Modifier.weight(1f).background(Color.Black.copy(alpha = .3f), RoundedCornerShape(14.dp)).padding(11.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Box(Modifier.size(26.dp).background(color, CircleShape), Alignment.Center) { Icon(icon("arrow"), null, Modifier.size(16.dp).rotate(if (label == "income") 180f else 0f), Color.Black) }
-                    Column { Text(b.t(label), color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.labelMedium); Text(b.money(amount), color = Color.White, fontWeight = FontWeight.Bold) }
-                }
-            }
-        }
+    val safe = s.safeToSpendToday
+    Hero(b.t(if (safe > 0) "youCanSpend" else "totalNet"), b.money(if (safe > 0) safe else income - spent), if (safe > 0) b.t("todayLower") else null, big = true) {
+        if (s.budget > 0) HeroBar(s.expense, s.budget, b.t("spent"), "${b.money(abs(s.remaining))} ${b.t(if (s.remaining < 0) "over" else "left")}", "${s.cycle.daysLeft} ${b.t("daysToGo")}")
+        else Text(b.t("setLimits"), color = Color.White.copy(alpha = .84f))
     }
-    Button({ b.edit(Kind.TRANSACTIONS) }, Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text(b.t("logEntry"), fontWeight = FontWeight.Bold) }
-    ToolTiles(b)
-    Panel(b.t("thisBudget"), { Text(b.money(s.net), color = if (s.net < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.SemiBold) }) {
-        if (s.budget > 0) {
-            Bar(s.expense, s.budget, b.t("spent"))
-            Muted("${b.money(abs(s.remaining))} ${b.t(if (s.remaining < 0) "over" else "left")} · ${s.cycle.daysLeft} ${b.t("daysLeft")}")
-        } else Muted(b.t("setLimits"))
-    }
-    val unpaid = b.data.live(Kind.BILLS).filter { it.s("lastPaidCycle") != s.cycle.start }.sortedBy { s.billDueDates[it.id] }.take(5)
+    Button({ b.edit(Kind.TRANSACTIONS) }, Modifier.fillMaxWidth().heightIn(min = 54.dp)) { Text(b.t("logEntry"), fontWeight = FontWeight.Bold) }
+    val unpaid = b.data.live(Kind.BILLS).filter { it.s("lastPaidCycle") != s.cycle.start }.sortedBy { s.billDueDates[it.id] }.take(3)
     Panel(b.t("comingUp"), { Text(b.money(s.unpaidBills)) }) { if (unpaid.isEmpty()) Muted(b.t("allPaid")) else unpaid.forEach { BillRow(b, it) } }
+    Panel(b.t("yourMoney")) {
+        ItemRow(b.t("totalNet"), b.money(income - spent), { b.model.tab = "wallet" })
+        ItemRow(b.t("income"), b.money(income), { b.model.tab = "activity" }, endColor = MaterialTheme.colorScheme.tertiary)
+        ItemRow(b.t("expenses"), b.money(spent), { b.model.tab = "activity" })
+    }
+    ToolTiles(b)
     val recent = b.data.live(Kind.TRANSACTIONS).sortedWith(newest).take(5)
     Panel(b.t("recent"), { Quiet(b.t("seeAll")) { b.model.tab = "activity" } }) { if (recent.isEmpty()) Muted(b.t("empty")) else recent.forEach { TransactionRow(b, it) } }
 }
@@ -140,6 +112,9 @@ fun Home(b: Budget, padding: PaddingValues) = Page(padding) {
 fun Plan(b: Budget, padding: PaddingValues) = Page(padding) {
     val s = b.summary
     val categories = b.data.live(Kind.CATEGORIES)
+    Hero(b.t(if (s.remaining < 0) "overBudgetBy" else "leftInPlan"), b.money(abs(s.remaining)), "${b.money(s.expense)} ${b.t("of")} ${b.money(s.budget)}") {
+        HeroBar(s.expense, s.budget, b.t("spent"), "", "${s.cycle.daysLeft} ${b.t("daysToGo")}")
+    }
     Section(b, Kind.CATEGORIES, categories.isEmpty() && s.uncategorized == 0L) {
         categories.forEach { c ->
             val spent = s.spentByCategory[c.id] ?: 0
@@ -180,6 +155,7 @@ fun Activity(b: Budget, padding: PaddingValues) {
     LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Hero(b.t("spentThisBudget"), b.money(b.summary.expense), "${b.money(b.summary.income)} ${b.t("cameIn")}")
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(b.t("search")) }, singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
                     Choice(b.t("type"), type, listOf("all", "expense", "income", "transfer").map { it to b.t(it) }, Modifier.weight(1f)) { type = it }
@@ -193,7 +169,11 @@ fun Activity(b: Budget, padding: PaddingValues) {
 }
 
 @Composable
-fun Wallet(b: Budget, padding: PaddingValues) = Page(padding) { Cards(b) }
+fun Wallet(b: Budget, padding: PaddingValues) = Page(padding) {
+    fun sum(credit: Boolean) = b.data.live(Kind.CARDS).filter { it.b("isCredit") == credit }.sumOf { b.summary.cardBalances.getValue(it.id) }
+    Hero(b.t("ownMoney"), b.money(sum(false))) { HeroPair(b.t("cardDebt") to b.money(sum(true)), b.t("cashbackEarned") to b.money(b.summary.cashback)) }
+    Cards(b)
+}
 @Composable
 fun Cards(b: Budget) {
     val cards = b.data.live(Kind.CARDS)
@@ -213,8 +193,7 @@ fun Cards(b: Budget) {
 @Composable
 fun Wealth(b: Budget, padding: PaddingValues) = Page(padding) {
     val s = b.summary
-    Hero(b.t("netWorth"), b.money(s.netWorth))
-    Stats(Triple(b.t("assets"), b.money(s.assets), MaterialTheme.colorScheme.tertiary), Triple(b.t("liabilities"), b.money(s.liabilities), MaterialTheme.colorScheme.onSurface))
+    Hero(b.t("netWorth"), b.money(s.netWorth)) { HeroPair(b.t("assets") to b.money(s.assets), b.t("liabilities") to b.money(s.liabilities)) }
     val goals = b.data.live(Kind.GOALS)
     Section(b, Kind.GOALS, goals.isEmpty()) {
         goals.forEach { g ->

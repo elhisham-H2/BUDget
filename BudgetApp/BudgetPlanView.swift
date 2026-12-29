@@ -192,34 +192,17 @@ struct BudgetPlanView: View {
     private var blueprintContent: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 20) {
-                PowerToolsStrip()
-
-                // Master Totals Card
-                VStack(spacing: 16) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("MONTHLY BLUEPRINT")
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .foregroundStyle(store.activeAccent.highlight)
-                                .kerning(1.2)
-
-                            Text("Projected Net Savings")
-                                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                                .foregroundStyle(.white.opacity(0.9))
-                        }
-                        Spacer()
-
-                        Text(store.planProjectedSavings.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                            .font(.system(size: 24, weight: .heavy, design: .rounded))
-                            .foregroundStyle(store.planProjectedSavings < 0 ? H2Theme.overBudget : .green)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 6)
-                            .background((store.planProjectedSavings < 0 ? H2Theme.overBudget : .green).opacity(0.2))
-                            .clipShape(Capsule())
-                    }
-
-                    Divider().overlay(Color.white.opacity(0.18))
-
+                let left = store.totalBudgetLimit - store.totalExpense
+                BuddyHero(
+                    label: store.l(left >= 0 ? "Left in your plan" : "Over your budget by"),
+                    amount: store.money(abs(left)),
+                    note: "\(store.money(store.totalExpense)) / \(store.money(store.totalBudgetLimit))"
+                ) {
+                    BuddyProgress(
+                        progress: store.overallBudgetProgress,
+                        leading: "\(store.l("Projected Net Savings")): \(store.money(store.planProjectedSavings))",
+                        trailing: "\(store.daysRemainingInMonth) \(store.l("days to go"))"
+                    )
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
                         PlanMetricCell(title: "Income", amount: store.planTotalIncome.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: .green, icon: "arrow.down.left.circle.fill")
                         PlanMetricCell(title: "Reimbursements", amount: store.planTotalReimbursements.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: .teal, icon: "arrow.triangle.2.circlepath.circle.fill")
@@ -231,21 +214,9 @@ struct BudgetPlanView: View {
                         PlanMetricCell(title: "Splits Owed", amount: store.totalOwedToYouFromSplits.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: .pink, icon: "person.2.fill")
                     }
                 }
-                .padding(20)
-                .background(
-                    LinearGradient(
-                        colors: store.activeAccent.cardColors,
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .stroke(H2Theme.borderGradient(accent: store.activeAccent), lineWidth: 1.2)
-                )
-                .shadow(color: store.activeAccent.primary.opacity(0.32), radius: 14, x: 0, y: 7)
                 .padding(.horizontal)
+
+                PowerToolsStrip()
 
                 // Apple Pay Integration Banner
                 Button {
@@ -521,9 +492,7 @@ struct PlanMetricCell: View {
             }
             Spacer()
         }
-        .padding(10)
-        .background(Color.black.opacity(0.30))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.vertical, 4)
     }
 }
 

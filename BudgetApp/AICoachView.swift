@@ -34,17 +34,18 @@ struct AICoachView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
-                        HStack(spacing: 10) {
-                            Image(systemName: FinanceIntelligenceService.isAppleIntelligenceAvailable ? "apple.intelligence" : "sparkles")
-                                .font(.title3)
-                                .foregroundStyle(store.activeAccent.inkHighlight)
+                        HStack(spacing: 14) {
+                            BuddyImage(height: 92)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("H² • Your Financial Buddy")
-                                    .font(.system(.headline, design: .rounded, weight: .bold))
-                                    .foregroundStyle(H2Theme.primaryText)
+                                Text(store.l("Buddy"))
+                                    .font(.system(.title2, design: .rounded, weight: .heavy))
+                                    .foregroundStyle(.white)
+                                Text(store.l("Your financial buddy"))
+                                    .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.85))
                                 Text(FinanceIntelligenceService.availabilityLabel)
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.white.opacity(0.7))
                             }
                             Spacer()
                             Button {
@@ -52,13 +53,16 @@ struct AICoachView: View {
                             } label: {
                                 Image(systemName: "arrow.clockwise")
                                     .font(.subheadline.bold())
+                                    .foregroundStyle(.white)
+                                    .frame(width: 44, height: 44)
+                                    .background(.white.opacity(0.14), in: .circle)
                             }
-                            .buttonStyle(.glass)
-                            .tint(store.activeAccent.inkHighlight)
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(store.l("Refresh"))
                             .disabled(isGeneratingReport)
                         }
-                        .padding(14)
-                        .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+                        .padding(16)
+                        .background(store.activeAccent.heroColor, in: .rect(cornerRadius: 28, style: .continuous))
 
                         if isGeneratingReport {
                             VStack(spacing: 12) {

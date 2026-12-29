@@ -5,52 +5,121 @@ import UIKit
 
 /// The app icons to pick from. The same names & pictures are used on the web & Android.
 enum AppIconChoice: String, CaseIterable, Identifiable {
-    case classic, amethyst, midnight, emerald, teal, ocean, rose, ruby, sunset, gold, black, white
-    case ramadan, eid, christmas, easter, hanukkah, roshhashanah, diwali, holi, vaisakhi, vesak, mahavir, nowruz, lunarnewyear, solstice, kwanzaa, newyear
+    case classic, lavender, violet, amethyst, orchid, magenta, bubblegum, rose, cherry, ruby, burgundy, coral, peach, sunset, orange, amber, gold, lemon, lime, olive, emerald, forest, mint, teal, turquoise, cyan, sky, ocean, sapphire, navy, midnight, slate, bronze, chocolate, cream, black, white, rainbow, cottoncandy, aurora
+    case newyear, threekings, lunarnewyear, blackhistory, valentines, familyday, carnival, womensday, holi, stpatricks, nowruz, spring, ramadan, eid, eidaladha, easter, passover, purim, cherryblossom, mahavir, vaisakhi, songkran, earthday, vesak, mothersday, victoriaday, fathersday, graduation, juneteenth, pride, summer, canadaday, independenceday, islamicnewyear, mawlid, rakshabandhan, onam, labourday, backtoschool, roshhashanah, midautumn, navratri, autumn, diwali, thanksgiving, halloween, dayofthedead, hanukkah, winter, solstice, christmas, boxingday, kwanzaa, newyearseve, birthday
 
     static let key = "appIcon"
     static var current: AppIconChoice { UserDefaults.standard.string(forKey: key).flatMap(AppIconChoice.init) ?? .classic }
 
     var id: String { rawValue }
     var logo: String { self == .classic ? "AppLogo" : "Logo\(rawValue.capitalized)" }
+    /// Buddy on his own, without the background.
+    var buddy: String { "Buddy\(rawValue.capitalized)" }
     static let holidays = allCases.filter { $0.isHoliday }
     static let colours = allCases.filter { !$0.isHoliday }
     var isHoliday: Bool {
         switch self {
-        case .classic, .amethyst, .midnight, .emerald, .teal, .ocean, .rose, .ruby, .sunset, .gold, .black, .white: return false
+        case .classic, .lavender, .violet, .amethyst, .orchid, .magenta, .bubblegum, .rose, .cherry, .ruby, .burgundy, .coral, .peach, .sunset, .orange, .amber, .gold, .lemon, .lime, .olive, .emerald, .forest, .mint, .teal, .turquoise, .cyan, .sky, .ocean, .sapphire, .navy, .midnight, .slate, .bronze, .chocolate, .cream, .black, .white, .rainbow, .cottoncandy, .aurora: return false
         default: return true
         }
     }
     var title: String {
         switch self {
         case .classic: return "Royal Purple"
+        case .lavender: return "Lavender"
+        case .violet: return "Violet"
         case .amethyst: return "Amethyst Glow"
-        case .midnight: return "Midnight Violet"
-        case .emerald: return "Obsidian Emerald"
-        case .teal: return "Deep Teal"
-        case .ocean: return "Ocean Blue"
+        case .orchid: return "Orchid"
+        case .magenta: return "Magenta"
+        case .bubblegum: return "Bubblegum"
         case .rose: return "Rose Pink"
+        case .cherry: return "Cherry"
         case .ruby: return "Ruby Red"
+        case .burgundy: return "Burgundy"
+        case .coral: return "Coral"
+        case .peach: return "Peach"
         case .sunset: return "Sunset Orange"
+        case .orange: return "Bright Orange"
+        case .amber: return "Amber"
         case .gold: return "Gold"
+        case .lemon: return "Lemon"
+        case .lime: return "Lime"
+        case .olive: return "Olive"
+        case .emerald: return "Obsidian Emerald"
+        case .forest: return "Forest"
+        case .mint: return "Mint"
+        case .teal: return "Deep Teal"
+        case .turquoise: return "Turquoise"
+        case .cyan: return "Cyan"
+        case .sky: return "Sky Blue"
+        case .ocean: return "Ocean Blue"
+        case .sapphire: return "Sapphire"
+        case .navy: return "Navy"
+        case .midnight: return "Midnight Violet"
+        case .slate: return "Slate"
+        case .bronze: return "Bronze"
+        case .chocolate: return "Chocolate"
+        case .cream: return "Cream"
         case .black: return "Plain Black"
         case .white: return "Plain White"
-        case .ramadan: return "Ramadan"
-        case .eid: return "Eid"
-        case .christmas: return "Christmas"
-        case .easter: return "Easter"
-        case .hanukkah: return "Hanukkah"
-        case .roshhashanah: return "Rosh Hashanah"
-        case .diwali: return "Diwali"
-        case .holi: return "Holi"
-        case .vaisakhi: return "Vaisakhi"
-        case .vesak: return "Vesak"
-        case .mahavir: return "Mahavir Jayanti"
-        case .nowruz: return "Nowruz"
-        case .lunarnewyear: return "Lunar New Year"
-        case .solstice: return "Winter Solstice"
-        case .kwanzaa: return "Kwanzaa"
+        case .rainbow: return "Rainbow"
+        case .cottoncandy: return "Cotton Candy"
+        case .aurora: return "Aurora"
         case .newyear: return "New Year"
+        case .threekings: return "Three Kings Day"
+        case .lunarnewyear: return "Lunar New Year"
+        case .blackhistory: return "Black History Month"
+        case .valentines: return "Valentine's Day"
+        case .familyday: return "Family Day"
+        case .carnival: return "Carnival & Mardi Gras"
+        case .womensday: return "International Women's Day"
+        case .holi: return "Holi"
+        case .stpatricks: return "St. Patrick's Day"
+        case .nowruz: return "Nowruz"
+        case .spring: return "First Day of Spring"
+        case .ramadan: return "Ramadan"
+        case .eid: return "Eid al-Fitr"
+        case .eidaladha: return "Eid al-Adha"
+        case .easter: return "Easter"
+        case .passover: return "Passover"
+        case .purim: return "Purim"
+        case .cherryblossom: return "Cherry Blossom"
+        case .mahavir: return "Mahavir Jayanti"
+        case .vaisakhi: return "Vaisakhi"
+        case .songkran: return "Songkran"
+        case .earthday: return "Earth Day"
+        case .vesak: return "Vesak"
+        case .mothersday: return "Mother's Day"
+        case .victoriaday: return "Victoria Day"
+        case .fathersday: return "Father's Day"
+        case .graduation: return "Graduation"
+        case .juneteenth: return "Juneteenth"
+        case .pride: return "Pride"
+        case .summer: return "First Day of Summer"
+        case .canadaday: return "Canada Day"
+        case .independenceday: return "Independence Day (US)"
+        case .islamicnewyear: return "Islamic New Year"
+        case .mawlid: return "Mawlid"
+        case .rakshabandhan: return "Raksha Bandhan"
+        case .onam: return "Onam"
+        case .labourday: return "Labour Day"
+        case .backtoschool: return "Back to School"
+        case .roshhashanah: return "Rosh Hashanah"
+        case .midautumn: return "Mid-Autumn Festival"
+        case .navratri: return "Navratri"
+        case .autumn: return "First Day of Autumn"
+        case .diwali: return "Diwali"
+        case .thanksgiving: return "Thanksgiving"
+        case .halloween: return "Halloween"
+        case .dayofthedead: return "Day of the Dead"
+        case .hanukkah: return "Hanukkah"
+        case .winter: return "First Day of Winter"
+        case .solstice: return "Winter Solstice"
+        case .christmas: return "Christmas"
+        case .boxingday: return "Boxing Day"
+        case .kwanzaa: return "Kwanzaa"
+        case .newyearseve: return "New Year's Eve"
+        case .birthday: return "Birthday"
         }
     }
 }
@@ -61,6 +130,7 @@ struct LookSection: View {
     @Binding var accent: H2ThemeAccent
     @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.classic
     @State private var iconFailed = false
+    @State private var showingAllIcons = false
 
     var body: some View {
         Section {
@@ -88,9 +158,13 @@ struct LookSection: View {
                     Text(store.l("App Icon")).font(.system(.subheadline, design: .rounded, weight: .bold))
                     iconRow("Colours", AppIconChoice.colours)
                     iconRow("Holidays", AppIconChoice.holidays)
+                    Button(store.l("See All Icons")) { showingAllIcons = true }
+                        .font(.system(.subheadline, design: .rounded, weight: .bold))
+                        .buttonStyle(.borderless)
                     if iconFailed { Text(store.l("The icon couldn't be changed. Try again.")).font(.caption).foregroundStyle(.red) }
                 }
                 .padding(.vertical, 4)
+                .sheet(isPresented: $showingAllIcons) { allIcons.h2Sheet(store) }
             }
             #endif
         } header: {
@@ -133,6 +207,39 @@ struct LookSection: View {
                 .padding(3)
             }
             .frame(height: 100)
+        }
+    }
+
+    /// Every icon in one place, so nobody has to swipe through a long row.
+    private var allIcons: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    iconGrid("Colours", AppIconChoice.colours)
+                    iconGrid("Holidays", AppIconChoice.holidays)
+                    if iconFailed { Text(store.l("The icon couldn't be changed. Try again.")).font(.caption).foregroundStyle(.red) }
+                }
+                .padding()
+            }
+            .background(H2Theme.obsidianBlack)
+            .navigationTitle(store.l("App Icon"))
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button(store.l("Done")) { showingAllIcons = false } }
+            }
+        }
+    }
+
+    private func iconGrid(_ title: String, _ choices: [AppIconChoice]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(store.l(title)).font(.system(.headline, design: .rounded)).foregroundStyle(H2Theme.primaryText)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 10, alignment: .top)], spacing: 16) {
+                ForEach(choices) { choice in
+                    Button { pick(choice) } label: { iconTile(choice) }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(icon == choice ? .isSelected : [])
+                }
+            }
         }
     }
 

@@ -233,11 +233,7 @@ struct NetBalanceOverviewWidgetView: View {
             if isAccessoryFamily {
                 Color.clear
             } else {
-                LinearGradient(
-                    colors: [WidgetLook.shade(0.04), WidgetLook.shade(0.17), WidgetLook.shade(0.47)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+                WidgetLook.shade(0.36)
             }
         }
     }
@@ -704,11 +700,7 @@ struct CategoryBudgetWidgetView: View {
             if isAccessory {
                 Color.clear
             } else {
-                LinearGradient(
-                    colors: [WidgetLook.shade(0.04), WidgetLook.shade(0.23)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+                WidgetLook.shade(0.36)
             }
         }
     }
@@ -967,11 +959,7 @@ struct UpcomingBillsWidgetView: View {
             if isAccessory {
                 Color.clear
             } else {
-                LinearGradient(
-                    colors: [WidgetLook.shade(0.04), WidgetLook.shade(0.23)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+                WidgetLook.shade(0.36)
             }
         }
     }
@@ -1174,11 +1162,7 @@ struct SavingsGoalsWidgetView: View {
             if isAccessory {
                 Color.clear
             } else {
-                LinearGradient(
-                    colors: [WidgetLook.shade(0.04), WidgetLook.shade(0.23)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+                WidgetLook.shade(0.36)
             }
         }
     }
