@@ -99,6 +99,22 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                 }
 
+                VStack(spacing: 1) {
+                    Text("MONEY LEFT")
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .foregroundStyle(accent.highlight)
+                    Text(store.moneyLeft.watchCurrency(localeIdentifier: store.localeIdentifier))
+                        .font(.system(.title2, design: .rounded, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    if store.activeBundle?.cards.isEmpty == false {
+                        Text("After debt: \(store.moneyAfterDebt.watchCurrency(localeIdentifier: store.localeIdentifier))")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(store.moneyAfterDebt < 0 ? .orange : .white)
+                    }
+                }
+
                 Gauge(value: store.budgetProgress) {
                     Text("USED")
                         .font(.system(size: 9, weight: .bold, design: .rounded))
@@ -107,7 +123,7 @@ struct ContentView: View {
                         .font(.system(.caption, design: .rounded, weight: .heavy))
                 }
                 .gaugeStyle(.accessoryCircularCapacity)
-                .tint(store.budgetProgress >= 0.9 ? .red : accent.highlight)
+                .tint(store.budgetProgress >= 0.9 ? .orange : accent.highlight)
 
                 VStack(spacing: 2) {
                     Text("SAFE TODAY")
@@ -130,10 +146,8 @@ struct ContentView: View {
                 }
 
                 HStack(spacing: 6) {
-                    metricPill(title: "NET", value: store.netBalance.watchCurrency(localeIdentifier: store.localeIdentifier, compact: true), color: .green)
-                    if !(store.activeProfile?.role.isKidMode ?? false) {
-                        metricPill(title: "WORTH", value: store.netWorth.watchCurrency(localeIdentifier: store.localeIdentifier, compact: true), color: accent.highlight)
-                    }
+                    metricPill(title: "IN", value: store.thisMonthIncome.watchCurrency(localeIdentifier: store.localeIdentifier, compact: true), color: .green)
+                    metricPill(title: "OUT", value: store.thisMonthExpenses.watchCurrency(localeIdentifier: store.localeIdentifier, compact: true), color: accent.highlight)
                 }
             }
             .padding(.horizontal, 6)
@@ -347,7 +361,7 @@ struct ContentView: View {
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)
 
-                ForEach((store.activeBundle?.monthlyBills ?? []).prefix(5)) { bill in
+                ForEach(store.nextBills.prefix(5)) { bill in
                     Button {
                         store.toggleBillPaid(bill.id)
                     } label: {
@@ -372,12 +386,12 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                 }
 
-                let txs = store.activeBundle?.transactions.prefix(4) ?? []
+                let txs = store.recentTransactions
                 if !txs.isEmpty {
                     Text("RECENT")
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(.secondary)
-                    ForEach(Array(txs)) { tx in
+                    ForEach(txs) { tx in
                         HStack {
                             Text(tx.title)
                                 .font(.system(size: 10, weight: .semibold))

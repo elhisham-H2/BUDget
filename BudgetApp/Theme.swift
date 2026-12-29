@@ -191,7 +191,34 @@ struct H2ObsidianCardModifier: ViewModifier {
     }
 }
 
+/// One column on a phone, two side by side once there's room: an open iPhone Duo on its side, iPad & Mac.
+/// It goes by the space it's given, so folding or Split View just moves things over & nothing is lost.
+struct H2Columns<Leading: View, Trailing: View>: View {
+    static var wideWidth: CGFloat { 700 }
+    var spacing: CGFloat = 16
+    @ViewBuilder var leading: Leading
+    @ViewBuilder var trailing: Trailing
+    @State private var isWide = false
+
+    var body: some View {
+        let layout = isWide
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 0))
+            : AnyLayout(VStackLayout(spacing: spacing))
+        layout {
+            VStack(spacing: spacing) { leading }.frame(maxWidth: .infinity)
+            VStack(spacing: spacing) { trailing }.frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= Self.wideWidth } action: { isWide = $0 }
+    }
+}
+
 extension View {
+    /// Keeps a single column comfortable to read on a big screen.
+    func h2ReadableWidth(_ width: CGFloat = 760) -> some View {
+        frame(maxWidth: width).frame(maxWidth: .infinity)
+    }
+
     func h2ObsidianCard(
         cornerRadius: CGFloat = 20,
         accent: H2ThemeAccent = .royalPurple,

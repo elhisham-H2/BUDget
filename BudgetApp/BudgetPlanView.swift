@@ -56,7 +56,7 @@ struct BudgetPlanView: View {
                     } else if topHubMode == 1 {
                         FamilyAndSplitView()
                     } else {
-                        blueprintContent
+                        blueprintContent.h2ReadableWidth()
                     }
                 }
             }

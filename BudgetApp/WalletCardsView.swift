@@ -29,18 +29,20 @@ struct WalletCardsView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 18) {
-                // Wallet Summary Strip
-                walletSummaryHeader
+                H2Columns(spacing: 18) {
+                    // Wallet Summary Strip
+                    walletSummaryHeader
 
-                // Interactive Royal Purple Card Stack
-                cardCarouselSection
+                    // Interactive Royal Purple Card Stack
+                    cardCarouselSection
+                } trailing: {
+                    // Dual Connection Options: Option 1 (Apple Pay) & Option 2 (Direct Bank)
+                    applePayConnectorCard
+                    directBankConnectorCard
 
-                // Dual Connection Options: Option 1 (Apple Pay) & Option 2 (Direct Bank)
-                applePayConnectorCard
-                directBankConnectorCard
-
-                // Cashback & Utilization Breakdown
-                cardAnalyticsSection
+                    // Cashback & Utilization Breakdown
+                    cardAnalyticsSection
+                }
 
                 Color.clear.frame(height: 80)
             }

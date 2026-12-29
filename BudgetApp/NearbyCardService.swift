@@ -186,26 +186,32 @@ final class NearbyCardService: NSObject, ObservableObject, UNUserNotificationCen
 
     // MARK: - UNUserNotificationCenterDelegate
 
+    // iOS closes the app if these answer from a background thread, which the async versions can do.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         let info = response.notification.request.content.userInfo
-        if info["opensBuddy"] as? Bool == true {
-            // Waits for Face ID or the PIN, like the Home Screen shortcuts.
-            await MainActor.run { QuickActionCenter.shared.pending = .coach }
-            return
-        }
-        guard let raw = info["vaultItemId"] as? String, let id = UUID(uuidString: raw) else { return }
-        await MainActor.run {
-            self.onOpenVaultItem?(id)
+        let opensBuddy = info["opensBuddy"] as? Bool == true
+        let vaultItem = (info["vaultItemId"] as? String).flatMap(UUID.init(uuidString:))
+        nonisolated(unsafe) let finish = completionHandler
+        Task { @MainActor in
+            if opensBuddy {
+                // Waits for Face ID or the PIN, like the Home Screen shortcuts.
+                QuickActionCenter.shared.pending = .coach
+            } else if let vaultItem {
+                self.onOpenVaultItem?(vaultItem)
+            }
+            finish()
         }
     }
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound, .list]
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound, .list])
     }
 }

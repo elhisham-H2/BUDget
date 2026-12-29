@@ -68,6 +68,7 @@ struct InsightsWealthView: View {
 
                         Color.clear.frame(height: 80)
                     }
+                    .h2ReadableWidth()
                     .padding(.vertical)
                 }
                 .h2InteractiveKeyboardDismiss()

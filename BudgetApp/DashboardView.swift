@@ -67,20 +67,23 @@ struct DashboardView: View {
                         if let daysUntilBirthday, daysUntilBirthday <= 30 {
                             BirthdayCard(days: daysUntilBirthday) { selectedTab = 4 }
                         }
-                        heroBalanceCard.guideTarget(.balance)
-                        quickActionsRow
-                        NearbyCardBanner()
-                            .padding(.horizontal)
-                        PowerToolsStrip().guideTarget(.tools)
-                        if store.isBusinessWorkspace {
-                            businessQuickTile
-                        } else if store.workspaceMode == .family || store.totalOwedToYouFromSplits > 0 || !store.familyMembers.isEmpty {
-                            familyQuickTile
+                        H2Columns {
+                            heroBalanceCard.guideTarget(.balance)
+                            quickActionsRow
+                            NearbyCardBanner()
+                                .padding(.horizontal)
+                            PowerToolsStrip().guideTarget(.tools)
+                            if store.isBusinessWorkspace {
+                                businessQuickTile
+                            } else if store.workspaceMode == .family || store.totalOwedToYouFromSplits > 0 || !store.familyMembers.isEmpty {
+                                familyQuickTile
+                            }
+                            budgetHealthSection
+                        } trailing: {
+                            upcomingBillsStrip
+                            recentActivitySection
+                            moreInsightsSection
                         }
-                        budgetHealthSection
-                        upcomingBillsStrip
-                        recentActivitySection
-                        moreInsightsSection
                     }
                 }
             }

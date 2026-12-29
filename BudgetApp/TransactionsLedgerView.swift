@@ -135,6 +135,7 @@ struct TransactionsLedgerView: View {
                         FinancialCalendarView()
                     } else {
                         ledgerContent
+                            .h2ReadableWidth()
                             .h2InteractiveKeyboardDismiss()
                     }
                 }

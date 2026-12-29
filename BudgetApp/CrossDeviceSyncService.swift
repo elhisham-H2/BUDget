@@ -17,6 +17,7 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
     @Published var connectedPeers: [String] = []
     @Published var isP2PSyncActive: Bool = false
     @Published var isWatchPaired: Bool = false
+    @Published var isWatchAppInstalled: Bool = false
 
     private let icloudKey = "h2_icloud_sync_packet_v1"
     private let appGroupPacketKey = "h2_shared_sync_packet_v1"
@@ -184,7 +185,9 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
         var channels = ["SQLite", "App Group"]
         if isICloudKVSEnabled { channels.append("iCloud") }
         #if canImport(WatchConnectivity) && (os(iOS) || os(watchOS))
-        if isWatchConnectivityEnabled && isWatchPaired { channels.append("Apple Watch") }
+        if isWatchConnectivityEnabled && isWatchPaired {
+            channels.append(isWatchAppInstalled ? "Apple Watch" : "Apple Watch (install BUDget in the Watch app)")
+        }
         #endif
         syncStatusText = channels.joined(separator: " • ")
     }
@@ -330,6 +333,12 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
         #endif
         do {
             try session.updateApplicationContext(["syncPacket": compressed])
+            #if os(iOS)
+            // The context can take a while to arrive, so an open Watch app also gets it right away.
+            if session.isReachable, compressed.count < 60_000 {
+                session.sendMessageData(compressed, replyHandler: nil, errorHandler: nil)
+            }
+            #endif
         } catch {
             // Only the newest snapshot matters, so drop any older file still waiting to go.
             session.outstandingFileTransfers.forEach { $0.cancel() }
@@ -365,11 +374,14 @@ extension CrossDeviceSyncService: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         #if os(iOS)
         let paired = session.isPaired
+        let installed = session.isWatchAppInstalled
         #else
         let paired = true
+        let installed = true
         #endif
         Task { @MainActor in
             self.isWatchPaired = paired
+            self.isWatchAppInstalled = installed
             self.updateStatusSummary()
             // Hand the freshest owner snapshot to the Watch as soon as the session is live.
             if activationState == .activated {
@@ -390,6 +402,7 @@ extension CrossDeviceSyncService: WCSessionDelegate {
         let installed = session.isWatchAppInstalled
         Task { @MainActor in
             self.isWatchPaired = paired
+            self.isWatchAppInstalled = installed
             self.updateStatusSummary()
             if installed {
                 self.watchSessionBecameAvailable(session)

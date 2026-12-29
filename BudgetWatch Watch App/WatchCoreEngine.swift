@@ -101,6 +101,8 @@ enum WatchSharedConstants {
     /// The iPhone imports only Watch transactions carrying this tag.
     static let watchOriginTag = "watch"
     static let outboxDefaultsKey = "h2_watch_outbox_v1"
+    static let lastPhoneSyncKey = "h2_watch_last_phone_sync"
+    static let phoneAccountKey = "h2_watch_phone_account"
 }
 
 /// An expense logged on the Watch that the iPhone hasn't confirmed yet.
@@ -277,6 +279,12 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
     var colorStartHex: String
     var colorEndHex: String
     var dueDayOfMonth: Int
+    var overdraftLimit: Double?
+
+    /// What can still be spent on this card, the same as on the iPhone.
+    var available: Double {
+        isCredit ? max(0, creditLimit - currentBalance) : currentBalance + (overdraftLimit ?? 0)
+    }
 }
 
 struct BudgetCategory: Identifiable, Hashable, Codable, Sendable {
@@ -593,6 +601,28 @@ final class WatchFinanceStore: NSObject, ObservableObject {
         return incomePool - thisMonthExpenses
     }
 
+    /// The same two numbers as the iPhone's Home: what can be spent now & what's left once everything owed is taken off.
+    var moneyLeft: Double {
+        let cards = activeBundle?.cards ?? []
+        return cards.isEmpty ? netBalance : cards.reduce(0) { $0 + $1.available }
+    }
+
+    var moneyAfterDebt: Double {
+        let cards = (activeBundle?.cards ?? []).reduce(0) { $0 + ($1.isCredit ? -$1.currentBalance : $1.currentBalance) }
+        return cards - (activeBundle?.debts ?? []).reduce(0) { $0 + $1.totalBalance }
+    }
+
+    /// Unpaid bills first, then by day.
+    var nextBills: [MonthlyBill] {
+        (activeBundle?.monthlyBills ?? []).sorted {
+            $0.isPaidThisMonth == $1.isPaidThisMonth ? $0.dayOfMonth < $1.dayOfMonth : !$0.isPaidThisMonth
+        }
+    }
+
+    var recentTransactions: [AppTransaction] {
+        Array((activeBundle?.transactions ?? []).sorted { $0.date > $1.date }.prefix(4))
+    }
+
     var remainingBudget: Double {
         max(0, totalMonthlyBudgetLimit - thisMonthExpenses)
     }
@@ -780,16 +810,25 @@ final class WatchFinanceStore: NSObject, ObservableObject {
         requestSnapshot()
     }
 
+    /// When the iPhone last sent a snapshot. From then on only the iPhone decides what's shown,
+    /// because the iCloud copy leaves out accounts that sync with BUDget Cloud.
+    private var lastPhoneSync: Date? {
+        get { UserDefaults.standard.object(forKey: WatchSharedConstants.lastPhoneSyncKey) as? Date }
+        set { UserDefaults.standard.set(newValue, forKey: WatchSharedConstants.lastPhoneSyncKey) }
+    }
+
     func pullRemoteSync() {
-        NSUbiquitousKeyValueStore.default.synchronize()
-        if let cloud = NSUbiquitousKeyValueStore.default.data(forKey: WatchSharedConstants.icloudKey),
-           let packet = decodePacket(cloud) {
-            mergeRemotePacket(packet)
-        }
-        let shared = UserDefaults(suiteName: WatchSharedConstants.appGroupID) ?? .standard
-        if let groupData = shared.data(forKey: WatchSharedConstants.appGroupPacketKey),
-           let packet = decodePacket(groupData) {
-            mergeRemotePacket(packet)
+        if lastPhoneSync == nil {
+            NSUbiquitousKeyValueStore.default.synchronize()
+            if let cloud = NSUbiquitousKeyValueStore.default.data(forKey: WatchSharedConstants.icloudKey),
+               let packet = decodePacket(cloud) {
+                mergeRemotePacket(packet)
+            }
+            let shared = UserDefaults(suiteName: WatchSharedConstants.appGroupID) ?? .standard
+            if let groupData = shared.data(forKey: WatchSharedConstants.appGroupPacketKey),
+               let packet = decodePacket(groupData) {
+                mergeRemotePacket(packet)
+            }
         }
         if WCSession.isSupported(), WCSession.default.activationState == .activated {
             let ctx = WCSession.default.receivedApplicationContext
@@ -855,7 +894,7 @@ final class WatchFinanceStore: NSObject, ObservableObject {
         shared.set(raw, forKey: WatchSharedConstants.appGroupPacketKey)
 
         let compressed = (try? (raw as NSData).compressed(using: .lzfse) as Data) ?? raw
-        if compressed.count < 900_000 {
+        if lastPhoneSync == nil, compressed.count < 900_000 {
             NSUbiquitousKeyValueStore.default.set(compressed, forKey: WatchSharedConstants.icloudKey)
             NSUbiquitousKeyValueStore.default.synchronize()
         }
@@ -876,6 +915,8 @@ final class WatchFinanceStore: NSObject, ObservableObject {
     /// The iPhone deleted its last account, so nothing of it stays here.
     private func eraseEverything() {
         guard !profiles.isEmpty || !outbox.isEmpty else { return }
+        lastPhoneSync = nil
+        UserDefaults.standard.removeObject(forKey: WatchSharedConstants.phoneAccountKey)
         profiles = []
         bundles = []
         quickEntriesByAccount = [:]
@@ -893,6 +934,14 @@ final class WatchFinanceStore: NSObject, ObservableObject {
             ownerUsernames.contains($0.username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
         }
         guard !incomingOwners.isEmpty else { return }
+        let isPhone = fromPairedPhone && packet.sourceDeviceName != "Apple Watch"
+        // Every new snapshot from the iPhone replaces the copy here. One that was already read must not undo a tap made since.
+        let isNewFromPhone = isPhone && packet.lastSyncedAt > (lastPhoneSync ?? .distantPast)
+        if isPhone {
+            // An older snapshot can arrive late, since big ones come as files.
+            if let lastPhoneSync, packet.lastSyncedAt < lastPhoneSync, !profiles.isEmpty { return }
+            lastPhoneSync = packet.lastSyncedAt
+        }
 
         profiles = incomingOwners
         let allowedIds = Set(incomingOwners.map(\.id))
@@ -901,7 +950,7 @@ final class WatchFinanceStore: NSObject, ObservableObject {
 
         for remote in packet.bundles where allowedIds.contains(remote.accountId) {
             if let idx = bundles.firstIndex(where: { $0.accountId == remote.accountId }) {
-                if remote.updatedAt > bundles[idx].updatedAt {
+                if isNewFromPhone || remote.updatedAt > bundles[idx].updatedAt {
                     bundles[idx] = remote
                 }
             } else {
@@ -910,6 +959,12 @@ final class WatchFinanceStore: NSObject, ObservableObject {
         }
         if activeAccountId == nil || !allowedIds.contains(activeAccountId ?? UUID()) {
             activeAccountId = packet.activeAccountId.flatMap { allowedIds.contains($0) ? $0 : nil } ?? profiles.first?.id
+        }
+        // Opening another account on the iPhone opens it here too. Picking one here holds until then.
+        if isPhone, let open = packet.activeAccountId, allowedIds.contains(open),
+           UserDefaults.standard.string(forKey: WatchSharedConstants.phoneAccountKey) != open.uuidString {
+            UserDefaults.standard.set(open.uuidString, forKey: WatchSharedConstants.phoneAccountKey)
+            activeAccountId = open
         }
         // Only an iPhone snapshot can confirm delivery; the Watch's own cached copy must not.
         if packet.sourceDeviceName != "Apple Watch" {
