@@ -25,26 +25,20 @@ struct ParsedTransactionDraft: Sendable {
     var isRecurring: Bool
 }
 
-@Generable
+/// The score & lists are worked out from the budget, so they can't be wrong. Apple Intelligence only words the summary.
 struct FinancialCoachReport: Sendable {
-    @Guide(description: "Punchy 4-8 word financial status headline")
     var headline: String
-
-    @Guide(description: "Overall monthly budget health score from 0 to 100")
-    @Guide(.range(0...100))
     var healthScore: Int
-
-    @Guide(description: "2-sentence personalized summary referencing exact CA$ numbers")
     var summary: String
-
-    @Guide(description: "2 to 3 specific financial wins or strengths", .count(3))
     var wins: [String]
-
-    @Guide(description: "2 to 3 spending risks, upcoming bills, or debt alerts", .count(3))
     var watchOuts: [String]
-
-    @Guide(description: "3 concrete, immediate steps to improve savings this month", .count(3))
     var actionSteps: [String]
+}
+
+@Generable
+struct CoachSummary: Sendable {
+    @Guide(description: "2 friendly, plain sentences that only repeat the facts given")
+    var text: String
 }
 
 @Generable
@@ -192,30 +186,29 @@ enum FinanceIntelligenceService {
     @MainActor
     static func generateFinancialAudit(store: AppDataStore) async -> FinancialCoachReport {
         if store.transactions.isEmpty, store.monthlyBills.isEmpty, store.planTotalIncome == 0 { return starterReport }
-        let contextPrompt = buildFinancialContext(store: store)
+        var report = audit(store: store)
+        guard SystemLanguageModel.default.isAvailable else { return report }
 
-        if SystemLanguageModel.default.isAvailable {
-            let session = LanguageModelSession(
-                instructions: """
-                You are H², the friendly, sharp personal financial buddy inside the BUDget app.
-                Analyze the user's budget snapshot and provide grounded, numeric insights in a supportive buddy tone.
-                Never invent numbers; use only the figures provided.
-                """
-            )
-            do {
-                let response = try await TimeLimit.run {
-                    try await session.respond(
-                        to: "Generate a complete monthly budget health report from this live data:\n\(contextPrompt)",
-                        generating: FinancialCoachReport.self
-                    ).content
-                }
-                return response
-            } catch {
-                // Fallback to rule-based financial audit
-            }
+        let facts = ([report.headline, report.summary] + report.watchOuts + report.wins).joined(separator: "\n")
+        let session = LanguageModelSession(
+            instructions: """
+            You are H², the friendly financial buddy inside the BUDget app. Say the facts you're given in 2 short, kind, plain sentences.
+            Keep every number exactly as written. Don't add numbers, advice or opinions, and never say something is going well unless the facts do.
+            """
+        )
+        let words = try? await TimeLimit.run { try await session.respond(to: facts, generating: CoachSummary.self).content.text }
+        if let words, !words.isEmpty, usesOnlyNumbers(in: facts, words) {
+            report.summary = words
         }
+        return report
+    }
 
-        return deterministicAudit(store: store)
+    /// Catches made-up amounts: every number in `text` has to be in `facts` too.
+    static func usesOnlyNumbers(in facts: String, _ text: String) -> Bool {
+        func numbers(_ value: String) -> Set<String> {
+            Set(value.matches(of: /\d[\d,]*(?:\.\d+)?/).map { String($0.output).replacingOccurrences(of: ",", with: "") })
+        }
+        return numbers(text).isSubset(of: numbers(facts))
     }
 
     /// For a budget with nothing in it yet, where any advice would be made up.
@@ -240,6 +233,7 @@ enum FinanceIntelligenceService {
                 instructions: """
                 You are H², the financial buddy inside the BUDget app. Answer the user's money question concisely using their real budget data below.
                 Be practical, specific, and encouraging like a smart financial buddy.
+                Use only the numbers below. Never call unpaid bills or missed insurance a saving, and say so plainly when they're over budget.
                 \(contextPrompt)
                 """
             )
@@ -286,6 +280,8 @@ enum FinanceIntelligenceService {
         Live Expenses Logged: \(store.totalExpense.formattedCurrency)
         Live Net Balance: \(store.netBalance.formattedCurrency)
         Total Budget Limit: \(store.totalBudgetLimit.formattedCurrency)
+        Budget Status: \(store.totalExpense > store.totalBudgetLimit ? "OVER BUDGET by \((store.totalExpense - store.totalBudgetLimit).formattedCurrency)" : "Within budget")
+        Money Left In Accounts: \(store.moneyLeft.formattedCurrency)
         Safe-to-Spend Today: \(store.safeToSpendToday.formattedCurrency) (\(store.daysRemainingInMonth) days left in month)
         Projected Month-End Spend: \(store.projectedMonthEndSpend.formattedCurrency)
         Annualized Subscriptions: \(store.annualizedSubscriptionCost.formattedCurrency)/year
@@ -420,50 +416,71 @@ enum FinanceIntelligenceService {
     }
 
     @MainActor
-    private static func deterministicAudit(store: AppDataStore) -> FinancialCoachReport {
-        let utilization = store.totalBudgetLimit > 0 ? (store.totalExpense / store.totalBudgetLimit) : 0
-        var score = 85
-        if utilization > 1.0 { score -= 30 }
-        else if utilization > 0.85 { score -= 12 }
-        if store.planProjectedSavings > 0 { score += 8 }
-        if store.totalDebtBalance > 0 { score -= 5 }
-        score = min(max(score, 15), 99)
+    static func audit(store: AppDataStore) -> FinancialCoachReport {
+        let limit = store.totalBudgetLimit, spent = store.totalExpense
+        let used = store.overallBudgetProgress
+        let over = max(0, spent - limit)
+        let saves = store.planProjectedSavings
+        let unpaid = store.upcomingUnpaidBills.filter { $0.netAmount > 0 }
+        let overCategories = store.categories
+            .map { (name: $0.name, over: store.spentForCategory(id: $0.id) - $0.budgetLimit, limit: $0.budgetLimit) }
+            .filter { $0.limit > 0 && $0.over > 0.005 }
+            .sorted { $0.over > $1.over }
+        let costlyDebt = store.debts.filter { $0.interestRateAPR >= 15 && $0.totalBalance > 0 }.max { $0.interestRateAPR < $1.interestRateAPR }
+        let hasLimit = limit > 0
 
-        let headline: String = {
-            if store.totalExpense == 0 { return "Clean Slate — Ready to Track" }
-            if utilization <= 0.75 { return "Strong Pace With Healthy Buffer" }
-            if utilization <= 1.0 { return "Approaching Monthly Cap — Watch Pace" }
-            return "Over Monthly Budget — Trim Discretionary"
-        }()
+        var score = 90
+        if hasLimit, used > 1 { score -= min(45, 20 + Int((used - 1) * 50)) } else if hasLimit, used > 0.85 { score -= 12 }
+        if saves < 0 { score -= 10 }
+        if store.moneyLeft < unpaid.reduce(0, { $0 + $1.netAmount }) { score -= 10 }
+        if costlyDebt != nil { score -= 5 }
+        score = min(max(score, 10), 99)
 
-        let summary = "You have \(store.safeToSpendToday.formattedCurrency)/day safe to spend over the remaining \(store.daysRemainingInMonth) days. Projected month-end spending is \(store.projectedMonthEndSpend.formattedCurrency) against your \(store.totalBudgetLimit.formattedCurrency) total budget."
+        let headline: String
+        if spent == 0 { headline = "Clean slate, ready to track" }
+        else if !hasLimit { headline = "Add budget limits to see your pace" }
+        else if over > 0 { headline = "Over this month's budget by \(over.formattedCurrency)" }
+        else if used > 0.85 { headline = "Close to this month's budget" }
+        else { headline = "On track, with room left" }
 
-        let overCategories = store.categories.filter { store.spentForCategory(id: $0.id) > $0.budgetLimit }
-        let topWin1 = "Monthly blueprint projects \(store.planProjectedSavings.formattedCurrency) net savings after fixed bills & debt."
-        let topWin2 = "\(store.planTotalReimbursements.formattedCurrency)/mo in bill reimbursements offsets recurring costs."
-        let topWin3 = "Savings goals currently hold \(store.totalSavingsAccumulated.formattedCurrency) toward your \(store.totalSavingsTarget.formattedCurrency) target."
+        var summary = hasLimit
+            ? "You've spent \(spent.formattedCurrency) of your \(limit.formattedCurrency) budget, with \(store.daysRemainingInMonth) days left in the month."
+            : "You've spent \(spent.formattedCurrency) this month."
+        summary += " You have \(store.moneyLeft.formattedCurrency) left in your accounts."
 
-        let watch1 = overCategories.isEmpty
-            ? "All \(store.categories.count) budget categories are currently within their monthly limits."
-            : "\(overCategories.map { $0.name }.joined(separator: ", ")) exceeded budget limit."
-        let watch2 = store.upcomingUnpaidBills.isEmpty
-            ? "All monthly bills are marked paid for this cycle."
-            : "\(store.upcomingUnpaidBills.count) unpaid bills (\(store.unpaidBillsRemainingTotal.formattedCurrency)) remain this month."
-        let watch3 = "Subscriptions total \(store.monthlySubscriptionTotal.formattedCurrency)/mo (\(store.annualizedSubscriptionCost.formattedCurrency)/yr)."
+        var wins: [String] = []
+        if hasLimit, over == 0, spent > 0 { wins.append("You're within budget, with \((limit - spent).formattedCurrency) to go.") }
+        if saves > 0 { wins.append("Your plan leaves \(saves.formattedCurrency) after bills & debt.") }
+        if store.totalIncome > spent, spent > 0 { wins.append("You brought in \((store.totalIncome - spent).formattedCurrency) more than you spent.") }
+        if store.planTotalReimbursements > 0 { wins.append("\(store.planTotalReimbursements.formattedCurrency) of your bills gets paid back to you.") }
+        if store.totalSavingsAccumulated > 0 { wins.append("You've saved \(store.totalSavingsAccumulated.formattedCurrency) toward your goals.") }
+        if wins.isEmpty { wins.append("You're keeping track, and that's where every fix starts.") }
 
-        let step1 = "Keep daily discretionary spending under \(store.safeToSpendToday.formattedCurrency) to finish on budget."
-        let step2 = store.debts.contains(where: { $0.interestRateAPR >= 15 && $0.totalBalance > 0 })
-            ? "Prioritize high-APR debt first (Avalanche) to eliminate \(String(format: "%.1f", store.debts.map { $0.interestRateAPR }.max() ?? 0))% interest."
-            : "Stay consistent on monthly debt allocations to clear balances on schedule."
-        let step3 = "Audit unused subscriptions (ChatGPT/Disney/streaming) to boost Emergency Fund faster."
+        var watchOuts: [String] = []
+        if let first = unpaid.first {
+            let total = unpaid.reduce(0) { $0 + $1.netAmount }
+            watchOuts.append("\(unpaid.count) unpaid bill\(unpaid.count == 1 ? "" : "s"), \(total.formattedCurrency) in total. Next is \(first.name), \(first.netAmount.formattedCurrency).")
+        }
+        for item in overCategories.prefix(2) { watchOuts.append("\(item.name) is \(item.over.formattedCurrency) over its limit.") }
+        if saves < 0 { watchOuts.append("Your plan is short by \((-saves).formattedCurrency) a month.") }
+        if let costlyDebt { watchOuts.append("\(costlyDebt.name) charges \(costlyDebt.interestRateAPR.formatted())% interest.") }
+        if watchOuts.isEmpty { watchOuts.append("Nothing urgent right now.") }
+
+        var steps: [String] = []
+        if let first = unpaid.first { steps.append("Set aside \(first.netAmount.formattedCurrency) for \(first.name) before anything extra.") }
+        if let item = overCategories.first { steps.append("Pause \(item.name) if you can, or raise its limit if it's too low to be real.") }
+        else if store.safeToSpendToday > 0 { steps.append("Keep today under \(store.safeToSpendToday.formattedCurrency).") }
+        if saves < 0 { steps.append("Look through your subscriptions in Plan and remove one you don't use.") }
+        if let costlyDebt { steps.append("Put anything extra on \(costlyDebt.name) first, since it costs the most.") }
+        if steps.isEmpty { steps.append("Keep logging as you go.") }
 
         return FinancialCoachReport(
             headline: headline,
             healthScore: score,
             summary: summary,
-            wins: [topWin1, topWin2, topWin3],
-            watchOuts: [watch1, watch2, watch3],
-            actionSteps: [step1, step2, step3]
+            wins: Array(wins.prefix(3)),
+            watchOuts: Array(watchOuts.prefix(4)),
+            actionSteps: Array(steps.prefix(3))
         )
     }
 

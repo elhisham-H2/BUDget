@@ -96,6 +96,29 @@ struct PlanImportTests {
         #expect(store.familyMembers.map(\.role) == [.parent])
     }
 
+    @Test func buddyNeverPraisesBeingOverBudget() throws {
+        let suite = "buddy.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AppDataStore(database: BudgetDatabase(inMemory: true), defaults: defaults, enableExternalSyncEffects: false, seedDefaultOwnerAccounts: false)
+        let food = BudgetCategory(name: "Food", budgetLimit: 100, colorHex: "9CA3AF", iconName: "cart")
+        let insurance = BudgetCategory(name: "Car Insurance", budgetLimit: 60, colorHex: "9CA3AF", iconName: "car")
+        store.categories = [food, insurance]
+        store.transactions = [AppTransaction(title: "Groceries", amount: 200, type: .expense, categoryId: food.id)]
+        let report = FinanceIntelligenceService.audit(store: store)
+        #expect(store.overallBudgetProgress == 1.25)
+        #expect(report.headline.hasPrefix("Over"))
+        #expect(report.healthScore < 75)
+        #expect(!report.wins.contains { $0.contains("Insurance") || $0.contains("within budget") })
+        #expect(report.watchOuts.contains { $0.hasPrefix("Food is") })
+    }
+
+    @Test func buddySummariesCannotInventAmounts() {
+        let facts = "You've spent $1,200.50 of your $900.00 budget, with 3 days left."
+        #expect(FinanceIntelligenceService.usesOnlyNumbers(in: facts, "You're over: $1200.50 out of $900.00."))
+        #expect(!FinanceIntelligenceService.usesOnlyNumbers(in: facts, "You're $8,982.03 over."))
+    }
+
     @Test func onlyOfficialIDsNeedAPIN() {
         #expect(VaultItemKind.allCases.filter(\.needsPIN) == [.driversLicense, .passport, .idCard])
     }
@@ -109,5 +132,15 @@ struct PlanImportTests {
         let arrived = Date(timeIntervalSince1970: 1_000_000)
         #expect(NearbyCardService.wasPassingBy(arrived: arrived, now: arrived.addingTimeInterval(60)))
         #expect(!NearbyCardService.wasPassingBy(arrived: arrived, now: arrived.addingTimeInterval(180)))
+    }
+
+    @Test func purchasesKeepAnOverdrawnBalance() {
+        let debit = WalletCard(nickname: "Debit", issuer: "Bank", network: .interacDebit, last4: "0000", isCredit: false, creditLimit: 0, currentBalance: -90)
+        var cards = [debit]
+        let gas = AppTransaction(title: "Gas", amount: 20, type: .expense, categoryId: UUID(), cardId: debit.id)
+        AppDataStore.applyCardBalanceDelta(for: gas, multiplier: 1, cards: &cards)
+        #expect(cards[0].currentBalance == -110)
+        AppDataStore.applyCardBalanceDelta(for: gas, multiplier: -1, cards: &cards)
+        #expect(cards[0].currentBalance == -90)
     }
 }

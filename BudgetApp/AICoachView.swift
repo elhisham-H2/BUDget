@@ -186,7 +186,7 @@ struct AICoachView: View {
                         .foregroundStyle(H2Theme.primaryText)
                 }
                 .gaugeStyle(.accessoryCircularCapacity)
-                .tint(report.healthScore >= 75 ? .green : (report.healthScore >= 50 ? .orange : .red))
+                .tint(report.healthScore >= 75 ? .green : .orange)
                 .scaleEffect(1.15)
                 .frame(width: 62, height: 62)
 

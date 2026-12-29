@@ -1705,9 +1705,10 @@ final class AppDataStore: ObservableObject {
         return categories.reduce(0) { $0 + $1.budgetLimit }
     }
 
+    /// Goes past 1 once the month is over budget.
     var overallBudgetProgress: Double {
         guard totalBudgetLimit > 0 else { return 0 }
-        return min(totalExpense / totalBudgetLimit, 1.0)
+        return totalExpense / totalBudgetLimit
     }
 
     var savingsRate: Double {
@@ -2783,15 +2784,15 @@ final class AppDataStore: ObservableObject {
         let delta = tx.amount * multiplier
         if cards[idx].isCredit {
             if tx.type == .expense {
-                cards[idx].currentBalance = max(0, cards[idx].currentBalance + delta)
+                cards[idx].currentBalance += delta
             } else {
-                cards[idx].currentBalance = max(0, cards[idx].currentBalance - delta)
+                cards[idx].currentBalance -= delta
             }
         } else {
             if tx.type == .expense {
-                cards[idx].currentBalance = max(0, cards[idx].currentBalance - delta)
+                cards[idx].currentBalance -= delta
             } else {
-                cards[idx].currentBalance = max(0, cards[idx].currentBalance + delta)
+                cards[idx].currentBalance += delta
             }
         }
     }
