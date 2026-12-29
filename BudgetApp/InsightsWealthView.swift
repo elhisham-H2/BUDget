@@ -140,7 +140,7 @@ struct InsightsWealthView: View {
                             .kerning(1.2)
                         Text(store.netWorth.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                             .font(.system(size: 30, weight: .heavy, design: .rounded))
-                            .foregroundStyle(store.netWorth >= 0 ? H2Theme.primaryText : Color.pink)
+                            .foregroundStyle(store.netWorth >= 0 ? H2Theme.primaryText : H2Theme.overBudget)
                     }
                     Spacer()
 
@@ -306,7 +306,7 @@ struct InsightsWealthView: View {
                         x: .value(store.l("Spent"), spent),
                         y: .value(store.l("Category"), cat.name)
                     )
-                    .foregroundStyle(spent > cat.budgetLimit ? Color.red : cat.color)
+                    .foregroundStyle(spent > cat.budgetLimit ? H2Theme.overBudget : cat.color)
                     .cornerRadius(4)
                 }
                 .frame(height: CGFloat(max(140, store.categories.count * 44)))

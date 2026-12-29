@@ -10,6 +10,8 @@ struct SettingsAndToolsView: View {
     @State private var editableName = ""
     @State private var editableEmail = ""
     @State private var selectedCurrency: SupportedCurrency = .cad
+    /// While the budget syncs its own currency is fixed, so this one is only for seeing amounts converted.
+    @State private var comparedCurrency: SupportedCurrency = .usd
     @State private var selectedAccent: H2ThemeAccent = .royalPurple
     @State private var cycleStartDay = 1
 
@@ -213,28 +215,29 @@ struct SettingsAndToolsView: View {
                                     .foregroundStyle(store.activeAccent.inkHighlight)
                                 }
                                 .buttonStyle(.plain)
-                                .disabled(store.isActiveProfileSynced)
                             }
 
                             H2PinnedCurrencyBar(
-                                selection: $selectedCurrency,
+                                selection: store.isActiveProfileSynced ? $comparedCurrency : $selectedCurrency,
                                 accent: store.activeAccent,
                                 onOpenAllCurrencies: { showingCurrencyPicker = true }
                             )
-                            .disabled(store.isActiveProfileSynced)
                             if store.isActiveProfileSynced {
-                                Text(store.l("The currency can't change while this budget syncs."))
+                                CurrencyConverter(from: selectedCurrency, to: comparedCurrency)
+                                Text(store.l("Your budget keeps its own currency while it syncs. Pick another one to see amounts converted."))
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                             }
 
-                            H2CADComparisonStrip(selectedCurrency: selectedCurrency, accent: store.activeAccent) {
+                            H2CADComparisonStrip(selectedCurrency: store.isActiveProfileSynced ? comparedCurrency : selectedCurrency, accent: store.activeAccent) {
                                 statusBanner = "Live CAD FX rates refreshed (1 CAD = \(SupportedCurrency.formattedExchangeRate(from: .cad, to: .usd)) • \(SupportedCurrency.formattedExchangeRate(from: .cad, to: .omr)))."
                             }
 
-                            Text("\(selectedCurrency.displayName) • Auto-converts balances & budgets (\(SupportedCurrency.fxRateSourceLabel))")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                            if !store.isActiveProfileSynced {
+                                Text("\(selectedCurrency.displayName) • Auto-converts balances & budgets (\(SupportedCurrency.fxRateSourceLabel))")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                         .padding(.vertical, 4)
 
@@ -652,7 +655,7 @@ struct SettingsAndToolsView: View {
             }
             .sheet(isPresented: $showingCurrencyPicker) {
                 H2CurrencyPickerSheet(
-                    selection: $selectedCurrency,
+                    selection: store.isActiveProfileSynced ? $comparedCurrency : $selectedCurrency,
                     accent: store.activeAccent,
                     preferredScheme: store.preferredColorScheme
                 )
@@ -732,3 +735,34 @@ struct SettingsAndToolsView: View {
     }
 }
 
+/// Money left, money after debt & any amount typed in, shown in another currency.
+struct CurrencyConverter: View {
+    @EnvironmentObject private var store: AppDataStore
+    let from: SupportedCurrency
+    let to: SupportedCurrency
+    @State private var typed = "100"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            line(store.l(store.cards.isEmpty ? "Net this month" : "Money left"), store.moneyLeft)
+            if !store.cards.isEmpty { line(store.l("After debt"), store.moneyAfterDebt) }
+            HStack {
+                TextField("100", text: $typed).h2DecimalKeyboard().frame(maxWidth: 90)
+                Text(from.rawValue).foregroundStyle(.secondary)
+                Spacer()
+                Text("= " + show(HalalMath.amount(typed) ?? 0)).fontWeight(.bold)
+            }
+        }
+        .font(.subheadline)
+        .padding(12)
+        .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 12))
+    }
+
+    private func show(_ amount: Double) -> String {
+        from.convert(amount, to: to).formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: "en_CA@currency=\(to.rawValue)")
+    }
+
+    private func line(_ title: String, _ amount: Double) -> some View {
+        HStack { Text(title).foregroundStyle(.secondary); Spacer(); Text(show(amount)).fontWeight(.bold) }
+    }
+}

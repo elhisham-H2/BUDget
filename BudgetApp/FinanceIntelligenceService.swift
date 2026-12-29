@@ -416,7 +416,7 @@ enum FinanceIntelligenceService {
         if lowerText.contains("visa") || lowerText.contains("loan") || lowerText.contains("debt") || lowerText.contains("credit") {
             return categories.first(where: { $0.name.localizedCaseInsensitiveContains("Debt") })?.name ?? categories.first?.name ?? "Debt Payments"
         }
-        return categories.first(where: { $0.name.localizedCaseInsensitiveContains("Random") })?.name ?? categories.first?.name ?? "General"
+        return categories.first(where: { $0.name.localizedCaseInsensitiveContains("Random") || $0.name.localizedCaseInsensitiveContains("Miscellaneous Exp") })?.name ?? categories.first?.name ?? "General"
     }
 
     @MainActor

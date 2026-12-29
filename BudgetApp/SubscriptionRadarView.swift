@@ -6,6 +6,7 @@ struct SubscriptionRadarView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var store: AppDataStore
     @State private var justTracked: Set<String> = []
+    @State private var removing: DetectedSubscription?
 
     private var subscriptions: [DetectedSubscription] { store.detectedSubscriptions }
 
@@ -28,6 +29,7 @@ struct SubscriptionRadarView: View {
                         ForEach(subscriptions) { sub in
                             row(sub)
                         }
+                        removedCard
                     }
                     .padding()
                 }
@@ -49,8 +51,46 @@ struct SubscriptionRadarView: View {
                     .disabled(untracked.isEmpty)
                 }
             }
+            .alert(removing?.displayName ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { sub in
+                if !SubscriptionRadarService.bills(for: sub, in: store.monthlyBills).isEmpty {
+                    Button(store.l("Remove & delete its bill"), role: .destructive) { remove(sub, deletingBill: true) }
+                    Button(store.l("Remove, keep the bill")) { remove(sub, deletingBill: false) }
+                } else {
+                    Button(store.l("Remove"), role: .destructive) { remove(sub, deletingBill: false) }
+                }
+                Button(store.l("Cancel"), role: .cancel) {}
+            } message: { _ in
+                Text(store.l("This only changes BUDget. To stop the charges, cancel with the company."))
+            }
         }
         .preferredColorScheme(store.preferredColorScheme)
+    }
+
+    private func remove(_ sub: DetectedSubscription, deletingBill: Bool) {
+        store.removeSubscription(sub, deletingBill: deletingBill)
+        justTracked.remove(sub.merchantKey)
+    }
+
+    @ViewBuilder
+    private var removedCard: some View {
+        let removed = store.removedSubscriptions
+        if !removed.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(store.l("Removed")).font(.system(.subheadline, design: .rounded, weight: .bold)).foregroundStyle(.secondary)
+                ForEach(removed) { sub in
+                    HStack {
+                        Text(sub.displayName).font(.subheadline)
+                        Spacer()
+                        Button(store.l("Put back")) { store.restoreSubscription(sub) }
+                            .font(.caption.weight(.bold))
+                            .buttonStyle(.bordered)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+        }
     }
 
     private var summaryCard: some View {
@@ -128,6 +168,11 @@ struct SubscriptionRadarView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                Button { removing = sub } label: {
+                    Image(systemName: "trash").font(.subheadline).foregroundStyle(.secondary).frame(width: 34, height: 38)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(store.l("Remove"))
             }
             HStack(spacing: 6) {
                 if sub.isPriceHike, let prev = sub.previousAmount {

@@ -290,8 +290,10 @@ struct DashboardView: View {
             if store.isEmployeeRestrictedMode { return store.l("EMPLOYEE EXPENSE PORTAL") }
             if store.isBusinessWorkspace { return store.l("BUSINESS NET PROFIT") }
             if store.isKidRestrictedMode { return store.l("ALLOWANCE BALANCE") }
-            return store.l("TOTAL NET BALANCE")
+            return store.l(store.cards.isEmpty ? "NET THIS MONTH" : "MONEY LEFT")
         }()
+        let heroAmount = store.isEmployeeRestrictedMode || store.isBusinessWorkspace || store.isKidRestrictedMode ? store.netBalance : store.moneyLeft
+        let showsDebt = !store.cards.isEmpty && !store.isEmployeeRestrictedMode && !store.isBusinessWorkspace && !store.isKidRestrictedMode
 
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
@@ -301,20 +303,26 @@ struct DashboardView: View {
                         .foregroundStyle(.white.opacity(0.75))
                         .kerning(1.2)
 
-                    Text(store.netBalance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
+                    Text(heroAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                         .font(.system(size: 36, weight: .heavy, design: .rounded))
                         .foregroundStyle(.white)
                         .minimumScaleFactor(0.75)
                         .lineLimit(1)
+
+                    if showsDebt {
+                        Text("\(store.l("After debt")): \(store.moneyAfterDebt.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
+                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .foregroundStyle(store.moneyAfterDebt < 0 ? H2Theme.overBudget : .white)
+                    }
                 }
                 Spacer()
 
                 VStack(alignment: .trailing, spacing: 6) {
                     HStack(spacing: 5) {
                         Circle()
-                            .fill(store.netBalance >= 0 ? Color.green : Color.pink)
+                            .fill(heroAmount >= 0 ? Color.green : H2Theme.overBudget)
                             .frame(width: 8, height: 8)
-                        Text(store.netBalance >= 0 ? store.l("In the green") : store.l("Deficit"))
+                        Text(heroAmount >= 0 ? store.l("In the green") : store.l("Deficit"))
                             .font(.system(size: 11, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white)
                     }
@@ -460,7 +468,7 @@ struct DashboardView: View {
                                         .lineLimit(1)
                                     Text(card.currentBalance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                                         .font(.system(size: 15, weight: .heavy, design: .rounded))
-                                        .foregroundStyle(card.isCredit ? Color.pink : Color.green)
+                                        .foregroundStyle(card.isCredit ? H2Theme.overBudget : Color.green)
                                 }
                                 .frame(width: 138, alignment: .leading)
                                 .padding(12)
@@ -675,7 +683,7 @@ struct DashboardView: View {
 
                 Text(String(format: "%.0f%%", store.overallBudgetProgress * 100))
                     .font(.system(.subheadline, design: .rounded, weight: .heavy))
-                    .foregroundStyle(store.overallBudgetProgress >= 1.0 ? Color.red : (store.overallBudgetProgress >= 0.8 ? Color.orange : store.activeAccent.inkHighlight))
+                    .foregroundStyle(store.overallBudgetProgress >= 1.0 ? H2Theme.overBudget : (store.overallBudgetProgress >= 0.8 ? Color.orange : store.activeAccent.inkHighlight))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
                     .background(H2Theme.obsidianElevated)
@@ -692,7 +700,7 @@ struct DashboardView: View {
                         .fill(
                             LinearGradient(
                                 colors: store.overallBudgetProgress >= 1.0
-                                    ? [.orange, .red]
+                                    ? [.orange, H2Theme.overBudget]
                                     : [store.activeAccent.inkHighlight, store.activeAccent.primary],
                                 startPoint: .leading,
                                 endPoint: .trailing
@@ -707,7 +715,7 @@ struct DashboardView: View {
                 let leftToSpend = max(0, store.totalBudgetLimit - store.totalExpense)
                 Text(store.totalExpense > store.totalBudgetLimit ? "Over total monthly budget" : "\(leftToSpend.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) remaining • \(store.daysRemainingInMonth)d left")
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(store.totalExpense > store.totalBudgetLimit ? Color.red : Color.secondary)
+                    .foregroundStyle(store.totalExpense > store.totalBudgetLimit ? H2Theme.overBudget : Color.secondary)
                 Spacer()
                 Button("\(store.l("Edit Plan")) →") {
                     selectedTab = 1
@@ -1022,7 +1030,7 @@ struct DashboardView: View {
                         .font(.system(size: 11, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .lineLimit(1)
-                        .foregroundStyle(usedPct >= 90 ? .red : .white.opacity(0.88))
+                        .foregroundStyle(usedPct >= 90 ? H2Theme.overBudget : .white.opacity(0.88))
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)

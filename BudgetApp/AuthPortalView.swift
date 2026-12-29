@@ -891,7 +891,7 @@ struct CreateFreshAccountSheet: View {
         case .personal:
             return [.personal, .owner]
         case .family:
-            return [.owner, .spouse, .kid, .roommate]
+            return [.owner, .spouse, .parent, .kid, .roommate]
         case .business:
             return [.boss, .manager, .employee]
         }

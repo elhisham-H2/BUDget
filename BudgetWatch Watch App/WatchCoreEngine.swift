@@ -155,6 +155,7 @@ enum AccountRole: String, CaseIterable, Identifiable, Codable, Sendable {
     case personal = "Personal"
     case spouse = "Spouse / Partner"
     case kid = "Kid / Teen"
+    case parent = "Parent"
     case roommate = "Roommate"
     case boss = "Boss / Executive"
     case manager = "Finance Manager"

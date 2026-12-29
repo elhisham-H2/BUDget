@@ -147,7 +147,7 @@ private struct MoneyLine: View {
 struct PaydayView: View {
     @EnvironmentObject private var store: AppDataStore
     @State private var pay = ""
-    @State private var next = Calendar.current.date(byAdding: .day, value: 14, to: Date()) ?? Date()
+    @State private var next = PaydaySchedule.saved() ?? Calendar.current.date(byAdding: .day, value: 14, to: Date()) ?? Date()
     @AppStorage("h2_payday_savings_v1") private var savings = 20.0
     @State private var goalID: UUID?
     @State private var addsPay = true

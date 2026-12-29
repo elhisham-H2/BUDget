@@ -25,6 +25,7 @@ struct CardVaultView: View {
     @State private var viewingItem: VaultItem?
     @State private var searchText = ""
     @State private var isUnlocking = false
+    @State private var importingPasses = false
 
     private var filtered: [VaultItem] {
         let query = searchText.trimmingCharacters(in: .whitespaces)
@@ -57,6 +58,10 @@ struct CardVaultView: View {
                 if vault.isUnlocked {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
+                            Button { importingPasses = true } label: {
+                                Label(store.l("Import cards"), systemImage: "square.and.arrow.down")
+                            }
+                            Divider()
                             ForEach(VaultItemKind.allCases) { kind in
                                 Button {
                                     editingItem = VaultItem(kind: kind, title: kind == .membership ? "" : kind.rawValue)
@@ -70,6 +75,7 @@ struct CardVaultView: View {
                     }
                 }
             }
+            .modifier(PassImporter(isPresented: $importingPasses))
             .sheet(item: $editingItem) { item in
                 VaultItemEditor(item: item)
                     .environmentObject(store)
@@ -158,12 +164,16 @@ struct CardVaultView: View {
                 if vault.items.isEmpty {
                     emptyState
                 } else {
-                    let favorites = filtered.filter(\.isFavorite)
+                    let health = filtered.filter { $0.kind == .healthCard }
+                    if !health.isEmpty {
+                        section(title: "FOR EMERGENCIES", items: health)
+                    }
+                    let favorites = filtered.filter { $0.isFavorite && $0.kind != .healthCard }
                     if !favorites.isEmpty {
                         section(title: "FAVOURITES", items: favorites)
                     }
                     ForEach(VaultItemKind.allCases) { kind in
-                        let items = filtered.filter { $0.kind == kind && !$0.isFavorite }
+                        let items = filtered.filter { $0.kind == kind && !$0.isFavorite && kind != .healthCard }
                         if !items.isEmpty {
                             section(title: kind.rawValue.uppercased(), items: items)
                         }
@@ -310,8 +320,12 @@ struct VaultCardFace: View {
                     .font(.system(size: compact ? 18 : 22, weight: .heavy, design: .rounded))
                     .lineLimit(1)
                 HStack {
-                    Text(item.maskedNumber)
-                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    if item.kind.needsPIN {
+                        Label(H2L10n.t("PIN"), systemImage: "lock.fill").font(.system(size: 13, weight: .semibold, design: .rounded))
+                    } else {
+                        Text(item.maskedNumber)
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    }
                     Spacer()
                     if let status = item.expiryStatus {
                         Text(status.text)
@@ -348,17 +362,41 @@ struct VaultItemDetailView: View {
     @State private var copiedField: String?
     @State private var showingDeleteConfirm = false
     @State private var actionError: String?
+    /// The driver's licence & passport ask for the documents PIN every time they're opened.
+    @State private var enteredPIN = false
+    @State private var showingPINSetup = false
     #if canImport(UIKit) && os(iOS)
     @State private var previousBrightness: CGFloat?
     #endif
 
     private var item: VaultItem? { vault.items.first(where: { $0.id == itemId }) }
+    private var isHeldBack: Bool { item?.kind.needsPIN == true && !enteredPIN }
+
+    private var pinGate: some View {
+        VStack(spacing: 20) {
+            Image(systemName: "lock.shield.fill").font(.system(size: 40)).foregroundStyle(store.activeAccent.inkHighlight)
+            if PINLock.documents.isSet {
+                PINUnlockView(lock: .documents, forgotTitle: "Forgot PIN? Use Face ID or Touch ID", onUnlock: { enteredPIN = true }, onForgot: {
+                    Task { if await NotificationAndSecurityService.confirmFace(reason: store.l("Choose a new PIN")) { showingPINSetup = true } }
+                })
+            } else {
+                Text(store.l("Your licence & passport open with their own PIN. Choose one now."))
+                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button(store.l("Choose a PIN")) { showingPINSetup = true }
+                    .buttonStyle(.borderedProminent)
+                    .tint(store.activeAccent.primary)
+            }
+        }
+        .padding()
+    }
 
     var body: some View {
         NavigationStack {
             ZStack {
                 H2Theme.obsidianBackdrop(accent: store.activeAccent)
-                if let item {
+                if item != nil, isHeldBack {
+                    pinGate
+                } else if let item {
                     ScrollView {
                         VStack(spacing: 16) {
                             photoOrFace(item)
@@ -390,9 +428,12 @@ struct VaultItemDetailView: View {
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
-                if let item {
+                if let item, !isHeldBack {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
+                            if item.kind.needsPIN {
+                                Button { showingPINSetup = true } label: { Label(store.l("Change PIN"), systemImage: "lock.rotation") }
+                            }
                             Button { onEdit(item) } label: { Label("Edit", systemImage: "pencil") }
                             Button {
                                 var copy = item
@@ -407,6 +448,10 @@ struct VaultItemDetailView: View {
                         } label: { Image(systemName: "ellipsis.circle") }
                     }
                 }
+            }
+            .sheet(isPresented: $showingPINSetup) {
+                PINSetupSheet(lock: .documents, title: "Licence & passport PIN") { enteredPIN = true }
+                    .environmentObject(store)
             }
             .confirmationDialog("Delete this card?", isPresented: $showingDeleteConfirm, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
@@ -1005,12 +1050,13 @@ struct CreditHealthPanel: View {
                 .buttonStyle(.bordered)
                 .disabled(Int(newScore).map { !(300...900).contains($0) } ?? true)
             }
-            if let latest = scores.first {
-                let previous = scores.dropFirst().first(where: { $0.bureau == latest.bureau })
+            // The latest score from each bureau, newest first.
+            ForEach(scores.filter { entry in scores.first { $0.bureau == entry.bureau }?.id == entry.id }) { latest in
+                let previous = scores.drop { $0.id != latest.id }.dropFirst().first { $0.bureau == latest.bureau }
                 HStack {
                     Text("\(latest.score)")
                         .font(.system(.title2, design: .rounded, weight: .heavy))
-                        .foregroundStyle(latest.score >= 725 ? .green : (latest.score >= 650 ? .orange : .red))
+                        .foregroundStyle(latest.score >= 725 ? .green : (latest.score >= 650 ? .orange : H2Theme.overBudget))
                     Text("\(latest.bureau) • \(latest.date.formatted(date: .abbreviated, time: .omitted))")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()

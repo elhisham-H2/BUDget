@@ -1058,6 +1058,7 @@ final class AppDataStore: ObservableObject {
             var copy = card
             copy.creditLimit = oldCurrency.convert(copy.creditLimit, to: newCurrency)
             copy.currentBalance = oldCurrency.convert(copy.currentBalance, to: newCurrency)
+            copy.overdraftLimit = copy.overdraftLimit.map { oldCurrency.convert($0, to: newCurrency) }
             return copy
         }
 
@@ -1650,9 +1651,11 @@ final class AppDataStore: ObservableObject {
         debts.reduce(0) { $0 + $1.totalBalance }
     }
 
+    /// Every category budget that isn't already counted as a bill or a debt payment.
     var planMiscBudget: Double {
-        categories.filter {
-            $0.name.localizedCaseInsensitiveContains("Food") || $0.name.localizedCaseInsensitiveContains("Random")
+        let counted = ["Shelter", "Housing", "Utilit", "Phone", "Internet", "Subscription", "Debt", "Fees"]
+        return categories.filter { category in
+            !counted.contains { category.name.localizedCaseInsensitiveContains($0) }
         }.reduce(0) { $0 + $1.budgetLimit }
     }
 
@@ -1674,16 +1677,22 @@ final class AppDataStore: ObservableObject {
 
     // MARK: - Live Aggregations, Net Worth & Forecasting
 
-    var totalIncome: Double {
-        transactions.filter { $0.type == .income }.reduce(0) { $0 + $1.amount }
+    /// Budgets are monthly, so money in and out count this calendar month only.
+    var totalIncome: Double { thisMonthIncome }
+
+    var totalExpense: Double { thisMonthExpense }
+
+    /// This month's money in minus money out.
+    var netBalance: Double { totalIncome - totalExpense }
+
+    /// What would remain after paying off every card, overdraft and debt. Below zero means it's owed.
+    var moneyAfterDebt: Double {
+        cards.reduce(0) { $0 + ($1.isCredit ? -$1.currentBalance : $1.currentBalance) } - totalDebtBalance
     }
 
-    var totalExpense: Double {
-        transactions.filter { $0.type == .expense }.reduce(0) { $0 + $1.amount }
-    }
-
-    var netBalance: Double {
-        totalIncome - totalExpense
+    /// Everything that can be spent now, across every card. Without cards it's this month's net.
+    var moneyLeft: Double {
+        cards.isEmpty ? netBalance : cards.reduce(0) { $0 + $1.available }
     }
 
     var totalBudgetLimit: Double {
@@ -1717,7 +1726,8 @@ final class AppDataStore: ObservableObject {
     }
 
     var estimatedCashbackEarnedThisMonth: Double {
-        let expenses = transactions.filter { $0.type == .expense }
+        let cal = Calendar.current
+        let expenses = transactions.filter { $0.type == .expense && cal.isDate($0.date, equalTo: Date(), toGranularity: .month) }
         return expenses.reduce(0) { partial, tx in
             let rate = cards.first(where: { $0.id == tx.cardId })?.cashbackPercent
                 ?? (tx.paymentMethod == .applePay ? 2.0 : 0.0)
@@ -1853,8 +1863,20 @@ final class AppDataStore: ObservableObject {
             .map { $0 }
     }
 
+    /// Spent in this category this calendar month.
     func spentForCategory(id: UUID) -> Double {
-        transactions.filter { $0.categoryId == id && $0.type == .expense }.reduce(0) { $0 + $1.amount }
+        let cal = Calendar.current
+        return transactions
+            .filter { $0.categoryId == id && $0.type == .expense && cal.isDate($0.date, equalTo: Date(), toGranularity: .month) }
+            .reduce(0) { $0 + $1.amount }
+    }
+
+    /// Money that came in under this category this calendar month.
+    func receivedForCategory(id: UUID) -> Double {
+        let cal = Calendar.current
+        return transactions
+            .filter { $0.categoryId == id && $0.type == .income && cal.isDate($0.date, equalTo: Date(), toGranularity: .month) }
+            .reduce(0) { $0 + $1.amount }
     }
 
     func remainingForCategory(id: UUID) -> Double {
@@ -1890,7 +1912,7 @@ final class AppDataStore: ObservableObject {
         if lower.contains("visa") || lower.contains("loan") || lower.contains("debt") || lower.contains("credit") {
             return categories.first { $0.name.localizedCaseInsensitiveContains("Debt") } ?? categories.first
         }
-        return categories.first { $0.name.localizedCaseInsensitiveContains("Random") || $0.name.localizedCaseInsensitiveContains("Lifestyle") } ?? categories.first
+        return categories.first { $0.name.localizedCaseInsensitiveContains("Random") || $0.name.localizedCaseInsensitiveContains("Miscellaneous Exp") || $0.name.localizedCaseInsensitiveContains("Lifestyle") } ?? categories.first
     }
 
     // MARK: - Simulators (Affordability & Debt Payoff)
@@ -2073,6 +2095,12 @@ final class AppDataStore: ObservableObject {
                 return true
             }
             let sameAmount = abs(existing.amount - item.amount) < 0.0005
+            // An Apple Pay tap is already in the ledger when the bank statement lists the same purchase.
+            if sameAmount, existing.paymentMethod == .applePay, (existing.bankReferenceId ?? "").isEmpty, existing.type == item.type,
+               abs(existing.date.timeIntervalSince(item.date)) < 3 * 86_400 {
+                let a = MerchantNormalizer.merchantKey(existing.title), b = MerchantNormalizer.merchantKey(item.title)
+                if !a.isEmpty, !b.isEmpty, a.contains(b) || b.contains(a) { return true }
+            }
             let closeDate = abs(existing.date.timeIntervalSince(item.date)) < 90
             let sameTitle = existing.title.caseInsensitiveCompare(item.title) == .orderedSame
                 || (existing.statementDescriptor ?? "").caseInsensitiveCompare(item.statementDescriptor ?? item.title) == .orderedSame
@@ -2233,15 +2261,15 @@ final class AppDataStore: ObservableObject {
             addBankConnection(preview.connection)
         }
         let chosen = preview.rows.filter(\.isSelected).map(\.transaction)
-        var added = 0
+        // Added in one go, so the ledger is saved once and not after every row.
+        var updated = transactions
         for tx in chosen {
             var enriched = tx
             enriched.bankConnectionId = preview.connection.id
             if !categories.contains(where: { $0.id == enriched.categoryId }) {
                 enriched.categoryId = (suggestedCategory(forTitle: enriched.title) ?? categories.first)?.id ?? UUID()
             }
-            transactions.insert(enriched, at: 0)
-            added += 1
+            updated.append(enriched)
         }
         if let idx = bankConnections.firstIndex(where: { $0.id == preview.connection.id }) {
             bankConnections[idx].lastSyncedAt = Date()
@@ -2254,8 +2282,8 @@ final class AppDataStore: ObservableObject {
                 }
             }
         }
-        transactions.sort { $0.date > $1.date }
-        return added
+        transactions = updated.sorted { $0.date > $1.date }
+        return chosen.count
     }
 
     func importBankStatement(url: URL, connectionId: UUID? = nil) -> (added: Int, message: String) {
@@ -3093,6 +3121,8 @@ final class AppDataStore: ObservableObject {
            }) {
             return match
         }
+        // An unknown card stays blank. Only a purchase with no card at all uses the Apple Pay default.
+        guard (hint ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return cards.first(where: { $0.isApplePayLinked })
     }
 
@@ -3240,7 +3270,7 @@ final class AppDataStore: ObservableObject {
         }
 
         return WidgetBudgetSnapshot(
-            netBalance: netBalance,
+            netBalance: isBusinessWorkspace ? netBalance : moneyLeft,
             totalIncome: totalIncome,
             totalExpense: totalExpense,
             totalBudgetLimit: totalBudgetLimit,
@@ -3379,7 +3409,7 @@ final class AppDataStore: ObservableObject {
             todaySpend: todaySpend,
             totalSpent: totalExpense,
             totalBudgetLimit: totalBudgetLimit,
-            netBalance: netBalance,
+            netBalance: isBusinessWorkspace ? netBalance : moneyLeft,
             nextBillName: nextBill?.name,
             nextBillDays: nextBill?.daysUntilDue(),
             updatedAt: Date(),
@@ -3607,7 +3637,37 @@ extension AppDataStore {
 
 extension AppDataStore {
     var detectedSubscriptions: [DetectedSubscription] {
-        SubscriptionRadarService.detect(transactions: transactions, bills: monthlyBills)
+        let hidden = Set(hiddenSubscriptions)
+        return allDetectedSubscriptions.filter { !hidden.contains($0.merchantKey) }
+    }
+
+    /// What was removed from the list and still shows up in the ledger, so it can be put back.
+    var removedSubscriptions: [DetectedSubscription] {
+        let hidden = Set(hiddenSubscriptions)
+        return allDetectedSubscriptions.filter { hidden.contains($0.merchantKey) }
+    }
+
+    private var allDetectedSubscriptions: [DetectedSubscription] {
+        let everyday = categories.filter { category in
+            SubscriptionRadarService.everydayCategoryWords.contains { category.name.localizedCaseInsensitiveContains($0) }
+        }
+        return SubscriptionRadarService.detect(transactions: transactions, bills: monthlyBills, everyday: Set(everyday.map(\.id)))
+    }
+
+    private var hiddenSubscriptionsKey: String { "h2_hidden_subscriptions_v1_\(activeProfileId?.uuidString ?? "none")" }
+    private var hiddenSubscriptions: [String] { defaults.stringArray(forKey: hiddenSubscriptionsKey) ?? [] }
+
+    /// Takes a subscription off the list, and deletes its bill when asked. Past purchases stay as they are.
+    func removeSubscription(_ subscription: DetectedSubscription, deletingBill: Bool) {
+        objectWillChange.send()
+        defaults.set(hiddenSubscriptions.filter { $0 != subscription.merchantKey } + [subscription.merchantKey], forKey: hiddenSubscriptionsKey)
+        guard deletingBill else { return }
+        for bill in SubscriptionRadarService.bills(for: subscription, in: monthlyBills) { deleteBill(id: bill.id) }
+    }
+
+    func restoreSubscription(_ subscription: DetectedSubscription) {
+        objectWillChange.send()
+        defaults.set(hiddenSubscriptions.filter { $0 != subscription.merchantKey }, forKey: hiddenSubscriptionsKey)
     }
 
     /// Converts a detected subscription into a tracked monthly bill (no-op if it's already tracked).

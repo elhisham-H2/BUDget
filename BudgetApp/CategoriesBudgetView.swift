@@ -110,7 +110,7 @@ struct CategoriesBudgetView: View {
                                 .foregroundStyle(.secondary)
                             Text(store.totalExpense.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                                 .font(.system(size: 18, weight: .bold, design: .rounded))
-                                .foregroundStyle(store.overallBudgetProgress >= 1.0 ? Color.red : H2Theme.primaryText)
+                                .foregroundStyle(store.overallBudgetProgress >= 1.0 ? H2Theme.overBudget : H2Theme.primaryText)
                         }
                     }
 
@@ -124,7 +124,7 @@ struct CategoriesBudgetView: View {
                                 .fill(
                                     LinearGradient(
                                         colors: store.overallBudgetProgress >= 1.0
-                                            ? [.orange, .red]
+                                            ? [.orange, H2Theme.overBudget]
                                             : [store.activeAccent.inkHighlight, store.activeAccent.primary],
                                         startPoint: .leading,
                                         endPoint: .trailing
@@ -139,11 +139,11 @@ struct CategoriesBudgetView: View {
                         let remaining = max(0, store.totalBudgetLimit - store.totalExpense)
                         Text(store.totalExpense > store.totalBudgetLimit ? "Exceeded overall monthly budget" : "\(remaining.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) remaining across categories")
                             .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(store.totalExpense > store.totalBudgetLimit ? Color.red : Color.secondary)
+                            .foregroundStyle(store.totalExpense > store.totalBudgetLimit ? H2Theme.overBudget : Color.secondary)
                         Spacer()
                         Text(String(format: "%.0f%%", store.overallBudgetProgress * 100))
                             .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundStyle(store.overallBudgetProgress >= 1.0 ? Color.red : store.activeAccent.inkHighlight)
+                            .foregroundStyle(store.overallBudgetProgress >= 1.0 ? H2Theme.overBudget : store.activeAccent.inkHighlight)
                     }
 
                     let essentialLimit = store.categories.filter { $0.isEssential }.reduce(0) { $0 + $1.budgetLimit }
@@ -228,6 +228,11 @@ struct CategoryBudgetCard: View {
         store.spentForCategory(id: category.id)
     }
 
+    /// A category that only collects income has no budget, so it shows what came in.
+    var received: Double {
+        category.budgetLimit == 0 && spent == 0 ? store.receivedForCategory(id: category.id) : 0
+    }
+
     var progress: Double {
         guard category.budgetLimit > 0 else { return 0 }
         return min(spent / category.budgetLimit, 1.0)
@@ -239,7 +244,7 @@ struct CategoryBudgetCard: View {
 
     var statusColor: Color {
         let ratio = category.budgetLimit > 0 ? (spent / category.budgetLimit) : 0
-        if ratio >= 1.0 { return .red }
+        if ratio >= 1.0 { return H2Theme.overBudget }
         if ratio >= 0.8 { return .orange }
         return category.color
     }
@@ -281,13 +286,19 @@ struct CategoryBudgetCard: View {
                 Spacer()
 
                 VStack(alignment: .trailing, spacing: 3) {
+                    if received > 0 {
+                        Text("+" + received.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
+                            .font(.system(.callout, design: .rounded, weight: .bold))
+                            .foregroundStyle(.green)
+                    } else {
                     Text(spent.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                         .font(.system(.callout, design: .rounded, weight: .bold))
-                        .foregroundStyle(isOverBudget ? Color.red : H2Theme.primaryText)
+                        .foregroundStyle(isOverBudget ? H2Theme.overBudget : H2Theme.primaryText)
 
                     Text(String(format: "%.0f%%", category.budgetLimit > 0 ? (spent / category.budgetLimit) * 100 : 0))
                         .font(.system(size: 11, weight: .bold, design: .rounded))
                         .foregroundStyle(statusColor)
+                    }
                 }
             }
 
@@ -312,7 +323,7 @@ struct CategoryBudgetCard: View {
                         Text("Over budget by \((spent - category.budgetLimit).formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
                             .font(.system(size: 11, weight: .bold, design: .rounded))
                     }
-                    .foregroundStyle(.red)
+                    .foregroundStyle(H2Theme.overBudget)
                 } else {
                     let remaining = category.budgetLimit - spent
                     Text("\(remaining.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) remaining")

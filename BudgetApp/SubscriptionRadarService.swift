@@ -92,11 +92,19 @@ enum SubscriptionRadarService {
         }
     }
 
-    /// Finds recurring charges: a known service seen at least once, or any merchant charged 2+ times at a
-    /// regular (weekly / monthly / yearly) interval with a similar amount.
+    /// Words in a category's name that mean everyday spending. People go back to the same café, gas station or
+    /// store all the time, and that isn't a subscription.
+    static let everydayCategoryWords = [
+        "Food", "Grocer", "Eating", "Dining", "Restaurant", "Gas", "Fuel", "Transit", "Transport", "Rides",
+        "Shopping", "Charity", "Zakat", "Money Sent", "Debt", "Fines"
+    ]
+
+    /// Finds recurring charges: a known service seen at least once, or any other merchant that charges a steady
+    /// amount at a regular (weekly / monthly / yearly) interval. `everyday` holds the categories to leave out.
     static func detect(
         transactions: [AppTransaction],
         bills: [MonthlyBill],
+        everyday: Set<UUID> = [],
         now: Date = Date()
     ) -> [DetectedSubscription] {
         let calendar = Calendar.current
@@ -129,9 +137,19 @@ enum SubscriptionRadarService {
                 }
             }()
 
-            // Amounts should be in the same ballpark for a subscription (within 35% of the latest).
-            let similarAmounts = sorted.filter { abs($0.amount - latest.amount) <= max(latest.amount * 0.35, 1) }
-            let isRegularRepeat = similarAmounts.count >= 2 && cadence != .unknown
+            // A subscription charges about the same amount each time, and most of its charges are evenly spaced.
+            let steady = sorted.filter { abs($0.amount - latest.amount) <= max(latest.amount * 0.05, 0.5) }
+            let spacing: ClosedRange<Double> = switch cadence {
+            case .weekly: 5...9
+            case .yearly: 350...380
+            default: 25...35
+            }
+            let onTime = intervals.filter { spacing.contains($0) }
+            let isRegularRepeat = cadence != .unknown && steady.count >= 2
+                && Double(steady.count) >= Double(sorted.count) * 0.6
+                && Double(onTime.count) >= Double(intervals.count) * 0.6
+                && !everyday.contains(latest.categoryId)
+                && !normalized.contains("overlimit")
             guard known != nil || isRegularRepeat else { continue }
 
             let previous = sorted.dropLast().last(where: { !(calendar.isDate($0.date, inSameDayAs: latest.date)) })
@@ -177,6 +195,14 @@ enum SubscriptionRadarService {
     static func overlappingFamilies(in subscriptions: [DetectedSubscription]) -> [String: [DetectedSubscription]] {
         let byFamily = Dictionary(grouping: subscriptions.filter { $0.serviceFamily != nil }) { $0.serviceFamily ?? "" }
         return byFamily.filter { $0.value.count > 1 && $0.key != "Telecom" }
+    }
+
+    /// The tracked bills that belong to a subscription.
+    static func bills(for subscription: DetectedSubscription, in bills: [MonthlyBill]) -> [MonthlyBill] {
+        bills.filter { bill in
+            MerchantNormalizer.merchantKey(bill.name) == subscription.merchantKey
+                || bill.name.caseInsensitiveCompare(subscription.displayName) == .orderedSame
+        }
     }
 
     static func makeBill(from subscription: DetectedSubscription) -> MonthlyBill {

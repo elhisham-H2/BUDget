@@ -8,6 +8,9 @@ struct BudgetWidgetsBundle: WidgetBundle {
         CategoryBudgetWidget()
         UpcomingBillsWidget()
         SavingsGoalsWidget()
+        PrayerTimesWidget()
+        ShabbatWidget()
+        FaithHolidaysWidget()
         #if os(iOS)
         BudgetCycleLiveActivity()
         #endif

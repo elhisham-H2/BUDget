@@ -2,6 +2,9 @@ import Combine
 import CoreLocation
 import SwiftUI
 import UserNotifications
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 
 enum Prayer: String, CaseIterable, Identifiable, Sendable {
     case fajr, dhuhr, asr, maghrib, isha
@@ -139,7 +142,46 @@ enum PrayerReminders {
         .filter { $0.date > now }
     }
 
+    /// Saves the times for the faith widgets, which can't work them out themselves. Clears whatever belongs to a section that's off.
+    static func shareWithWidget(now: Date = Date()) {
+        guard let shared = UserDefaults(suiteName: BudgetSharedConstants.appGroupID) else { return }
+        var saved: [[String: Any]] = []
+        if Faith.islamic.isOn, let place {
+            let hanafi = UserDefaults.standard.bool(forKey: hanafiKey)
+            for offset in 0..<30 {
+                guard let day = Calendar.current.date(byAdding: .day, value: offset, to: now),
+                      let times = PrayerMath.times(on: day, latitude: place.latitude, longitude: place.longitude, method: method, hanafiAsr: hanafi) else { continue }
+                saved += Prayer.allCases.compactMap { prayer in times[prayer].map { ["name": prayer.title, "time": $0.timeIntervalSince1970] } }
+            }
+        }
+        let isOrthodox = UserDefaults.standard.bool(forKey: "h2_orthodox_v1")
+        let holidays: [[String: Any]] = Faith.allCases.filter(\.isOn).flatMap { faith in
+            FaithDates.holidays(for: faith, after: now, isOrthodox: isOrthodox).map { ["name": $0.name, "time": $0.date.timeIntervalSince1970, "faith": faith.rawValue] }
+        }
+        var shabbats: [[String: Any]] = []
+        if Faith.jewish.isOn, let place {
+            var from = now
+            for _ in 0..<6 {
+                guard let shabbat = FaithDates.shabbat(after: from, latitude: place.latitude, longitude: place.longitude) else { break }
+                shabbats.append(["start": shabbat.start.timeIntervalSince1970, "end": shabbat.end.timeIntervalSince1970])
+                from = shabbat.end.addingTimeInterval(3_600)
+            }
+        }
+        func share(_ list: [[String: Any]], _ key: String, _ kind: String) {
+            let old = shared.array(forKey: key) ?? []
+            guard !(old as NSArray).isEqual(list as NSArray) else { return }
+            shared.set(list, forKey: key)
+            #if canImport(WidgetKit) && !os(tvOS)
+            WidgetCenter.shared.reloadTimelines(ofKind: kind)
+            #endif
+        }
+        share(saved, BudgetSharedConstants.prayerTimesKey, "PrayerTimesWidget")
+        share(holidays, BudgetSharedConstants.holidaysKey, "FaithHolidaysWidget")
+        share(shabbats, BudgetSharedConstants.shabbatKey, "ShabbatWidget")
+    }
+
     static func refresh(language: AppLanguage, now: Date = Date()) async {
+        shareWithWidget(now: now)
         let center = UNUserNotificationCenter.current()
         let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
         center.removePendingNotificationRequests(withIdentifiers: old)

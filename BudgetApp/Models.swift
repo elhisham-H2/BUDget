@@ -497,6 +497,7 @@ enum AccountRole: String, CaseIterable, Identifiable, Codable, Sendable {
     case personal = "Personal"
     case spouse = "Spouse / Partner"
     case kid = "Kid / Teen"
+    case parent = "Parent"
     case roommate = "Roommate"
     case boss = "Boss / Executive"
     case manager = "Finance Manager"
@@ -523,7 +524,7 @@ enum AccountRole: String, CaseIterable, Identifiable, Codable, Sendable {
     var defaultWorkspaceMode: WorkspaceMode {
         switch self {
         case .boss, .manager, .employee: return .business
-        case .spouse, .kid, .roommate: return .family
+        case .spouse, .kid, .parent, .roommate: return .family
         case .owner, .personal: return .personal
         }
     }
@@ -534,6 +535,7 @@ enum AccountRole: String, CaseIterable, Identifiable, Codable, Sendable {
         case .personal: return "person.crop.circle.fill"
         case .spouse: return "heart.circle.fill"
         case .kid: return "figure.and.child.holdinghands"
+        case .parent: return "figure.2.and.child.holdinghands"
         case .roommate: return "person.2.fill"
         case .boss: return "briefcase.fill"
         case .manager: return "person.badge.shield.checkmark.fill"
@@ -547,6 +549,7 @@ enum AccountRole: String, CaseIterable, Identifiable, Codable, Sendable {
         case .personal: return "9333EA"
         case .spouse: return "EC4899"
         case .kid: return "10B981"
+        case .parent: return "F472B6"
         case .roommate: return "3B82F6"
         case .boss: return "0EA5E9"
         case .manager: return "F59E0B"
@@ -1122,6 +1125,8 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
     var colorStartHex: String
     var colorEndHex: String
     var dueDayOfMonth: Int
+    /// How far below zero the bank lets a debit account go.
+    var overdraftLimit: Double?
 
     init(
         id: UUID = UUID(),
@@ -1153,6 +1158,11 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
         self.colorStartHex = colorStartHex
         self.colorEndHex = colorEndHex
         self.dueDayOfMonth = dueDayOfMonth
+    }
+
+    /// What can still be spent: cash plus any overdraft, or the credit that's left.
+    var available: Double {
+        isCredit ? max(0, creditLimit - currentBalance) : currentBalance + (overdraftLimit ?? 0)
     }
 
     var utilization: Double {

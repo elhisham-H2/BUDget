@@ -359,6 +359,7 @@ struct AddEditFamilyMemberSheet: View {
                     Picker("Role", selection: $role) {
                         Text("Spouse / Partner").tag(AccountRole.spouse)
                         Text("Kid / Teen").tag(AccountRole.kid)
+                        Text(store.l("Parent")).tag(AccountRole.parent)
                         Text("Roommate").tag(AccountRole.roommate)
                     }
                     ScrollView(.horizontal, showsIndicators: false) {

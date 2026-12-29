@@ -124,7 +124,7 @@ struct WalletCardsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("CARD DEBT")
                     .font(.system(size: 10, weight: .black, design: .rounded))
-                    .foregroundStyle(.pink)
+                    .foregroundStyle(H2Theme.overBudget)
                 Text(store.totalCardCreditDebt.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                     .font(.system(size: 20, weight: .heavy, design: .rounded))
                     .foregroundStyle(H2Theme.primaryText)
@@ -247,13 +247,13 @@ struct WalletCardsView: View {
                     .foregroundStyle(.white.opacity(0.72))
                     .kerning(1.2)
 
-                Text(card.currentBalance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
+                Text((card.isCredit ? card.currentBalance : card.available).formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                     .font(.system(size: 26, weight: .heavy, design: .rounded))
                     .foregroundStyle(.white)
 
                 if card.isCredit && card.creditLimit > 0 {
                     ProgressView(value: card.utilization)
-                        .tint(card.utilization > 0.75 ? .red : .white)
+                        .tint(card.utilization > 0.75 ? H2Theme.overBudget : .white)
                     HStack {
                         Text("Limit: \(card.creditLimit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
                         Spacer()
@@ -456,7 +456,7 @@ struct WalletCardsView: View {
                                 VStack(alignment: .trailing, spacing: 2) {
                                     Text(bank.currentBalance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: SupportedCurrency(rawValue: bank.currencyCode).localeIdentifier))
                                         .font(.system(.subheadline, design: .rounded, weight: .heavy))
-                                        .foregroundStyle(bank.accountType.isCreditLiability ? .pink : .green)
+                                        .foregroundStyle(bank.accountType.isCreditLiability || bank.currentBalance < 0 ? H2Theme.overBudget : .green)
                                     if let syncedAt = bank.lastSyncedAt {
                                         Text("Synced \(syncedAt.formatted(.relative(presentation: .named)))")
                                             .font(.system(size: 9))
@@ -658,6 +658,7 @@ struct AddEditWalletCardSheet: View {
     @State private var isCredit = true
     @State private var creditLimit = "3000"
     @State private var currentBalance = "0"
+    @State private var overdraft = "0"
     @State private var apr = "20.99"
     @State private var cashback = "2.0"
     @State private var isApplePayLinked = true
@@ -688,6 +689,8 @@ struct AddEditWalletCardSheet: View {
                         AmountRow("Credit limit", text: $creditLimit)
                         AmountRow("Interest rate (APR %)", text: $apr)
                         Stepper(value: $dueDay, in: 1...31) { Pair("Payment due day", "\(dueDay)") }
+                    } else {
+                        AmountRow("Overdraft limit", text: $overdraft)
                     }
                     AmountRow("Cashback (%)", text: $cashback)
                 }
@@ -716,6 +719,7 @@ struct AddEditWalletCardSheet: View {
                     isCredit = card.isCredit
                     creditLimit = String(format: "%.2f", card.creditLimit)
                     currentBalance = String(format: "%.2f", card.currentBalance)
+                    overdraft = String(format: "%.2f", card.overdraftLimit ?? 0)
                     apr = String(format: "%.2f", card.apr)
                     cashback = String(format: "%.1f", card.cashbackPercent)
                     isApplePayLinked = card.isApplePayLinked
@@ -729,7 +733,10 @@ struct AddEditWalletCardSheet: View {
     }
 
     private func save() {
-        let updated = WalletCard(
+        // An overdrawn account keeps its minus sign.
+        let sign: Double = currentBalance.trimmingCharacters(in: .whitespaces).hasPrefix("-") ? -1 : 1
+        let balance = HalalMath.amount(currentBalance.replacingOccurrences(of: "-", with: "")) ?? 0
+        var updated = WalletCard(
             id: cardToEdit?.id ?? UUID(),
             nickname: nickname.trimmingCharacters(in: .whitespaces),
             issuer: issuer.isEmpty ? network.rawValue : issuer,
@@ -737,7 +744,7 @@ struct AddEditWalletCardSheet: View {
             last4: String(last4.filter(\.isNumber).suffix(4)).isEmpty ? "0000" : String(last4.filter(\.isNumber).suffix(4)),
             isCredit: isCredit,
             creditLimit: HalalMath.amount(creditLimit) ?? 0,
-            currentBalance: HalalMath.amount(currentBalance) ?? 0,
+            currentBalance: balance * sign,
             apr: HalalMath.amount(apr) ?? 0,
             cashbackPercent: HalalMath.amount(cashback) ?? 0,
             isApplePayLinked: isApplePayLinked,
@@ -745,6 +752,7 @@ struct AddEditWalletCardSheet: View {
             colorEndHex: cardToEdit?.colorEndHex ?? "140726",
             dueDayOfMonth: dueDay
         )
+        updated.overdraftLimit = isCredit ? nil : HalalMath.amount(overdraft)
         if cardToEdit != nil {
             store.updateCard(updated)
         } else {

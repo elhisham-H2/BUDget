@@ -10,6 +10,7 @@ struct BudgetPlanView: View {
     @State private var topHubMode = 0 // 0 = Monthly Blueprint, 1 = Family & Bill Splits, 2 = Business Ops
     @State private var selectedSegment = 0
     @State private var showingApplePayGuide = false
+    @State private var showingPlanImport = false
 
     @State private var showingAddBillSheet = false
     @State private var billToEdit: MonthlyBill? = nil
@@ -101,6 +102,12 @@ struct BudgetPlanView: View {
                             }
                         }
 
+                        Button {
+                            showingPlanImport = true
+                        } label: {
+                            Label(store.l("Import Plan"), systemImage: "square.and.arrow.down")
+                        }
+
                         Divider()
 
                         Button {
@@ -127,6 +134,7 @@ struct BudgetPlanView: View {
                     }
                 }
             }
+            .modifier(PlanImporter(isPresented: $showingPlanImport))
             .sheet(isPresented: $showingApplePayGuide) {
                 ApplePayShortcutsGuideView()
                     .preferredColorScheme(store.preferredColorScheme)
@@ -203,10 +211,10 @@ struct BudgetPlanView: View {
 
                         Text(store.planProjectedSavings.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                             .font(.system(size: 24, weight: .heavy, design: .rounded))
-                            .foregroundStyle(store.planProjectedSavings < 0 ? .red : .green)
+                            .foregroundStyle(store.planProjectedSavings < 0 ? H2Theme.overBudget : .green)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 6)
-                            .background((store.planProjectedSavings < 0 ? Color.red : .green).opacity(0.2))
+                            .background((store.planProjectedSavings < 0 ? H2Theme.overBudget : .green).opacity(0.2))
                             .clipShape(Capsule())
                     }
 
@@ -638,8 +646,8 @@ struct DebtRow: View {
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background((debt.isPaidThisMonth ? Color.green : Color.red).opacity(0.16))
-                        .foregroundStyle(debt.isPaidThisMonth ? .green : .red)
+                        .background((debt.isPaidThisMonth ? Color.green : H2Theme.overBudget).opacity(0.16))
+                        .foregroundStyle(debt.isPaidThisMonth ? .green : H2Theme.overBudget)
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -685,6 +693,17 @@ struct AddEditBillSheet: View {
                         }
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
+
+                    if let billToEdit {
+                        Section {
+                            Button(store.l("Delete Bill"), role: .destructive) {
+                                store.deleteBill(id: billToEdit.id)
+                                dismiss()
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        .listRowBackground(H2Theme.obsidianSurface)
+                    }
                 }
                 .h2HideScrollBackground()
             }

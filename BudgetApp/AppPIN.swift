@@ -3,29 +3,23 @@ import SwiftUI
 /// A 6-digit PIN that opens BUDget, for people who'd rather not use Face ID or Touch ID.
 /// Only a salted, one-way hash is stored, in this device's Keychain.
 @MainActor
-enum AppPIN {
-    static let length = 6
-    private static let account = "app-pin"
+struct PINLock {
+    private let account: String
     /// Wrong PINs use the same escalating lockout as wrong passwords.
-    private static let throttleID = UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!
+    private let throttleID: UUID
+
+    /// Opens BUDget.
+    static let app = PINLock(account: "app-pin", throttleID: UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!)
+    /// Opens the driver's licence & passport, after the vault itself is open.
+    static let documents = PINLock(account: "documents-pin", throttleID: UUID(uuidString: "00000000-0000-0000-0000-0000000000A2")!)
 
     private struct Stored: Codable { var salt: String; var hash: String }
 
-    enum Outcome: Equatable { case success, wrong(remaining: Int), lockedOut(until: Date) }
-
-    static var isSet: Bool { PrivateKeychain.read(account) != nil }
-
-    /// 000000, 123456, 654321 & the like are the first ones anyone tries.
-    static func isTooSimple(_ pin: String) -> Bool {
-        let digits = pin.compactMap(\.wholeNumberValue)
-        guard digits.count == length else { return true }
-        let steps = Set(zip(digits.dropFirst(), digits).map { $0 - $1 })
-        return steps == [0] || steps == [1] || steps == [-1]
-    }
+    var isSet: Bool { PrivateKeychain.read(account) != nil }
 
     @discardableResult
-    static func set(_ pin: String, defaults: UserDefaults = .standard) -> Bool {
-        guard !isTooSimple(pin) else { return false }
+    func set(_ pin: String, defaults: UserDefaults = .standard) -> Bool {
+        guard !AppPIN.isTooSimple(pin) else { return false }
         let salt = UUID().uuidString
         guard let data = try? JSONEncoder().encode(Stored(salt: salt, hash: PasswordHasher.hash(pin, salt: salt))),
               PrivateKeychain.write(data, account) else { return false }
@@ -33,12 +27,12 @@ enum AppPIN {
         return true
     }
 
-    static func remove(defaults: UserDefaults = .standard) {
+    func remove(defaults: UserDefaults = .standard) {
         PrivateKeychain.delete(account)
         SignInThrottle().save(for: throttleID, defaults: defaults)
     }
 
-    static func check(_ pin: String, now: Date = Date(), defaults: UserDefaults = .standard) -> Outcome {
+    func check(_ pin: String, now: Date = Date(), defaults: UserDefaults = .standard) -> AppPIN.Outcome {
         var throttle = SignInThrottle.load(for: throttleID, defaults: defaults)
         if throttle.isLocked(now: now), let until = throttle.lockedUntil { return .lockedOut(until: until) }
         guard let data = PrivateKeychain.read(account), let stored = try? JSONDecoder().decode(Stored.self, from: data),
@@ -50,6 +44,25 @@ enum AppPIN {
         }
         SignInThrottle().save(for: throttleID, defaults: defaults)
         return .success
+    }
+}
+
+/// The PIN that opens the app.
+@MainActor
+enum AppPIN {
+    static let length = 6
+
+    enum Outcome: Equatable { case success, wrong(remaining: Int), lockedOut(until: Date) }
+
+    static var isSet: Bool { PINLock.app.isSet }
+    static func remove() { PINLock.app.remove() }
+
+    /// 000000, 123456, 654321 & the like are the first ones anyone tries.
+    static func isTooSimple(_ pin: String) -> Bool {
+        let digits = pin.compactMap(\.wholeNumberValue)
+        guard digits.count == length else { return true }
+        let steps = Set(zip(digits.dropFirst(), digits).map { $0 - $1 })
+        return steps == [0] || steps == [1] || steps == [-1]
     }
 }
 
@@ -109,6 +122,8 @@ struct PINPad: View {
 
 struct PINUnlockView: View {
     @EnvironmentObject var store: AppDataStore
+    var lock = PINLock.app
+    var forgotTitle = "Forgot PIN? Use the device passcode"
     var onUnlock: () -> Void
     var onForgot: () -> Void
 
@@ -125,7 +140,7 @@ struct PINUnlockView: View {
                 Text(message).font(.caption.weight(.medium)).foregroundStyle(.red).multilineTextAlignment(.center)
             }
             if NotificationAndSecurityService.hasDevicePasscode {
-                Button(store.l("Forgot PIN? Use the device passcode"), action: onForgot)
+                Button(store.l(forgotTitle), action: onForgot)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -133,7 +148,7 @@ struct PINUnlockView: View {
     }
 
     private func check(_ entered: String) {
-        switch AppPIN.check(entered) {
+        switch lock.check(entered) {
         case .success:
             message = nil
             onUnlock()
@@ -149,6 +164,8 @@ struct PINUnlockView: View {
 struct PINSetupSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var store: AppDataStore
+    var lock = PINLock.app
+    var title = "BUDget PIN"
     var onSaved: () -> Void
 
     @State private var pin = ""
@@ -168,7 +185,7 @@ struct PINSetupSheet: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
-            .navigationTitle(store.l("BUDget PIN"))
+            .navigationTitle(store.l(title))
             .h2InlineNavigationTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(store.l("Cancel")) { dismiss() } } }
         }
@@ -191,7 +208,7 @@ struct PINSetupSheet: View {
             message = store.l("The PINs didn't match. Try again.")
             return
         }
-        if AppPIN.set(entered) {
+        if lock.set(entered) {
             onSaved()
             dismiss()
         } else {

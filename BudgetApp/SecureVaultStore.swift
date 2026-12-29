@@ -69,6 +69,9 @@ enum VaultItemKind: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
+    /// Needs the documents PIN on top of the vault's own lock. The health card doesn't, so it's quick to reach.
+    var needsPIN: Bool { self == .driversLicense || self == .passport }
+
     var isPaymentCard: Bool { self == .creditCard || self == .debitCard }
 
     var numberLabel: String {
@@ -289,6 +292,7 @@ final class SecureVaultStore: ObservableObject {
     /// Deletes the encrypted file, then its key, so nothing can be recovered. The next item gets a new key.
     func eraseAll() throws {
         lock()
+        PINLock.documents.remove()
         if FileManager.default.fileExists(atPath: vaultURL.path) {
             try FileManager.default.removeItem(at: vaultURL)
         }

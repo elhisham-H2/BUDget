@@ -63,6 +63,13 @@ enum NotificationAndSecurityService {
     }
 
     @MainActor
+    /// Face ID or Touch ID only. The iPhone passcode doesn't count, because others may know it.
+    static func confirmFace(reason: String) async -> Bool {
+        let context = LAContext()
+        context.localizedFallbackTitle = ""
+        return (try? await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason)) == true
+    }
+
     static func authenticateDetailed(reason: String = "Unlock BUDget") async -> BiometricAuthOutcome {
         if let existingTask = inFlightAuthTask {
             return await existingTask.value

@@ -126,6 +126,8 @@ enum H2Theme {
     static var subtleStroke: Color { .h2Dynamic(light: accent.primary.opacity(0.14), dark: Color.white.opacity(accent.isPlain ? 0.14 : 0.08)) }
     static var trackFill: Color { .h2Dynamic(light: accent.primary.opacity(0.12), dark: Color.white.opacity(0.10)) }
 
+    /// Over budget, card debt and unpaid items. Calm on purpose: red is only for deleting and errors.
+    static let overBudget = Color(red: 0.96, green: 0.68, blue: 0.38)
     static let royalPurple = Color(red: 0.486, green: 0.227, blue: 0.929)     // #7C3AED
     static let royalViolet = Color(red: 0.659, green: 0.333, blue: 0.969)     // #A855F7
     static let orchidGlow = Color(red: 0.753, green: 0.518, blue: 0.988)      // #C084FC

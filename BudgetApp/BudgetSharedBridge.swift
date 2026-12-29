@@ -14,6 +14,12 @@ enum BudgetSharedConstants {
     static let currencyCodeKey = "h2_active_currency_code_v1"
     static let accentKey = "h2_accent_hex_v1"
     static let accentGlowKey = "h2_accent_glow_hex_v1"
+    /// The next 30 days of prayer times: [["name": String, "time": Double]].
+    static let prayerTimesKey = "h2_widget_prayer_times_v1"
+    /// The next holidays for each section that's on: [["name": String, "time": Double, "faith": String]].
+    static let holidaysKey = "h2_widget_holidays_v1"
+    /// The next Shabbats: [["start": Double, "end": Double]].
+    static let shabbatKey = "h2_widget_shabbat_v1"
 }
 
 // MARK: - Shared Widget Snapshot Models

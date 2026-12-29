@@ -68,6 +68,35 @@ struct PowerToolsTests {
         #expect(!found.contains { $0.displayName.contains("Bakery") })
     }
 
+    @Test func repeatVisitsAreNotSubscriptions() {
+        let eating = UUID(), other = UUID()
+        func buy(_ title: String, _ amount: Double, _ days: Int, _ category: UUID) -> AppTransaction {
+            AppTransaction(title: title, amount: amount, type: .expense, categoryId: category, date: daysAgo(days))
+        }
+        let txs = [
+            buy("Downtown Steakhouse", 60, 42, other), buy("Downtown Steakhouse", 80, 35, other),
+            buy("Corner Cafe", 5, 60, eating), buy("Corner Cafe", 5, 30, eating),
+            buy("Storage Locker", 80, 61, other), buy("Storage Locker", 80, 31, other), buy("Storage Locker", 80, 1, other)
+        ]
+        let found = SubscriptionRadarService.detect(transactions: txs, bills: [], everyday: [eating])
+        #expect(found.map(\.displayName) == ["Storage Locker"])
+    }
+
+    @Test func removedSubscriptionsStayGoneUntilPutBack() throws {
+        let (store, suite) = makeStore()
+        defer { cleanup(suite) }
+        let cat = try #require(store.categories.first)
+        store.addTransaction(AppTransaction(title: "Crave", amount: 22.59, type: .expense, categoryId: cat.id, date: daysAgo(4)))
+        let sub = try #require(store.detectedSubscriptions.first)
+        store.trackSubscriptionAsBill(sub)
+        store.removeSubscription(sub, deletingBill: true)
+        #expect(store.detectedSubscriptions.isEmpty)
+        #expect(store.monthlyBills.isEmpty)
+        #expect(store.transactions.count == 1)
+        store.restoreSubscription(try #require(store.removedSubscriptions.first))
+        #expect(store.detectedSubscriptions.count == 1)
+    }
+
     @Test func trackingSubscriptionCreatesBillOnce() throws {
         let (store, suite) = makeStore()
         defer { cleanup(suite) }
