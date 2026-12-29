@@ -259,7 +259,7 @@ struct LookSection: View {
         guard choice != icon else { return }
         Task {
             do {
-                try await UIApplication.shared.setAlternateIconName(choice == .classic ? nil : "AppIcon\(choice.rawValue.capitalized)")
+                try await UIApplication.shared.setAlternateIconName(choice == .classic ? nil : "BuddyIcon\(choice.rawValue.capitalized)")
                 icon = choice
                 iconFailed = false
             } catch { iconFailed = true }

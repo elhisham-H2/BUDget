@@ -42,6 +42,11 @@ struct SettingsAndToolsView: View {
     @State private var showingCloudAccount = false
     @StateObject private var gate = IdentityGate()
 
+    static var versionText: String {
+        let info = Bundle.main.infoDictionary
+        return "Beta \(info?["CFBundleShortVersionString"] as? String ?? "") (\(info?["CFBundleVersion"] as? String ?? ""))"
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -487,6 +492,11 @@ struct SettingsAndToolsView: View {
                         } label: {
                             Label("Widgets & About Developer", systemImage: "info.circle.fill")
                         }
+                    }
+                    .listRowBackground(H2Theme.obsidianSurface)
+
+                    Section {
+                        LabeledContent(store.l("Version"), value: Self.versionText)
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
                 }

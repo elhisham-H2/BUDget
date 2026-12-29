@@ -643,6 +643,7 @@ enum H2L10n {
         "First Day of Winter": "أول أيام الشتاء",
         "Boxing Day": "يوم الصناديق",
         "New Year's Eve": "ليلة رأس السنة",
+        "Version": "الإصدار",
         "See All Icons": "عرض كل الأيقونات",
         "You can spend": "يمكنك أن تصرف",
         "Try “gas 20, lunch 12”": "جرّب «بنزين 20، غداء 12»",
