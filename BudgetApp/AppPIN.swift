@@ -10,7 +10,7 @@ struct PINLock {
 
     /// Opens BUDget.
     static let app = PINLock(account: "app-pin", throttleID: UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!)
-    /// Opens the driver's licence & passport, after the vault itself is open.
+    /// Opens the driver's licence, passport & ID, after the vault itself is open.
     static let documents = PINLock(account: "documents-pin", throttleID: UUID(uuidString: "00000000-0000-0000-0000-0000000000A2")!)
 
     private struct Stored: Codable { var salt: String; var hash: String }

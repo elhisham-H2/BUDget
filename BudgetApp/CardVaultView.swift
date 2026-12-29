@@ -29,8 +29,8 @@ struct CardVaultView: View {
 
     private var filtered: [VaultItem] {
         let query = searchText.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return vault.items }
-        return vault.items.filter {
+        guard !query.isEmpty else { return vault.visibleItems }
+        return vault.visibleItems.filter {
             $0.title.localizedCaseInsensitiveContains(query) || $0.issuer.localizedCaseInsensitiveContains(query)
                 || $0.kind.rawValue.localizedCaseInsensitiveContains(query)
         }
@@ -40,8 +40,8 @@ struct CardVaultView: View {
         NavigationStack {
             ZStack {
                 H2Theme.obsidianBackdrop(accent: store.activeAccent)
-                if vault.isUnlocked {
-                    unlockedContent
+                if vault.isUnlocked || !vault.openItems.isEmpty {
+                    cardList
                 } else {
                     lockedContent
                 }
@@ -55,10 +55,15 @@ struct CardVaultView: View {
                         dismiss()
                     }
                 }
-                if vault.isUnlocked {
+                if vault.isUnlocked || !vault.openItems.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
-                            Button { importingPasses = true } label: {
+                            Button {
+                                Task {
+                                    if !vault.isUnlocked { await unlock() }
+                                    if vault.isUnlocked { importingPasses = true }
+                                }
+                            } label: {
                                 Label(store.l("Import cards"), systemImage: "square.and.arrow.down")
                             }
                             Divider()
@@ -111,7 +116,12 @@ struct CardVaultView: View {
                 }
             }
             .task {
-                if !vault.isUnlocked { await unlock() }
+                vault.loadOpenItems()
+                if let initialItemId, let item = vault.visibleItems.first(where: { $0.id == initialItemId }) {
+                    viewingItem = item
+                } else if !vault.isUnlocked, initialItemId != nil || vault.openItems.isEmpty {
+                    await unlock()
+                }
             }
         }
         .preferredColorScheme(store.preferredColorScheme)
@@ -155,19 +165,55 @@ struct CardVaultView: View {
         }
     }
 
-    private var unlockedContent: some View {
+    /// Everything that needs Face ID, behind one button.
+    private var unlockRow: some View {
+        Button { Task { await unlock() } } label: {
+            HStack(spacing: 12) {
+                Image(systemName: NotificationAndSecurityService.biometrySystemImage()).font(.title2)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(store.l("Show my IDs & payment cards")).font(.system(.headline, design: .rounded))
+                    Text(store.l("Your passport, licence & ID also ask for their PIN.")).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "lock.fill").foregroundStyle(.secondary)
+            }
+            .foregroundStyle(H2Theme.primaryText)
+            .padding(16)
+            .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+        }
+        .buttonStyle(.plain)
+        .disabled(isUnlocking)
+    }
+
+    private var addHealthCard: some View {
+        Button { editingItem = VaultItem(kind: .healthCard, title: VaultItemKind.healthCard.rawValue) } label: {
+            Label(store.l("Add your health card, so it's easy to find in an emergency"), systemImage: "cross.case.fill")
+                .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(H2Theme.primaryText)
+                .padding(16)
+                .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var cardList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if !nearby.suggestions.isEmpty {
                     nearbySection
                 }
-                if vault.items.isEmpty {
+                if vault.visibleItems.isEmpty {
                     emptyState
                 } else {
                     let health = filtered.filter { $0.kind == .healthCard }
                     if !health.isEmpty {
                         section(title: "FOR EMERGENCIES", items: health)
+                    } else if vault.healthCard == nil, searchText.isEmpty {
+                        addHealthCard
                     }
+                    if !vault.isUnlocked { unlockRow }
                     let favorites = filtered.filter { $0.isFavorite && $0.kind != .healthCard }
                     if !favorites.isEmpty {
                         section(title: "FAVOURITES", items: favorites)
@@ -179,7 +225,7 @@ struct CardVaultView: View {
                         }
                     }
                 }
-                CreditHealthPanel()
+                if vault.isUnlocked { CreditHealthPanel() }
                 nearbySettings
             }
             .padding()
@@ -247,7 +293,7 @@ struct CardVaultView: View {
                 .font(.system(size: 11, weight: .black, design: .rounded))
                 .foregroundStyle(.green)
             ForEach(nearby.suggestions) { suggestion in
-                if let item = vault.items.first(where: { $0.id == suggestion.itemId }) {
+                if let item = vault.visibleItems.first(where: { $0.id == suggestion.itemId }) {
                     Button { viewingItem = item } label: {
                         HStack {
                             Text("Use \(item.title) at \(suggestion.placeName)")
@@ -277,7 +323,7 @@ struct CardVaultView: View {
                     .font(.system(.subheadline, design: .rounded, weight: .bold))
             }
             .tint(store.activeAccent.primary)
-            Text(nearby.isEnabled ? nearby.statusText : "Link places to a card (Scene+ → Cineplex, Rec Room) and BUDget reminds you to use it when you arrive. Choose \"Always\" location access so it works with the app closed.")
+            Text(nearby.isEnabled ? nearby.statusText : "Link places to a card (Scene+ → Cineplex, Rec Room) and BUDget reminds you to use it once you've been there for 2 to 3 minutes. Choose \"Always\" location access so it works with the app closed.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if nearby.isEnabled {
@@ -287,6 +333,46 @@ struct CardVaultView: View {
         }
         .padding(14)
         .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+}
+
+// MARK: - Health Card Button
+
+/// One tap to the health card, with no Face ID, so anyone helping can find it. Only shown once a health card is saved.
+struct HealthCardButton: View {
+    @EnvironmentObject private var store: AppDataStore
+    @ObservedObject private var vault = SecureVaultStore.shared
+    @State private var isShowing = false
+
+    var body: some View {
+        Group {
+            if let card = vault.healthCard {
+                Button { isShowing = true } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "cross.case.fill")
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(Color(red: 0.86, green: 0.15, blue: 0.2), in: .rect(cornerRadius: 12))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.l("Health Card")).font(.system(.headline, design: .rounded))
+                            Text(store.l("For emergencies. Tap to open.")).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.forward").font(.subheadline.bold()).foregroundStyle(.secondary)
+                    }
+                    .foregroundStyle(H2Theme.primaryText)
+                    .padding(12)
+                    .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .sheet(isPresented: $isShowing) {
+                    VaultItemDetailView(itemId: card.id).environmentObject(store)
+                }
+            }
+        }
+        .onAppear { vault.loadOpenItems() }
     }
 }
 
@@ -355,21 +441,22 @@ struct VaultItemDetailView: View {
     @EnvironmentObject var store: AppDataStore
     @ObservedObject private var vault = SecureVaultStore.shared
     let itemId: UUID
-    var onEdit: (VaultItem) -> Void
+    /// Left out when the card is only being shown, like the health card in an emergency.
+    var onEdit: ((VaultItem) -> Void)?
 
     @State private var showBack = false
     @State private var revealNumber = false
     @State private var copiedField: String?
     @State private var showingDeleteConfirm = false
     @State private var actionError: String?
-    /// The driver's licence & passport ask for the documents PIN every time they're opened.
+    /// The driver's licence, passport & ID ask for the documents PIN every time they're opened.
     @State private var enteredPIN = false
     @State private var showingPINSetup = false
     #if canImport(UIKit) && os(iOS)
     @State private var previousBrightness: CGFloat?
     #endif
 
-    private var item: VaultItem? { vault.items.first(where: { $0.id == itemId }) }
+    private var item: VaultItem? { vault.visibleItems.first(where: { $0.id == itemId }) }
     private var isHeldBack: Bool { item?.kind.needsPIN == true && !enteredPIN }
 
     private var pinGate: some View {
@@ -380,7 +467,7 @@ struct VaultItemDetailView: View {
                     Task { if await NotificationAndSecurityService.confirmFace(reason: store.l("Choose a new PIN")) { showingPINSetup = true } }
                 })
             } else {
-                Text(store.l("Your licence & passport open with their own PIN. Choose one now."))
+                Text(store.l("Your licence, passport & ID open with their own PIN. Choose one now."))
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Button(store.l("Choose a PIN")) { showingPINSetup = true }
                     .buttonStyle(.borderedProminent)
@@ -428,7 +515,7 @@ struct VaultItemDetailView: View {
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
-                if let item, !isHeldBack {
+                if let item, let onEdit, !isHeldBack {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
                             if item.kind.needsPIN {
@@ -438,11 +525,7 @@ struct VaultItemDetailView: View {
                             Button {
                                 var copy = item
                                 copy.isFavorite.toggle()
-                                do {
-                                    try vault.upsert(copy)
-                                } catch {
-                                    actionError = error.localizedDescription
-                                }
+                                change { try vault.upsert(copy) }
                             } label: { Label(item.isFavorite ? "Unfavourite" : "Favourite", systemImage: "star") }
                             Button(role: .destructive) { showingDeleteConfirm = true } label: { Label("Delete", systemImage: "trash") }
                         } label: { Image(systemName: "ellipsis.circle") }
@@ -450,16 +533,14 @@ struct VaultItemDetailView: View {
                 }
             }
             .sheet(isPresented: $showingPINSetup) {
-                PINSetupSheet(lock: .documents, title: "Licence & passport PIN") { enteredPIN = true }
+                PINSetupSheet(lock: .documents, title: "Licence, passport & ID PIN") { enteredPIN = true }
                     .environmentObject(store)
             }
             .confirmationDialog("Delete this card?", isPresented: $showingDeleteConfirm, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
-                    do {
+                    change {
                         try vault.delete(id: itemId)
                         dismiss()
-                    } catch {
-                        actionError = error.localizedDescription
                     }
                 }
             } message: {
@@ -495,6 +576,14 @@ struct VaultItemDetailView: View {
     }
     #endif
 
+    /// A pass can be looked at without Face ID, but not changed.
+    private func change(_ action: @escaping () throws -> Void) {
+        Task {
+            if !vault.isUnlocked { guard await vault.unlock() else { return } }
+            do { try action() } catch { actionError = error.localizedDescription }
+        }
+    }
+
     @ViewBuilder
     private func photoOrFace(_ item: VaultItem) -> some View {
         let hasPhotos = item.frontImageData != nil || item.backImageData != nil
@@ -522,9 +611,13 @@ struct VaultItemDetailView: View {
     private func fields(_ item: VaultItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if !item.number.isEmpty {
-                fieldRow(item.kind.numberLabel, value: revealNumber ? item.number : item.maskedNumber, copyValue: item.number, trailing: AnyView(
-                    Button { revealNumber.toggle() } label: { Image(systemName: revealNumber ? "eye.slash" : "eye") }
-                ))
+                if item.kind == .healthCard {
+                    fieldRow(item.kind.numberLabel, value: item.number, copyValue: item.number)
+                } else {
+                    fieldRow(item.kind.numberLabel, value: revealNumber ? item.number : item.maskedNumber, copyValue: item.number, trailing: AnyView(
+                        Button { revealNumber.toggle() } label: { Image(systemName: revealNumber ? "eye.slash" : "eye") }
+                    ))
+                }
             }
             if let label = item.kind.secondaryLabel, !item.secondaryValue.isEmpty {
                 fieldRow(label, value: item.secondaryValue, copyValue: item.secondaryValue)
@@ -595,7 +688,7 @@ struct VaultItemEditor: View {
         _item = State(initialValue: item)
         _hasIssueDate = State(initialValue: item.issueDate != nil)
         _hasExpiry = State(initialValue: item.expiryDate != nil)
-        isExistingItem = SecureVaultStore.shared.items.contains(where: { $0.id == item.id })
+        isExistingItem = SecureVaultStore.shared.visibleItems.contains(where: { $0.id == item.id })
     }
 
     var body: some View {
@@ -723,7 +816,7 @@ struct VaultItemEditor: View {
                 } header: {
                     Text("Suggest this card near…")
                 } footer: {
-                    Text("When you arrive at one of these places, BUDget reminds you to use this card.")
+                    Text("Once you've been at one of these places for 2 to 3 minutes, BUDget reminds you to use this card.")
                 }
                 .listRowBackground(H2Theme.obsidianSurface)
 

@@ -35,6 +35,7 @@ struct SimpleHomeView: View {
                 .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 24))
                 .overlay(RoundedRectangle(cornerRadius: 24).stroke(store.activeAccent.primary, lineWidth: 3))
 
+                HealthCardButton()
                 big("I spent money", "minus.circle.fill", .red, .spent)
                 big("I got money", "plus.circle.fill", .green, .received)
                 big("My bills", "calendar", .blue, .bills)

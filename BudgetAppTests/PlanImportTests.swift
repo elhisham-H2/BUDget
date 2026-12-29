@@ -96,7 +96,18 @@ struct PlanImportTests {
         #expect(store.familyMembers.map(\.role) == [.parent])
     }
 
-    @Test func onlyTheLicenceAndPassportNeedAPIN() {
-        #expect(VaultItemKind.allCases.filter(\.needsPIN) == [.driversLicense, .passport])
+    @Test func onlyOfficialIDsNeedAPIN() {
+        #expect(VaultItemKind.allCases.filter(\.needsPIN) == [.driversLicense, .passport, .idCard])
+    }
+
+    @Test func onlyPassesAndTheHealthCardSkipFaceID() {
+        #expect(VaultItemKind.allCases.filter(\.opensFreely) == [.membership, .healthCard, .giftCard, .ticket])
+        #expect(!VaultItemKind.allCases.contains { $0.opensFreely && $0.needsPIN })
+    }
+
+    @Test func passingByDoesNotCountAsAVisit() {
+        let arrived = Date(timeIntervalSince1970: 1_000_000)
+        #expect(NearbyCardService.wasPassingBy(arrived: arrived, now: arrived.addingTimeInterval(60)))
+        #expect(!NearbyCardService.wasPassingBy(arrived: arrived, now: arrived.addingTimeInterval(180)))
     }
 }

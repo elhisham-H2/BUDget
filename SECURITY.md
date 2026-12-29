@@ -22,7 +22,7 @@ Please **do not open a public issue** for security problems.
 - **Passwords:** PBKDF2-HMAC-SHA512 (210,000 rounds, salted) with constant-time verification.
 - **Brute-force protection:** escalating lockout after 5 failed attempts.
 - **Two-factor:** TOTP (RFC 6238) plus single-use, hashed recovery codes.
-- **Card & ID Vault:** AES-256-GCM with a device-only Keychain key; Face ID unlock.
+- **Card & ID Vault:** AES-256-GCM with a device-only Keychain key; Face ID for IDs and payment cards, plus a PIN for the passport, licence and ID. Passes and the health card open without them.
 - **Backups:** optional AES-256-GCM encryption with a PBKDF2-derived key.
 - **Storage:** data stays on the device by default (SwiftData/SQLite under iOS Data Protection on iPhone).
 - **BUDget Cloud (optional):** someone who signs up has their budget stored in Google Firebase so it can sync. The rules in [`shared/firestore.rules`](shared/firestore.rules) only let an account read or change its own data, & they check every field. Google encrypts it in transit & at rest. It isn't end-to-end encrypted, so whoever runs the Firebase project could technically open it. Cloud passwords are handled by Firebase & can't be read.

@@ -65,7 +65,7 @@ Most budget apps show you what you already spent. BUDget answers the question yo
 | 💪 **Health** | Food photo estimates, meal prep, gym, sleep, cycle & medicine reminders. Private & on the iPhone only. |
 | 📅 **Payday Mode** | Splits your pay into bills, savings & spending until the next one. |
 | 🧾 **Receipts & trials** | Return dates, warranties & free trials, before they cost you. |
-| 🔐 **Card & ID Vault** | Encrypted, opened with Face ID & never synced. |
+| 🔐 **Card & ID Vault** | Encrypted & never synced. Passes & your health card open right away. IDs & payment cards need Face ID. |
 | ☁️ **Your own backup** | Locked with your password, then saved to iCloud Drive, Google Drive or a file. The website & Android open each other's backups. |
 | 📲 **Everywhere on iPhone** | Widgets, Dynamic Island, Siri, Control Center & Apple Watch. |
 
@@ -122,7 +122,7 @@ flowchart LR
 | **Brute force** | After 5 failed attempts, sign-in locks for 30 s, doubling up to 15 min. |
 | **Two-factor** | TOTP (RFC 6238) for any authenticator app: iOS Passwords, Google/Microsoft Authenticator, Authy, 1Password. Works offline. |
 | **Recovery** | 10 single-use recovery codes, stored only as hashes. Forgot-password reset with an authenticator code, a recovery code or Face ID. |
-| **Card & ID Vault** | AES-256-GCM, key in the Keychain (this device only), complete file protection, excluded from backups, Face ID unlock and auto-lock. |
+| **Card & ID Vault** | AES-256-GCM, key in the Keychain (this device only), complete file protection, excluded from backups. IDs and payment cards need Face ID and auto-lock; the passport, licence and ID also need their own PIN. Passes and the health card open without either. |
 | **Database** | On-device SwiftData SQLite protected by iOS Data Protection. |
 | **Backups** | Optional password-encrypted backups (AES-256-GCM with a PBKDF2-derived key). Restoring a backup never signs in without the account password. |
 | **BUDget Cloud** | Optional Firebase Auth + Firestore with per-user security rules. Account deletion needs your password and removes all cloud data. Declared in `PrivacyInfo.xcprivacy` (email, user ID, name, financial info, notes; app functionality only, no tracking). |

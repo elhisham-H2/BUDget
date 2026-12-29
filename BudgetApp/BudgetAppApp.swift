@@ -16,6 +16,8 @@ struct BudgetAppApp: App {
 
     init() {
         BudgetAppShortcuts.updateAppShortcutParameters()
+        // iOS opens BUDget in the background when you arrive somewhere, before any screen is shown.
+        NearbyCardService.shared.resume()
     }
 
     var body: some Scene {

@@ -24,8 +24,8 @@ Ask in plain English and get buttons you can tap to carry out the request:
 ## 🧰 Tools
 | Tool | What it does |
 | :--- | :--- |
-| **Card & ID Vault** | Store membership cards (Scene+, PC Optimum, Costco…), debit/credit cards, driver's licence, health card, passport, insurance, gift cards and tickets, with photos, **barcodes and QR codes** (live scan or detected from a photo). Encrypted and unlocked with Face ID. |
-| **Nearby Cards** | Geofences suggest the right card when you arrive, e.g. Scene+ at Cineplex or Rec Room. |
+| **Card & ID Vault** | Store membership cards (Scene+, PC Optimum, Costco…), debit/credit cards, driver's licence, health card, passport, insurance, gift cards and tickets, with photos, **barcodes and QR codes** (live scan or detected from a photo). Encrypted. Passes open right away, IDs and payment cards need Face ID, and the passport, licence and ID also need their own PIN. The health card has its own button on Home and the lock screen of the app, for emergencies. |
+| **Nearby Cards** | Geofences suggest the right card once you've stayed 2 to 3 minutes, e.g. Scene+ at Cineplex or Rec Room. |
 | **Friends & Going Out** | Split bills with tax and tip, track who owes you, send **Interac e-Transfer** requests and open your bank's app, and run a live night-out budget. |
 | **Subscription Radar** | Finds recurring charges, **price hikes** and overlapping services, then tracks them as bills in one tap. |
 | **Merchant Rules** | `AMZN MKTP CA*2K…` → *Amazon*, right category, optional auto-split. |

@@ -67,6 +67,8 @@ struct DashboardView: View {
                         if let daysUntilBirthday, daysUntilBirthday <= 30 {
                             BirthdayCard(days: daysUntilBirthday) { selectedTab = 4 }
                         }
+                        HealthCardButton()
+                            .padding(.horizontal)
                         H2Columns {
                             heroBalanceCard.guideTarget(.balance)
                             quickActionsRow

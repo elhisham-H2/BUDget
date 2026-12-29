@@ -391,6 +391,12 @@ struct ContentView: View {
                         .foregroundStyle(store.activeAccent.inkHighlight)
                 }
                 .buttonStyle(.plain)
+
+                // Reachable while BUDget is locked, for anyone helping in an emergency.
+                HealthCardButton()
+                    .environmentObject(store)
+                    .frame(maxWidth: 360)
+                    .padding(.horizontal, 24)
             }
         }
     }

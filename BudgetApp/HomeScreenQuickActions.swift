@@ -17,7 +17,7 @@ enum HomeScreenQuickAction: String, CaseIterable, Identifiable {
         switch self {
         case .addExpense: return "Add Expense"
         case .addIncome: return "Add Income"
-        case .vault: return "Open Card Vault"
+        case .vault: return "Health Card & Passes"
         case .coach: return "Ask Buddy H²"
         }
     }
@@ -26,7 +26,7 @@ enum HomeScreenQuickAction: String, CaseIterable, Identifiable {
         switch self {
         case .addExpense: return "plus.circle.fill"
         case .addIncome: return "arrow.down.left.circle.fill"
-        case .vault: return "wallet.pass.fill"
+        case .vault: return "cross.case.fill"
         case .coach: return "sparkles"
         }
     }

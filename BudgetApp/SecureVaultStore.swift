@@ -69,8 +69,16 @@ enum VaultItemKind: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    /// Needs the documents PIN on top of the vault's own lock. The health card doesn't, so it's quick to reach.
-    var needsPIN: Bool { self == .driversLicense || self == .passport }
+    /// Opens without Face ID: passes, so they're quick at the till, & the health card, so someone helping in an emergency can find it.
+    var opensFreely: Bool {
+        switch self {
+        case .membership, .giftCard, .ticket, .healthCard: return true
+        default: return false
+        }
+    }
+
+    /// Needs the documents PIN on top of Face ID, every time it's opened.
+    var needsPIN: Bool { self == .driversLicense || self == .passport || self == .idCard }
 
     var isPaymentCard: Bool { self == .creditCard || self == .debitCard }
 
@@ -202,6 +210,8 @@ final class SecureVaultStore: ObservableObject {
     static let shared = SecureVaultStore()
 
     @Published private(set) var items: [VaultItem] = []
+    /// The passes & health card, which don't wait for Face ID. The rest stays encrypted until `unlock()`.
+    @Published private(set) var openItems: [VaultItem] = []
     @Published private(set) var isUnlocked = false
     @Published private(set) var lastError: String?
 
@@ -217,7 +227,17 @@ final class SecureVaultStore: ObservableObject {
 
     private init() {}
 
+    /// What can be shown right now.
+    var visibleItems: [VaultItem] { isUnlocked ? items : openItems }
+    var healthCard: VaultItem? { visibleItems.first { $0.kind == .healthCard } }
+
     // MARK: Lock / Unlock
+
+    /// Reads only what opens without Face ID. Changing anything still needs `unlock()`.
+    func loadOpenItems() {
+        guard !isUnlocked, let all = try? decryptFromDisk() else { return }
+        openItems = all.filter(\.kind.opensFreely)
+    }
 
     /// Requires Face ID / Touch ID / passcode, then decrypts the vault into memory.
     func unlock() async -> Bool {
@@ -234,6 +254,7 @@ final class SecureVaultStore: ObservableObject {
 
     /// Clears decrypted data from memory.
     func lock() {
+        if isUnlocked { openItems = items.filter(\.kind.opensFreely) }
         items = []
         isUnlocked = false
         autoLockTask?.cancel()
@@ -292,6 +313,7 @@ final class SecureVaultStore: ObservableObject {
     /// Deletes the encrypted file, then its key, so nothing can be recovered. The next item gets a new key.
     func eraseAll() throws {
         lock()
+        openItems = []
         PINLock.documents.remove()
         if FileManager.default.fileExists(atPath: vaultURL.path) {
             try FileManager.default.removeItem(at: vaultURL)
