@@ -4,7 +4,9 @@
 
 <br><br>
 
-**A private money assistant that tells you what's safe to spend, not just where your money went.**
+### Life's a lot. Buddy up.
+
+**Your private life buddy: money, school, health, faith & the rest of your day, one thing at a time.**
 
 **Beta 17 · Version 3.0**
 

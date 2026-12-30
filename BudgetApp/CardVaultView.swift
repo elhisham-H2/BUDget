@@ -216,6 +216,9 @@ struct CardVaultView: View {
                         }
                     }
                 }
+                RewardsHintCard(cards: vault.visibleItems.map { "\($0.title) \($0.issuer)" }) { program in
+                    editingItem = VaultItem(kind: .membership, title: program)
+                }
                 if vault.isUnlocked { CreditHealthPanel() }
                 nearbySettings
             }

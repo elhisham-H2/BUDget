@@ -178,4 +178,29 @@ struct EverydayTests {
         card.title = "SCENE+"
         #expect(CardStyle.of(card)?.icon == "popcorn.fill")
     }
+
+    @Test func payFromHours() throws {
+        var job = WorkJob(name: "Corner Store", hourlyRate: 20)
+        func pay(_ month: Int, _ hours: Double, _ earned: Double, _ off: Double) -> PayEntry { PayEntry(jobID: job.id, date: day(2026, month, 1), hours: hours, earned: earned, takenOff: off) }
+        #expect(PayEstimate.guess(job, hours: 30, pay: []) == .init(before: 600, takeHome: 600, knowsDeductions: false))
+        // The third pay had a bonus in it. The next guess stays the same.
+        let past = [pay(9, 40, 800, 80), pay(10, 40, 800, 80), pay(11, 40, 1_800, 360)]
+        job.hourlyRate = 0
+        let guess = try #require(PayEstimate.guess(job, hours: 30, pay: past))
+        #expect(guess.before == 600)
+        #expect(abs(guess.takeHome - 540) < 0.01)
+        #expect(PayEstimate.guess(job, hours: 30, extra: 100, pay: past)?.before == 700)
+        #expect(PayEstimate.guess(job, hours: 0, pay: past) == nil)
+        #expect(PayEstimate.guess(WorkJob(name: "New"), hours: 10, pay: past) == nil)
+    }
+
+    @Test func rewardsForStoresYouVisit() {
+        let now = day(2026, 12, 20), category = UUID()
+        func buy(_ title: String, _ daysAgo: Double) -> AppTransaction { AppTransaction(title: title, amount: 10, type: .expense, categoryId: category, date: now.addingTimeInterval(-daysAgo * 86_400)) }
+        let list = [1, 5, 9, 20].map { buy("Shoppers Drug Mart", $0) } + [buy("Shoppers Drug Mart", 90)] + [2, 3].map { buy("Tim Hortons", $0) }
+        let hints = RewardsHint.find(list, cards: [], now: now)
+        #expect(hints == [.init(program: "PC Optimum", store: "Shoppers Drug Mart", visits: 4, spent: 40)])
+        #expect(RewardsHint.find(list, cards: ["My PC Optimum"], now: now).isEmpty)
+        #expect(RewardsHint.find(list, cards: [], dismissed: ["PC Optimum"], now: now).isEmpty)
+    }
 }

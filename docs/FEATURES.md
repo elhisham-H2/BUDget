@@ -75,6 +75,8 @@ He also answers questions about the weather, prayer times, your sleep, medicine 
 - **Health** (iPhone, optional) — calories estimated from a food photo that you can correct, meal prep, gym, sleep from Apple Health & medicine reminders. The **cycle** section has a calendar, every past cycle, averages, symptoms, a summary for a doctor & reminders that never say what they're about. Encrypted, opened with Face ID, kept only on the phone & never synced. Estimates only, not medical advice.
 - **Receipts** — photos with return, warranty & tax dates, & reminders before they run out.
 - **Places** — directions back to places you've been, or gas, food, groceries & fun nearby.
+- **Pay estimate** (iPhone) — type your hours & get what you'd take home, learned from past pay. A bonus or holiday pay counts once & never raises later guesses.
+- **Rewards you're missing** (iPhone) — if you go to a store often & don't have its card, BUDget says so. It's worked out on the device, & nobody pays for it.
 - **Payday Mode, Can I Afford It?, Weekly Recap, Save for a Date & free trial alerts.**
 - **Calendar** — bills, trials, returns & goals in a separate BUDget calendar.
 

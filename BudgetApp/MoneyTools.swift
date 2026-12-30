@@ -165,6 +165,7 @@ struct PaydayView: View {
                 DatePicker(store.l("Next payday"), selection: $next, in: Date()..., displayedComponents: .date).font(.subheadline)
                 Stepper(value: $savings, in: 0...100, step: 5) { Pair("Save", "\(Int(savings))% \(store.l("of what's left"))").font(.subheadline) }
             }
+            if amount == 0 { PayEstimateCard(pay: $pay) }
             if amount > 0 {
                 HalalCard {
                     Label(store.l("Where it goes"), systemImage: "chart.pie.fill").font(.system(.title3, design: .rounded, weight: .heavy))
