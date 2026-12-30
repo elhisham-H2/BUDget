@@ -2,6 +2,7 @@ package ca.sheridancollege.budget.ui
 
 import android.content.Context
 import android.speech.tts.TextToSpeech
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,7 +78,7 @@ fun ViewPicker(b: Budget) = Panel(b.t("view")) {
 private fun Calm(content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(14.dp), content = content)
 @Composable
-private fun BigButton(picture: String, color: Long, text: String, onClick: () -> Unit) = Surface(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer, border = LocalLook.current.edge) {
+private fun BigButton(picture: String, color: Long, text: String, onClick: () -> Unit) = Surface(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
     Row(Modifier.heightIn(min = 84.dp).padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Box(Modifier.size(54.dp).background(Color(color), CircleShape).clearAndSetSemantics {}, Alignment.Center) { Text(picture, color = Color.White, style = MaterialTheme.typography.headlineSmall) }
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -219,7 +220,7 @@ fun KidsHome(b: Budget) = Calm {
     val left = maxOf(0, allowance - b.summary.expense)
     val jar = b.data.live(Kind.GOALS).firstOrNull()
     Text("${b.t("hi")} ${b.profile.s("displayName").orEmpty().substringBefore(' ')}! 👋", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
-    Column(Modifier.fillMaxWidth().mainCard(LocalLook.current), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(LocalLook.current.hero).padding(20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Text("🐷", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.displayLarge)
         Text(b.t("youHaveLeft"), color = Color.White, style = MaterialTheme.typography.titleLarge)
         Text(b.money(left), color = Color.White, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.ExtraBold)

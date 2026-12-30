@@ -71,7 +71,7 @@ fun ToolTiles(b: Budget) {
     Text(b.t("tools").uppercase(), Modifier.semantics { heading() }, MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
     Row(Modifier.horizontalScroll(rememberScrollState()).height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
         TOOLS.filter { (id) -> id != "faith" || b.faiths.isNotEmpty() }.forEach { (id, color) ->
-            Surface({ b.model.screen = "tool:$id" }, Modifier.width(156.dp).fillMaxHeight(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, border = LocalLook.current.edge) {
+            Surface({ b.model.screen = "tool:$id" }, Modifier.width(156.dp).fillMaxHeight(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.padding(14.dp), Arrangement.spacedBy(4.dp)) {
                     Box(Modifier.padding(bottom = 4.dp).size(38.dp).background(hex(color).copy(alpha = .18f), RoundedCornerShape(10.dp)), Alignment.Center) { Icon(icon("tool_$id"), null, tint = hex(color)) }
                     Text(b.t("tool_$id"), fontWeight = FontWeight.Bold)
