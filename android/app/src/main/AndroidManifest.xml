@@ -26,6 +26,19 @@
             android:exported="true"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Reads purchase alerts from Google Wallet & bank apps, only when someone turns it on. -->
+        <service android:name=".PurchaseListener" android:exported="true" android:label="@string/alerts_name" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+        <receiver android:name=".SpendWidget" android:exported="true" android:label="@string/widget_spend">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_spend" />
+        </receiver>
+        <receiver android:name=".PrayerWidget" android:exported="true" android:label="@string/widget_prayer">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_prayer" />
+        </receiver>
+
         <!-- One launcher entry for each app icon. Settings turns on the picked one. -->
         <activity-alias
             android:name=".Icon_classic"

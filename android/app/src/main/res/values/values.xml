@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">BUDget</string>
+    <string name="widget_spend">Safe to spend</string>
+    <string name="widget_spend_about">What you can spend today, and a button to log a purchase</string>
+    <string name="widget_prayer">Next prayer</string>
+    <string name="widget_prayer_about">The next prayer time. Turn on Islamic in BUDget first.</string>
+    <string name="alerts_name">BUDget purchases</string>
     <color name="brand">#4B1D95</color>
     <!-- Android 10 & later use the light or dark version in values-v29. -->
     <style name="Theme.BUDget" parent="@android:style/Theme.DeviceDefault">

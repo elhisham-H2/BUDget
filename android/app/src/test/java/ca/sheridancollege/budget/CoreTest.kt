@@ -55,6 +55,23 @@ class CoreTest {
 
     private fun load(s: String): Pair<Mapping, Pair<List<ImportRow>, List<Int>>> { val r = parseCsv(s); val m = guessMapping(r); return m to readRows(r, m, 2) }
 
+    @Test fun purchaseAlerts() {
+        val wallet = walletAlert("Corner Bakery", "$12.34 with Visa •••• 1234", 0)!!
+        assertEquals(listOf("Corner Bakery", 1234L, "1234"), listOf(wallet.store, wallet.amount, wallet.last4))
+        assertEquals(null, walletAlert("Your pass is ready", "Gate 12", 0))
+        assertEquals(null, walletAlert("Test Cafe", "$5.00 with Visa •••• 1234 declined", 0))
+        val bank = bankAlert("Transaction made", "💳 You spent $12.34 at CORNER BAKERY. You have $50.00 left in your Spendable.", 60_000)!!
+        assertEquals("Corner Bakery" to 1234L, bank.store to bank.amount)
+        assertEquals("Pizza Place", bankAlert("Alert", "A purchase of $8.50 at PIZZA PLACE #0042 was made.", 0)?.store)
+        assertEquals(null, bankAlert("Transaction declined", "A transaction from TEST SHOP for $30.00 was declined", 0))
+        assertEquals(null, bankAlert("Deposit", "$20.00 was added to your account.", 0))
+        assertTrue(isSamePurchase(wallet, bank))
+        assertTrue(!isSamePurchase(bank, bank))
+        assertTrue(!isSamePurchase(wallet, bank.copy(at = 3_600_000)))
+        assertEquals(null, alertFrom("com.example.chat", "Sam", "I spent $5.00 at Test Cafe", 0))
+        assertEquals(1234L, alertFrom("com.example.koho", "Transaction made", "You spent $12.34 at Test. Bye", 0)?.amount)
+    }
+
     @Test fun csv() {
         assertEquals(listOf(listOf("a", "b"), listOf("x, \"y\"", "1\n2")), parseCsv("\uFEFFa,b\r\n\"x, \"\"y\"\"\",\"1\n2\"\r\n\r\n"))
         assertEquals(listOf(-450L, 100000L), load("Date,Description,Amount\n2026-03-01,Cafe,-4.50\n2026-03-02,Pay,1000").second.first.map { it.amount })

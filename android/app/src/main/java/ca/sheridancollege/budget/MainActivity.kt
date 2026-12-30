@@ -1,5 +1,6 @@
 package ca.sheridancollege.budget
 
+import android.content.Intent
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -20,8 +21,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) follow(intent)
         setContent { App(model, this) }
     }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); follow(intent) }
+    private fun follow(intent: Intent?) { if (intent?.getStringExtra("open") == "log") { model.wantsLog = true; intent.removeExtra("open") } }
     override fun onStart() { super.onStart(); model.started() }
     override fun onStop() { model.stopped(); super.onStop() }
 

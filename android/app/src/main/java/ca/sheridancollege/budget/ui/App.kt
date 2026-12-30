@@ -161,6 +161,7 @@ private fun Main(model: AppModel, store: Store, activity: MainActivity) {
 
     val view = model.own["view"]
     if (view == "kids") return KidsHome(budget)
+    LaunchedEffect(model.wantsLog) { if (model.wantsLog) { model.wantsLog = false; if (model.editing == null) budget.edit(Kind.TRANSACTIONS) } }
     val editing = model.editing
     when {
         editing != null -> return RecordForm(budget, editing)

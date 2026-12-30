@@ -136,7 +136,7 @@ enum PrayerReminders {
     static let hanafiKey = "h2_prayer_hanafi_v1"
     static let mutedKey = "h2_prayer_muted_v1"
     /// Minutes added to each prayer, like "fajr:2,isha:-3", to match a mosque.
-    static let adjustKey = "h2_prayer_adjust_v1"
+    nonisolated static let adjustKey = "h2_prayer_adjust_v1"
     static let beforeKey = "h2_prayer_before_v1"
     private static let placeKey = "h2_prayer_place_v1"
     private static let prefix = "h2_prayer_"

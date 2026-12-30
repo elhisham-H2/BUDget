@@ -423,7 +423,7 @@ private struct VaultTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Image(systemName: item.kind.icon).font(.system(size: 26, weight: .bold))
+                Image(systemName: CardStyle.icon(item)).font(.system(size: 26, weight: .bold))
                 Spacer()
                 if item.isFavorite { Image(systemName: "star.fill").font(.system(size: 15, weight: .bold)) }
             }
@@ -441,7 +441,7 @@ private struct VaultTile: View {
         .foregroundStyle(.white)
         .padding(18)
         .frame(maxWidth: .infinity, minHeight: 148, alignment: .leading)
-        .background(Color(hex: item.colorHex) ?? .gray, in: .rect(cornerRadius: 34, style: .continuous))
+        .background { CardArt(item: item).clipShape(.rect(cornerRadius: 34, style: .continuous)) }
     }
 }
 
@@ -450,11 +450,11 @@ private struct VaultRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: item.kind.icon)
+            Image(systemName: CardStyle.icon(item))
                 .font(.system(size: 21, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 54, height: 54)
-                .background(Color(hex: item.colorHex) ?? .gray, in: .circle)
+                .background(LinearGradient(colors: CardStyle.colors(item), startPoint: .top, endPoint: .bottom), in: .circle)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title.isEmpty ? H2L10n.t(item.kind.rawValue) : item.title)
                     .font(.system(.title3, design: .rounded, weight: .heavy))
@@ -579,15 +579,24 @@ struct HealthCardButton: View {
 struct VaultCardFace: View {
     let item: VaultItem
     var compact: Bool = false
+    /// Passports & IDs only show their picture after the PIN.
+    var isRevealed = false
 
     var body: some View {
-        let base = Color(hex: item.colorHex) ?? .gray
+        if let photo = Image(vaultData: item.frontImageData), !compact, isRevealed || !item.kind.needsPIN {
+            // A cropped ID fills the card edge to edge, like the real one.
+            Color.clear.aspectRatio(CardCropper.cardShape, contentMode: .fit)
+                .overlay { photo.resizable().scaledToFill() }
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(.white.opacity(0.2)))
+                .shadow(color: .black.opacity(0.3), radius: 16, y: 8)
+                .accessibilityLabel(item.title.isEmpty ? H2L10n.t(item.kind.rawValue) : item.title)
+        } else { drawn }
+    }
+
+    private var drawn: some View {
         ZStack(alignment: .topLeading) {
-            if let photo = Image(vaultData: item.frontImageData), !compact {
-                photo.resizable().scaledToFill()
-            } else {
-                LinearGradient(colors: [base, base.mix(with: .black, by: 0.28)], startPoint: .top, endPoint: .bottom)
-            }
+            CardArt(item: item)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -608,7 +617,7 @@ struct VaultCardFace: View {
                     }
                     Spacer(minLength: 0)
                     if item.isFavorite { Image(systemName: "star.fill") }
-                    Image(systemName: item.barcodeFormat == .none ? item.kind.icon : item.barcodeFormat == .qr ? "qrcode" : "barcode")
+                    Image(systemName: item.barcodeFormat == .none ? CardStyle.icon(item) : item.barcodeFormat == .qr ? "qrcode" : "barcode")
                 }
                 .font(.system(size: 26, weight: .bold))
                 Spacer(minLength: 0)
@@ -793,7 +802,7 @@ struct VaultItemDetailView: View {
                 }
             }
         } else {
-            VaultCardFace(item: item)
+            VaultCardFace(item: item, isRevealed: true)
         }
     }
 
@@ -866,6 +875,8 @@ struct VaultItemEditor: View {
     @State private var scanMessage: String?
     @State private var cameraTarget: CameraTarget?
     @State private var showingLiveScanner = false
+    @State private var cropping: Cropping?
+    private struct Cropping: Identifiable { let id = UUID(); let photo: Data; let isFront: Bool }
     @State private var isSaving = false
     @State private var saveError: String?
     /// Captured up front so the title doesn't flip to "New Card" if the vault locks mid-edit.
@@ -1049,12 +1060,23 @@ struct VaultItemEditor: View {
             .onChange(of: backPick) { _, pick in Task { await load(pick, isFront: false) } }
             #if canImport(UIKit) && os(iOS)
             .fullScreenCover(item: $cameraTarget) { target in
-                CameraCaptureView { data in
-                    Task { await ingestPhoto(data, isFront: target == .front) }
+                Group {
+                    // The document camera finds & straightens the card by itself.
+                    if PaperScanner.isAvailable {
+                        PaperScanner { pages in
+                            cameraTarget = nil
+                            if let page = pages.first { H2Haptic.success(); Task { await ingestPhoto(page, isFront: target == .front) } }
+                        }
+                    } else {
+                        CameraCaptureView { data in Task { await ingestPhoto(data, isFront: target == .front) } }
+                    }
                 }
                 .ignoresSafeArea()
             }
             #endif
+            .sheet(item: $cropping) { crop in
+                CropView(photo: crop.photo) { data in Task { await ingestPhoto(data, isFront: crop.isFront) } }.h2Sheet(store)
+            }
             #if canImport(VisionKit) && os(iOS)
             .sheet(isPresented: $showingLiveScanner) {
                 NavigationStack {
@@ -1141,7 +1163,9 @@ struct VaultItemEditor: View {
             #endif
             PhotosPicker(selection: pick, matching: .images) { Image(systemName: "photo.on.rectangle") }
                 .buttonStyle(.borderless)
-            if data != nil {
+            if let data {
+                Button { cropping = Cropping(photo: data, isFront: target == .front) } label: { Image(systemName: "crop") }
+                    .buttonStyle(.borderless).accessibilityLabel(H2L10n.t("Crop"))
                 Button(role: .destructive, action: remove) { Image(systemName: "trash") }
                     .buttonStyle(.borderless)
             }
@@ -1150,7 +1174,7 @@ struct VaultItemEditor: View {
 
     private func load(_ pick: PhotosPickerItem?, isFront: Bool) async {
         guard let pick, let data = try? await pick.loadTransferable(type: Data.self) else { return }
-        await ingestPhoto(data, isFront: isFront)
+        cropping = Cropping(photo: VaultBarcodeService.compressedPhoto(data, maxDimension: 2400) ?? data, isFront: isFront)
     }
 
     private func ingestPhoto(_ data: Data, isFront: Bool) async {

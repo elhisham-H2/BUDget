@@ -4,6 +4,7 @@ import SwiftUI
 enum PowerTool: String, CaseIterable, Identifiable {
     case vault
     case weather
+    case lists
     case places
     case receipts
     case work
@@ -29,6 +30,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
         switch self {
         case .vault: return "Card & ID Vault"
         case .weather: return "Weather"
+        case .lists: return "School & Lists"
         case .receipts: return "Receipts"
         case .places: return "Places"
         case .hajj: return "Hajj & Umrah"
@@ -55,6 +57,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
         case .vault: return "Scene+, licence, health card, passport"
         case .places: return "Go back, gas, food & fun"
         case .weather: return "Today, by the hour & this week"
+        case .lists: return "To-dos, marks, shopping & expiry"
         case .receipts: return "Returns, warranties & taxes"
         case .hajj: return "Plan & save for the journey"
         case .faith: return "Read, pray, give & holidays"
@@ -79,6 +82,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
         switch self {
         case .vault: return "wallet.pass.fill"
         case .weather: return "cloud.sun.fill"
+        case .lists: return "checklist"
         case .receipts: return "doc.text.image.fill"
         case .places: return "map.fill"
         case .hajj: return "moon.stars.fill"
@@ -104,6 +108,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
         switch self {
         case .vault: return .green
         case .weather: return .cyan
+        case .lists: return .mint
         case .receipts: return .brown
         case .places: return .teal
         case .hajj: return .green
@@ -138,7 +143,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
     var isRestrictedHidden: Bool {
         switch self {
         case .vault, .places, .receipts, .hajj, .faith, .work, .car, .health, .payday, .dates, .trials, .friends, .rules, .report, .security: return true
-        case .coach, .weather, .subscriptions, .afford, .recap: return false
+        case .coach, .weather, .lists, .subscriptions, .afford, .recap: return false
         }
     }
 }
@@ -152,6 +157,7 @@ struct PowerToolDestination: View {
             switch tool {
             case .vault: CardVaultView()
             case .weather: WeatherView()
+            case .lists: ListsView()
             case .places: PlanGate(feature: .places) { PlacesView() }
             case .receipts: PlanGate(feature: .receipts) { ReceiptKeeperView() }
             case .faith: FaithView()

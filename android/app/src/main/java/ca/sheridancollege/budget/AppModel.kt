@@ -14,11 +14,13 @@ import androidx.compose.runtime.setValue
 import ca.sheridancollege.budget.core.ICON_CHOICES
 import ca.sheridancollege.budget.core.Kind
 import ca.sheridancollege.budget.core.Rec
+import ca.sheridancollege.budget.core.localDate
 import ca.sheridancollege.budget.core.word
 import ca.sheridancollege.budget.store.Backup
 import ca.sheridancollege.budget.store.Cloud
 import ca.sheridancollege.budget.store.CloudStore
 import ca.sheridancollege.budget.store.DeviceStore
+import ca.sheridancollege.budget.store.NewRecord
 import ca.sheridancollege.budget.store.Store
 import ca.sheridancollege.budget.store.StoreState
 import ca.sheridancollege.budget.store.errorKey
@@ -26,7 +28,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
+import java.util.UUID
 
 class BudgetApplication : Application() {
     lateinit var model: AppModel
@@ -58,6 +63,10 @@ class AppModel(private val app: Application) {
     private var busy = false
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val backup = Backup(app, prefs)
+    val alerts = AlertQueue(app)
+    private val widget = WidgetWords(app)
+    /** Set by a widget button, & used once the budget is ready. */
+    var wantsLog by mutableStateOf(false)
     val own = PrivateChoices(app.getSharedPreferences("budget-private", Context.MODE_PRIVATE))
 
     var arabic by mutableStateOf(prefs.getString("lang", Locale.getDefault().language) == "ar"); private set
@@ -95,9 +104,10 @@ class AppModel(private val app: Application) {
         ICON_CHOICES.forEach { if (it.id != value) set(it.id, false) }
         icon = value; prefs.edit().putString("icon", value).apply()
     }
-    fun changeLock(value: Boolean) { lock = value; prefs.edit().putBoolean("lock", value).apply() }
+    fun changeLock(value: Boolean) { lock = value; prefs.edit().putBoolean("lock", value).apply(); updateWidgets() }
 
     fun stopped() {
+        updateWidgets()
         stoppedAt = SystemClock.elapsedRealtime()
         val current = state ?: return
         if (backup.isDue()) background.launch { runCatching { backup.save(current) }.onFailure { Log.w("BUDget", "Backup failed", it) } }
@@ -107,16 +117,48 @@ class AppModel(private val app: Application) {
     private fun followUser() {
         checkingAccount = false
         val user = Cloud.auth.currentUser
-        if (user?.uid != store?.uid) { if (store != null) own.erase(); attach(user?.let(::CloudStore)) }
+        if (user?.uid != store?.uid) { if (store != null) { own.erase(); alerts.erase(); widget.erase() }; attach(user?.let(::CloudStore)) }
     }
     private fun attach(next: Store?) {
         store?.unsubscribe()
         store = next; state = null; tab = "home"; editing = null; screen = null
         next?.subscribe({ s ->
             state = s
+            logAlerts()
+            updateWidgets()
             s.profile?.s("language")?.let { if ((it == "ar") != arabic) changeLanguage(it == "ar") }
         }, { e -> Log.w("BUDget", "Sync failed", e); notice = Notice(t(errorKey(e))) })
     }
+    /** Amounts stay hidden on the home screen while the lock is on. */
+    private fun updateWidgets() {
+        val current = state ?: return
+        val profile = current.profile ?: return
+        if (current.ready) runCatching { widget.save(profile, current.data, localDate(Instant.now(), ZoneId.systemDefault().id), lock, own, ::t) }.onFailure { Log.w("BUDget", "Widget update failed", it) }
+    }
+
+    /** Logs waiting purchases right away, each with an Undo. */
+    fun logAlerts() {
+        val open = store ?: return
+        val current = state ?: return
+        val profile = current.profile ?: return
+        if (!current.ready) return
+        val waiting = alerts.take()
+        if (waiting.isEmpty()) return
+        val scale = profile.n("currencyExponent").toInt()
+        val records = waiting.map { alert ->
+            val card = alert.last4?.let { last -> current.data.live(Kind.CARDS).singleOrNull { it.s("last4") == last } }
+            val before = current.data.live(Kind.TRANSACTIONS).filter { it.s("title").equals(alert.store, true) }.maxByOrNull { it.s("occurredAt").orEmpty() }
+            val amount = if (scale >= 2) (2 until scale).fold(alert.amount) { n, _ -> n * 10 } else (scale until 2).fold(alert.amount) { n, _ -> n / 10 }
+            NewRecord(UUID.randomUUID().toString(), mapOf(
+                "type" to "expense", "amountMinor" to amount, "title" to alert.store, "localDate" to localDate(Instant.ofEpochMilli(alert.at), ZoneId.systemDefault().id), "occurredAt" to Instant.ofEpochMilli(alert.at).toString(),
+                "categoryId" to before?.s("categoryId"), "cardId" to card?.id, "toCardId" to null, "paymentMethod" to if (alert.wallet) "googlePay" else "card", "notes" to null, "source" to "manual", "importRef" to null,
+            ))
+        }.filter { (it.values["amountMinor"] as Long) > 0 }
+        if (records.isEmpty()) return
+        open.create(Kind.TRANSACTIONS, records)
+        notice = Notice(if (records.size == 1) "${t("logged")}: ${records[0].values["title"]}" else "${records.size} ${t("purchasesLogged")}") { records.forEach { open.setDeleted(Kind.TRANSACTIONS, it.id, true) } }
+    }
+
     fun useDevice() { setDeviceMode(true); attach(DeviceStore(app)) }
     private fun setDeviceMode(value: Boolean) { deviceMode = value; prefs.edit().putBoolean("device", value).apply() }
 
@@ -130,6 +172,8 @@ class AppModel(private val app: Application) {
             changeLock(false)
             backup.turnOff()
             own.erase()
+            alerts.erase()
+            widget.erase()
             attach(null)
         } finally { busy = false }
         if (Cloud.available) followUser()

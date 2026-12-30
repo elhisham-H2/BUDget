@@ -31,6 +31,7 @@ struct AddTransactionView: View {
     @State private var isRecurring = false
     @State private var showingAlert = false
     @State private var isLeaving = false
+    @State private var isScanningPaper = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var alertMessage = ""
     @State private var showingAddCategorySheet = false
@@ -72,6 +73,12 @@ struct AddTransactionView: View {
                                     Text("Smart entry & receipt ocr")
                                         .h2Heading()
                                     Spacer()
+                                    #if os(iOS)
+                                    if PaperScanner.isAvailable {
+                                        Button { isScanningPaper = true } label: { Label(store.l("Camera"), systemImage: "camera.fill").font(.system(size: 13, weight: .bold, design: .rounded)) }
+                                            .buttonStyle(.glassProminent).tint(store.activeAccent.primary).disabled(isScanningReceipt)
+                                    }
+                                    #endif
                                     PhotosPicker(selection: $selectedReceiptItem, matching: .images) {
                                         Label(isScanningReceipt ? "Scanning…" : "Scan Receipt", systemImage: "doc.text.viewfinder")
                                             .font(.system(size: 13, weight: .bold, design: .rounded))
@@ -498,6 +505,11 @@ struct AddTransactionView: View {
                     .environment(\.layoutDirection, store.activeLayoutDirection)
             }
             .interactiveDismissDisabled(hasUnsaved)
+            #if os(iOS)
+            .fullScreenCover(isPresented: $isScanningPaper) {
+                PaperScanner { pages in isScanningPaper = false; if !pages.isEmpty { Task { await readReceipt(pages) } } }.ignoresSafeArea()
+            }
+            #endif
             .confirmationDialog(store.l("Save this before you go?"), isPresented: $isLeaving, titleVisibility: .visible) {
                 Button(store.l("Save"), action: saveTransaction)
                 Button(store.l("Don't save"), role: .destructive) { UnsavedReminder.clear(); dismiss() }
@@ -582,9 +594,25 @@ struct AddTransactionView: View {
                 isScanningReceipt = false
                 return
             }
-            let text = try await ReceiptScannerService.recognizeText(from: data)
+            await readReceipt([data])
+        } catch {
+            scannerMessage = error.localizedDescription
+            H2Haptic.failure()
+            isScanningReceipt = false
+        }
+    }
+
+    /// A long receipt can take a few pages.
+    private func readReceipt(_ pages: [Data]) async {
+        isScanningReceipt = true
+        scannerMessage = nil
+        do {
+            var parts: [String] = []
+            for page in pages { parts.append(try await ReceiptScannerService.recognizeText(from: page)) }
+            let text = parts.joined(separator: "\n")
             let draft = await FinanceIntelligenceService.parseReceiptText(text, categories: store.categories)
             applyDraft(draft)
+            H2Haptic.success()
             scannerMessage = "Scanned receipt: \(draft.title) (\(draft.amount.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier)))."
         } catch {
             scannerMessage = error.localizedDescription

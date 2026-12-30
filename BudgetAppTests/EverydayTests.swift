@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Testing
 @testable import BudgetApp
 
@@ -128,5 +129,50 @@ struct EverydayTests {
         let today = WeatherDay.days(hours, calendar: toronto)
         #expect(today.count == 1)
         #expect(today.first.map { [$0.low, $0.high, $0.rain] } == [0, 23, 3])
+    }
+
+    @Test func shoppingAndMarks() {
+        let milk = EverydayLists.readItem("2 oat milk 4.50")
+        #expect([milk.name, "\(milk.quantity)", "\(milk.price ?? 0)"] == ["oat milk", "2", "4.5"])
+        #expect(EverydayLists.readItem("eggs").quantity == 1)
+        #expect(EverydayLists.readItem("7 up").name == "up")
+        var lists = EverydayLists()
+        lists.shopping = [milk, ShoppingItem(name: "Bread", price: 3, isInCart: true)]
+        #expect([lists.cartTotal, lists.inCartTotal] == [12, 3])
+        lists.todos = [ToDo(title: "Quiz", course: "Math", worth: 20, mark: 90, isSchool: true), ToDo(title: "Midterm", course: "Math", worth: 30, mark: 70, isSchool: true), ToDo(title: "Final", course: "Math", worth: 50, isSchool: true)]
+        #expect(lists.courseMark("Math")?.mark == 78)
+        #expect(lists.needed(for: 80, in: "Math") == 82)
+        #expect(lists.needed(for: 80, in: "New course") == 80)
+    }
+
+    @Test func remindersComeInTime() {
+        let now = day(2026, 12, 20)
+        var lists = EverydayLists()
+        lists.todos = [ToDo(title: "Essay", due: day(2026, 12, 25), remindBefore: 1_440), ToDo(title: "Old", due: day(2026, 12, 1), remindBefore: 0), ToDo(title: "No reminder", due: day(2026, 12, 25))]
+        lists.expiring = [ExpiryItem(name: "Milk", kind: .food, date: day(2026, 12, 23))]
+        let found = ListKeeper.reminders(lists, now: now, calendar: toronto)
+        #expect(found.map(\.title) == ["Milk", "Milk", "Essay"])
+        #expect(found.last?.date == day(2026, 12, 24))
+    }
+
+    @Test func cropStraightensACard() async throws {
+        // A white card on black, a little off to one side.
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 800, height: 600)).image { context in
+            UIColor.black.setFill(); context.fill(CGRect(x: 0, y: 0, width: 800, height: 600))
+            UIColor.white.setFill(); context.fill(CGRect(x: 160, y: 150, width: 476, height: 300))
+        }
+        let data = try #require(photo.jpegData(compressionQuality: 0.95)), scale = photo.scale
+        let corners = CardCorners(topLeft: CGPoint(x: 0.2, y: 0.25), topRight: CGPoint(x: 0.795, y: 0.25), bottomRight: CGPoint(x: 0.795, y: 0.75), bottomLeft: CGPoint(x: 0.2, y: 0.75))
+        let cropped = try #require(await CardCropper.crop(data, corners).flatMap(UIImage.init(data:)))
+        #expect(abs(cropped.size.width / cropped.size.height - CardCropper.cardShape) < 0.05)
+        #expect(abs(cropped.size.width - 476 * scale) < 12 * scale)
+    }
+
+    @Test func cardsMatchTheirPlace() {
+        var card = VaultItem(kind: .membership, title: "Coffee at Starbucks")
+        #expect(CardStyle.of(card)?.icon == "cup.and.heat.waves.fill")
+        #expect(CardStyle.of(VaultItem(kind: .other, title: "Corner store")) == nil)
+        card.title = "SCENE+"
+        #expect(CardStyle.of(card)?.icon == "popcorn.fill")
     }
 }
