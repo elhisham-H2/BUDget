@@ -76,7 +76,7 @@ private fun shapes(place: Place): List<Shape> {
             Shape("M146 240H164Q176 240 176 254V350Q176 366 190 366", pale, 9f), Shape("M24 408H156V434H24Z", pale),
             Shape("M90 296C72 320 66 332 66 344Q66 368 90 368Q114 368 114 344C114 332 108 320 90 296Z", Place.MONEY.tint),
         )
-        Place.NIGHT -> listOf(Shape("M0 320Q195 270 390 320V460H0Z", Color(0xFF333354)), Shape("M0 320Q195 270 390 320V372Q195 322 0 372Z", Color.White.copy(alpha = .16f)))
+        Place.NIGHT -> listOf(Shape("M34 322Q195 274 356 322V404Q356 432 328 432H62Q34 432 34 404Z", Color(0xFF333354)), Shape("M34 322Q195 274 356 322V368Q195 320 34 368Z", Color.White.copy(alpha = .16f)))
         else -> emptyList()
     }
 }

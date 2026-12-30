@@ -193,10 +193,11 @@ struct MomentsStage: View {
             VStack(spacing: 0) {
                 topRow(world)
                 pages
-                VStack(spacing: 14) {
+                VStack(spacing: 16) {
                     if showsMoney { moneyPair(world) }
                     bottomRow(moment, world)
                 }
+                .padding(.top, showsMoney ? 20 : 0)
                 .frame(maxWidth: .infinity)
                 .background { world.ground.padding(.top, -3) }
             }

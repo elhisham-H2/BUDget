@@ -349,7 +349,7 @@ struct BuddySceneView: View {
             ]
         case .night:
             let quilt = isDark && ground != Color(red: 0.36, green: 0.36, blue: 1) ? Color(red: 0.2, green: 0.2, blue: 0.33) : ground
-            return [.path("M0 320Q195 270 390 320V460H0Z", quilt), .path("M0 320Q195 270 390 320V372Q195 322 0 372Z", .white.opacity(0.16))]
+            return [.path("M34 322Q195 274 356 322V404Q356 432 328 432H62Q34 432 34 404Z", quilt), .path("M34 322Q195 274 356 322V368Q195 320 34 368Z", .white.opacity(0.16))]
         case .birthday:
             let colours = [BuddyPlace.travel.tint, BuddyPlace.car.tint, BuddyPlace.snow.tint, BuddyPlace.bill.tint]
             let spots: [(CGFloat, CGFloat)] = [(30, 60), (70, 130), (24, 220), (56, 320), (350, 70), (320, 150), (366, 230), (330, 330), (110, 30), (280, 26)]
