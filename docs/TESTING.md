@@ -1,15 +1,13 @@
 # Testing
 
-How BUDget is checked, what testing caught & what still hasn't been tested. Last full pass on every platform: **December 28, 2026**, before the 3.0 redesign.
-
-> **Version 3.0:** the web app passed all 65 tests, the type check & a production build on December 29, 2026. The iPhone, Apple Watch, Apple TV & Android tests still need a full run on 3.0.
+How BUDget is checked, what testing caught & what still hasn't been tested. Last full pass: **December 29, 2026**, on version 3.0 (Beta 17).
 
 ## Results
 
 | Where | What ran | Result |
 | :--- | :--- | :--- |
-| **iPhone** | 212 tests on an iPhone 18 Pro Max simulator, iOS 27.3, with a local test server for cloud sync | ✅ 0 failed. 1 is skipped when cloud sync is set up |
-| **Web** | 65 tests, a full type check & a production build, on 3.0 | ✅ All passed |
+| **iPhone** | 232 tests on an iPhone Duo simulator, iOS 27.3. The ones that need the local test server for cloud sync last ran against it on December 28 | ✅ 0 failed |
+| **Web** | 65 tests, a full type check & a production build | ✅ All passed |
 | **Android** | 20 unit tests, lint, a build & 2 full walkthroughs on an emulated phone | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/android.yml)) |
 | **Shared calculations** | 8 tests of the money math all three apps follow | ✅ All passed |
 | **Security rules** | 51 tests of every kind of record against the real Firestore rules: owner only, exact fields & sensible values | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/shared.yml)) |

@@ -43,8 +43,8 @@ struct DashboardView: View {
     private var greetingText: String {
         if daysUntilBirthday == 0 { return "Happy Birthday" }
         let hour = Calendar.current.component(.hour, from: Date())
-        if hour < 12 { return "Good Morning" }
-        if hour < 17 { return "Good Afternoon" }
+        if (4..<12).contains(hour) { return "Good Morning" }
+        if (12..<17).contains(hour) { return "Good Afternoon" }
         return "Good Evening"
     }
 

@@ -53,9 +53,12 @@ class AppTest {
         File(folder, "$name.png").outputStream().use { ui.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
     private fun press(text: String) { waitFor(text); ui.onAllNodesWithText(text).onFirst().performScrollTo().performClick() }
-    private fun setUp(name: String) { type("Your name", name); ui.onNodeWithText("Start budgeting").performScrollTo().performClick(); waitFor("Safe today") }
+    private fun setUp(name: String) { type("Your name", name); ui.onNodeWithText("Start budgeting").performScrollTo().performClick(); waitFor("Your money") }
     private fun add(title: String, amount: String) {
-        tap("Log Entry")
+        // Late at night Buddy says good night first, & the next prompt has the button.
+        waitFor("Your money")
+        if (ui.onAllNodesWithText("I spent it").fetchSemanticsNodes().isEmpty()) press("Sleep well")
+        press("I spent it")
         type("Amount", amount); type("Description", title); tap("Save"); waitFor(title)
     }
 
@@ -128,7 +131,7 @@ class AppTest {
         picture("5-plain-black")
         ui.onNodeWithContentDescription("بنفسجي ملكي").performScrollTo().performClick()
         ui.onNodeWithContentDescription("إغلاق").performClick()
-        waitFor("المتاح اليوم")
+        waitFor("أموالك الآن")
         picture("5-arabic")
     }
 
@@ -158,7 +161,7 @@ class AppTest {
         ui.activityRule.scenario.recreate(); waitFor("You have left")
         val out = ui.onNodeWithContentDescription("For grown-ups")
         out.performScrollTo().performClick(); type("Grown-up PIN", "1111"); tap("Leave Kids View"); waitFor("That's not the PIN.")
-        type("Grown-up PIN", "4321"); tap("Leave Kids View"); waitFor("Safe today")
+        type("Grown-up PIN", "4321"); tap("Leave Kids View"); waitFor("Your money")
     }
 
     private fun rest(method: String, path: String, body: JSONObject? = null): JSONObject {

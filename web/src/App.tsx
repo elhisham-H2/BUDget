@@ -95,7 +95,7 @@ function Main({ store, lang, setLang, look, theme, setTheme, onLeave }: { store:
       <nav aria-label="BUDget"><img src={logo(look.icon)} alt="" width="40" height="40" />
         {TABS.map(([id, path]) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); window.scrollTo(0, 0); }}><svg viewBox="0 0 24 24" aria-hidden><path d={path} /></svg>{t(id)}</button>)}</nav>
       <main>
-        {tab === 'home' && !tool ? <header className="top brand"><div className="grow"><small>{t(hour < 12 ? 'goodMorning' : hour < 17 ? 'goodAfternoon' : 'goodEvening')}, {profile.displayName.split(' ')[0]}</small>
+        {tab === 'home' && !tool ? <header className="top brand"><div className="grow"><small>{t(hour < 4 || hour >= 17 ? 'goodEvening' : hour < 12 ? 'goodMorning' : 'goodAfternoon')}, {profile.displayName.split(' ')[0]}</small>
           <h1><button type="button" className="logo" onClick={() => setSettings(true)} aria-label={t('settings')}><img src={logo(look.icon)} alt="" width="36" height="36" /></button>BUDget</h1></div><span className="status" data-status={status}>{t(status)}</span></header>
         : <header className="top">{tool && <button type="button" className="quiet back" onClick={() => openTool(null)} aria-label={t('back')}>‹</button>}<h1>{t(tool ? `tool_${tool}` : tab)}</h1><span className="status" data-status={status}>{t(status)}</span><button type="button" className="quiet" onClick={() => setSettings(true)}>{t('settings')}</button></header>}
         {tool ? <ToolPage id={tool} /> : tab === 'home' ? <Home go={setTab} openTool={openTool} /> : tab === 'plan' ? <Plan /> : tab === 'activity' ? <Activity /> : tab === 'wallet' ? <Wallet /> : <Wealth />}

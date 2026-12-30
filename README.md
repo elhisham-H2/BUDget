@@ -136,9 +136,9 @@ flowchart LR
 
 | | Latest full pass |
 | :--- | :--- |
-| 📱 **iPhone** | 212 tests, 0 failed on December 28, 2026, before the 3.0 redesign. Not repeated on 3.0 yet |
+| 📱 **iPhone** | 232 tests, 0 failed on 3.0, December 29, 2026 |
 | 🌐 **Web** | 65 tests passed on 3.0, December 29, 2026 |
-| 🤖 **Android** | 20 unit tests & 2 walkthroughs passed on December 28, 2026, before 3.0 |
+| 🤖 **Android** | 20 unit tests & 2 walkthroughs on an emulated phone, run again on GitHub after every change |
 | 🔐 **Shared math & security rules** | 8 & 51 tests passed |
 | ⌚ **Real devices** | Tried on an iPhone Air & Apple Watch Series 10 |
 

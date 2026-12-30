@@ -180,7 +180,7 @@ private fun Main(model: AppModel, store: Store, activity: MainActivity) {
                         Logo(model.icon, 38, Modifier.clickable { model.screen = "settings" }.semantics { contentDescription = model.t("settings") })
                         Column {
                             val hour = LocalTime.now().hour
-                            Text("${model.t(if (hour < 12) "goodMorning" else if (hour < 17) "goodAfternoon" else "goodEvening")}, ${profile.s("displayName").orEmpty().substringBefore(' ')}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                            Text("${model.t(if (hour < 4 || hour >= 17) "goodEvening" else if (hour < 12) "goodMorning" else "goodAfternoon")}, ${profile.s("displayName").orEmpty().substringBefore(' ')}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                             Text("BUDget", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                         }
                     } else Text(model.t(model.tab), fontWeight = FontWeight.ExtraBold)
