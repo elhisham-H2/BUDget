@@ -2715,6 +2715,45 @@ final class AppDataStore: ObservableObject {
         }
     }
 
+    /// Record a custom payment toward a loan, card, or line of credit.
+    func recordDebtPayment(debtId: UUID, amount: Double, note: String? = nil, logTransaction: Bool = true) {
+        guard amount > 0, let idx = debts.firstIndex(where: { $0.id == debtId }) else { return }
+        let applied = min(amount, debts[idx].totalBalance)
+        debts[idx].totalBalance = max(0, (debts[idx].totalBalance - applied).roundedToCents)
+        if debts[idx].totalBalance <= 0.005 {
+            debts[idx].totalBalance = 0
+            debts[idx].isPaidThisMonth = true
+        }
+        if logTransaction {
+            let catId = categories.first(where: { $0.name.localizedCaseInsensitiveContains("debt") || $0.name.localizedCaseInsensitiveContains("loan") || $0.name.localizedCaseInsensitiveContains("bill") })?.id
+                ?? categories.first?.id ?? UUID()
+            let cleanNote = (note ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            addTransaction(AppTransaction(
+                title: "Payment: \(debts[idx].name)",
+                amount: applied,
+                type: .expense,
+                categoryId: catId,
+                notes: cleanNote.isEmpty ? "Debt / loan payment" : cleanNote,
+                paymentMethod: .debit
+            ))
+        }
+    }
+
+    /// Borrow / draw additional funds on a line of credit, credit card, or loan.
+    func recordDebtDraw(debtId: UUID, amount: Double, note: String? = nil) {
+        guard amount > 0, let idx = debts.firstIndex(where: { $0.id == debtId }) else { return }
+        debts[idx].totalBalance = (debts[idx].totalBalance + amount).roundedToCents
+        if debts[idx].originalBalance > 0 && debts[idx].totalBalance > debts[idx].originalBalance {
+            debts[idx].originalBalance = debts[idx].totalBalance
+        }
+        debts[idx].isPaidThisMonth = false
+        let cleanNote = (note ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanNote.isEmpty {
+            let existing = (debts[idx].notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            debts[idx].notes = existing.isEmpty ? cleanNote : "\(existing)\n\(cleanNote)"
+        }
+    }
+
     // MARK: - Income CRUD
 
     func addIncomeSource(_ source: IncomeSource) {
@@ -3242,6 +3281,10 @@ final class AppDataStore: ObservableObject {
                 if let goalId = action.targetEntityId {
                     contributeToGoal(id: goalId, amount: action.amount ?? 25)
                 }
+
+            case .incrementTasbih:
+                let phrase = action.title ?? BudgetSharedBridge.tasbihState().phrase
+                BeadCount.add(1, phrase, now: action.createdAt)
             }
         }
     }
@@ -3299,6 +3342,16 @@ final class AppDataStore: ObservableObject {
             )
         }
 
+        let kohoCard = cards.first {
+            $0.issuer.localizedCaseInsensitiveContains("koho") || $0.nickname.localizedCaseInsensitiveContains("koho")
+        } ?? cards.first { !$0.isCredit }
+        let totalFriendCredits = friends.reduce(0.0) { $0 + max(0, friendNetBalance(for: $1.id)) }
+        let totalFriendDebts = friends.reduce(0.0) { $0 + max(0, -friendNetBalance(for: $1.id)) }
+        let vaultMetrics = BudgetSharedBridge.vaultMetrics()
+        let tasbih = BudgetSharedBridge.tasbihState()
+        let activeDebts = debts.filter { $0.totalBalance > 0 }
+        let topDebt = activeDebts.max { $0.totalBalance < $1.totalBalance }
+
         return WidgetBudgetSnapshot(
             netBalance: isBusinessWorkspace ? netBalance : moneyLeft,
             totalIncome: totalIncome,
@@ -3318,7 +3371,23 @@ final class AppDataStore: ObservableObject {
             recentTransactions: txSnapshots,
             dailySpendSeries: last7DaysSpendSeries,
             lastUpdated: Date(),
-            quickEntries: currentQuickEntries()
+            quickEntries: currentQuickEntries(),
+            kohoSpendable: kohoCard?.available,
+            kohoCoverRemaining: kohoCard?.coverRemaining,
+            kohoCoverLimit: kohoCard?.overdraftLimit,
+            totalDebtRemaining: totalDebtBalance,
+            friendsOwedYou: max(totalFriendCredits, totalOwedToYouFromSplits),
+            friendsYouOwe: totalFriendDebts,
+            vpnShieldActive: BudgetSharedBridge.isVPNShieldActive(),
+            vaultItemCount: vaultMetrics.count,
+            passwordHealthScore: vaultMetrics.healthScore,
+            tasbihPhrase: tasbih.phrase,
+            tasbihCount: tasbih.count,
+            tasbihGoal: tasbih.goal,
+            activeDebtCount: activeDebts.count,
+            topDebtName: topDebt?.name,
+            topDebtBalance: topDebt?.totalBalance,
+            topDebtAPR: topDebt?.interestRateAPR
         )
     }
 
@@ -3931,6 +4000,166 @@ extension AppDataStore {
         let friendIds = Set(friends.map(\.id))
         return billSplits.filter { split in split.shares.contains { friendIds.contains($0.memberId) } }
     }
+
+    // MARK: - Friend IOUs, Loans & Paybacks
+
+    func friendLoanOwedToYou(byFriend friendId: UUID) -> Double {
+        friends.first(where: { $0.id == friendId })?.lentToFriendTotal ?? 0
+    }
+
+    func friendAmountYouOwe(toFriend friendId: UUID) -> Double {
+        friends.first(where: { $0.id == friendId })?.borrowedFromFriendTotal ?? 0
+    }
+
+    /// Positive = friend owes you across splits + loans; negative = you owe them.
+    func friendNetBalance(for friendId: UUID) -> Double {
+        amountOwed(byFriend: friendId) + friendLoanOwedToYou(byFriend: friendId) - friendAmountYouOwe(toFriend: friendId)
+    }
+
+    @discardableResult
+    func addFriendLoan(
+        friendId: UUID,
+        title: String,
+        amount: Double,
+        youLent: Bool,
+        dueDate: Date? = nil,
+        notes: String? = nil,
+        logTransaction: Bool = false
+    ) -> FriendLoanEntry? {
+        guard amount > 0, let idx = friends.firstIndex(where: { $0.id == friendId }) else { return nil }
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let entry = FriendLoanEntry(
+            title: cleanTitle.isEmpty ? (youLent ? "Lent to \(friends[idx].name)" : "Borrowed from \(friends[idx].name)") : cleanTitle,
+            amount: amount.roundedToCents,
+            paidAmount: 0,
+            youLent: youLent,
+            date: Date(),
+            dueDate: dueDate,
+            notes: notes?.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        friends[idx].loanEntries.insert(entry, at: 0)
+        if logTransaction {
+            let catId = suggestedCategory(forTitle: entry.title)?.id ?? categories.first?.id ?? UUID()
+            addTransaction(AppTransaction(
+                title: youLent ? "Lent to \(friends[idx].name): \(entry.title)" : "Borrowed from \(friends[idx].name): \(entry.title)",
+                amount: entry.amount,
+                type: youLent ? .expense : .income,
+                categoryId: catId,
+                notes: "Friend loan",
+                paymentMethod: .eTransfer
+            ))
+        }
+        return entry
+    }
+
+    func recordFriendLoanPayback(
+        friendId: UUID,
+        entryId: UUID,
+        amount: Double,
+        note: String? = nil,
+        viaETransfer: Bool = true,
+        logTransaction: Bool = true
+    ) {
+        guard amount > 0,
+              let fIdx = friends.firstIndex(where: { $0.id == friendId }),
+              let eIdx = friends[fIdx].loanEntries.firstIndex(where: { $0.id == entryId }) else { return }
+        let entry = friends[fIdx].loanEntries[eIdx]
+        let remaining = entry.remainingAmount
+        guard remaining > 0 else { return }
+        let applied = min(amount.roundedToCents, remaining)
+        friends[fIdx].loanEntries[eIdx].paidAmount = min(entry.amount, (entry.paidAmount + applied).roundedToCents)
+        let payment = FriendLoanPayment(
+            amount: applied,
+            date: Date(),
+            note: note?.trimmingCharacters(in: .whitespacesAndNewlines),
+            viaETransfer: viaETransfer
+        )
+        friends[fIdx].loanEntries[eIdx].payments.insert(payment, at: 0)
+
+        if logTransaction {
+            let friend = friends[fIdx]
+            let catId = suggestedCategory(forTitle: entry.title)?.id ?? categories.first?.id ?? UUID()
+            // If you lent money, getting paid back is incoming money; if you borrowed, paying back is an expense.
+            addTransaction(AppTransaction(
+                title: entry.youLent ? "Payback from \(friend.name)" : "Payback to \(friend.name)",
+                amount: applied,
+                type: entry.youLent ? .income : .expense,
+                categoryId: catId,
+                notes: entry.title,
+                paymentMethod: viaETransfer ? .eTransfer : .cash
+            ))
+        }
+    }
+
+    func deleteFriendLoan(friendId: UUID, entryId: UUID) {
+        guard let fIdx = friends.firstIndex(where: { $0.id == friendId }) else { return }
+        friends[fIdx].loanEntries.removeAll { $0.id == entryId }
+    }
+
+    // MARK: - Interac e-Transfer History
+
+    private var eTransferHistoryStorageKey: String {
+        "h2_etransfer_history_\(activeProfileId?.uuidString ?? "guest")"
+    }
+
+    var eTransferHistory: [ETransferRecord] {
+        guard let data = defaults.data(forKey: eTransferHistoryStorageKey),
+              let decoded = try? JSONDecoder().decode([ETransferRecord].self, from: data) else { return [] }
+        return decoded
+    }
+
+    func logETransferRecord(_ record: ETransferRecord) {
+        var list = eTransferHistory
+        if let ref = record.reference, !ref.isEmpty, list.contains(where: { $0.reference == ref }) { return }
+        list.insert(record, at: 0)
+        if list.count > 60 { list = Array(list.prefix(60)) }
+        if let data = try? JSONEncoder().encode(list) {
+            defaults.set(data, forKey: eTransferHistoryStorageKey)
+        }
+        objectWillChange.send()
+    }
+
+    func deleteETransferRecord(id: UUID) {
+        var list = eTransferHistory
+        list.removeAll { $0.id == id }
+        if let data = try? JSONEncoder().encode(list) {
+            defaults.set(data, forKey: eTransferHistoryStorageKey)
+        }
+        objectWillChange.send()
+    }
+
+    // MARK: - Balance Sync from Bank Alerts / Mail
+
+    @discardableResult
+    func applyParsedBalanceSync(maskLast4: String?, balance: Double, institutionHint: String?) -> Bool {
+        var updated = false
+        let digits = String((maskLast4 ?? "").filter(\.isNumber).suffix(4))
+        if !digits.isEmpty {
+            for idx in bankConnections.indices where bankConnections[idx].accountMask.suffix(4) == digits {
+                bankConnections[idx].currentBalance = balance
+                bankConnections[idx].lastSyncedAt = Date()
+                updated = true
+            }
+            for idx in cards.indices where cards[idx].last4.suffix(4) == digits {
+                cards[idx].currentBalance = balance
+                updated = true
+            }
+        }
+        if !updated, let hint = institutionHint?.trimmingCharacters(in: .whitespacesAndNewlines), !hint.isEmpty {
+            for idx in bankConnections.indices where bankConnections[idx].institutionName.localizedCaseInsensitiveContains(hint) {
+                bankConnections[idx].currentBalance = balance
+                bankConnections[idx].lastSyncedAt = Date()
+                updated = true
+                break
+            }
+            for idx in cards.indices where (cards[idx].issuer + " " + cards[idx].nickname).localizedCaseInsensitiveContains(hint) {
+                cards[idx].currentBalance = balance
+                updated = true
+                break
+            }
+        }
+        return updated
+    }
 }
 
 // MARK: - Account Security: sign-in, lockout, 2FA, recovery & password reset
@@ -3974,6 +4203,8 @@ enum PasswordResetError: LocalizedError, Equatable {
     case twoFactorRequired
     case twoFactorNotSetUp
     case invalidTwoFactorCode
+    case invalidEmailCode
+    case noEmailRegistered
     case tooShort
     case mismatch
     case missingRules([PasswordRule])
@@ -3987,6 +4218,8 @@ enum PasswordResetError: LocalizedError, Equatable {
         case .twoFactorRequired: return "This account has two-factor on. Enter a code from your authenticator app."
         case .twoFactorNotSetUp: return "This account doesn't have two-factor. Use Face ID or a recovery code."
         case .invalidTwoFactorCode: return "That 2FA code is incorrect."
+        case .invalidEmailCode: return "That email verification code is incorrect or expired."
+        case .noEmailRegistered: return "No recovery email is saved on this account."
         case .tooShort: return "Use at least 10 characters."
         case .mismatch: return "The new passwords don't match."
         case .missingRules(let rules): return "Still needed: " + rules.map { $0.title.lowercased() }.joined(separator: ", ") + "."
@@ -4170,7 +4403,33 @@ extension AppDataStore {
         database.saveProfile(profiles[idx])
     }
 
+    /// Checks a recovery code on the active profile without consuming it if valid? Or consumes to prevent replay.
+    func verifyRecoveryCodeForActiveProfile(_ input: String) -> Bool {
+        guard let activeProfileId,
+              let idx = profiles.firstIndex(where: { $0.id == activeProfileId }) else { return false }
+        return consumeRecoveryCode(input, at: idx)
+    }
+
     // MARK: Forgot password
+
+    func resetPasswordWithEmailCode(usernameOrEmail: String, code: String, newPassword: String, confirm: String, now: Date = Date()) -> Result<Void, PasswordResetError> {
+        guard let profile = matchingProfile(forUsernameOrEmail: usernameOrEmail),
+              let idx = profiles.firstIndex(where: { $0.id == profile.id }) else { return .failure(.accountNotFound) }
+        guard !profile.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .failure(.noEmailRegistered)
+        }
+        if let error = validateNewPassword(newPassword, confirm: confirm, for: profiles[idx]) { return .failure(error) }
+        var throttle = SignInThrottle.load(for: profile.id, defaults: defaults)
+        if throttle.isLocked(now: now), let until = throttle.lockedUntil { return .failure(.lockedOut(until: until)) }
+        guard EmailVerificationService.shared.verify(code, for: profile.id, now: now) else {
+            throttle.recordFailure(now: now)
+            throttle.save(for: profile.id, defaults: defaults)
+            logSecurityEvent(.signInFailed, accountId: profile.id, date: now, detail: "email recovery code")
+            return .failure(.invalidEmailCode)
+        }
+        applyResetPassword(newPassword, at: idx, via: "email code")
+        return .success(())
+    }
 
     func resetPasswordWithRecoveryCode(usernameOrEmail: String, recoveryCode: String, newPassword: String, confirm: String, now: Date = Date()) -> Result<Void, PasswordResetError> {
         guard let profile = matchingProfile(forUsernameOrEmail: usernameOrEmail),

@@ -5,6 +5,10 @@ private func sharedList(_ key: String) -> [[String: Any]] {
     UserDefaults(suiteName: BudgetSharedConstants.appGroupID)?.array(forKey: key) as? [[String: Any]] ?? []
 }
 
+private func activeWidgetFaiths() -> [String] {
+    UserDefaults(suiteName: BudgetSharedConstants.appGroupID)?.stringArray(forKey: "h2_widget_faiths_v1") ?? []
+}
+
 private struct FaithBackground: ViewModifier {
     @Environment(\.widgetFamily) private var family
 
@@ -33,8 +37,14 @@ struct ShabbatEntry: TimelineEntry {
 }
 
 struct ShabbatProvider: TimelineProvider {
+    private var isJewishEnabled: Bool {
+        let faiths = activeWidgetFaiths()
+        return faiths.isEmpty ? false : faiths.contains("jewish")
+    }
+
     private func times() -> [(start: Date, end: Date)] {
-        sharedList(BudgetSharedConstants.shabbatKey).compactMap { item in
+        guard isJewishEnabled else { return [] }
+        return sharedList(BudgetSharedConstants.shabbatKey).compactMap { item in
             guard let start = item["start"] as? Double, let end = item["end"] as? Double else { return nil }
             return (Date(timeIntervalSince1970: start), Date(timeIntervalSince1970: end))
         }
@@ -54,8 +64,13 @@ struct ShabbatProvider: TimelineProvider {
     func placeholder(in context: Context) -> ShabbatEntry { sample() }
 
     func getSnapshot(in context: Context, completion: @escaping (ShabbatEntry) -> Void) {
+        let faiths = activeWidgetFaiths()
+        if !faiths.isEmpty && !faiths.contains("jewish") {
+            completion(ShabbatEntry(date: Date(), start: nil, end: nil))
+            return
+        }
         let saved = times()
-        completion(saved.isEmpty && context.isPreview ? sample() : entry(at: Date(), saved))
+        completion(saved.isEmpty && context.isPreview && faiths.isEmpty ? sample() : entry(at: Date(), saved))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<ShabbatEntry>) -> Void) {
@@ -108,16 +123,28 @@ struct ShabbatWidgetView: View {
                 .accessibilityElement(children: .combine)
             #endif
             default:
+                let isHome = family == .systemSmall || family == .systemMedium
                 VStack(alignment: .leading, spacing: 2) {
-                    Label(entry.isNow ? "Shabbat shalom" : "Candle lighting", systemImage: "flame.fill").font(.system(size: 14, weight: .heavy, design: .rounded))
-                    if !entry.isNow { Text("\(start.formatted(.dateTime.weekday(.abbreviated))) \(clock(start))").font(.system(size: 14, weight: .bold, design: .rounded)) }
-                    Text("Ends \(end.formatted(.dateTime.weekday(.abbreviated))) \(clock(end))").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Label(entry.isNow ? "Shabbat shalom" : "Candle lighting", systemImage: "flame.fill")
+                        .font(.system(size: 14, weight: .heavy, design: .rounded))
+                        .foregroundStyle(isHome ? .white : .primary)
+                    if !entry.isNow {
+                        Text("\(start.formatted(.dateTime.weekday(.abbreviated))) \(clock(start))")
+                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .foregroundStyle(isHome ? .white : .primary)
+                    }
+                    Text("Ends \(end.formatted(.dateTime.weekday(.abbreviated))) \(clock(end))")
+                        .font(.system(size: 12))
+                        .foregroundStyle(isHome ? .white.opacity(0.75) : .secondary)
                 }
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else {
-            Label("Open BUDget", systemImage: "flame.fill").font(.caption.bold())
+            let isHome = family == .systemSmall || family == .systemMedium
+            Label("Turn on Jewish in BUDget", systemImage: "flame.fill")
+                .font(.caption.bold())
+                .foregroundStyle(isHome ? .white.opacity(0.85) : .primary)
         }
     }
 }
@@ -143,16 +170,26 @@ struct WidgetHoliday: Hashable {
 
     static func saved(from now: Date) -> [WidgetHoliday] {
         let today = Calendar.current.startOfDay(for: now)
+        let allowed = Set(activeWidgetFaiths())
         return sharedList(BudgetSharedConstants.holidaysKey).compactMap { item in
             guard let name = item["name"] as? String, let time = item["time"] as? Double, let faith = item["faith"] as? String else { return nil }
+            if !allowed.isEmpty && !allowed.contains(faith) { return nil }
             return WidgetHoliday(name: name, date: Date(timeIntervalSince1970: time), faith: faith)
         }
         .filter { $0.date >= today }
         .sorted { $0.date < $1.date }
     }
 
-    static func sample(from now: Date) -> [WidgetHoliday] {
-        [("Ramadan", 41, "islamic"), ("Ash Wednesday", 43, "christian"), ("Purim", 84, "jewish")].map { WidgetHoliday(name: $0.0, date: now.addingTimeInterval(Double($0.1) * 86_400), faith: $0.2) }
+    static func sample(from now: Date, faiths: [String] = []) -> [WidgetHoliday] {
+        let base: [(String, Int, String)] = [
+            ("Ramadan", 41, "islamic"),
+            ("Eid al-Fitr", 71, "islamic"),
+            ("Eid al-Adha", 141, "islamic"),
+            ("Ash Wednesday", 43, "christian"),
+            ("Purim", 84, "jewish")
+        ]
+        let filtered = faiths.isEmpty ? base : base.filter { faiths.contains($0.2) }
+        return filtered.map { WidgetHoliday(name: $0.0, date: now.addingTimeInterval(Double($0.1) * 86_400), faith: $0.2) }
     }
 }
 
@@ -162,11 +199,16 @@ struct HolidayEntry: TimelineEntry {
 }
 
 struct HolidayProvider: TimelineProvider {
-    func placeholder(in context: Context) -> HolidayEntry { HolidayEntry(date: Date(), next: WidgetHoliday.sample(from: Date())) }
+    func placeholder(in context: Context) -> HolidayEntry {
+        HolidayEntry(date: Date(), next: WidgetHoliday.sample(from: Date(), faiths: activeWidgetFaiths()))
+    }
 
     func getSnapshot(in context: Context, completion: @escaping (HolidayEntry) -> Void) {
-        let now = Date(), saved = WidgetHoliday.saved(from: now)
-        completion(HolidayEntry(date: now, next: Array((saved.isEmpty && context.isPreview ? WidgetHoliday.sample(from: now) : saved).prefix(4))))
+        let now = Date()
+        let saved = WidgetHoliday.saved(from: now)
+        let faiths = activeWidgetFaiths()
+        let items = saved.isEmpty && context.isPreview ? WidgetHoliday.sample(from: now, faiths: faiths) : saved
+        completion(HolidayEntry(date: now, next: Array(items.prefix(4))))
     }
 
     /// Counts down at midnight for a week.
@@ -233,7 +275,10 @@ struct FaithHolidaysWidgetView: View {
                 .lineLimit(1).minimumScaleFactor(0.7)
             }
         } else {
-            Label("Open BUDget", systemImage: "calendar").font(.caption.bold())
+            let isHome = family == .systemSmall || family == .systemMedium
+            Label("Open BUDget", systemImage: "calendar")
+                .font(.caption.bold())
+                .foregroundStyle(isHome ? .white.opacity(0.85) : .primary)
         }
     }
 }

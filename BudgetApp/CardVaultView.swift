@@ -26,6 +26,7 @@ struct CardVaultView: View {
     @State private var searchText = ""
     @State private var isUnlocking = false
     @State private var importingPasses = false
+    @State private var showingPasswordVault = false
     @AppStorage(VaultLayout.key) private var layout = VaultLayout.stack
 
     private var filtered: [VaultItem] {
@@ -84,6 +85,10 @@ struct CardVaultView: View {
             .modifier(PassImporter(isPresented: $importingPasses))
             .sheet(item: $editingItem) { item in
                 VaultItemEditor(item: item)
+                    .environmentObject(store)
+            }
+            .sheet(isPresented: $showingPasswordVault) {
+                PasswordVaultView()
                     .environmentObject(store)
             }
             .sheet(item: $viewingItem) { item in
@@ -191,6 +196,33 @@ struct CardVaultView: View {
     private var cardList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                Button {
+                    showingPasswordVault = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "key.viewfinder")
+                            .font(.title3.bold())
+                            .foregroundStyle(.green)
+                            .frame(width: 40, height: 40)
+                            .background(Color.green.opacity(0.16), in: Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.l("Password Vault & 2FA"))
+                                .font(.system(.headline, design: .rounded, weight: .bold))
+                                .foregroundStyle(H2Theme.primaryText)
+                            Text(store.l("AES-256-GCM encrypted logins, OTP codes & health audit"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.bold())
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(14)
+                    .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+                }
+                .buttonStyle(.plain)
+
                 if !nearby.suggestions.isEmpty {
                     nearbySection
                 }

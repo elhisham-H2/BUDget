@@ -179,7 +179,7 @@ enum FaithProMath {
     // MARK: Sunnah Fasting
 
     enum FastingReason: String, CaseIterable, Identifiable {
-        case monday, thursday, ayyamAlBid, arafah, ashura, tasua, shawwalWindow
+        case monday, thursday, ayyamAlBid, arafah, ashura, tasua, shawwalWindow, ramadan
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -190,6 +190,7 @@ enum FaithProMath {
             case .ashura: "Day of Ashura"
             case .tasua: "9th of Muharram (Tasu'a)"
             case .shawwalWindow: "Shawwal fasting"
+            case .ramadan: "Month of Ramadan"
             }
         }
     }
@@ -206,21 +207,56 @@ enum FaithProMath {
     }
 
     static func sunnahFastingReasons(on date: Date, hijriShift: Int? = nil) -> [FastingReason] {
-        var reasons: [FastingReason] = []
-        let weekday = Calendar.current.component(.weekday, from: date)
-        if weekday == 2 { reasons.append(.monday) }
-        if weekday == 5 { reasons.append(.thursday) }
         let hijri = hijriCalendar()
         let shifted = shiftedHijriDate(date, shift: hijriShift)
         let parts = hijri.dateComponents([.month, .day], from: shifted)
         let month = parts.month ?? 0
         let day = parts.day ?? 0
+
+        // Eid days and Days of Tashreeq are days of celebration where fasting is prohibited.
+        if (month == 10 && day == 1) || (month == 12 && [10, 11, 12, 13].contains(day)) {
+            return []
+        }
+
+        var reasons: [FastingReason] = []
+        if month == 9 { reasons.append(.ramadan) }
+        let weekday = Calendar.current.component(.weekday, from: date)
+        if weekday == 2 { reasons.append(.monday) }
+        if weekday == 5 { reasons.append(.thursday) }
         if [13, 14, 15].contains(day) { reasons.append(.ayyamAlBid) }
         if month == 1 && day == 9 { reasons.append(.tasua) }
         if month == 1 && day == 10 { reasons.append(.ashura) }
         if month == 12 && day == 9 { reasons.append(.arafah) }
         if month == 10 && day >= 2 { reasons.append(.shawwalWindow) }
         return reasons
+    }
+
+    /// Descriptive Islamic & weekly events for any Gregorian day (including Jumu'ah, Eids, Ramadan, Ashura, etc.).
+    static func islamicDayEvents(on date: Date, hijriShift: Int? = nil) -> [String] {
+        var events: [String] = []
+        if Calendar.current.component(.weekday, from: date) == 6 {
+            events.append("Jumu'ah (Friday)")
+        }
+        let hijri = hijriCalendar()
+        let shifted = shiftedHijriDate(date, shift: hijriShift)
+        let parts = hijri.dateComponents([.month, .day], from: shifted)
+        let month = parts.month ?? 0
+        let day = parts.day ?? 0
+
+        if month == 1 && day == 1 { events.append("Islamic New Year (1 Muharram)") }
+        if month == 1 && day == 9 { events.append("Tasu'a (9 Muharram)") }
+        if month == 1 && day == 10 { events.append("Day of Ashura (10 Muharram)") }
+        if month == 3 && day == 12 { events.append("12 Rabi' al-Awwal") }
+        if month == 7 && day == 27 { events.append("Isra & Mi'raj (27 Rajab)") }
+        if month == 8 && day == 15 { events.append("Mid-Sha'ban (15 Sha'ban)") }
+        if month == 9 { events.append("Ramadan Day \(day)") }
+        if month == 9 && day >= 21 && day % 2 == 1 { events.append("Odd Night (Last 10)") }
+        if month == 10 && day == 1 { events.append("Eid al-Fitr") }
+        if month == 12 && day >= 1 && day <= 9 { events.append("First 10 Days of Dhul Hijjah") }
+        if month == 12 && day == 9 { events.append("Day of Arafah") }
+        if month == 12 && day == 10 { events.append("Eid al-Adha") }
+        if month == 12 && [11, 12, 13].contains(day) { events.append("Days of Tashreeq") }
+        return events
     }
 }
 
@@ -384,7 +420,6 @@ struct SolarPrayerCurveChart: View {
 
 struct QadaManagerSheet: View {
     @EnvironmentObject private var store: AppDataStore
-    @Environment(\.dismiss) private var dismiss
     @Binding var log: PrayerLog
     @State private var backlog = QadaStore.backlog()
     @State private var completedFlash: Prayer?
@@ -463,7 +498,6 @@ struct QadaManagerSheet: View {
                 }
             }
         }
-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button(store.l("Done")) { dismiss() } } }
     }
 }
 
@@ -531,7 +565,6 @@ struct PrayerConsistencyHeatmap: View {
 
 struct AdhkarDeckView: View {
     @EnvironmentObject private var store: AppDataStore
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     enum DeckSet: String, CaseIterable, Identifiable {
@@ -691,7 +724,6 @@ struct AdhkarDeckView: View {
             }
             .padding(.horizontal)
         }
-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button(store.l("Done")) { dismiss() } } }
     }
 }
 
@@ -881,6 +913,7 @@ struct SunnahFastingView: View {
     @EnvironmentObject private var store: AppDataStore
     @AppStorage("h2_fasting_days_v1") private var fastedRaw = ""
     @State private var monthOffset = 0
+    @State private var selectedDay: Date = Calendar.current.startOfDay(for: Date())
 
     private var fastedSet: Set<String> { Set(fastedRaw.split(separator: ",").map(String.init)) }
 
@@ -890,17 +923,33 @@ struct SunnahFastingView: View {
         let monthAnchor = cal.date(byAdding: .month, value: monthOffset, to: today) ?? today
         let monthDays = daysInMonth(monthAnchor, calendar: cal)
         let reasonsToday = FaithProMath.sunnahFastingReasons(on: today)
+        let eventsToday = FaithProMath.islamicDayEvents(on: today)
         let todayKey = PrayerLog.key(today)
         let fastedToday = fastedSet.contains(todayKey)
         let yearPrefix = "\(cal.component(.year, from: today))-"
         let yearlyTotal = fastedSet.filter { $0.hasPrefix(yearPrefix) }.count
 
+        let gregorianFull = today.formatted(.dateTime.weekday(.wide).month(.wide).day().year().locale(store.activeAppLocale))
+        let hijriToday = FaithProMath.shiftedHijriDate(today).formatted(Date.FormatStyle(date: .long, time: .omitted, calendar: FaithProMath.hijriCalendar()).locale(store.activeAppLocale))
+
+        let inspectedKey = PrayerLog.key(selectedDay)
+        let inspectedReasons = FaithProMath.sunnahFastingReasons(on: selectedDay)
+        let inspectedEvents = FaithProMath.islamicDayEvents(on: selectedDay)
+        let inspectedFasted = fastedSet.contains(inspectedKey)
+        let inspectedHijri = FaithProMath.shiftedHijriDate(selectedDay).formatted(Date.FormatStyle(date: .long, time: .omitted, calendar: FaithProMath.hijriCalendar()).locale(store.activeAppLocale))
+
         ToolPage(title: "Fasting & Hijri") {
             HalalCard {
-                HStack {
+                HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(PrayerTimesCard.hijri).font(.system(.title3, design: .rounded, weight: .heavy))
-                        Text("\(yearlyTotal) \(store.l("days fasted this year"))").font(.caption.bold()).foregroundStyle(.secondary)
+                        Text(gregorianFull)
+                            .font(.caption.bold())
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                        Text(hijriToday)
+                            .font(.system(.title3, design: .rounded, weight: .heavy))
+                        Text("\(yearlyTotal) \(store.l("days fasted this year"))")
+                            .font(.caption.bold())
+                            .foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button {
@@ -914,7 +963,7 @@ struct SunnahFastingView: View {
                     }
                     .buttonStyle(.h2Press)
                 }
-                if !reasonsToday.isEmpty {
+                if !reasonsToday.isEmpty || !eventsToday.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(reasonsToday) { reason in
@@ -923,6 +972,13 @@ struct SunnahFastingView: View {
                                     .padding(.horizontal, 10).padding(.vertical, 6)
                                     .background(.mint.opacity(0.2), in: .capsule)
                                     .foregroundStyle(.mint)
+                            }
+                            ForEach(eventsToday, id: \.self) { ev in
+                                Label(store.l(ev), systemImage: "moon.stars.fill")
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 10).padding(.vertical, 6)
+                                    .background(store.activeAccent.primary.opacity(0.2), in: .capsule)
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
                             }
                         }
                     }
@@ -945,7 +1001,11 @@ struct SunnahFastingView: View {
                         let didFast = fastedSet.contains(k)
                         let reasons = FaithProMath.sunnahFastingReasons(on: day)
                         let hijriDay = FaithProMath.hijriCalendar().component(.day, from: FaithProMath.shiftedHijriDate(day))
-                        Button { toggleDay(k) } label: {
+                        let isSelected = cal.isDate(day, inSameDayAs: selectedDay)
+                        Button {
+                            selectedDay = cal.startOfDay(for: day)
+                            H2Haptic.tap()
+                        } label: {
                             VStack(spacing: 1) {
                                 Text("\(cal.component(.day, from: day))").font(.system(.subheadline, design: .rounded, weight: .heavy))
                                 Text("\(hijriDay)").font(.system(size: 9, weight: .medium)).opacity(0.7)
@@ -959,7 +1019,9 @@ struct SunnahFastingView: View {
                                 in: .rect(cornerRadius: 12)
                             )
                             .overlay {
-                                if cal.isDateInToday(day) {
+                                if isSelected {
+                                    RoundedRectangle(cornerRadius: 12).stroke(Color.white, lineWidth: 2)
+                                } else if cal.isDateInToday(day) {
                                     RoundedRectangle(cornerRadius: 12).stroke(store.activeAccent.primary, lineWidth: 2)
                                 }
                             }
@@ -967,8 +1029,37 @@ struct SunnahFastingView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                Text(store.l("Green-tinted days are recommended Sunnah fasts (Mon, Thu, White Days 13-15, Ashura, Arafah). Tap any day to log."))
+                Text(store.l("Green-tinted days are Sunnah fasts (Mon, Thu, White Days 13-15, Ramadan, Ashura, Arafah). Tap any day to inspect or toggle fasting."))
                     .font(.caption).foregroundStyle(.secondary)
+            }
+
+            HalalCard {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(selectedDay.formatted(.dateTime.weekday(.wide).month(.abbreviated).day().year().locale(store.activeAppLocale)))
+                            .font(.subheadline.bold())
+                        Text(inspectedHijri)
+                            .font(.caption)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                    }
+                    Spacer()
+                    Button {
+                        toggleDay(inspectedKey)
+                    } label: {
+                        Label(inspectedFasted ? "Fasted ✓" : "Mark Fasted", systemImage: inspectedFasted ? "checkmark.circle.fill" : "moon.fill")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(inspectedFasted ? Color.mint : H2Theme.obsidianElevated, in: .capsule)
+                            .foregroundStyle(inspectedFasted ? .black : H2Theme.primaryText)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if !inspectedReasons.isEmpty || !inspectedEvents.isEmpty {
+                    Text((inspectedReasons.map(\.title) + inspectedEvents).joined(separator: " · "))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -1114,7 +1205,6 @@ struct QuranBookmarksSheet: View {
                 }
             }
         }
-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button(store.l("Done")) { dismiss() } } }
     }
 }
 

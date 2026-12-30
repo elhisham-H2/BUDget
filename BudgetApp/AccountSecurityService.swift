@@ -350,7 +350,8 @@ nonisolated struct SecurityEvent: Identifiable, Codable, Hashable, Sendable {
         case passwordChanged, passwordReset
         case twoFactorEnabled, twoFactorDisabled, twoFactorFailed, recoveryCodeUsed, recoveryCodesRegenerated
         case backupExported, backupImported
-        case appLockEnabled, appLockDisabled
+        case appLockEnabled, appLockDisabled, appLockRecovered
+        case vaultUnlocked, vpnConfigured
 
         var title: String {
             switch self {
@@ -369,6 +370,9 @@ nonisolated struct SecurityEvent: Identifiable, Codable, Hashable, Sendable {
             case .backupImported: return "Backup imported"
             case .appLockEnabled: return "App lock turned on"
             case .appLockDisabled: return "App lock turned off"
+            case .appLockRecovered: return "App lock recovered"
+            case .vaultUnlocked: return "Password vault unlocked"
+            case .vpnConfigured: return "VPN & DNS shield updated"
             }
         }
 
@@ -382,14 +386,16 @@ nonisolated struct SecurityEvent: Identifiable, Codable, Hashable, Sendable {
             case .twoFactorDisabled: return "shield.slash.fill"
             case .recoveryCodeUsed: return "ticket.fill"
             case .appLockEnabled: return "lock.fill"
-            case .appLockDisabled: return "lock.open.fill"
+            case .appLockDisabled, .appLockRecovered: return "lock.open.fill"
             case .backupExported, .backupImported: return "externaldrive.fill.badge.checkmark"
+            case .vaultUnlocked: return "key.viewfinder"
+            case .vpnConfigured: return "network.badge.shield.half.filled"
             }
         }
 
         var isWarning: Bool {
             switch self {
-            case .signInFailed, .lockedOut, .twoFactorFailed, .twoFactorDisabled, .recoveryCodeUsed, .passwordReset, .appLockDisabled: return true
+            case .signInFailed, .lockedOut, .twoFactorFailed, .twoFactorDisabled, .recoveryCodeUsed, .passwordReset, .appLockDisabled, .appLockRecovered: return true
             default: return false
             }
         }
@@ -503,3 +509,80 @@ enum H2Clipboard {
         #endif
     }
 }
+
+// MARK: - Email verification code challenge (for Password & App-Lock recovery)
+
+/// Manages time-limited 6-digit email verification challenges stored as salted hashes in Keychain.
+/// Delivers via BUDget Cloud email reset or an on-device verification alert when working offline.
+@MainActor
+final class EmailVerificationService {
+    static let shared = EmailVerificationService()
+    static let lifetime: TimeInterval = 10 * 60
+
+    struct Challenge: Codable {
+        var accountId: UUID
+        var email: String
+        var salt: String
+        var codeHash: String
+        var expiresAt: Date
+        var remainingAttempts: Int = 5
+    }
+
+    private func keychainKey(for accountId: UUID) -> String {
+        "h2-email-verify-\(accountId.uuidString)"
+    }
+
+    /// Generates a cryptographically random 6-digit code, persists only its salted hash, and returns the preview code for offline alert delivery.
+    @discardableResult
+    func issueCode(for accountId: UUID, email: String, now: Date = Date()) -> String {
+        var bytes = [UInt8](repeating: 0, count: 4)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        let raw = bytes.withUnsafeBytes { $0.load(as: UInt32.self) } % 1_000_000
+        let code = String(format: "%06u", raw)
+        let salt = UUID().uuidString
+        let challenge = Challenge(
+            accountId: accountId,
+            email: email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+            salt: salt,
+            codeHash: PasswordHasher.hash(code, salt: salt, iterations: 20_000),
+            expiresAt: now.addingTimeInterval(Self.lifetime),
+            remainingAttempts: 5
+        )
+        if let data = try? JSONEncoder().encode(challenge) {
+            PrivateKeychain.write(data, keychainKey(for: accountId))
+        }
+        return code
+    }
+
+    func hasActiveChallenge(for accountId: UUID, now: Date = Date()) -> Bool {
+        guard let data = PrivateKeychain.read(keychainKey(for: accountId)),
+              let challenge = try? JSONDecoder().decode(Challenge.self, from: data) else { return false }
+        return challenge.expiresAt > now && challenge.remainingAttempts > 0
+    }
+
+    func verify(_ code: String, for accountId: UUID, now: Date = Date()) -> Bool {
+        let cleaned = code.filter(\.isNumber)
+        guard cleaned.count == 6,
+              let data = PrivateKeychain.read(keychainKey(for: accountId)),
+              var challenge = try? JSONDecoder().decode(Challenge.self, from: data) else { return false }
+
+        guard challenge.expiresAt > now, challenge.remainingAttempts > 0 else {
+            PrivateKeychain.delete(keychainKey(for: accountId))
+            return false
+        }
+
+        if PasswordHasher.verify(cleaned, salt: challenge.salt, stored: challenge.codeHash) {
+            PrivateKeychain.delete(keychainKey(for: accountId))
+            return true
+        }
+
+        challenge.remainingAttempts -= 1
+        if challenge.remainingAttempts <= 0 {
+            PrivateKeychain.delete(keychainKey(for: accountId))
+        } else if let updated = try? JSONEncoder().encode(challenge) {
+            PrivateKeychain.write(updated, keychainKey(for: accountId))
+        }
+        return false
+    }
+}
+

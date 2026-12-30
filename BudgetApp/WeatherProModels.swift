@@ -241,6 +241,49 @@ nonisolated struct SavedWeatherPlace: Codable, Identifiable, Equatable, Hashable
     var latitude: Double
     var longitude: Double
     var timeZoneIdentifier: String?
+    var nickname: String? = nil
+    var isPinnedHome: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, subtitle, latitude, longitude, timeZoneIdentifier, nickname, isPinnedHome
+    }
+
+    init(
+        id: String,
+        name: String,
+        subtitle: String,
+        latitude: Double,
+        longitude: Double,
+        timeZoneIdentifier: String? = nil,
+        nickname: String? = nil,
+        isPinnedHome: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.subtitle = subtitle
+        self.latitude = latitude
+        self.longitude = longitude
+        self.timeZoneIdentifier = timeZoneIdentifier
+        self.nickname = nickname
+        self.isPinnedHome = isPinnedHome
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        subtitle = try c.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
+        latitude = try c.decode(Double.self, forKey: .latitude)
+        longitude = try c.decode(Double.self, forKey: .longitude)
+        timeZoneIdentifier = try c.decodeIfPresent(String.self, forKey: .timeZoneIdentifier)
+        nickname = try c.decodeIfPresent(String.self, forKey: .nickname)
+        isPinnedHome = try c.decodeIfPresent(Bool.self, forKey: .isPinnedHome) ?? false
+    }
+
+    var displayName: String {
+        let trimmed = (nickname ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? name : trimmed
+    }
 
     var timeZone: TimeZone {
         if let timeZoneIdentifier, let tz = TimeZone(identifier: timeZoneIdentifier) {

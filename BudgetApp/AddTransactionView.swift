@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 
 struct AddTransactionView: View {
     @Environment(\.dismiss) private var dismiss
@@ -14,6 +15,8 @@ struct AddTransactionView: View {
     @State private var smartPromptText = ""
     @State private var isParsingSmartInput = false
     @State private var selectedReceiptItem: PhotosPickerItem? = nil
+    @State private var isPickingReceiptPhoto = false
+    @State private var isPickingReceiptFile = false
     @State private var isScanningReceipt = false
     @State private var scannerMessage: String? = nil
 
@@ -64,27 +67,41 @@ struct AddTransactionView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
-                        // MARK: - AI Smart Entry & Receipt OCR Bar
+                        // MARK: - AI Smart Entry & Receipt Scan Bar
                         if transactionToEdit == nil {
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack(spacing: 6) {
                                     Image(systemName: "sparkles")
                                         .foregroundStyle(store.activeAccent.inkHighlight)
-                                    Text("Smart entry & receipt ocr")
+                                    Text(store.l("Quick type or scan a receipt"))
                                         .h2Heading()
                                     Spacer()
-                                    #if os(iOS)
-                                    if PaperScanner.isAvailable {
-                                        Button { isScanningPaper = true } label: { Label(store.l("Camera"), systemImage: "camera.fill").font(.system(size: 13, weight: .bold, design: .rounded)) }
-                                            .buttonStyle(.glassProminent).tint(store.activeAccent.primary).disabled(isScanningReceipt)
-                                    }
-                                    #endif
-                                    PhotosPicker(selection: $selectedReceiptItem, matching: .images) {
-                                        Label(isScanningReceipt ? "Scanning…" : "Scan Receipt", systemImage: "doc.text.viewfinder")
+                                    Menu {
+                                        #if os(iOS)
+                                        if PaperScanner.isAvailable {
+                                            Button {
+                                                isScanningPaper = true
+                                            } label: {
+                                                Label(store.l("Take Photo (Camera)"), systemImage: "camera.fill")
+                                            }
+                                        }
+                                        #endif
+                                        Button {
+                                            isPickingReceiptPhoto = true
+                                        } label: {
+                                            Label(store.l("Choose from Photos"), systemImage: "photo.on.rectangle")
+                                        }
+                                        Button {
+                                            isPickingReceiptFile = true
+                                        } label: {
+                                            Label(store.l("Choose File (Image or PDF)"), systemImage: "doc.fill")
+                                        }
+                                    } label: {
+                                        Label(store.l(isScanningReceipt ? "Scanning…" : "Scan Receipt"), systemImage: "doc.viewfinder")
                                             .font(.system(size: 13, weight: .bold, design: .rounded))
                                     }
-                                    .buttonStyle(.glass)
-                                    .tint(store.activeAccent.inkHighlight)
+                                    .buttonStyle(.glassProminent)
+                                    .tint(store.activeAccent.primary)
                                     .disabled(isScanningReceipt)
                                 }
 
@@ -537,7 +554,15 @@ struct AddTransactionView: View {
             }
             .onChange(of: selectedReceiptItem) { _, newItem in
                 guard let newItem else { return }
-                Task { await handleReceiptSelection(newItem) }
+                Task {
+                    await handleReceiptSelection(newItem)
+                    selectedReceiptItem = nil
+                }
+            }
+            .photosPicker(isPresented: $isPickingReceiptPhoto, selection: $selectedReceiptItem, matching: .images)
+            .fileImporter(isPresented: $isPickingReceiptFile, allowedContentTypes: [.image, .pdf]) { result in
+                guard case .success(let url) = result else { return }
+                Task { await handleReceiptFile(url) }
             }
             .onAppear {
                 if let tx = transactionToEdit {
@@ -594,6 +619,21 @@ struct AddTransactionView: View {
                 isScanningReceipt = false
                 return
             }
+            await readReceipt([data])
+        } catch {
+            scannerMessage = error.localizedDescription
+            H2Haptic.failure()
+            isScanningReceipt = false
+        }
+    }
+
+    private func handleReceiptFile(_ url: URL) async {
+        isScanningReceipt = true
+        scannerMessage = nil
+        let allowed = url.startAccessingSecurityScopedResource()
+        defer { if allowed { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try Data(contentsOf: url)
             await readReceipt([data])
         } catch {
             scannerMessage = error.localizedDescription

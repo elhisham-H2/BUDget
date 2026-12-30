@@ -24,6 +24,9 @@ enum PowerTool: String, CaseIterable, Identifiable {
     case rules
     case report
     case security
+    case passwords
+    case vpn
+    case mailSync
 
     var id: String { rawValue }
 
@@ -51,6 +54,9 @@ enum PowerTool: String, CaseIterable, Identifiable {
         case .rules: return "Merchant Rules"
         case .report: return "Monthly PDF Report"
         case .security: return "Security Center"
+        case .passwords: return "Password Vault"
+        case .vpn: return "VPN & DNS Shield"
+        case .mailSync: return "Mail & Alert Sync"
         }
     }
 
@@ -78,6 +84,9 @@ enum PowerTool: String, CaseIterable, Identifiable {
         case .rules: return "Auto-category, rename & split"
         case .report: return "Branded statement to share"
         case .security: return "Password, PINs & app lock"
+        case .passwords: return "Encrypted logins, 2FA TOTP & audit"
+        case .vpn: return "Encrypted DNS & banking tunnel"
+        case .mailSync: return "Gmail, Apple Mail & KOHO/Scotia alerts"
         }
     }
 
@@ -105,6 +114,9 @@ enum PowerTool: String, CaseIterable, Identifiable {
         case .rules: return "wand.and.stars"
         case .report: return "doc.richtext.fill"
         case .security: return "lock.shield.fill"
+        case .passwords: return "key.viewfinder"
+        case .vpn: return "network.badge.shield.half.filled"
+        case .mailSync: return "envelope.badge.shield.half.filled"
         }
     }
 
@@ -132,6 +144,9 @@ enum PowerTool: String, CaseIterable, Identifiable {
         case .rules: return .pink
         case .report: return .indigo
         case .security: return .red
+        case .passwords: return Color(red: 0.16, green: 0.78, blue: 0.55)
+        case .vpn: return Color(red: 0.25, green: 0.62, blue: 0.98)
+        case .mailSync: return .cyan
         }
     }
 
@@ -147,7 +162,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
     /// Tools hidden from Kid / Employee restricted views.
     var isRestrictedHidden: Bool {
         switch self {
-        case .vault, .business, .places, .receipts, .hajj, .faith, .work, .car, .health, .payday, .dates, .trials, .friends, .rules, .report, .security: return true
+        case .vault, .business, .places, .receipts, .hajj, .faith, .work, .car, .health, .payday, .dates, .trials, .friends, .rules, .report, .security, .passwords, .vpn, .mailSync: return true
         case .coach, .weather, .lists, .subscriptions, .afford, .recap: return false
         }
     }
@@ -182,6 +197,9 @@ struct PowerToolDestination: View {
             case .rules: PlanGate(feature: .rules) { MerchantRulesView() }
             case .report: PlanGate(feature: .report) { MonthlyReportView() }
             case .security: SecurityCenterView()
+            case .passwords: PasswordVaultView()
+            case .vpn: VPNShieldView()
+            case .mailSync: MailAndAlertSyncView()
             }
         }
         .environmentObject(store)

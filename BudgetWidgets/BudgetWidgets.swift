@@ -549,19 +549,20 @@ struct CategoryBudgetWidgetView: View {
 
                     Text(cat.name)
                         .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
                         .lineLimit(1)
 
                     Spacer(minLength: 0)
 
                     Text(BudgetSharedBridge.formatCurrency(cat.remaining, privacyHidden: hidden))
                         .font(.system(size: 20, weight: .heavy, design: .rounded))
-                        .foregroundStyle(cat.remaining < 0 ? .red : .primary)
+                        .foregroundStyle(cat.remaining < 0 ? .red : .white)
                         .minimumScaleFactor(0.7)
                         .lineLimit(1)
 
                     Text("remaining of \(BudgetSharedBridge.formatCurrency(cat.budgetLimit, privacyHidden: hidden, compact: true))")
                         .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.72))
                         .lineLimit(1)
 
                     ProgressView(value: cat.progress)
@@ -578,6 +579,7 @@ struct CategoryBudgetWidgetView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                             Text(cat.name)
                                 .font(.system(size: 15, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
                                 .lineLimit(1)
                         }
 
@@ -585,11 +587,11 @@ struct CategoryBudgetWidgetView: View {
 
                         Text(BudgetSharedBridge.formatCurrency(cat.remaining, privacyHidden: hidden))
                             .font(.system(size: 24, weight: .heavy, design: .rounded))
-                            .foregroundStyle(cat.remaining < 0 ? .red : .primary)
+                            .foregroundStyle(cat.remaining < 0 ? .red : .white)
 
                         Text("Spent \(BudgetSharedBridge.formatCurrency(cat.spent, privacyHidden: hidden)) of \(BudgetSharedBridge.formatCurrency(cat.budgetLimit, privacyHidden: hidden))")
                             .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.white.opacity(0.72))
 
                         ProgressView(value: cat.progress)
                             .tint(cat.progress >= 0.9 ? .red : cat.color)
@@ -601,6 +603,7 @@ struct CategoryBudgetWidgetView: View {
                         } currentValueLabel: {
                             Text("\(Int(cat.rawPercentage))%")
                                 .font(.system(size: 12, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
                         }
                         .gaugeStyle(.accessoryCircularCapacity)
                         .tint(cat.progress >= 0.9 ? .red : cat.color)
@@ -762,10 +765,12 @@ struct UpcomingBillsWidgetView: View {
 
                         Text(first.name)
                             .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
                             .lineLimit(1)
 
                         Text(BudgetSharedBridge.formatCurrency(first.netAmount, privacyHidden: hidden))
                             .font(.system(size: 22, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
 
                         Spacer(minLength: 0)
 
@@ -810,16 +815,18 @@ struct UpcomingBillsWidgetView: View {
 
                                 Text(bill.name)
                                     .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(.white)
                                     .lineLimit(1)
 
                                 Spacer()
 
                                 Text("Day \(bill.dayOfMonth)")
                                     .font(.system(size: 10))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.white.opacity(0.68))
 
                                 Text(BudgetSharedBridge.formatCurrency(bill.netAmount, privacyHidden: hidden))
                                     .font(.system(size: 12, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white)
                             }
                         }
                     }
@@ -831,9 +838,10 @@ struct UpcomingBillsWidgetView: View {
                         .foregroundStyle(WidgetLook.glow)
                     Text("No Upcoming Bills")
                         .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
                     Text("Add bills in BUDget Plan")
                         .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.72))
                         .multilineTextAlignment(.center)
                 }
             } else {
@@ -843,9 +851,10 @@ struct UpcomingBillsWidgetView: View {
                         .foregroundStyle(.green)
                     Text("All Bills Paid!")
                         .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
                     Text("You're clear for this cycle.")
                         .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.72))
                 }
             }
         }
@@ -960,10 +969,12 @@ struct SavingsGoalsWidgetView: View {
 
                         Text(primary.name)
                             .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
                             .lineLimit(1)
 
                         Text(BudgetSharedBridge.formatCurrency(primary.currentAmount, privacyHidden: hidden))
                             .font(.system(size: 20, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
 
                         ProgressView(value: primary.progress)
                             .tint(primary.color)
@@ -1006,10 +1017,11 @@ struct SavingsGoalsWidgetView: View {
                                 HStack {
                                     Label(goal.name, systemImage: goal.iconName)
                                         .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                        .foregroundStyle(.white)
                                     Spacer()
                                     Text("\(BudgetSharedBridge.formatCurrency(goal.currentAmount, privacyHidden: hidden)) / \(BudgetSharedBridge.formatCurrency(goal.targetAmount, privacyHidden: hidden, compact: true))")
                                         .font(.system(size: 11, weight: .bold, design: .rounded))
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.white.opacity(0.72))
                                 }
                                 ProgressView(value: goal.progress)
                                     .tint(goal.color)
@@ -1019,8 +1031,8 @@ struct SavingsGoalsWidgetView: View {
                 }
             } else {
                 Text("Add a Savings Goal in BUDget")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.caption.bold())
+                    .foregroundStyle(.white.opacity(0.75))
             }
         }
     }

@@ -101,7 +101,7 @@ final class WeatherCenter: ObservableObject {
 
     private func applyCachedSelectionMetadata() {
         if let place = activePlace {
-            name = place.name
+            name = place.displayName
             timeZone = place.timeZone
             let key = cacheKey(for: place.coordinate)
             if let cached = hoursByKey[key] {
@@ -155,6 +155,29 @@ final class WeatherCenter: ObservableObject {
         savedPlaces.move(fromOffsets: source, toOffset: destination)
     }
 
+    func renamePlace(_ id: String, nickname: String) {
+        guard let index = savedPlaces.firstIndex(where: { $0.id == id }) else { return }
+        let cleaned = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        savedPlaces[index].nickname = cleaned.isEmpty ? nil : cleaned
+        if selectedPlaceID == id {
+            name = savedPlaces[index].displayName
+        }
+    }
+
+    func pinPlaceAsHome(_ id: String) {
+        guard let index = savedPlaces.firstIndex(where: { $0.id == id }) else { return }
+        let wasPinned = savedPlaces[index].isPinnedHome
+        for idx in savedPlaces.indices {
+            savedPlaces[idx].isPinnedHome = false
+        }
+        if !wasPinned {
+            savedPlaces[index].isPinnedHome = true
+            let item = savedPlaces.remove(at: index)
+            savedPlaces.insert(item, at: 0)
+            selectPlace(item)
+        }
+    }
+
     private func persistPlaces() {
         guard let data = try? JSONEncoder().encode(savedPlaces) else { return }
         UserDefaults.standard.set(data, forKey: Self.savedPlacesKey)
@@ -176,7 +199,7 @@ final class WeatherCenter: ObservableObject {
         guard activeID == selectedPlaceID else { return }
         if !filtered.isEmpty { hours = filtered }
         if let activePlace {
-            name = activePlace.name
+            name = activePlace.displayName
             timeZone = activePlace.timeZone
         } else {
             timeZone = .current
@@ -558,7 +581,12 @@ struct WeatherView: View {
                         H2Haptic.tap()
                     } label: {
                         HStack(spacing: 6) {
-                            Text(city.name)
+                            if city.isPinnedHome {
+                                Image(systemName: "star.fill")
+                                    .font(.caption2.bold())
+                                    .foregroundStyle(isOn ? H2Theme.obsidianBlack : Color.yellow)
+                            }
+                            Text(city.displayName)
                                 .font(.system(.subheadline, design: .rounded, weight: .bold))
                             if let summary {
                                 Text(measurements.prefs.formatTemperature(summary.temp))
@@ -572,6 +600,24 @@ struct WeatherView: View {
                         .background(isOn ? H2Theme.primaryText : H2Theme.obsidianElevated, in: .capsule)
                     }
                     .buttonStyle(.h2Press)
+                    .contextMenu {
+                        Button {
+                            weather.pinPlaceAsHome(city.id)
+                            H2Haptic.tap()
+                        } label: {
+                            Label(store.l(city.isPinnedHome ? "Unpin Home" : "Pin as Home"), systemImage: city.isPinnedHome ? "star.slash" : "star.fill")
+                        }
+                        Button {
+                            showingPlaces = true
+                        } label: {
+                            Label(store.l("Edit Locations"), systemImage: "pencil")
+                        }
+                        Button(role: .destructive) {
+                            weather.removePlace(city.id)
+                        } label: {
+                            Label(store.l("Remove"), systemImage: "trash")
+                        }
+                    }
                 }
 
                 Button {
@@ -704,6 +750,11 @@ struct WorldPlacesSheet: View {
     @State private var searchResults: [SavedWeatherPlace] = []
     @State private var isSearching = false
     @State private var searchTask: Task<Void, Never>?
+    @State private var editingPlace: SavedWeatherPlace?
+    @State private var nicknameDraft = ""
+    #if os(iOS)
+    @State private var editMode: EditMode = .inactive
+    #endif
 
     var body: some View {
         NavigationStack {
@@ -745,7 +796,7 @@ struct WorldPlacesSheet: View {
                     .listRowBackground(H2Theme.obsidianSurface)
                 }
 
-                Section(store.l("Saved places")) {
+                Section {
                     Button {
                         weather.selectPlace(nil)
                         dismiss()
@@ -761,32 +812,82 @@ struct WorldPlacesSheet: View {
                     }
 
                     ForEach(weather.savedPlaces) { city in
-                        Button {
-                            weather.selectPlace(city)
-                            dismiss()
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(city.name)
-                                        .font(.headline.bold())
-                                        .foregroundStyle(H2Theme.primaryText)
-                                    Text("\(city.subtitle) · \(localClock(for: city))")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if let summary = weather.placeSummaries[city.id] {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: HangoutWeather(hour: .init(time: Date(), temperature: summary.temp, wind: 0, rain: 0, symbol: summary.symbol)).icon)
-                                            .symbolRenderingMode(.multicolor)
-                                        Text(measurements.prefs.formatTemperature(summary.temp))
-                                            .font(.headline.weight(.heavy))
+                        HStack(spacing: 10) {
+                            Button {
+                                weather.selectPlace(city)
+                                dismiss()
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 5) {
+                                            if city.isPinnedHome {
+                                                Image(systemName: "star.fill")
+                                                    .font(.caption2.bold())
+                                                    .foregroundStyle(Color.yellow)
+                                            }
+                                            Text(city.displayName)
+                                                .font(.headline.bold())
+                                                .foregroundStyle(H2Theme.primaryText)
+                                        }
+                                        let subLabel = city.displayName != city.name ? "\(city.name) · \(city.subtitle)" : city.subtitle
+                                        Text("\(subLabel) · \(localClock(for: city))")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                    if let summary = weather.placeSummaries[city.id] {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: HangoutWeather(hour: .init(time: Date(), temperature: summary.temp, wind: 0, rain: 0, symbol: summary.symbol)).icon)
+                                                .symbolRenderingMode(.multicolor)
+                                            Text(measurements.prefs.formatTemperature(summary.temp))
+                                                .font(.headline.weight(.heavy))
+                                        }
+                                    }
+                                    if weather.selectedPlaceID == city.id {
+                                        Image(systemName: "checkmark")
+                                            .foregroundStyle(store.activeAccent.inkHighlight)
                                     }
                                 }
-                                if weather.selectedPlaceID == city.id {
-                                    Image(systemName: "checkmark")
-                                        .foregroundStyle(store.activeAccent.inkHighlight)
-                                }
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                weather.pinPlaceAsHome(city.id)
+                                H2Haptic.tap()
+                            } label: {
+                                Image(systemName: city.isPinnedHome ? "star.fill" : "star")
+                                    .font(.subheadline)
+                                    .foregroundStyle(city.isPinnedHome ? Color.yellow : Color.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(store.l(city.isPinnedHome ? "Unpin Home" : "Pin as Home"))
+
+                            Button {
+                                editingPlace = city
+                                nicknameDraft = city.nickname ?? city.name
+                            } label: {
+                                Image(systemName: "pencil")
+                                    .font(.subheadline)
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(store.l("Rename Location"))
+                        }
+                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                            Button {
+                                weather.pinPlaceAsHome(city.id)
+                                H2Haptic.tap()
+                            } label: {
+                                Label(store.l(city.isPinnedHome ? "Unpin" : "Pin"), systemImage: "star.fill")
+                            }
+                            .tint(.yellow)
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                weather.removePlace(city.id)
+                            } label: {
+                                Label(store.l("Delete"), systemImage: "trash")
                             }
                         }
                     }
@@ -798,6 +899,10 @@ struct WorldPlacesSheet: View {
                     .onMove { source, destination in
                         weather.movePlaces(from: source, to: destination)
                     }
+                } header: {
+                    Text(store.l("Saved places"))
+                } footer: {
+                    Text(store.l("Tap the pencil to set a custom label, star to pin your home spot, or swipe to remove."))
                 }
                 .listRowBackground(H2Theme.obsidianSurface)
 
@@ -834,9 +939,47 @@ struct WorldPlacesSheet: View {
             .onChange(of: query) { _, newValue in
                 scheduleSearch(newValue)
             }
+            #if os(iOS)
+            .environment(\.editMode, $editMode)
+            #endif
             .toolbar {
+                #if os(iOS)
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(editMode.isEditing ? store.l("Done Editing") : store.l("Edit")) {
+                        withAnimation {
+                            editMode = editMode.isEditing ? .inactive : .active
+                        }
+                    }
+                }
+                #endif
                 ToolbarItem(placement: .confirmationAction) {
                     Button(store.l("Done")) { dismiss() }.fontWeight(.bold)
+                }
+            }
+            .alert(
+                store.l("Rename Location"),
+                isPresented: Binding(get: { editingPlace != nil }, set: { if !$0 { editingPlace = nil } })
+            ) {
+                TextField(store.l("Custom nickname"), text: $nicknameDraft)
+                Button(store.l("Save")) {
+                    if let place = editingPlace {
+                        weather.renamePlace(place.id, nickname: nicknameDraft)
+                        H2Haptic.success()
+                    }
+                    editingPlace = nil
+                }
+                Button(store.l("Reset to City Name")) {
+                    if let place = editingPlace {
+                        weather.renamePlace(place.id, nickname: "")
+                    }
+                    editingPlace = nil
+                }
+                Button(store.l("Cancel"), role: .cancel) {
+                    editingPlace = nil
+                }
+            } message: {
+                if let place = editingPlace {
+                    Text("\(place.name) (\(place.subtitle))")
                 }
             }
         }

@@ -168,7 +168,10 @@ struct WeatherWidgetView: View {
 
     @ViewBuilder private var content: some View {
         if let now = entry.now {
-            let feels = now.feels.map { "Feels \(degrees($0))" } ?? "", range = "↑\(degrees(entry.hours.map(\.temperature).max() ?? 0)) ↓\(degrees(entry.hours.map(\.temperature).min() ?? 0))"
+            let feels = now.feels.map { "Feels \(degrees($0))" } ?? ""
+            let highVal = max(entry.days.first?.high ?? entry.hours.map(\.temperature).max() ?? now.temperature, now.temperature)
+            let lowVal = min(entry.days.first?.low ?? entry.hours.map(\.temperature).min() ?? now.temperature, now.temperature)
+            let range = "↑\(degrees(highVal)) ↓\(degrees(lowVal))"
             switch family {
             #if os(iOS)
             case .accessoryInline: Label(degrees(now.temperature), systemImage: WeatherEntry.icon(now.symbol))
@@ -176,7 +179,28 @@ struct WeatherWidgetView: View {
                 ZStack { AccessoryWidgetBackground(); VStack(spacing: 1) { Image(systemName: WeatherEntry.icon(now.symbol)).font(.system(size: 15)); Text(degrees(now.temperature)).font(.system(size: 17, weight: .heavy, design: .rounded)) } }
                     .accessibilityElement(children: .combine)
             case .accessoryRectangular:
-                HStack { Image(systemName: WeatherEntry.icon(now.symbol)).font(.title2); VStack(alignment: .leading) { Text(degrees(now.temperature)).font(.system(size: 20, weight: .heavy, design: .rounded)); Text(feels.isEmpty ? range : "\(feels)  \(range)").font(.system(size: 12, weight: .medium, design: .rounded)) }; Spacer(minLength: 0) }
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        Image(systemName: WeatherEntry.icon(now.symbol))
+                            .font(.subheadline.weight(.semibold))
+                        Text(degrees(now.temperature))
+                            .font(.system(size: 19, weight: .heavy, design: .rounded))
+                    }
+                    if !feels.isEmpty {
+                        Text(feels)
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    HStack(spacing: 6) {
+                        Text("↑\(degrees(highVal))")
+                        Text("↓\(degrees(lowVal))")
+                    }
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             #endif
             case .systemMedium: top(now, feels, range).foregroundStyle(.white)
             case .systemLarge:
@@ -203,7 +227,10 @@ struct WeatherWidgetView: View {
             default: big(now, feels, range).foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         } else {
-            Label(entry.isSetUp ? "No forecast" : "Open Weather in BUDget", systemImage: "cloud.sun.fill").font(.caption.bold())
+            let isHome = family == .systemSmall || family == .systemMedium || family == .systemLarge
+            Label(entry.isSetUp ? "No forecast" : "Open Weather in BUDget", systemImage: "cloud.sun.fill")
+                .font(.caption.bold())
+                .foregroundStyle(isHome ? .white.opacity(0.85) : .primary)
         }
     }
 

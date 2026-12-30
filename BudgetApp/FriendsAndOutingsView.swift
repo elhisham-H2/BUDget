@@ -12,8 +12,18 @@ struct FriendsAndOutingsView: View {
     @State private var showingNewSplit = false
     @State private var showingNewOuting = false
     @State private var editingFriend: FriendContact?
+    @State private var loanSheetFriend: FriendContact?
+    @State private var showingMailSyncSheet = false
     @State private var copiedMessage: String?
     @State private var transferMessage: String?
+
+    @State private var composerMode = 0 // 0 = Request Money, 1 = Send Money
+    @State private var selectedComposerFriendId: UUID?
+    @State private var composerRecipientName = ""
+    @State private var composerRecipientHandle = ""
+    @State private var composerAmountString = ""
+    @State private var composerReason = ""
+    @State private var composerLogToLedger = true
 
     private var preferredBank: ETransferBank { ETransferBank(rawValue: preferredBankRaw) ?? .koho }
 
@@ -47,6 +57,13 @@ struct FriendsAndOutingsView: View {
             }
             .sheet(item: $editingFriend) { friend in
                 FriendEditor(friend: friend).environmentObject(store)
+            }
+            .sheet(item: $loanSheetFriend) { friend in
+                FriendLoanSheet(friendId: friend.id, myHandle: myHandle, preferredBank: preferredBank)
+                    .environmentObject(store)
+            }
+            .sheet(isPresented: $showingMailSyncSheet) {
+                MailAndAlertSyncView().environmentObject(store)
             }
         }
         .preferredColorScheme(store.preferredColorScheme)
@@ -152,7 +169,9 @@ struct FriendsAndOutingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             ForEach(store.friends) { friend in
-                let owed = store.amountOwed(byFriend: friend.id)
+                let splitOwed = store.amountOwed(byFriend: friend.id)
+                let netBalance = store.friendNetBalance(for: friend.id)
+                let openLoans = friend.loanEntries.filter { !$0.isSettled }.count
                 HStack(spacing: 12) {
                     Text(friend.emoji)
                         .font(.title2)
@@ -160,29 +179,59 @@ struct FriendsAndOutingsView: View {
                         .background((Color(hex: friend.colorHex) ?? .blue).opacity(0.25))
                         .clipShape(Circle())
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(friend.name).font(.system(.subheadline, design: .rounded, weight: .bold)).foregroundStyle(H2Theme.primaryText)
-                        Text(friend.eTransferHandle.isEmpty ? "No e-Transfer contact" : friend.eTransferHandle)
+                        HStack(spacing: 6) {
+                            Text(friend.name).font(.system(.subheadline, design: .rounded, weight: .bold)).foregroundStyle(H2Theme.primaryText)
+                            if openLoans > 0 {
+                                Text("\(openLoans) IOU\(openLoans == 1 ? "" : "s")")
+                                    .font(.system(size: 10, weight: .black, design: .rounded))
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(store.activeAccent.primary.opacity(0.22))
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                                    .clipShape(Capsule())
+                            }
+                        }
+                        Text(friend.eTransferHandle.isEmpty ? "Tap to track loans & paybacks" : friend.eTransferHandle)
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if owed > 0 {
+                    if netBalance > 0.005 {
                         Menu {
-                            requestMenu(friend: friend, amount: owed, reason: "our recent splits")
+                            Button { loanSheetFriend = friend } label: { Label("Loans & Paybacks", systemImage: "banknote.fill") }
+                            requestMenu(friend: friend, amount: netBalance, reason: splitOwed > 0 ? "splits & loans" : "our loan balance")
                         } label: {
                             VStack(alignment: .trailing, spacing: 1) {
                                 Text("owes you").font(.system(size: 12, weight: .bold)).foregroundStyle(.secondary)
-                                Text(owed.formattedCurrency(privacyHidden: store.isPrivacyMode))
+                                Text(netBalance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                                     .font(.system(.subheadline, design: .rounded, weight: .heavy))
                                     .foregroundStyle(.green)
                             }
                         }
+                    } else if netBalance < -0.005 {
+                        Button { loanSheetFriend = friend } label: {
+                            VStack(alignment: .trailing, spacing: 1) {
+                                Text("you owe").font(.system(size: 12, weight: .bold)).foregroundStyle(.secondary)
+                                Text(abs(netBalance).formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
+                                    .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                                    .foregroundStyle(.orange)
+                            }
+                        }
+                        .buttonStyle(.plain)
                     } else {
-                        Text("settled").font(.caption).foregroundStyle(.secondary)
+                        Button { loanSheetFriend = friend } label: {
+                            Text("settled").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(12)
                 .h2ObsidianCard(cornerRadius: 14, accent: store.activeAccent)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    loanSheetFriend = friend
+                }
                 .contextMenu {
+                    Button { loanSheetFriend = friend } label: { Label("Loans & Paybacks", systemImage: "banknote.fill") }
                     Button { editingFriend = friend } label: { Label("Edit", systemImage: "pencil") }
                     Button(role: .destructive) { store.deleteFriend(id: friend.id) } label: { Label("Delete", systemImage: "trash") }
                 }
@@ -267,10 +316,33 @@ struct FriendsAndOutingsView: View {
     }
 
     private var eTransferSettings: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("INTERAC e-TRANSFER", systemImage: "arrow.left.arrow.right.circle.fill")
-                .font(.system(size: 13, weight: .black, design: .rounded))
-                .foregroundStyle(store.activeAccent.inkHighlight)
+        let selectedFriend = store.friends.first { $0.id == selectedComposerFriendId }
+        let targetName = (selectedFriend?.name ?? composerRecipientName).trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetHandle = (selectedFriend?.eTransferHandle.isEmpty == false ? selectedFriend?.eTransferHandle : nil) ?? composerRecipientHandle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let amountValue = AppDataStore.parseIncomingAmount(composerAmountString) ?? 0
+        let reasonText = composerReason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "our transfer" : composerReason.trimmingCharacters(in: .whitespacesAndNewlines)
+        let composedText = composerMode == 0
+            ? ETransferComposer.requestMessage(
+                friendName: targetName.isEmpty ? "friend" : targetName,
+                amount: amountValue,
+                reason: reasonText,
+                payeeHandle: myHandle,
+                localeIdentifier: store.activeLocaleIdentifier
+            )
+            : ETransferComposer.sendMemo(amount: amountValue, reason: reasonText, localeIdentifier: store.activeLocaleIdentifier)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("INTERAC e-TRANSFER", systemImage: "arrow.left.arrow.right.circle.fill")
+                    .font(.system(size: 13, weight: .black, design: .rounded))
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+                Spacer()
+                Picker("Your bank", selection: $preferredBankRaw) {
+                    ForEach(ETransferBank.allCases) { Text($0.rawValue).tag($0.rawValue) }
+                }
+                .pickerStyle(.menu)
+            }
+
             TextField("Your e-Transfer email or phone (shown in requests)", text: $myHandle)
                 .textContentType(.emailAddress)
                 .autocorrectionDisabled()
@@ -278,27 +350,159 @@ struct FriendsAndOutingsView: View {
                 .padding(10)
                 .background(H2Theme.obsidianElevated)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
-            Picker("Your bank", selection: $preferredBankRaw) {
-                ForEach(ETransferBank.allCases) { Text($0.rawValue).tag($0.rawValue) }
+
+            Picker("Transfer Mode", selection: $composerMode) {
+                Text("Request Money").tag(0)
+                Text("Send Money").tag(1)
             }
-            .pickerStyle(.menu)
-            Button {
-                openURL(preferredBank.entryURL)
-            } label: {
-                Label("Open \(preferredBank.rawValue) to send or request", systemImage: "arrow.up.forward.app.fill")
-                    .frame(maxWidth: .infinity)
+            .pickerStyle(.segmented)
+
+            if !store.friends.isEmpty {
+                Picker("Friend", selection: $selectedComposerFriendId) {
+                    Text("Custom Recipient").tag(UUID?.none)
+                    ForEach(store.friends) { f in
+                        Text("\(f.emoji) \(f.name)").tag(UUID?.some(f.id))
+                    }
+                }
+                .pickerStyle(.menu)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(store.activeAccent.primary)
-            Text("Interac doesn't offer a public payment link, so BUDget prepares the request message (amount, reason and your e-Transfer contact) and opens your bank. Money only moves inside your bank's app.")
-                .font(.caption).foregroundStyle(.secondary)
+
+            if selectedFriend == nil {
+                TextField("Recipient Name", text: $composerRecipientName)
+                    .padding(10)
+                    .background(H2Theme.obsidianElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                TextField("Recipient Email or Mobile", text: $composerRecipientHandle)
+                    .autocorrectionDisabled()
+                    .h2URLKeyboard()
+                    .padding(10)
+                    .background(H2Theme.obsidianElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+
+            HStack(spacing: 10) {
+                TextField("Amount ($)", text: $composerAmountString)
+                    .h2DecimalKeyboard()
+                    .padding(10)
+                    .background(H2Theme.obsidianElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                TextField("Reason / Memo", text: $composerReason)
+                    .padding(10)
+                    .background(H2Theme.obsidianElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+
+            Toggle("Also log transfer in Transactions & History", isOn: $composerLogToLedger)
+                .font(.caption.weight(.semibold))
+                .tint(store.activeAccent.primary)
+
+            if amountValue > 0 {
+                Text(composedText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(H2Theme.obsidianElevated.opacity(0.65))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+
+            HStack(spacing: 8) {
+                if composerMode == 0 {
+                    if let sms = ETransferComposer.smsURL(handle: targetHandle, body: composedText) {
+                        Button {
+                            recordComposerTransfer(direction: .requested, person: targetName, handle: targetHandle, amount: amountValue, reason: reasonText, logTransaction: false)
+                            openURL(sms)
+                        } label: {
+                            Label("Text", systemImage: "message.fill")
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(amountValue <= 0)
+                    }
+                    if let mail = ETransferComposer.mailURL(handle: targetHandle, subject: "e-Transfer request: \(reasonText)", body: composedText) {
+                        Button {
+                            recordComposerTransfer(direction: .requested, person: targetName, handle: targetHandle, amount: amountValue, reason: reasonText, logTransaction: false)
+                            openURL(mail)
+                        } label: {
+                            Label("Email", systemImage: "envelope.fill")
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(amountValue <= 0)
+                    }
+                }
+                Button {
+                    copyText(composedText)
+                    if composerMode == 0 && amountValue > 0 {
+                        recordComposerTransfer(direction: .requested, person: targetName, handle: targetHandle, amount: amountValue, reason: reasonText, logTransaction: false)
+                    }
+                    transferMessage = composerMode == 0 ? "Request copied & saved to history." : "Memo copied — paste in \(preferredBank.rawValue)."
+                } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                }
+                .buttonStyle(.bordered)
+                .disabled(amountValue <= 0)
+
+                Button {
+                    if amountValue > 0 {
+                        copyText(composedText)
+                        recordComposerTransfer(
+                            direction: composerMode == 0 ? .requested : .sent,
+                            person: targetName,
+                            handle: targetHandle,
+                            amount: amountValue,
+                            reason: reasonText,
+                            logTransaction: composerMode == 1 && composerLogToLedger
+                        )
+                    }
+                    openURL(preferredBank.entryURL)
+                } label: {
+                    Label("Open \(preferredBank.rawValue)", systemImage: "arrow.up.forward.app.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(store.activeAccent.primary)
+            }
+            .font(.caption.bold())
+
+            if !store.eTransferHistory.isEmpty {
+                Divider()
+                Text("RECENT e-TRANSFERS")
+                    .font(.system(size: 11, weight: .black, design: .rounded))
+                    .foregroundStyle(.secondary)
+                ForEach(store.eTransferHistory.prefix(4)) { rec in
+                    HStack {
+                        Text(rec.direction.rawValue.uppercased())
+                            .font(.system(size: 9, weight: .black, design: .rounded))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background((rec.direction == .received ? Color.green : (rec.direction == .sent ? Color.orange : Color.cyan)).opacity(0.2))
+                            .foregroundStyle(rec.direction == .received ? .green : (rec.direction == .sent ? .orange : .cyan))
+                            .clipShape(Capsule())
+                        Text(rec.personName)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(H2Theme.primaryText)
+                            .lineLimit(1)
+                        Spacer()
+                        Text(rec.amount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
+                            .font(.caption.monospacedDigit().bold())
+                    }
+                }
+            }
 
             Divider()
-            Text("Log e-Transfers by themselves")
-                .font(.system(.subheadline, design: .rounded, weight: .bold))
-                .foregroundStyle(H2Theme.primaryText)
-            Text("1. In Shortcuts, tap Automation → + and choose Email (Apple Mail) or Message.\n2. Set \"Subject Contains\" or \"Message Contains\" to e-Transfer, and pick Run Immediately.\n3. Add BUDget's \"Log e-Transfer\" action and set Message to Shortcut Input.\n\nBUDget reads the amount and name. If it matches what a friend owes you, their share is marked paid.")
-                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Text("Log e-Transfers & Alerts Automatically")
+                    .font(.system(.subheadline, design: .rounded, weight: .bold))
+                    .foregroundStyle(H2Theme.primaryText)
+                Spacer()
+                Button {
+                    showingMailSyncSheet = true
+                } label: {
+                    Label("Mail & Alert Sync", systemImage: "envelope.badge.shield.half.filled")
+                        .font(.caption.bold())
+                }
+                .buttonStyle(.bordered)
+                .tint(.cyan)
+            }
             #if !os(tvOS)
             HStack {
                 PasteButton(payloadType: String.self) { pasted in
@@ -315,6 +519,39 @@ struct FriendsAndOutingsView: View {
         }
         .padding(14)
         .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+
+    private func recordComposerTransfer(
+        direction: ETransferDirection,
+        person: String,
+        handle: String,
+        amount: Double,
+        reason: String,
+        logTransaction: Bool
+    ) {
+        guard amount > 0 else { return }
+        let name = person.isEmpty ? "Friend" : person
+        store.logETransferRecord(ETransferRecord(
+            direction: direction,
+            personName: name,
+            handle: handle,
+            amount: amount,
+            reason: reason,
+            bank: preferredBank
+        ))
+        if logTransaction {
+            let catId = store.suggestedCategory(forTitle: reason)?.id ?? store.categories.first?.id ?? UUID()
+            store.addTransaction(AppTransaction(
+                title: direction == .received ? "e-Transfer from \(name)" : "e-Transfer to \(name)",
+                amount: amount,
+                type: direction == .received ? .income : .expense,
+                categoryId: catId,
+                notes: reason,
+                paymentMethod: .eTransfer
+            ))
+        }
+        composerAmountString = ""
+        composerReason = ""
     }
 
     private func logPastedTransfer(_ text: String) {
@@ -529,6 +766,248 @@ struct NewOutingSheet: View {
             }
         }
         .preferredColorScheme(store.preferredColorScheme)
+    }
+}
+
+// MARK: - Friend Loans & Paybacks Sheet
+
+struct FriendLoanSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @EnvironmentObject var store: AppDataStore
+
+    let friendId: UUID
+    let myHandle: String
+    let preferredBank: ETransferBank
+
+    @State private var showingNewLoan = false
+    @State private var newLoanTitle = ""
+    @State private var newLoanAmount = ""
+    @State private var newLoanYouLent = true
+    @State private var newLoanNote = ""
+    @State private var newLoanLogTx = false
+
+    @State private var paybackEntryId: UUID? = nil
+    @State private var paybackAmountText = ""
+    @State private var paybackViaETransfer = true
+    @State private var paybackLogTx = true
+    @State private var bannerMessage: String? = nil
+
+    private var friend: FriendContact? {
+        store.friends.first { $0.id == friendId }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                H2Theme.obsidianBackdrop(accent: store.activeAccent)
+
+                if let friend {
+                    let net = store.friendNetBalance(for: friend.id)
+                    Form {
+                        Section {
+                            HStack(spacing: 12) {
+                                Text(friend.emoji).font(.largeTitle)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(friend.name)
+                                        .font(.system(.title3, design: .rounded, weight: .heavy))
+                                    Text(net > 0.005 ? "Owes you \(net.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))"
+                                         : (net < -0.005 ? "You owe \(abs(net).formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))"
+                                            : "All settled up"))
+                                    .font(.subheadline.bold())
+                                    .foregroundStyle(net > 0.005 ? .green : (net < -0.005 ? .orange : .secondary))
+                                }
+                            }
+                            Button {
+                                withAnimation { showingNewLoan.toggle() }
+                            } label: {
+                                Label(showingNewLoan ? "Hide New IOU Form" : "Add Loan / IOU Entry", systemImage: showingNewLoan ? "minus.circle" : "plus.circle.fill")
+                            }
+                        }
+                        .listRowBackground(H2Theme.obsidianSurface)
+
+                        if showingNewLoan {
+                            Section {
+                                Picker("Direction", selection: $newLoanYouLent) {
+                                    Text("I Lent to \(friend.name)").tag(true)
+                                    Text("I Borrowed from \(friend.name)").tag(false)
+                                }
+                                .pickerStyle(.segmented)
+                                TextField("What was it for? (e.g. Tickets, Rent)", text: $newLoanTitle)
+                                TextField("Amount ($)", text: $newLoanAmount)
+                                    .h2DecimalKeyboard()
+                                TextField("Notes (optional)", text: $newLoanNote)
+                                Toggle("Log money movement in Transactions", isOn: $newLoanLogTx)
+                                    .tint(store.activeAccent.primary)
+                                Button("Save IOU") {
+                                    let amt = AppDataStore.parseIncomingAmount(newLoanAmount) ?? 0
+                                    guard amt > 0 else { return }
+                                    store.addFriendLoan(
+                                        friendId: friend.id,
+                                        title: newLoanTitle,
+                                        amount: amt,
+                                        youLent: newLoanYouLent,
+                                        notes: newLoanNote.isEmpty ? nil : newLoanNote,
+                                        logTransaction: newLoanLogTx
+                                    )
+                                    newLoanTitle = ""
+                                    newLoanAmount = ""
+                                    newLoanNote = ""
+                                    showingNewLoan = false
+                                    bannerMessage = "Saved IOU entry."
+                                    H2Haptic.success()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(store.activeAccent.primary)
+                                .disabled((AppDataStore.parseIncomingAmount(newLoanAmount) ?? 0) <= 0)
+                            } header: {
+                                Text("New IOU")
+                            }
+                            .listRowBackground(H2Theme.obsidianSurface)
+                        }
+
+                        if let bannerMessage {
+                            Section {
+                                Text(bannerMessage)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.green)
+                            }
+                            .listRowBackground(H2Theme.obsidianSurface)
+                        }
+
+                        Section {
+                            if friend.loanEntries.isEmpty {
+                                Text("No direct loans or IOUs yet. Add one above to track money lent or borrowed, including partial paybacks.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                ForEach(friend.loanEntries) { (entry: FriendLoanEntry) in
+                                    loanRow(entry, friend: friend)
+                                }
+                            }
+                        } header: {
+                            Text("Loans & Paybacks")
+                        }
+                        .listRowBackground(H2Theme.obsidianSurface)
+                    }
+                    .h2HideScrollBackground()
+                }
+            }
+            .navigationTitle("Friend IOUs & Paybacks")
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+    }
+
+    @ViewBuilder
+    private func loanRow(_ entry: FriendLoanEntry, friend: FriendContact) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.title)
+                        .font(.system(.subheadline, design: .rounded, weight: .bold))
+                    Text(entry.youLent ? "They owe you" : "You owe them")
+                        .font(.caption2.bold())
+                        .foregroundStyle(entry.youLent ? .green : .orange)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(entry.remainingAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
+                        .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                        .foregroundStyle(entry.isSettled ? Color.secondary : (entry.youLent ? Color.green : Color.orange))
+                    Text("of \(entry.amount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if entry.amount > 0 {
+                ProgressView(value: min(entry.paidAmount / entry.amount, 1.0))
+                    .tint(entry.isSettled ? .green : store.activeAccent.inkHighlight)
+            }
+
+            if !entry.isSettled {
+                if paybackEntryId == entry.id {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            TextField("Payback amount", text: $paybackAmountText)
+                                .h2DecimalKeyboard()
+                            Button("Half") {
+                                paybackAmountText = String(format: "%.2f", entry.remainingAmount / 2.0)
+                            }
+                            .font(.caption.bold())
+                            Button("Full") {
+                                paybackAmountText = String(format: "%.2f", entry.remainingAmount)
+                            }
+                            .font(.caption.bold())
+                        }
+                        Toggle("Via Interac e-Transfer", isOn: $paybackViaETransfer)
+                            .font(.caption)
+                        Toggle("Log in Transactions", isOn: $paybackLogTx)
+                            .font(.caption)
+                        HStack {
+                            Button("Apply Payback") {
+                                let amt = AppDataStore.parseIncomingAmount(paybackAmountText) ?? entry.remainingAmount
+                                store.recordFriendLoanPayback(
+                                    friendId: friend.id,
+                                    entryId: entry.id,
+                                    amount: amt,
+                                    viaETransfer: paybackViaETransfer,
+                                    logTransaction: paybackLogTx
+                                )
+                                paybackEntryId = nil
+                                paybackAmountText = ""
+                                bannerMessage = "Recorded payback."
+                                H2Haptic.success()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.green)
+
+                            Button("Cancel") { paybackEntryId = nil }
+                                .buttonStyle(.bordered)
+                        }
+                    }
+                    .padding(.top, 4)
+                } else {
+                    HStack {
+                        Button("Record Payback") {
+                            paybackEntryId = entry.id
+                            paybackAmountText = String(format: "%.2f", entry.remainingAmount)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.green)
+
+                        Button("Bank e-Transfer") {
+                            openURL(preferredBank.entryURL)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .font(.caption.bold())
+                }
+            }
+
+            if !entry.payments.isEmpty {
+                ForEach(Array(entry.payments.prefix(3))) { p in
+                    HStack {
+                        Text("Paid \(p.amount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))\(p.viaETransfer ? " via e-Transfer" : "")")
+                        Spacer()
+                        Text(p.date, style: .date)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .swipeActions(edge: .trailing) {
+            Button("Delete", role: .destructive) {
+                store.deleteFriendLoan(friendId: friend.id, entryId: entry.id)
+            }
+        }
     }
 }
 

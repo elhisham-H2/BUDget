@@ -328,7 +328,10 @@ struct SecurityCenterView: View {
     @State private var showingDisableTwoFactor = false
     @State private var showingRegenerateCodes = false
     @State private var showingEncryptedBackup = false
+    @State private var showingPasswordVault = false
+    @State private var showingVPNShield = false
     @State private var revealedCodes: RevealedRecoveryCodes?
+    @State private var memberPinLengths: [UUID: Int] = [:]
     @StateObject private var gate = IdentityGate()
 
     private var checkup: [SecurityCheckItem] { store.securityCheckup(hidesInAppSwitcher: hidesInAppSwitcher) }
@@ -343,6 +346,7 @@ struct SecurityCenterView: View {
         NavigationStack {
             Form {
                 checkupSection
+                vaultAndShieldSection
                 passwordSection
                 twoFactorSection
                 appLockSection
@@ -359,6 +363,12 @@ struct SecurityCenterView: View {
                     store.setBiometricLock(true)
                 }
                 .environmentObject(store)
+            }
+            .sheet(isPresented: $showingPasswordVault) {
+                PasswordVaultView().environmentObject(store)
+            }
+            .sheet(isPresented: $showingVPNShield) {
+                VPNShieldView().environmentObject(store)
             }
             .navigationTitle("Security Center")
             .h2InlineNavigationTitle()
@@ -439,6 +449,41 @@ struct SecurityCenterView: View {
         .listRowBackground(H2Theme.obsidianSurface)
     }
 
+    private var vaultAndShieldSection: some View {
+        Section {
+            Button {
+                showingPasswordVault = true
+            } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(store.l("Password Vault")).fontWeight(.semibold)
+                        Text(store.l("AES-256-GCM encrypted logins, live 2FA codes & health audit")).font(.caption).foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "key.viewfinder").foregroundStyle(.green)
+                }
+            }
+
+            Button {
+                showingVPNShield = true
+            } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(store.l("VPN & Encrypted DNS Shield")).fontWeight(.semibold)
+                        Text(VPNShieldManager.shared.dnsProfileActive || VPNShieldManager.shared.tunnelState == .connected ? store.l("Protection active") : store.l("Block phishing & encrypt banking traffic"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "network.badge.shield.half.filled").foregroundStyle(.cyan)
+                }
+            }
+        } header: {
+            Text(store.l("Vault & Network Protection"))
+        }
+        .listRowBackground(H2Theme.obsidianSurface)
+    }
+
     private var scoreColor: Color { score >= 90 ? .green : score >= 60 ? .orange : .red }
 
     private var passwordSection: some View {
@@ -505,14 +550,17 @@ struct SecurityCenterView: View {
                 }
             ))
             if store.isBiometricLockEnabled {
-                LabeledContent("Unlock with", value: hasPIN ? "PIN" : NotificationAndSecurityService.biometryDisplayName())
+                let unlockLabel = hasPIN
+                    ? (AppPIN.mode == .pin ? "\(AppPIN.pinLength)-digit PIN" : AppPIN.mode.rawValue)
+                    : NotificationAndSecurityService.biometryDisplayName()
+                LabeledContent("Unlock with", value: unlockLabel)
             }
-            Button(hasPIN ? "Change PIN" : "Use a PIN Instead of \(NotificationAndSecurityService.biometryDisplayName())") {
-                gate.run("Set the BUDget PIN", store: store) { showingPINSetup = true }
+            Button(hasPIN ? "Change App Lock (PIN / Pattern / Passphrase)" : "Set Custom PIN, Pattern or Passphrase") {
+                gate.run("Set the BUDget app lock", store: store) { showingPINSetup = true }
             }
             if hasPIN {
-                Button("Remove PIN", role: .destructive) {
-                    gate.run("Remove the BUDget PIN", store: store) {
+                Button("Remove Custom Lock", role: .destructive) {
+                    gate.run("Remove the BUDget app lock", store: store) {
                         AppPIN.remove()
                         hasPIN = false
                     }
@@ -621,25 +669,37 @@ struct SecurityCenterView: View {
     }
 
     private func pinRow(name: String, id: UUID, save: @escaping (String) -> Void) -> some View {
-        HStack {
-            Text(name)
-            Spacer()
-            SecureField("New 4-digit PIN", text: Binding(
-                get: { memberPins[id] ?? "" },
-                set: { memberPins[id] = String($0.filter(\.isNumber).prefix(4)) }
-            ))
-            .h2DecimalKeyboard()
-            .frame(width: 130)
-            .multilineTextAlignment(.trailing)
-            Button("Set") {
-                if let pin = memberPins[id], pin.count == 4 {
-                    save(pin)
-                    memberPins[id] = nil
-                    message = ("PIN updated for \(name).", false)
+        let len = memberPinLengths[id] ?? 4
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(name)
+                Spacer()
+                Menu("\(len) digits") {
+                    Button("4 digits") { memberPinLengths[id] = 4 }
+                    Button("6 digits") { memberPinLengths[id] = 6 }
+                    Button("8 digits") { memberPinLengths[id] = 8 }
                 }
+                .font(.caption.bold())
+                .foregroundStyle(store.activeAccent.inkHighlight)
             }
-            .disabled((memberPins[id] ?? "").count != 4)
+            HStack {
+                SecureField("New \(len)-digit PIN", text: Binding(
+                    get: { memberPins[id] ?? "" },
+                    set: { memberPins[id] = String($0.filter(\.isNumber).prefix(len)) }
+                ))
+                .h2DecimalKeyboard()
+                Spacer()
+                Button("Set") {
+                    if let pin = memberPins[id], pin.count == len {
+                        save(pin)
+                        memberPins[id] = nil
+                        message = ("PIN updated for \(name).", false)
+                    }
+                }
+                .disabled((memberPins[id] ?? "").count != len)
+            }
         }
+        .padding(.vertical, 2)
     }
 }
 
@@ -663,55 +723,77 @@ struct TwoFactorSetupSheet: View {
     @State private var code = ""
     @State private var error: String?
     @State private var copied = false
+    @State private var savedToVault = false
+    @State private var savingVaultError: String?
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Text("1. Scan this QR code with your authenticator app, or tap “Open in Authenticator”.")
+                    Text(store.l("Save this 2-factor code in Apple Passwords so iPhone suggests the 6-digit code above your keyboard automatically."))
                         .font(.subheadline)
+                    if let setupURL {
+                        Button {
+                            openURL(setupURL)
+                        } label: {
+                            Label(store.l("Open in Apple Passwords"), systemImage: "key.fill")
+                                .font(.headline.bold())
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 4)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(store.activeAccent.primary)
+
+                        Button {
+                            Task { await saveToBudgetVault() }
+                        } label: {
+                            Label(
+                                store.l(savedToVault ? "Saved to BUDget Vault" : "Also Save 2FA to BUDget Vault"),
+                                systemImage: savedToVault ? "checkmark.shield.fill" : "lock.shield.fill"
+                            )
+                            .font(.subheadline.bold())
+                        }
+                        .foregroundStyle(savedToVault ? .green : store.activeAccent.inkHighlight)
+
+                        if let savingVaultError {
+                            Text(savingVaultError).font(.caption).foregroundStyle(.red)
+                        }
+                    }
                     if let setupURL, let cg = VaultBarcodeService.image(for: setupURL.absoluteString, format: .qr) {
                         Image(decorative: cg, scale: 1)
                             .interpolation(.none)
                             .resizable()
                             .scaledToFit()
-                            .frame(maxWidth: 220)
+                            .frame(maxWidth: 190)
                             .padding(12)
                             .background(.white)
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                             .frame(maxWidth: .infinity)
                     }
-                    if let setupURL {
-                        Button {
-                            openURL(setupURL)
-                        } label: {
-                            Label("Open in Authenticator", systemImage: "arrow.up.forward.app.fill")
-                        }
-                    }
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Or enter this key manually").font(.caption).foregroundStyle(.secondary)
+                        Text(store.l("Or copy setup key manually")).font(.caption).foregroundStyle(.secondary)
                         Text(TOTP.formattedSecret(secret))
                             .font(.system(.callout, design: .monospaced, weight: .semibold))
                             .textSelection(.enabled)
                     }
-                    Button(copied ? "Copied" : "Copy Key") {
+                    Button(store.l(copied ? "Copied" : "Copy Key")) {
                         H2Clipboard.copy(secret, expiresAfter: 120)
                         copied = true
                     }
                 } header: {
-                    Text("Add BUDget to your authenticator")
+                    Text(store.l("1. Save to Apple Passwords or Authenticator"))
                 }
                 .listRowBackground(H2Theme.obsidianSurface)
 
                 Section {
-                    TextField("6-digit code", text: $code)
+                    TextField(store.l("6-digit code"), text: $code)
                         .h2DecimalKeyboard()
                         .textContentType(.oneTimeCode)
                         .font(.system(.title3, design: .monospaced, weight: .bold))
                     if let error {
                         Text(error).font(.caption).foregroundStyle(.red)
                     }
-                    Button("Verify & Turn On") {
+                    Button(store.l("Verify & Turn On")) {
                         if let codes = store.confirmTwoFactorEnrollment(secret: secret, code: code) {
                             dismiss()
                             Task { @MainActor in
@@ -725,15 +807,17 @@ struct TwoFactorSetupSheet: View {
                     .fontWeight(.bold)
                     .disabled(code.filter(\.isNumber).count != 6)
                 } header: {
-                    Text("2. Enter the code it shows")
+                    Text(store.l("2. Enter or AutoFill the 6-digit code"))
+                } footer: {
+                    Text(store.l("When Apple Passwords saves this key, the 6-digit code appears automatically above your iPhone keyboard."))
                 }
                 .listRowBackground(H2Theme.obsidianSurface)
             }
             .h2HideScrollBackground()
             .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
-            .navigationTitle("Two-Factor Setup")
+            .navigationTitle(store.l("Two-Factor Setup"))
             .h2InlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(store.l("Cancel")) { dismiss() } } }
             .onAppear {
                 if secret.isEmpty, let enrollment = store.beginTwoFactorEnrollment() {
                     secret = enrollment.secret
@@ -742,6 +826,39 @@ struct TwoFactorSetupSheet: View {
             }
         }
         .preferredColorScheme(store.preferredColorScheme)
+    }
+
+    private func saveToBudgetVault() async {
+        savingVaultError = nil
+        let vault = PasswordVaultStore.shared
+        if !vault.isUnlocked {
+            let unlocked = await vault.unlock(profileId: store.activeProfileId)
+            guard unlocked else {
+                savingVaultError = vault.lastError ?? "Authentication failed."
+                return
+            }
+        }
+        let username = store.activeProfile?.username ?? "budget-account"
+        if var existing = vault.entries.first(where: { $0.title == "BUDget Account (2FA)" && !$0.isDeleted }) {
+            existing.username = username
+            existing.totpSecret = secret
+            existing.itemKind = .totp
+            vault.addOrUpdate(existing)
+        } else {
+            let entry = PasswordVaultEntry(
+                title: "BUDget Account (2FA)",
+                username: username,
+                password: "",
+                urlString: "budgetapp://account",
+                totpSecret: secret,
+                notes: "Two-factor authenticator backup for BUDget account.",
+                category: .login,
+                itemKind: .totp
+            )
+            vault.addOrUpdate(entry)
+        }
+        savedToVault = true
+        H2Haptic.success()
     }
 }
 
@@ -862,9 +979,9 @@ struct TwoFactorPromptSheet: View {
                         .fontWeight(.bold)
                         .disabled(code.trimmingCharacters(in: .whitespaces).count < 6)
                 } header: {
-                    Text("Enter the code from your authenticator app")
+                    Text(store.l("Enter the code from Apple Passwords or your authenticator"))
                 } footer: {
-                    Text("Lost your phone? Enter one of your recovery codes (like K7QH-2MXD) instead.")
+                    Text(store.l("Tap the 6-digit suggestion above the keyboard to AutoFill, or enter a recovery code (like K7QH-2MXD)."))
                 }
                 .listRowBackground(H2Theme.obsidianSurface)
             }
@@ -913,6 +1030,7 @@ struct ForgotPasswordTarget: Identifiable {
 struct ForgotPasswordSheet: View {
     enum Method: String, CaseIterable, Identifiable {
         case device = "Face ID"
+        case emailCode = "Email Code"
         case authenticator = "2FA Code"
         case recoveryCode = "Recovery Code"
         var id: String { rawValue }
@@ -924,6 +1042,8 @@ struct ForgotPasswordSheet: View {
 
     @State private var username = ""
     @State private var method: Method = .device
+    @State private var emailCode = ""
+    @State private var emailCodePreview: String?
     @State private var recoveryCode = ""
     @State private var twoFactorCode = ""
     @State private var newPassword = ""
@@ -943,11 +1063,34 @@ struct ForgotPasswordSheet: View {
                         .autocorrectionDisabled(true)
                     Picker("Verify with", selection: $method) {
                         Text(NotificationAndSecurityService.biometryDisplayName()).tag(Method.device)
+                        Text("Email").tag(Method.emailCode)
                         Text("2FA Code").tag(Method.authenticator)
-                        Text("Recovery Code").tag(Method.recoveryCode)
+                        Text("Recovery").tag(Method.recoveryCode)
                     }
                     .pickerStyle(.segmented)
-                    if method == .recoveryCode {
+                    if method == .emailCode {
+                        if let profile, !profile.email.isEmpty {
+                            Button(emailCodePreview == nil ? "Send 6-Digit Email Code to \(profile.email)" : "Resend Email Code") {
+                                let code = EmailVerificationService.shared.issueCode(for: profile.id, email: profile.email)
+                                emailCodePreview = code
+                                if let cloud = CloudAccount(profileID: profile.id) {
+                                    Task { try? await cloud.sendPasswordReset(email: profile.email, language: store.appLanguage) }
+                                }
+                            }
+                            if let emailCodePreview {
+                                Text("Verification code issued (offline delivery): \(emailCodePreview)")
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
+                            TextField("6-digit email verification code", text: $emailCode)
+                                .textContentType(.oneTimeCode)
+                                .h2DecimalKeyboard()
+                        } else {
+                            Text("Enter your username or registered email above first.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } else if method == .recoveryCode {
                         TextField("Recovery code (e.g. K7QH-2MXD)", text: $recoveryCode)
                             .autocorrectionDisabled(true)
                             .font(.system(.body, design: .monospaced))
@@ -962,6 +1105,8 @@ struct ForgotPasswordSheet: View {
                     switch method {
                     case .device:
                         Text("Uses this iPhone's \(NotificationAndSecurityService.biometryDisplayName()) or passcode. Accounts with two-factor also need an authenticator code.")
+                    case .emailCode:
+                        Text("Sends a 10-minute 6-digit challenge tied to the account's registered email address.")
                     case .authenticator:
                         Text("Enter the current 6-digit code from your authenticator app. Two-factor must already be on for this account.")
                     case .recoveryCode:
@@ -987,7 +1132,10 @@ struct ForgotPasswordSheet: View {
                     } label: {
                         if isWorking { ProgressView() } else { Text("Reset Password").fontWeight(.bold) }
                     }
-                    .disabled(isWorking || username.isEmpty || newPassword.isEmpty || confirm.isEmpty || (method == .recoveryCode && recoveryCode.isEmpty) || (method == .authenticator && twoFactorCode.isEmpty))
+                    .disabled(isWorking || username.isEmpty || newPassword.isEmpty || confirm.isEmpty
+                              || (method == .emailCode && emailCode.filter(\.isNumber).count != 6)
+                              || (method == .recoveryCode && recoveryCode.isEmpty)
+                              || (method == .authenticator && twoFactorCode.isEmpty))
                 } header: {
                     Text("New password")
                 }
@@ -1002,7 +1150,7 @@ struct ForgotPasswordSheet: View {
             .onAppear {
                 if username.isEmpty { username = initialUsername }
                 if !NotificationAndSecurityService.hasDevicePasscode {
-                    method = profile?.isTwoFactorEnabled == true ? .authenticator : .recoveryCode
+                    method = profile?.isTwoFactorEnabled == true ? .authenticator : .emailCode
                 }
             }
         }
@@ -1017,6 +1165,8 @@ struct ForgotPasswordSheet: View {
             return
         }
         switch method {
+        case .emailCode:
+            handle(store.resetPasswordWithEmailCode(usernameOrEmail: username, code: emailCode, newPassword: newPassword, confirm: confirm), profile: profile)
         case .authenticator:
             handle(store.resetPasswordWithAuthenticator(usernameOrEmail: username, code: twoFactorCode, newPassword: newPassword, confirm: confirm), profile: profile)
         case .recoveryCode:
@@ -1043,7 +1193,7 @@ struct ForgotPasswordSheet: View {
         switch result {
         case .success:
             success = "Password reset for @\(profile.username). Sign in with your new password."
-            newPassword = ""; confirm = ""; recoveryCode = ""; twoFactorCode = ""
+            newPassword = ""; confirm = ""; recoveryCode = ""; twoFactorCode = ""; emailCode = ""
         case .failure(let failure):
             error = failure.errorDescription
         }

@@ -25,6 +25,7 @@ struct WalletCardsView: View {
     @State private var syncingBankId: UUID? = nil
     @State private var bankToImportFor: UUID? = nil
     @State private var showingStatementImporter = false
+    @State private var showingMailSync = false
     @State private var connectionFeedback: String? = nil
 
     var body: some View {
@@ -90,6 +91,10 @@ struct WalletCardsView: View {
                 }
             }
             .environmentObject(store)
+        }
+        .sheet(isPresented: $showingMailSync) {
+            MailAndAlertSyncView()
+                .environmentObject(store)
         }
         .fileImporter(
             isPresented: $showingStatementImporter,
@@ -282,9 +287,20 @@ struct WalletCardsView: View {
                 .clipShape(Capsule())
             }
 
-            Text("Connect KOHO, Scotiabank, RBC, TD, BMO, CIBC, Tangerine, Wealthsimple, Bank Muscat, NBO, Chase, or custom Open Banking endpoints — or import real CSV / OFX / QFX bank statements for full posted/pending & balance metadata.")
+            Text("Connect KOHO, Scotiabank, RBC, TD, BMO, CIBC, Tangerine, Wealthsimple, Chase, Bank of America, Wells Fargo, Bank Muscat, or custom Open Banking endpoints — import CSV/OFX/QFX statements or sync directly from bank & e-Transfer email alerts.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+
+            Button {
+                showingMailSync = true
+            } label: {
+                Label("Sync Gmail / Apple Mail & Bank Alerts", systemImage: "envelope.badge.shield.half.filled")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.bordered)
+            .tint(.cyan)
 
             if let connectionFeedback {
                 HStack(spacing: 8) {
@@ -435,32 +451,81 @@ struct WalletCardsView: View {
                 .h2Heading()
 
             ForEach(store.cards) { card in
-                HStack(spacing: 12) {
-                    Image(systemName: card.network.iconName)
-                        .font(.title3)
-                        .foregroundStyle(store.activeAccent.inkHighlight)
-                        .frame(width: 38, height: 38)
-                        .background(store.activeAccent.primary.opacity(0.18))
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 12) {
+                        Image(systemName: card.network.iconName)
+                            .font(.title3)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                            .frame(width: 38, height: 38)
+                            .background(store.activeAccent.primary.opacity(0.18))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("\(card.nickname) (••\(card.last4))")
-                            .font(.system(.subheadline, design: .rounded, weight: .bold))
-                            .foregroundStyle(H2Theme.primaryText)
-                        Text(card.isCredit ? "APR \(String(format: "%.2f", card.apr))% • Due Day \(card.dueDayOfMonth)" : "\(card.network.rawValue) • \(String(format: "%.1f", card.cashbackPercent))% rewards")
-                            .font(.caption)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("\(card.nickname) (••\(card.last4))")
+                                .font(.system(.subheadline, design: .rounded, weight: .bold))
+                                .foregroundStyle(H2Theme.primaryText)
+                            Text(card.isCredit ? "APR \(String(format: "%.2f", card.apr))% • Due Day \(card.dueDayOfMonth)" : "\(card.network.rawValue) • \(String(format: "%.1f", card.cashbackPercent))% rewards")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer()
+
+                        Button("Apple Pay") {
+                            selectedCardForTap = card
+                            showingApplePayQuickCharge = true
+                        }
+                        .font(.caption.bold())
+                        .buttonStyle(.bordered)
+                        .tint(store.activeAccent.inkHighlight)
+                    }
+
+                    if !card.isCredit, let limit = card.overdraftLimit, limit > 0 {
+                        let used = card.coverUsed
+                        let remaining = card.coverRemaining
+                        VStack(alignment: .leading, spacing: 4) {
+                            ProgressView(value: min(used / limit, 1.0))
+                                .tint(used > limit * 0.85 ? .orange : .cyan)
+                            HStack {
+                                Text("Cover: \(remaining.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) / \(limit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) left")
+                                Spacer()
+                                Text("Spendable: \(card.available.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
+                                    .foregroundStyle(.green)
+                            }
+                            .font(.caption2.weight(.semibold))
+                            .monospacedDigit()
                             .foregroundStyle(.secondary)
+                        }
+                    } else if card.isCredit && card.creditLimit > 0 {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ProgressView(value: card.utilization)
+                                .tint(card.utilization > 0.85 ? .red : store.activeAccent.inkHighlight)
+                            HStack {
+                                Text("Used \(Int((card.utilization * 100).rounded()))%")
+                                Spacer()
+                                Text("Available: \(card.available.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
+                                    .foregroundStyle(.green)
+                            }
+                            .font(.caption2.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                        }
                     }
 
-                    Spacer()
-
-                    Button("Apple Pay") {
-                        selectedCardForTap = card
-                        showingApplePayQuickCharge = true
+                    if card.rewardsPoints > 0 || card.cashbackAvailable > 0 {
+                        HStack(spacing: 10) {
+                            if card.rewardsPoints > 0 {
+                                Label("\(card.rewardsPoints) pts", systemImage: "star.fill")
+                                    .font(.caption2.bold())
+                                    .foregroundStyle(.yellow)
+                            }
+                            if card.cashbackAvailable > 0 {
+                                Label("Cashback \(card.cashbackAvailable.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))", systemImage: "sparkles")
+                                    .font(.caption2.bold())
+                                    .foregroundStyle(.green)
+                            }
+                        }
                     }
-                    .font(.caption.bold())
-                    .buttonStyle(.bordered)
-                    .tint(store.activeAccent.inkHighlight)
                 }
                 .padding(12)
                 .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent, glow: 0.1)
@@ -555,6 +620,8 @@ struct AddEditWalletCardSheet: View {
     @State private var overdraft = "0"
     @State private var apr = "20.99"
     @State private var cashback = "2.0"
+    @State private var cashbackAvailable = "0"
+    @State private var rewardsPoints = "0"
     @State private var isApplePayLinked = true
     @State private var dueDay = 15
 
@@ -584,9 +651,11 @@ struct AddEditWalletCardSheet: View {
                         AmountRow("Interest rate (APR %)", text: $apr)
                         Stepper(value: $dueDay, in: 1...31) { Pair("Payment due day", "\(dueDay)") }
                     } else {
-                        AmountRow("Overdraft limit", text: $overdraft)
+                        AmountRow("Overdraft / KOHO Cover limit", text: $overdraft)
                     }
                     AmountRow("Cashback (%)", text: $cashback)
+                    AmountRow("Cashback vault balance", text: $cashbackAvailable)
+                    AmountRow("Rewards points (e.g. Scene+)", text: $rewardsPoints)
                 }
             }
             .h2HideScrollBackground()
@@ -616,6 +685,8 @@ struct AddEditWalletCardSheet: View {
                     overdraft = String(format: "%.2f", card.overdraftLimit ?? 0)
                     apr = String(format: "%.2f", card.apr)
                     cashback = String(format: "%.1f", card.cashbackPercent)
+                    cashbackAvailable = card.cashbackAvailable > 0 ? String(format: "%.2f", card.cashbackAvailable) : "0"
+                    rewardsPoints = card.rewardsPoints > 0 ? String(card.rewardsPoints) : "0"
                     isApplePayLinked = card.isApplePayLinked
                     dueDay = card.dueDayOfMonth
                 }
@@ -644,9 +715,11 @@ struct AddEditWalletCardSheet: View {
             isApplePayLinked: isApplePayLinked,
             colorStartHex: cardToEdit?.colorStartHex ?? "7C3AED",
             colorEndHex: cardToEdit?.colorEndHex ?? "140726",
-            dueDayOfMonth: dueDay
+            dueDayOfMonth: dueDay,
+            overdraftLimit: isCredit ? nil : HalalMath.amount(overdraft),
+            rewardsPoints: Int(rewardsPoints.filter(\.isNumber)) ?? 0,
+            cashbackAvailable: HalalMath.amount(cashbackAvailable) ?? 0
         )
-        updated.overdraftLimit = isCredit ? nil : HalalMath.amount(overdraft)
         if cardToEdit != nil {
             store.updateCard(updated)
         } else {
@@ -754,6 +827,21 @@ struct ConnectBankSheet: View {
                 }
                 .foregroundStyle(.secondary)
                 .listRowBackground(H2Theme.obsidianSurface)
+
+                Section {
+                    Button {
+                        addStarterKohoAndScotia()
+                    } label: {
+                        Label("Add KOHO + Scotiabank Starter Accounts", systemImage: "bolt.badge.plus")
+                            .fontWeight(.semibold)
+                    }
+                    .tint(store.activeAccent.inkHighlight)
+                } header: {
+                    Text("Quick Starter Setup (Optional)")
+                } footer: {
+                    Text("Creates editable $0 KOHO Spendable+Cover and Scotiabank Checking/Credit connections with blank balances so you can fill in your own numbers or sync via Mail Alerts.")
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
             }
             .h2HideScrollBackground()
             .h2InteractiveKeyboardDismiss()
@@ -812,6 +900,54 @@ struct ConnectBankSheet: View {
 
         store.addBankConnection(connection, alsoCreateWalletCard: alsoCreateWalletCard)
         onConnected(connection, Self.shouldPullFeedImmediately(requested: syncInitialBatch, endpointURLString: endpointURLString))
+        dismiss()
+    }
+
+    private func addStarterKohoAndScotia() {
+        let currency = store.activeProfile?.currency.rawValue ?? "CAD"
+        let koho = BankConnection(
+            institutionName: "KOHO",
+            accountNickname: "KOHO Spendable + Cover",
+            accountType: .checking,
+            accountMask: "0000",
+            provider: .openBanking,
+            currencyCode: currency,
+            currentBalance: 0,
+            routingHint: "KOHO",
+            lastSyncedAt: nil,
+            isAutoSyncEnabled: true,
+            accentHex: "2B2BFF"
+        )
+        let scotiaCheck = BankConnection(
+            institutionName: "Scotiabank",
+            accountNickname: "Scotiabank Chequing",
+            accountType: .checking,
+            accountMask: "0000",
+            provider: .flinksCanada,
+            currencyCode: currency,
+            currentBalance: 0,
+            routingHint: "NOSCCATT",
+            lastSyncedAt: nil,
+            isAutoSyncEnabled: true,
+            accentHex: "E11D48"
+        )
+        let scotiaCard = BankConnection(
+            institutionName: "Scotiabank",
+            accountNickname: "Scotiabank Scene+ Visa",
+            accountType: .credit,
+            accountMask: "0000",
+            provider: .flinksCanada,
+            currencyCode: currency,
+            currentBalance: 0,
+            routingHint: "NOSCCATT",
+            lastSyncedAt: nil,
+            isAutoSyncEnabled: true,
+            accentHex: "B91C1C"
+        )
+        store.addBankConnection(koho, alsoCreateWalletCard: true)
+        store.addBankConnection(scotiaCheck, alsoCreateWalletCard: true)
+        store.addBankConnection(scotiaCard, alsoCreateWalletCard: true)
+        onConnected(koho, false)
         dismiss()
     }
 }

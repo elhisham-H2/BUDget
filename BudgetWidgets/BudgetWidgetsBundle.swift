@@ -13,8 +13,7 @@ struct EverydayWidgets: WidgetBundle {
     }
 }
 
-@main
-struct BudgetWidgetsBundle: WidgetBundle {
+struct CoreFinanceAndFaithWidgets: WidgetBundle {
     var body: some Widget {
         NetBalanceOverviewWidget()
         CategoryBudgetWidget()
@@ -23,12 +22,40 @@ struct BudgetWidgetsBundle: WidgetBundle {
         PrayerTimesWidget()
         ShabbatWidget()
         FaithHolidaysWidget()
-        EverydayWidgets().body
+    }
+}
+
+struct ProUpgradeWidgets: WidgetBundle {
+    var body: some Widget {
+        WalletCoverWidget()
+        FriendsSplitsWidget()
+        TasbeehQuickWidget()
+        SecurityVPNWidget()
+        InvestWealthWidget()
+        DebtPayoffWidget()
+        PasswordVaultWidget()
+        LunarHijriWidget()
+        SpendingPulseWidget()
+    }
+}
+
+struct ControlAndActivityWidgets: WidgetBundle {
+    var body: some Widget {
         #if os(iOS)
         BudgetCycleLiveActivity()
         #endif
         QuickLogControlWidget()
         OpenAddTransactionControlWidget()
         PrivacyModeControlWidget()
+    }
+}
+
+@main
+struct BudgetWidgetsBundle: WidgetBundle {
+    var body: some Widget {
+        CoreFinanceAndFaithWidgets().body
+        EverydayWidgets().body
+        ProUpgradeWidgets().body
+        ControlAndActivityWidgets().body
     }
 }

@@ -1,5 +1,8 @@
 import Combine
 import CoreLocation
+#if canImport(MapKit)
+import MapKit
+#endif
 import SwiftUI
 import UserNotifications
 #if canImport(WidgetKit)
@@ -10,6 +13,27 @@ enum Prayer: String, CaseIterable, Identifiable, Sendable {
     case fajr, dhuhr, asr, maghrib, isha
     var id: String { rawValue }
     var title: String { switch self { case .fajr: "Fajr"; case .dhuhr: "Dhuhr"; case .asr: "Asr"; case .maghrib: "Maghrib"; case .isha: "Isha" } }
+}
+
+enum HighLatitudeRule: String, CaseIterable, Identifiable, Sendable {
+    case middleOfNight, oneSeventh, angleBased
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .middleOfNight: "Middle of the Night"
+        case .oneSeventh: "One-Seventh of Night"
+        case .angleBased: "Angle-Based"
+        }
+    }
+
+    var note: String {
+        switch self {
+        case .middleOfNight: "Fajr and Isha are capped at half the night from sunset to sunrise."
+        case .oneSeventh: "Isha begins no later than 1/7 of the night after sunset, Fajr at 6/7."
+        case .angleBased: "Divides the night in proportion to your calculation method's sun angles."
+        }
+    }
 }
 
 enum PrayerMethod: String, CaseIterable, Identifiable, Sendable {
@@ -93,12 +117,27 @@ enum PrayerMath {
         return SunDay(midnight: utcMidnight, noon: 12 - longitude / 15 - equation, declination: asin(sin(tilt) * sin(sunLongitude)), phi: radians(latitude))
     }
 
-    static func times(on date: Date, latitude: Double, longitude: Double, method: PrayerMethod, hanafiAsr: Bool, calendar: Calendar = .current) -> [Prayer: Date]? {
+    static func times(
+        on date: Date,
+        latitude: Double,
+        longitude: Double,
+        method: PrayerMethod,
+        hanafiAsr: Bool,
+        highLatitudeRule: HighLatitudeRule = .angleBased,
+        calendar: Calendar = .current
+    ) -> [Prayer: Date]? {
         guard let sun = sun(on: date, latitude: latitude, longitude: longitude, calendar: calendar), let sunset = sun.hours(0.833),
               let asr = sun.hours(-degrees(atan(1 / ((hanafiAsr ? 2 : 1) + tan(abs(sun.phi - sun.declination)))))) else { return nil }
-        // Far north or south the sky can stay light all night. Fajr & Isha then take a share of the night.
+        // Far north or south the sky can stay light all night. Fajr & Isha then follow the selected high-latitude rule.
         let night = 24 - 2 * sunset
-        func twilight(_ angle: Double) -> Double { min(sun.hours(angle) ?? .infinity, sunset + night * angle / 60) }
+        func twilight(_ angle: Double) -> Double {
+            let cap: Double = switch highLatitudeRule {
+            case .middleOfNight: sunset + night / 2
+            case .oneSeventh: sunset + night / 7
+            case .angleBased: sunset + night * angle / 60
+            }
+            return min(sun.hours(angle) ?? .infinity, cap)
+        }
         let isha = method.angles.isha.map(twilight) ?? sunset + 1.5
         return [.fajr: sun.at(sun.noon - twilight(method.angles.fajr)), .dhuhr: sun.at(sun.noon), .asr: sun.at(sun.noon + asr),
                 .maghrib: sun.at(sun.noon + sunset), .isha: sun.at(sun.noon + isha)]
@@ -114,12 +153,59 @@ enum PrayerMath {
         return (sun.at(sun.noon - hours), sun.at(sun.noon + hours))
     }
 
+    static let compassPoints = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+
+    static func compassDirection(_ degrees: Double) -> String {
+        let index = ((Int((degrees / 45).rounded()) % 8) + 8) % 8
+        return compassPoints[index]
+    }
+
+    static func distanceKM(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D) -> Double {
+        CLLocation(latitude: from.latitude, longitude: from.longitude)
+            .distance(from: CLLocation(latitude: to.latitude, longitude: to.longitude)) / 1_000.0
+    }
+
     static func qibla(latitude: Double, longitude: Double) -> Double { bearing(latitude: latitude, longitude: longitude, to: kaaba) }
 
     /// Degrees clockwise from true north.
     static func bearing(latitude: Double, longitude: Double, to place: CLLocationCoordinate2D) -> Double {
         let from = radians(latitude), to = radians(place.latitude), turn = radians(place.longitude - longitude)
         return wrap(degrees(atan2(sin(turn), cos(from) * tan(to) - sin(from) * cos(turn))), 360)
+    }
+
+    /// Instantaneous solar horizontal coordinates (azimuth clockwise from True North, altitude above horizon).
+    static func solarPosition(on date: Date = Date(), latitude: Double, longitude: Double) -> (azimuth: Double, altitude: Double) {
+        let d = (date.timeIntervalSince1970 / 86_400.0) + 2_440_587.5 - 2_451_545.0
+        let g = radians(wrap(357.529 + 0.98560028 * d, 360))
+        let q = wrap(280.459 + 0.98564736 * d, 360)
+        let l = radians(wrap(q + 1.915 * sin(g) + 0.020 * sin(2 * g), 360))
+        let eps = radians(23.439 - 0.00000036 * d)
+        let ra = atan2(cos(eps) * sin(l), cos(l))
+        let dec = asin(sin(eps) * sin(l))
+        return horizontalCoordinates(d: d, ra: ra, dec: dec, latitude: latitude, longitude: longitude)
+    }
+
+    /// Instantaneous lunar horizontal coordinates (azimuth clockwise from True North, altitude above horizon).
+    static func lunarPosition(on date: Date = Date(), latitude: Double, longitude: Double) -> (azimuth: Double, altitude: Double) {
+        let d = (date.timeIntervalSince1970 / 86_400.0) + 2_440_587.5 - 2_451_545.0
+        let l0 = wrap(218.316 + 13.176396 * d, 360)
+        let mm = radians(wrap(134.963 + 13.064993 * d, 360))
+        let f = radians(wrap(93.272 + 13.229350 * d, 360))
+        let lon = radians(l0 + 6.289 * sin(mm))
+        let lat = radians(5.128 * sin(f))
+        let eps = radians(23.439 - 0.00000036 * d)
+        let ra = atan2(sin(lon) * cos(eps) - tan(lat) * sin(eps), cos(lon))
+        let dec = asin(sin(lat) * cos(eps) + cos(lat) * sin(eps) * sin(lon))
+        return horizontalCoordinates(d: d, ra: ra, dec: dec, latitude: latitude, longitude: longitude)
+    }
+
+    private static func horizontalCoordinates(d: Double, ra: Double, dec: Double, latitude: Double, longitude: Double) -> (azimuth: Double, altitude: Double) {
+        let gmst = wrap(18.697374558 + 24.06570982441908 * d, 24)
+        let h = radians(gmst * 15.0 + longitude) - ra
+        let phi = radians(latitude)
+        let alt = asin(max(-1, min(1, sin(phi) * sin(dec) + cos(phi) * cos(dec) * cos(h))))
+        let az = wrap(degrees(atan2(-sin(h), tan(dec) * cos(phi) - sin(phi) * cos(h))), 360)
+        return (az, degrees(alt))
     }
 
     private static func radians(_ value: Double) -> Double { value * .pi / 180 }
@@ -134,6 +220,8 @@ enum PrayerReminders {
     static let qiblaKey = "h2_qibla_v1"
     static let methodKey = "h2_prayer_method_v1"
     static let hanafiKey = "h2_prayer_hanafi_v1"
+    static let highLatitudeKey = "h2_prayer_high_lat_v1"
+    static let customNamesKey = "h2_prayer_custom_names_v1"
     static let mutedKey = "h2_prayer_muted_v1"
     /// Minutes added to each prayer, like "fajr:2,isha:-3", to match a mosque.
     nonisolated static let adjustKey = "h2_prayer_adjust_v1"
@@ -144,6 +232,37 @@ enum PrayerReminders {
     static var days: Int { before > 0 ? 3 : 4 }
     static var before: Int { UserDefaults.standard.integer(forKey: beforeKey) }
 
+    nonisolated static var highLatitudeRule: HighLatitudeRule {
+        UserDefaults.standard.string(forKey: highLatitudeKey).flatMap(HighLatitudeRule.init) ?? .angleBased
+    }
+
+    static func customNames(_ data: Data? = UserDefaults.standard.data(forKey: customNamesKey)) -> [String: String] {
+        guard let data, let decoded = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
+        return decoded
+    }
+
+    static func setCustomName(_ value: String, forKey key: String) {
+        var all = customNames()
+        let cleaned = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.isEmpty {
+            all.removeValue(forKey: key)
+        } else {
+            all[key] = cleaned
+        }
+        UserDefaults.standard.set(try? JSONEncoder().encode(all), forKey: customNamesKey)
+    }
+
+    static func displayName(for prayer: Prayer, on date: Date = Date()) -> String {
+        let names = customNames()
+        let isFriday = prayer == .dhuhr && Calendar.current.component(.weekday, from: date) == 6
+        if isFriday {
+            if let custom = names["jumuah"], !custom.isEmpty { return custom }
+            return "Jumu'ah"
+        }
+        if let custom = names[prayer.rawValue], !custom.isEmpty { return custom }
+        return prayer.title
+    }
+
     static func adjustments(_ text: String? = UserDefaults.standard.string(forKey: adjustKey)) -> [Prayer: Int] {
         (text ?? "").split(separator: ",").reduce(into: [:]) { found, part in
             let pair = part.split(separator: ":")
@@ -153,7 +272,14 @@ enum PrayerReminders {
 
     /// The five times with the person's own choices.
     static func times(on day: Date) -> [Prayer: Date]? {
-        guard let place, var times = PrayerMath.times(on: day, latitude: place.latitude, longitude: place.longitude, method: method, hanafiAsr: UserDefaults.standard.bool(forKey: hanafiKey)) else { return nil }
+        guard let place, var times = PrayerMath.times(
+            on: day,
+            latitude: place.latitude,
+            longitude: place.longitude,
+            method: method,
+            hanafiAsr: UserDefaults.standard.bool(forKey: hanafiKey),
+            highLatitudeRule: highLatitudeRule
+        ) else { return nil }
         for (prayer, minutes) in adjustments() { times[prayer]?.addTimeInterval(Double(minutes) * 60) }
         return times
     }
@@ -188,10 +314,18 @@ enum PrayerReminders {
         guard let shared = UserDefaults(suiteName: BudgetSharedConstants.appGroupID) else { return }
         var saved: [[String: Any]] = []
         if Faith.islamic.isOn, place != nil {
-            for offset in 0..<30 {
+            // Include yesterday (-1) so the post-midnight -> Fajr window knows Isha is the current prayer.
+            for offset in -1..<30 {
                 guard let day = Calendar.current.date(byAdding: .day, value: offset, to: now),
                       let times = times(on: day) else { continue }
-                saved += Prayer.allCases.compactMap { prayer in times[prayer].map { ["name": prayer.title, "time": $0.timeIntervalSince1970] } }
+                saved += Prayer.allCases.compactMap { prayer in
+                    times[prayer].map { date in
+                        var dict: [String: Any] = ["name": prayer.title, "time": date.timeIntervalSince1970]
+                        let custom = displayName(for: prayer, on: date)
+                        if custom != prayer.title { dict["label"] = custom }
+                        return dict
+                    }
+                }
             }
         }
         let faiths = Faith.allCases.filter(\.isOn).map(\.rawValue)
@@ -247,8 +381,8 @@ enum PrayerReminders {
         let muted = Set((UserDefaults.standard.string(forKey: mutedKey) ?? "").split(separator: ",").map(String.init))
         for (index, item) in upcoming(now: now).enumerated() where !muted.contains(item.prayer.rawValue) {
             let content = UNMutableNotificationContent()
-            let isFriday = item.prayer == .dhuhr && Calendar.current.component(.weekday, from: item.date) == 6
-            let name = H2L10n.t(isFriday ? "Jumu'ah" : item.prayer.title, language: language)
+            let custom = displayName(for: item.prayer, on: item.date)
+            let name = H2L10n.t(custom, language: language)
             content.title = "\(H2L10n.t("Time for", language: language)) \(name) 🕌"
             let day = Calendar.current.ordinality(of: .day, in: .era, for: item.date) ?? 0
             content.body = H2L10n.t(messages[(day + index) % messages.count], language: language)
@@ -273,12 +407,14 @@ enum PrayerReminders {
 @MainActor
 final class QiblaLocator: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published private(set) var place = PrayerReminders.place
+    @Published private(set) var placeName: String?
     @Published private(set) var heading: Double?
     @Published private(set) var isBlocked = false
     /// A big number, or below zero, means the compass needs moving in a figure 8.
     @Published private(set) var accuracy = -1.0
     private let manager = CLLocationManager()
     private var wantsHeading = false
+    private var lastGeocodedKey = ""
 
     func start(heading: Bool) {
         wantsHeading = heading
@@ -287,7 +423,30 @@ final class QiblaLocator: NSObject, ObservableObject, CLLocationManagerDelegate 
         #if os(iOS)
         manager.headingFilter = 1
         #endif
+        if let saved = place { resolveNameIfNeeded(for: saved) }
         if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() } else { begin() }
+    }
+
+    func refreshLocation() {
+        #if os(iOS) || os(macOS)
+        if manager.authorizationStatus == .notDetermined {
+            manager.requestWhenInUseAuthorization()
+        } else if !isBlocked {
+            manager.requestLocation()
+        }
+        #endif
+        if let saved = place { resolveNameIfNeeded(for: saved, force: true) }
+    }
+
+    func setManualPlace(_ coordinate: CLLocationCoordinate2D, name: String?) {
+        PrayerReminders.place = coordinate
+        place = PrayerReminders.place
+        if let name, !name.isEmpty {
+            placeName = name
+            lastGeocodedKey = coordKey(coordinate)
+        } else {
+            resolveNameIfNeeded(for: coordinate, force: true)
+        }
     }
 
     func stop() {
@@ -309,6 +468,29 @@ final class QiblaLocator: NSObject, ObservableObject, CLLocationManagerDelegate 
         }
     }
 
+    private func coordKey(_ c: CLLocationCoordinate2D) -> String {
+        String(format: "%.2f,%.2f", c.latitude, c.longitude)
+    }
+
+    private func resolveNameIfNeeded(for coordinate: CLLocationCoordinate2D, force: Bool = false) {
+        let key = coordKey(coordinate)
+        guard force || key != lastGeocodedKey else { return }
+        lastGeocodedKey = key
+        #if canImport(MapKit) && !os(watchOS)
+        let loc = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        if let request = MKReverseGeocodingRequest(location: loc) {
+            Task { @MainActor in
+                if let items = try? await request.mapItems, let first = items.first {
+                    let parts = [first.name, first.address?.shortAddress].compactMap { $0 }.filter { !$0.isEmpty }
+                    if let resolved = parts.first {
+                        self.placeName = resolved
+                    }
+                }
+            }
+        }
+        #endif
+    }
+
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) { Task { @MainActor in self.begin() } }
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
 
@@ -316,8 +498,10 @@ final class QiblaLocator: NSObject, ObservableObject, CLLocationManagerDelegate 
         guard let coordinate = locations.last?.coordinate else { return }
         let (latitude, longitude) = (coordinate.latitude, coordinate.longitude)
         Task { @MainActor in
-            PrayerReminders.place = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+            let next = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+            PrayerReminders.place = next
             self.place = PrayerReminders.place
+            if let resolved = self.place { self.resolveNameIfNeeded(for: resolved) }
         }
     }
 

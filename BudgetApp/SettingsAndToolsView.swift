@@ -169,17 +169,34 @@ struct SettingsAndToolsView: View {
                         Picker(selection: Binding(get: { appLock }, set: changeAppLock)) {
                             Text(store.l("Off")).tag(AppLockChoice.off)
                             Text(store.l("Face ID or Touch ID")).tag(AppLockChoice.biometrics)
-                            Text(store.l("6-digit PIN")).tag(AppLockChoice.pin)
+                            Text(store.l("PIN / Pattern / Passphrase")).tag(AppLockChoice.pin)
                         } label: {
                             Label(store.l("App Lock"), systemImage: "lock.fill")
                         }
                         .onAppear { hasPIN = AppPIN.isSet }
                         if appLock == .pin {
                             Button {
-                                gate.run(store.l("Change PIN"), store: store) { showingPINSetup = true }
+                                gate.run(store.l("Change App Lock"), store: store) { showingPINSetup = true }
                             } label: {
-                                Label(store.l("Change PIN"), systemImage: "circle.grid.3x3.fill")
+                                let label = AppPIN.mode == .pin ? "Change \(AppPIN.pinLength)-digit PIN / Pattern / Passphrase" : "Change \(AppPIN.mode.rawValue)"
+                                Label(store.l(label), systemImage: AppPIN.mode.icon)
                             }
+                        }
+
+                        NavigationLink {
+                            SecurityCenterView().environmentObject(store)
+                        } label: {
+                            Label(store.l("Security Center & Recovery"), systemImage: "lock.shield.fill")
+                        }
+                        NavigationLink {
+                            PasswordVaultView().environmentObject(store)
+                        } label: {
+                            Label(store.l("Password Vault"), systemImage: "key.viewfinder")
+                        }
+                        NavigationLink {
+                            VPNShieldView().environmentObject(store)
+                        } label: {
+                            Label(store.l("VPN & Encrypted DNS Shield"), systemImage: "network.badge.shield.half.filled")
                         }
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
@@ -239,6 +256,21 @@ struct SettingsAndToolsView: View {
                         TextField("Display Name", text: $editableName)
                         TextField("Email", text: $editableEmail)
                             .h2EmailKeyboard()
+
+                        if !store.isKidRestrictedMode && !store.isEmployeeRestrictedMode {
+                            Picker(
+                                store.l("Workspace Mode"),
+                                selection: Binding(
+                                    get: { store.workspaceMode },
+                                    set: { store.setWorkspaceMode($0) }
+                                )
+                            ) {
+                                ForEach(WorkspaceMode.allCases) { mode in
+                                    Label(store.l(mode.rawValue), systemImage: mode.iconName)
+                                        .tag(mode)
+                                }
+                            }
+                        }
 
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {

@@ -28,6 +28,10 @@ enum BudgetSharedConstants {
     static let widgetPlaceTimezoneKey = "h2_widget_timezone_v1"
     /// Daily prayer log summary shared only when Islamic prayer times are enabled.
     static let prayerProgressKey = "h2_widget_prayer_progress_v1"
+    /// Security shield, password vault health, and quick Tasbih state for widgets.
+    static let vpnShieldActiveKey = "h2_widget_vpn_shield_active_v1"
+    static let vaultSummaryKey = "h2_widget_vault_summary_v1"
+    static let tasbihStateKey = "h2_widget_tasbih_state_v1"
 }
 
 // MARK: - Shared Widget Snapshot Models
@@ -154,6 +158,22 @@ struct WidgetBudgetSnapshot: Codable, Sendable {
     var lastUpdated: Date
     /// Missing in snapshots saved by older versions.
     var quickEntries: [WidgetQuickEntry]? = nil
+    var kohoSpendable: Double? = nil
+    var kohoCoverRemaining: Double? = nil
+    var kohoCoverLimit: Double? = nil
+    var totalDebtRemaining: Double? = nil
+    var friendsOwedYou: Double? = nil
+    var friendsYouOwe: Double? = nil
+    var vpnShieldActive: Bool? = nil
+    var vaultItemCount: Int? = nil
+    var passwordHealthScore: Int? = nil
+    var tasbihPhrase: String? = nil
+    var tasbihCount: Int? = nil
+    var tasbihGoal: Int? = nil
+    var activeDebtCount: Int? = nil
+    var topDebtName: String? = nil
+    var topDebtBalance: Double? = nil
+    var topDebtAPR: Double? = nil
 
     var remainingBudget: Double {
         totalBudgetLimit - totalExpense
@@ -253,7 +273,23 @@ struct WidgetBudgetSnapshot: Codable, Sendable {
             quickEntries: [
                 WidgetQuickEntry(title: "Lunch", amount: 12, categoryName: nil, icon: "fork.knife"),
                 WidgetQuickEntry(title: "Gas", amount: 40, categoryName: nil, icon: "fuelpump.fill")
-            ]
+            ],
+            kohoSpendable: 425.00,
+            kohoCoverRemaining: 100.00,
+            kohoCoverLimit: 100.00,
+            totalDebtRemaining: 2850.00,
+            friendsOwedYou: 145.00,
+            friendsYouOwe: 35.00,
+            vpnShieldActive: true,
+            vaultItemCount: 14,
+            passwordHealthScore: 94,
+            tasbihPhrase: "Fatima Tasbih (33·33·34)",
+            tasbihCount: 33,
+            tasbihGoal: 100,
+            activeDebtCount: 2,
+            topDebtName: "Visa Rewards",
+            topDebtBalance: 1950.0,
+            topDebtAPR: 19.99
         )
     }
 }
@@ -264,6 +300,7 @@ enum WidgetActionKind: String, Codable, Sendable {
     case logTransaction
     case markBillPaid
     case boostSavingsGoal
+    case incrementTasbih
 }
 
 struct WidgetPendingAction: Codable, Identifiable, Sendable {
@@ -402,9 +439,81 @@ enum BudgetSharedBridge {
                let idx = snapshot.savingsGoals.firstIndex(where: { $0.id == goalId }) {
                 snapshot.savingsGoals[idx].currentAmount += (action.amount ?? 25)
             }
+        case .incrementTasbih:
+            let state = tasbihState()
+            let nextCount = state.count + 1
+            let phrase = action.title ?? state.phrase
+            setTasbihState(phrase: phrase, count: nextCount, goal: state.goal)
+            snapshot.tasbihPhrase = phrase
+            snapshot.tasbihCount = nextCount
+            snapshot.tasbihGoal = state.goal
         }
         snapshot.lastUpdated = Date()
         saveSnapshot(snapshot)
+    }
+
+    static func setVPNShieldActive(_ active: Bool) {
+        sharedDefaults.set(active, forKey: BudgetSharedConstants.vpnShieldActiveKey)
+        var snapshot = loadSnapshot()
+        if snapshot.vpnShieldActive != active {
+            snapshot.vpnShieldActive = active
+            saveSnapshot(snapshot)
+        }
+    }
+
+    static func isVPNShieldActive() -> Bool {
+        sharedDefaults.bool(forKey: BudgetSharedConstants.vpnShieldActiveKey)
+    }
+
+    static func setVaultMetrics(count: Int, healthScore: Int) {
+        let clampedScore = max(0, min(100, healthScore))
+        sharedDefaults.set(["count": max(0, count), "score": clampedScore], forKey: BudgetSharedConstants.vaultSummaryKey)
+        var snapshot = loadSnapshot()
+        if snapshot.vaultItemCount != count || snapshot.passwordHealthScore != clampedScore {
+            snapshot.vaultItemCount = count
+            snapshot.passwordHealthScore = clampedScore
+            saveSnapshot(snapshot)
+        }
+    }
+
+    static func vaultMetrics() -> (count: Int, healthScore: Int) {
+        guard let dict = sharedDefaults.dictionary(forKey: BudgetSharedConstants.vaultSummaryKey) else {
+            return (0, 100)
+        }
+        return (dict["count"] as? Int ?? 0, dict["score"] as? Int ?? 100)
+    }
+
+    static func setTasbihState(phrase: String, count: Int, goal: Int) {
+        let cleanGoal = max(1, goal)
+        let cleanCount = max(0, count)
+        sharedDefaults.set([
+            "phrase": phrase,
+            "count": cleanCount,
+            "goal": cleanGoal,
+            "day": Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
+        ], forKey: BudgetSharedConstants.tasbihStateKey)
+        var snapshot = loadSnapshot()
+        snapshot.tasbihPhrase = phrase
+        snapshot.tasbihCount = cleanCount
+        snapshot.tasbihGoal = cleanGoal
+        saveSnapshot(snapshot)
+    }
+
+    static func tasbihState(now: Date = Date()) -> (phrase: String, count: Int, goal: Int) {
+        guard let dict = sharedDefaults.dictionary(forKey: BudgetSharedConstants.tasbihStateKey) else {
+            return ("SubhanAllah", 0, 33)
+        }
+        let phrase = (dict["phrase"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "SubhanAllah"
+        let goal = max(1, dict["goal"] as? Int ?? 33)
+        let dayTime = dict["day"] as? Double ?? 0
+        let isToday = dayTime > 0 && Calendar.current.isDate(Date(timeIntervalSince1970: dayTime), inSameDayAs: now)
+        let count = isToday ? max(0, dict["count"] as? Int ?? 0) : 0
+        return (phrase, count, goal)
+    }
+
+    static func incrementWidgetTasbih() {
+        let state = tasbihState()
+        enqueueAction(WidgetPendingAction(kind: .incrementTasbih, title: state.phrase))
     }
 
     static func peekPendingActions() -> [WidgetPendingAction] {

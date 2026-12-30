@@ -47,6 +47,16 @@ struct FoodEntry: Identifiable, Codable, Equatable, Sendable {
     var name = ""
     var calories: Double = 0
     var protein: Double = 0
+    var carbs: Double? = nil
+    var fat: Double? = nil
+    var mealType: String? = nil
+}
+
+struct WeightEntry: Identifiable, Codable, Equatable, Sendable {
+    var id = UUID()
+    var date = Date()
+    var weightKg: Double
+    var note: String? = nil
 }
 
 struct MealPrep: Identifiable, Codable, Equatable, Sendable {
@@ -116,6 +126,11 @@ struct HealthData: Codable, Equatable, Sendable {
     var showsBodyWidget: Bool?
     var waterIntakeByDay: [String: Double]?
     var waterGoalML: Double?
+    var weightEntries: [WeightEntry]?
+    var weightGoalKg: Double?
+    var heightCm: Double?
+    var manualSleepHoursByDay: [String: Double]?
+    var manualStepsByDay: [String: Int]?
 }
 
 enum HealthMath {
@@ -124,6 +139,66 @@ enum HealthMath {
 
     static func total(_ foods: [FoodEntry], on day: Date, calendar: Calendar = .current) -> (calories: Double, protein: Double) {
         foods.filter { calendar.isDate($0.date, inSameDayAs: day) }.reduce((0, 0)) { ($0.0 + $1.calories, $0.1 + $1.protein) }
+    }
+
+    static func macroTotals(_ foods: [FoodEntry], on day: Date, calendar: Calendar = .current) -> (calories: Double, protein: Double, carbs: Double, fat: Double) {
+        foods.filter { calendar.isDate($0.date, inSameDayAs: day) }
+            .reduce((0, 0, 0, 0)) { acc, item in
+                (acc.0 + item.calories, acc.1 + item.protein, acc.2 + (item.carbs ?? 0), acc.3 + (item.fat ?? 0))
+            }
+    }
+
+    static func recentUniqueFoods(_ foods: [FoodEntry], limit: Int = 8) -> [FoodEntry] {
+        var seen: Set<String> = []
+        var result: [FoodEntry] = []
+        for item in foods.sorted(by: { $0.date > $1.date }) {
+            let key = item.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !key.isEmpty, !seen.contains(key) else { continue }
+            seen.insert(key)
+            result.append(item)
+            if result.count >= limit { break }
+        }
+        return result
+    }
+
+    static func latestWeight(_ data: HealthData) -> WeightEntry? {
+        data.weightEntries?.max(by: { $0.date < $1.date })
+    }
+
+    static func bmi(weightKg: Double, heightCm: Double) -> Double? {
+        guard weightKg > 0, heightCm >= 80, heightCm <= 260 else { return nil }
+        let meters = heightCm / 100.0
+        return weightKg / (meters * meters)
+    }
+
+    static func manualSleepHours(_ data: HealthData, on day: Date, calendar: Calendar = .current) -> Double? {
+        data.manualSleepHoursByDay?[waterKey(day, calendar: calendar)]
+    }
+
+    static func setManualSleep(_ data: inout HealthData, hours: Double?, on day: Date = Date(), calendar: Calendar = .current) {
+        let key = waterKey(day, calendar: calendar)
+        var map = data.manualSleepHoursByDay ?? [:]
+        if let hours, hours > 0 {
+            map[key] = min(20, max(0.5, hours))
+        } else {
+            map.removeValue(forKey: key)
+        }
+        data.manualSleepHoursByDay = map
+    }
+
+    static func manualSteps(_ data: HealthData, on day: Date, calendar: Calendar = .current) -> Int? {
+        data.manualStepsByDay?[waterKey(day, calendar: calendar)]
+    }
+
+    static func setManualSteps(_ data: inout HealthData, steps: Int?, on day: Date = Date(), calendar: Calendar = .current) {
+        let key = waterKey(day, calendar: calendar)
+        var map = data.manualStepsByDay ?? [:]
+        if let steps, steps > 0 {
+            map[key] = min(150_000, steps)
+        } else {
+            map.removeValue(forKey: key)
+        }
+        data.manualStepsByDay = map
     }
 
     /// What each gym visit cost over the last 30 days.

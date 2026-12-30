@@ -24,6 +24,7 @@ struct HealthView: View {
             } else if vault.data.parts.isEmpty || isChoosing {
                 HealthPartsCard { isChoosing = false }
             } else {
+                todayAtAGlance
                 ForEach(HealthPart.allCases.filter(vault.data.parts.contains)) { part in
                     switch part {
                     case .food:
@@ -94,6 +95,97 @@ struct HealthView: View {
             .buttonStyle(.borderedProminent)
             .tint(store.activeAccent.primary)
         }
+    }
+
+    private var todayAtAGlance: some View {
+        let parts = vault.data.parts
+        let prefs = measurements.prefs
+        let todayFoods = HealthMath.macroTotals(vault.data.foods, on: Date())
+        let waterML = HealthMath.waterML(vault.data, on: Date())
+        let waterGoal = max(500, vault.data.waterGoalML ?? HealthMath.defaultWaterGoalML)
+        let waterPct = Int((min(1.0, waterML / waterGoal) * 100).rounded())
+        let visits30d = vault.data.workouts.filter { $0.date <= Date() && $0.date > Date().addingTimeInterval(-30 * 86_400) }.count
+        let totalMeds = vault.data.medicines.reduce(0) { $0 + $1.times.count }
+        let takenMeds = vault.data.medicines.reduce(0) { acc, med in
+            acc + med.times.filter { med.taken.contains(HealthMath.key(Date(), $0)) }.count
+        }
+        let latestWeight = HealthMath.latestWeight(vault.data)
+        let cycleToday = CycleMath.phase(on: Date(), CycleMath.records(vault.data))
+
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                if parts.contains(.food) || parts.contains(.body) {
+                    glanceChip(
+                        icon: "drop.fill",
+                        tint: .cyan,
+                        title: store.l("Water"),
+                        value: "\(waterPct)%"
+                    )
+                }
+                if parts.contains(.food), !vault.data.hidesCalories {
+                    glanceChip(
+                        icon: "fork.knife",
+                        tint: store.activeAccent.inkHighlight,
+                        title: store.l("Calories"),
+                        value: todayFoods.calories.formatted(.number.precision(.fractionLength(0)))
+                    )
+                }
+                if parts.contains(.body), let latestWeight {
+                    glanceChip(
+                        icon: "scalemass.fill",
+                        tint: store.activeAccent.primary,
+                        title: store.l("Weight"),
+                        value: prefs.formatWeight(latestWeight.weightKg)
+                    )
+                }
+                if parts.contains(.gym) {
+                    glanceChip(
+                        icon: "dumbbell.fill",
+                        tint: .orange,
+                        title: store.l("30d Gym"),
+                        value: "\(visits30d)"
+                    )
+                }
+                if parts.contains(.medicine), totalMeds > 0 {
+                    glanceChip(
+                        icon: "pills.fill",
+                        tint: takenMeds == totalMeds ? .green : .mint,
+                        title: store.l("Meds"),
+                        value: "\(takenMeds)/\(totalMeds)"
+                    )
+                }
+                if parts.contains(.cycle), let cycleToday {
+                    glanceChip(
+                        icon: "drop.circle.fill",
+                        tint: cycleToday.phase.tint,
+                        title: store.l(cycleToday.phase.title),
+                        value: "\(store.l("Day")) \(cycleToday.dayNumber)"
+                    )
+                }
+            }
+            .padding(.horizontal)
+        }
+    }
+
+    private func glanceChip(icon: String, tint: Color, title: String, value: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.caption.bold())
+                .foregroundStyle(tint)
+                .frame(width: 26, height: 26)
+                .background(tint.opacity(0.16), in: .circle)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.caption2.bold())
+                    .foregroundStyle(.secondary)
+                Text(value)
+                    .font(.subheadline.weight(.heavy))
+                    .foregroundStyle(H2Theme.primaryText)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 16, style: .continuous))
     }
 
     private func open() async {
@@ -295,7 +387,7 @@ private struct FoodCard: View {
     @State private var showingTrends = false
 
     var body: some View {
-        let total = HealthMath.total(vault.data.foods, on: Date())
+        let total = HealthMath.macroTotals(vault.data.foods, on: Date())
         let today = vault.data.foods.filter { Calendar.current.isDateInToday($0.date) }.sorted { $0.date > $1.date }
         HalalCard {
             CardHeader("Food today", systemImage: "fork.knife") { editing = FoodEntry() }
@@ -308,6 +400,10 @@ private struct FoodCard: View {
                         HStack {
                             HealthNumber("Calories", total.calories.formatted(.number.precision(.fractionLength(0))))
                             HealthNumber("Protein", "\(total.protein.formatted(.number.precision(.fractionLength(0)))) g")
+                            if total.carbs > 0 || total.fat > 0 {
+                                HealthNumber("Carbs", "\(total.carbs.formatted(.number.precision(.fractionLength(0)))) g")
+                                HealthNumber("Fat", "\(total.fat.formatted(.number.precision(.fractionLength(0)))) g")
+                            }
                             Image(systemName: "chart.bar.fill")
                                 .font(.caption.bold())
                                 .foregroundStyle(store.activeAccent.inkHighlight)
@@ -330,8 +426,31 @@ private struct FoodCard: View {
             }
             ForEach(today) { food in
                 Button { editing = food } label: {
-                    HStack {
-                        Text(H2L10n.t(food.name))
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(H2L10n.t(food.name))
+                                    .font(.subheadline.bold())
+                                if let tag = food.mealType, !tag.isEmpty {
+                                    Text(store.l(tag))
+                                        .font(.caption2.bold())
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(H2Theme.obsidianElevated, in: .capsule)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            let macroBits = [
+                                food.protein > 0 ? "\(food.protein.plainNumber)g P" : nil,
+                                (food.carbs ?? 0) > 0 ? "\((food.carbs ?? 0).plainNumber)g C" : nil,
+                                (food.fat ?? 0) > 0 ? "\((food.fat ?? 0).plainNumber)g F" : nil
+                            ].compactMap { $0 }
+                            if !macroBits.isEmpty {
+                                Text(macroBits.joined(separator: " · "))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                         Spacer()
                         if !vault.data.hidesCalories {
                             Text(food.calories.formatted(.number.precision(.fractionLength(0))))
@@ -461,15 +580,50 @@ private struct FoodEditor: View {
     @State var food: FoodEntry
     @State private var calories = ""
     @State private var protein = ""
+    @State private var carbs = ""
+    @State private var fat = ""
     @State private var pick: PhotosPickerItem?
     @State private var showsCamera = false
     @State private var guesses: [TypicalFood]?
     @State private var isLooking = false
     private var exists: Bool { HealthVault.shared.data.foods.contains { $0.id == food.id } }
+    private static let mealTypes = ["Breakfast", "Lunch", "Dinner", "Snack"]
 
     var body: some View {
+        let recent = HealthMath.recentUniqueFoods(HealthVault.shared.data.foods)
         NavigationStack {
             Form {
+                if !exists && !recent.isEmpty {
+                    Section(store.l("Recent meals (1-tap repeat)")) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(recent) { item in
+                                    Button {
+                                        food.name = item.name
+                                        food.mealType = item.mealType
+                                        calories = item.calories.plainNumber
+                                        protein = item.protein.plainNumber
+                                        carbs = item.carbs?.plainNumber ?? ""
+                                        fat = item.fat?.plainNumber ?? ""
+                                        H2Haptic.tap()
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(item.name).font(.caption.bold())
+                                            Text("\(item.calories.plainNumber) kcal")
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                    .listRowBackground(H2Theme.obsidianSurface)
+                }
                 Section {
                     HStack {
                         #if os(iOS)
@@ -493,8 +647,29 @@ private struct FoodEditor: View {
                     TextField(store.l("What did you eat?"), text: $food.name)
                     let found = TypicalFood.searching(food.name).filter { $0.name != food.name }
                     if !found.isEmpty { choices(found) }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(Self.mealTypes, id: \.self) { kind in
+                                let active = food.mealType == kind
+                                Button {
+                                    food.mealType = active ? nil : kind
+                                    H2Haptic.tap()
+                                } label: {
+                                    Text(store.l(kind))
+                                        .font(.caption.bold())
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .background(active ? store.activeAccent.primary : H2Theme.obsidianElevated, in: .capsule)
+                                        .foregroundStyle(active ? .white : H2Theme.primaryText)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
                     AmountRow("Calories", text: $calories)
                     AmountRow("Protein (g)", text: $protein)
+                    AmountRow("Carbs (g, optional)", text: $carbs)
+                    AmountRow("Fat (g, optional)", text: $fat)
                     HStack {
                         Text(store.l("How much"))
                         Spacer()
@@ -512,6 +687,8 @@ private struct FoodEditor: View {
             }
             .h2Editor(store, title: "Food", canSave: !food.name.trimmingCharacters(in: .whitespaces).isEmpty) {
                 (food.calories, food.protein) = (max(0, HalalMath.amount(calories) ?? 0), max(0, HalalMath.amount(protein) ?? 0))
+                food.carbs = HalalMath.amount(carbs).flatMap { $0 > 0 ? $0 : nil }
+                food.fat = HalalMath.amount(fat).flatMap { $0 > 0 ? $0 : nil }
                 HealthVault.shared.change { data in
                     data.foods.removeAll { $0.id == food.id }
                     data.foods.append(food)
@@ -519,7 +696,13 @@ private struct FoodEditor: View {
                 dismiss()
             }
         }
-        .onAppear { if exists { (calories, protein) = (food.calories.plainNumber, food.protein.plainNumber) } }
+        .onAppear {
+            if exists {
+                (calories, protein) = (food.calories.plainNumber, food.protein.plainNumber)
+                carbs = food.carbs?.plainNumber ?? ""
+                fat = food.fat?.plainNumber ?? ""
+            }
+        }
         .onChange(of: pick) { _, item in
             guard let item else { return }
             Task { if let data = try? await item.loadTransferable(type: Data.self) { await look(data) } }
@@ -544,7 +727,7 @@ private struct FoodEditor: View {
     }
 
     private func scale(_ times: Double) {
-        for text in [$calories, $protein] { if let value = HalalMath.amount(text.wrappedValue) { text.wrappedValue = (value * times).rounded().plainNumber } }
+        for text in [$calories, $protein, $carbs, $fat] { if let value = HalalMath.amount(text.wrappedValue) { text.wrappedValue = (value * times).rounded().plainNumber } }
     }
 
     private func look(_ data: Data) async {
@@ -563,25 +746,74 @@ private struct MealPrepCard: View {
         HalalCard {
             CardHeader("Meal prep", systemImage: "takeoutbag.and.cup.and.straw.fill") { editing = MealPrep() }
             let ready = vault.data.meals.filter { $0.left > 0 }.sorted { $0.date > $1.date }
-            if ready.isEmpty { Text(store.l("Add a batch you cooked to see what each portion costs.")).font(.subheadline).foregroundStyle(.secondary) }
+            let finished = vault.data.meals.filter { $0.left == 0 }.sorted { $0.date > $1.date }
+            if ready.isEmpty && finished.isEmpty {
+                Text(store.l("Add a batch you cooked to see what each portion costs.")).font(.subheadline).foregroundStyle(.secondary)
+            }
             ForEach(ready) { meal in
-                HStack {
-                    Button { editing = meal } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(meal.name).font(.subheadline.bold())
-                            Text("\(meal.left) \(store.l("left")) • \(store.money(meal.costEach)) \(store.l("each"))").font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Button { editing = meal } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(meal.name).font(.subheadline.bold())
+                                Text("\(meal.left)/\(meal.portions) \(store.l("left")) • \(store.money(meal.costEach)) \(store.l("each"))").font(.caption).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    Button(store.l("Ate one")) {
-                        vault.change { data in
-                            guard let index = data.meals.firstIndex(where: { $0.id == meal.id }) else { return }
-                            data.meals[index].eaten += 1
-                            data.foods.append(FoodEntry(name: meal.name, calories: meal.calories, protein: meal.protein))
+                        .buttonStyle(.plain)
+                        if meal.eaten > 0 {
+                            Button("-1") {
+                                vault.change { data in
+                                    guard let index = data.meals.firstIndex(where: { $0.id == meal.id }) else { return }
+                                    data.meals[index].eaten = max(0, data.meals[index].eaten - 1)
+                                }
+                                H2Haptic.tap()
+                            }
+                            .buttonStyle(.bordered)
+                            .font(.caption.bold())
+                            .accessibilityLabel(store.l("Undo"))
                         }
+                        Button(store.l("Ate one")) {
+                            vault.change { data in
+                                guard let index = data.meals.firstIndex(where: { $0.id == meal.id }) else { return }
+                                data.meals[index].eaten += 1
+                                data.foods.append(FoodEntry(name: meal.name, calories: meal.calories, protein: meal.protein))
+                            }
+                            H2Haptic.tap()
+                        }
+                        .buttonStyle(.bordered).font(.caption.bold())
                     }
-                    .buttonStyle(.bordered).font(.caption.bold())
+                    ProgressView(value: Double(meal.left) / Double(max(1, meal.portions)))
+                        .tint(store.activeAccent.primary)
+                }
+            }
+            if !finished.isEmpty {
+                Divider()
+                ForEach(finished.prefix(3)) { meal in
+                    HStack {
+                        Button { editing = meal } label: {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(meal.name).font(.caption.bold()).foregroundStyle(.secondary)
+                                Text("\(store.l("Finished")) • \(store.money(meal.costEach)) \(store.l("each"))").font(.caption2).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Button(store.l("Restock")) {
+                            vault.change { data in
+                                data.meals.append(MealPrep(
+                                    name: meal.name,
+                                    portions: meal.portions,
+                                    cost: meal.cost,
+                                    calories: meal.calories,
+                                    protein: meal.protein
+                                ))
+                            }
+                            H2Haptic.success()
+                        }
+                        .buttonStyle(.bordered)
+                        .font(.caption2.bold())
+                    }
                 }
             }
         }
@@ -786,12 +1018,83 @@ private struct WorkoutEditor: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var measurements = MeasurementStore.shared
     @State var workout: Workout
+    @State private var restRemaining = 0
+    @State private var restTotal = 0
+    @State private var restTask: Task<Void, Never>?
     private var exists: Bool { HealthVault.shared.data.workouts.contains { $0.id == workout.id } }
+
+    private struct Template: Identifiable {
+        let name: String
+        let minutes: Int
+        let exercises: [String]
+        var id: String { name }
+    }
+
+    private static let templates: [Template] = [
+        Template(name: "Push", minutes: 55, exercises: ["Bench Press", "Overhead Press", "Incline Dumbbell Press", "Tricep Pushdown"]),
+        Template(name: "Pull", minutes: 55, exercises: ["Lat Pulldown", "Seated Cable Row", "Face Pull", "Bicep Curl"]),
+        Template(name: "Legs", minutes: 60, exercises: ["Squat", "Romanian Deadlift", "Leg Press", "Calf Raise"]),
+        Template(name: "Full Body", minutes: 50, exercises: ["Squat", "Bench Press", "Barbell Row", "Plank"]),
+        Template(name: "Cardio", minutes: 35, exercises: ["Treadmill Run", "Stair Climber"])
+    ]
 
     var body: some View {
         let prefs = measurements.prefs
         NavigationStack {
             Form {
+                if !exists {
+                    Section(store.l("Quick templates")) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(Self.templates) { tpl in
+                                    Button(store.l(tpl.name)) {
+                                        workout.name = store.l(tpl.name)
+                                        workout.minutes = tpl.minutes
+                                        workout.exercises = tpl.exercises.map {
+                                            Workout.Exercise(name: $0, sets: 3, reps: 10, weight: 0)
+                                        }
+                                        H2Haptic.tap()
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .font(.caption.bold())
+                                }
+                            }
+                        }
+                    }
+                    .listRowBackground(H2Theme.obsidianSurface)
+                }
+
+                Section(store.l("Rest timer")) {
+                    if restRemaining > 0 {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Label("\(restRemaining / 60):\(String(format: "%02d", restRemaining % 60))", systemImage: "timer")
+                                    .font(.title3.weight(.heavy).monospacedDigit())
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                                Spacer()
+                                Button(store.l("Stop")) {
+                                    stopRestTimer()
+                                }
+                                .buttonStyle(.bordered)
+                                .font(.caption.bold())
+                            }
+                            ProgressView(value: Double(restRemaining) / Double(max(1, restTotal)))
+                                .tint(store.activeAccent.primary)
+                        }
+                    } else {
+                        HStack(spacing: 8) {
+                            ForEach([30, 60, 90, 120], id: \.self) { sec in
+                                Button("\(sec)s") {
+                                    startRestTimer(seconds: sec)
+                                }
+                                .buttonStyle(.bordered)
+                                .font(.caption.bold())
+                            }
+                        }
+                    }
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
                 Section {
                     TextField(store.l("Name, such as Leg day"), text: $workout.name)
                     DatePicker(store.l("When"), selection: $workout.date, in: ...Date())
@@ -803,8 +1106,46 @@ private struct WorkoutEditor: View {
                         TextField(store.l("Exercise"), text: $exercise.name)
                         Stepper("\(exercise.sets) \(store.l("sets"))", value: $exercise.sets, in: 1...20)
                         Stepper("\(exercise.reps) \(store.l("reps"))", value: $exercise.reps, in: 1...100)
-                        Stepper(prefs.formatWeight(exercise.weight), value: $exercise.weight, in: 0...500, step: 2.5)
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text("\(store.l("Weight")) (\(prefs.weight.symbol))")
+                                Spacer()
+                                TextField(
+                                    "0",
+                                    value: Binding(
+                                        get: { (prefs.weight.convert(kg: exercise.weight) * 10).rounded() / 10 },
+                                        set: { exercise.weight = max(0, min(500, prefs.weight.toKilograms($0))) }
+                                    ),
+                                    format: .number.precision(.fractionLength(0...1))
+                                )
+                                #if os(iOS)
+                                .keyboardType(.decimalPad)
+                                #endif
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 78)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 8))
+                            }
+                            HStack(spacing: 6) {
+                                ForEach([-5.0, -2.5, 2.5, 5.0], id: \.self) { delta in
+                                    Button("\(delta > 0 ? "+" : "")\(delta.formatted(.number.precision(.fractionLength(0...1))))") {
+                                        let currentDisplay = prefs.weight.convert(kg: exercise.weight)
+                                        let updatedDisplay = max(0, currentDisplay + delta)
+                                        exercise.weight = min(500, prefs.weight.toKilograms(updatedDisplay))
+                                        H2Haptic.tap()
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .font(.caption2.bold())
+                                }
+                            }
+                        }
                         Button(store.l("Remove"), role: .destructive) { workout.exercises.removeAll { $0.id == exercise.id } }
+                    } footer: {
+                        if exercise.weight > 0 {
+                            Text("\(exercise.sets * exercise.reps) \(store.l("reps")) · \(prefs.formatWeight(Double(exercise.sets * exercise.reps) * exercise.weight))")
+                                .font(.caption2)
+                        }
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
                 }
@@ -824,7 +1165,34 @@ private struct WorkoutEditor: View {
                 }
                 dismiss()
             }
+            .onDisappear { stopRestTimer() }
         }
+    }
+
+    private func startRestTimer(seconds: Int) {
+        stopRestTimer()
+        restTotal = seconds
+        restRemaining = seconds
+        H2Haptic.tap()
+        restTask = Task {
+            while !Task.isCancelled && restRemaining > 0 {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { break }
+                if restRemaining > 0 {
+                    restRemaining -= 1
+                    if restRemaining == 0 {
+                        H2Haptic.success()
+                    }
+                }
+            }
+        }
+    }
+
+    private func stopRestTimer() {
+        restTask?.cancel()
+        restTask = nil
+        restRemaining = 0
+        restTotal = 0
     }
 }
 
@@ -837,23 +1205,55 @@ private struct MedicineCard: View {
     @State private var isBlocked = false
 
     var body: some View {
+        let totalDoses = vault.data.medicines.reduce(0) { $0 + $1.times.count }
+        let takenDoses = vault.data.medicines.reduce(0) { acc, med in
+            acc + med.times.filter { med.taken.contains(HealthMath.key(Date(), $0)) }.count
+        }
         HalalCard {
             CardHeader("Pills & Medicine", systemImage: "pills.fill") { editing = Medicine() }
+            if totalDoses > 0 {
+                HStack {
+                    Label(
+                        "\(takenDoses)/\(totalDoses) \(store.l("taken today"))",
+                        systemImage: takenDoses == totalDoses ? "checkmark.seal.fill" : "clock.fill"
+                    )
+                    .font(.caption.bold())
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background((takenDoses == totalDoses ? Color.green : store.activeAccent.primary).opacity(0.16), in: .capsule)
+                    .foregroundStyle(takenDoses == totalDoses ? .green : store.activeAccent.inkHighlight)
+                    Spacer()
+                }
+            }
             if vault.data.medicines.isEmpty { Text(store.l("Add one to get reminders & see how many are left.")).font(.subheadline).foregroundStyle(.secondary) }
             ForEach(vault.data.medicines) { medicine in
                 VStack(alignment: .leading, spacing: 8) {
-                    Button { editing = medicine } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(medicine.name).font(.subheadline.bold())
-                                if !medicine.dose.isEmpty { Text(medicine.dose).font(.caption).foregroundStyle(.secondary) }
+                    HStack(spacing: 8) {
+                        Button { editing = medicine } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(medicine.name).font(.subheadline.bold())
+                                    if !medicine.dose.isEmpty { Text(medicine.dose).font(.caption).foregroundStyle(.secondary) }
+                                }
+                                Spacer()
+                                if let days = medicine.daysLeft { Text("\(days) \(store.l("days left"))").font(.caption.bold()).foregroundStyle(days <= 5 ? .orange : .secondary) }
                             }
-                            Spacer()
-                            if let days = medicine.daysLeft { Text("\(days) \(store.l("days left"))").font(.caption.bold()).foregroundStyle(days <= 5 ? .orange : .secondary) }
+                            .contentShape(Rectangle())
                         }
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        if medicine.left != nil, (medicine.daysLeft ?? 99) <= 7 {
+                            Button("+30 \(store.l("Refill"))") {
+                                vault.change { data in
+                                    guard let index = data.medicines.firstIndex(where: { $0.id == medicine.id }) else { return }
+                                    data.medicines[index].left = (data.medicines[index].left ?? 0) + 30
+                                }
+                                H2Haptic.success()
+                            }
+                            .buttonStyle(.bordered)
+                            .font(.caption2.bold())
+                            .tint(.orange)
+                        }
                     }
-                    .buttonStyle(.plain)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack {
                             ForEach(medicine.times.sorted(), id: \.self) { minutes in

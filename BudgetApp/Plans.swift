@@ -220,6 +220,8 @@ struct PlansView: View {
     @ObservedObject private var plans = PlanStore.shared
     var needed: Plan?
     @State private var period = PlanPeriod.monthly
+    @State private var selectedRegion = TaxRegion.ontario
+    @State private var checkoutPlan: Plan?
     @State private var showingManage = false
     @State private var legal: LegalDocument?
 
@@ -240,6 +242,22 @@ struct PlansView: View {
                         }
                         .pickerStyle(.segmented)
                         .padding(.horizontal)
+
+                        HStack {
+                            Label(store.l("Tax Region"), systemImage: "globe.americas.fill")
+                                .font(.caption.bold())
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Picker(store.l("Tax Region"), selection: $selectedRegion) {
+                                ForEach(TaxRegion.allCases) { region in
+                                    Text(region.title).tag(region)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .tint(store.activeAccent.inkHighlight)
+                        }
+                        .padding(.horizontal, 20)
+
                         ForEach(Plan.allCases) { card($0) }
                         footer
                     }
@@ -254,6 +272,10 @@ struct PlansView: View {
         #if os(iOS)
         .manageSubscriptionsSheet(isPresented: $showingManage)
         #endif
+        .sheet(item: $checkoutPlan) { chosen in
+            PlanCheckoutSheet(plan: chosen, period: $period, region: $selectedRegion)
+                .h2Sheet(store)
+        }
         .sheet(item: $legal) { LegalView(document: $0).h2Sheet(store) }
         .alert(store.l("Plans"), isPresented: Binding(get: { plans.message != nil }, set: { if !$0 { plans.message = nil } })) {
             Button(store.l("OK"), role: .cancel) {}
@@ -295,7 +317,17 @@ struct PlansView: View {
                 Text("\(trial == nil ? "" : store.l("Then") + " ")\(product.displayPrice) \(store.l(period.unit)). \(store.l("Renews by itself until you cancel."))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Button {
+                    H2Haptic.tap()
+                    checkoutPlan = plan
+                } label: {
+                    Label(store.l("Preview Regional Tax & Checkout"), systemImage: "cart.badge.plus")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
             } else if !PlanStore.isSelling, let price = plan.plannedPrice(period), let days = plan.trialDays {
+                let estimate = TaxRegion.taxBreakdown(subtotal: price, region: selectedRegion)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(price, format: .currency(code: "CAD")).font(.system(.title2, design: .rounded, weight: .heavy))
                     Text(store.l(period.unit)).font(.subheadline).foregroundStyle(.secondary)
@@ -304,7 +336,19 @@ struct PlansView: View {
                         Text("\(store.l("Save")) \(saving)%").font(.subheadline.bold()).foregroundStyle(.green)
                     }
                 }
-                Text("\(days) \(store.l("days free first"))").font(.caption).foregroundStyle(.secondary)
+                Text("\(days) \(store.l("days free first")) · Est. \(estimate.total.formatted(.currency(code: selectedRegion.currencyCode))) incl. \(selectedRegion.shortTaxLabel)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button {
+                    H2Haptic.tap()
+                    checkoutPlan = plan
+                } label: {
+                    Label(store.l("Preview Checkout & Tax"), systemImage: "cart.fill")
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(store.activeAccent.primary)
             }
         }
         .overlay {
@@ -356,3 +400,294 @@ struct PlansView: View {
         .padding(.horizontal, 24)
     }
 }
+
+// MARK: - Regional Tax Estimation & Interactive Checkout Preview
+
+nonisolated enum TaxRegion: String, CaseIterable, Identifiable, Codable, Sendable {
+    case ontario
+    case bc
+    case quebec
+    case alberta
+    case atlantic
+    case usStandard
+    case usTaxFree
+    case uk
+    case eu
+    case exempt
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .ontario: "Ontario (13% HST)"
+        case .bc: "British Columbia (12% GST+PST)"
+        case .quebec: "Quebec (14.975% GST+QST)"
+        case .alberta: "Alberta / NT / YT / NU (5% GST)"
+        case .atlantic: "Atlantic Canada (15% HST)"
+        case .usStandard: "US Avg State Tax (~8.25%)"
+        case .usTaxFree: "US Zero-Tax State (OR/NH/DE 0%)"
+        case .uk: "United Kingdom (20% VAT)"
+        case .eu: "European Union (21% VAT)"
+        case .exempt: "Tax-Exempt / Gift Balance (0%)"
+        }
+    }
+
+    var shortTaxLabel: String {
+        switch self {
+        case .ontario: "13% HST"
+        case .bc: "12% GST+PST"
+        case .quebec: "14.975% QST+GST"
+        case .alberta: "5% GST"
+        case .atlantic: "15% HST"
+        case .usStandard: "8.25% Tax"
+        case .usTaxFree, .exempt: "0% Tax"
+        case .uk: "20% VAT"
+        case .eu: "21% VAT"
+        }
+    }
+
+    var rate: Double {
+        switch self {
+        case .ontario: 0.13
+        case .bc: 0.12
+        case .quebec: 0.14975
+        case .alberta: 0.05
+        case .atlantic: 0.15
+        case .usStandard: 0.0825
+        case .usTaxFree, .exempt: 0.0
+        case .uk: 0.20
+        case .eu: 0.21
+        }
+    }
+
+    var currencyCode: String {
+        switch self {
+        case .usStandard, .usTaxFree: "USD"
+        case .uk: "GBP"
+        case .eu: "EUR"
+        default: "CAD"
+        }
+    }
+
+    struct TaxBreakdown: Equatable, Sendable {
+        let subtotal: Double
+        let taxRate: Double
+        let taxAmount: Double
+        let total: Double
+    }
+
+    static func taxBreakdown(subtotal: Double, region: TaxRegion) -> TaxBreakdown {
+        let cleanSubtotal = max(0, subtotal)
+        let rawTax = cleanSubtotal * region.rate
+        let roundedTax = (rawTax * 100).rounded() / 100
+        let total = ((cleanSubtotal + roundedTax) * 100).rounded() / 100
+        return TaxBreakdown(subtotal: cleanSubtotal, taxRate: region.rate, taxAmount: roundedTax, total: total)
+    }
+}
+
+struct PlanCheckoutSheet: View {
+    @EnvironmentObject private var store: AppDataStore
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var plans = PlanStore.shared
+
+    let plan: Plan
+    @Binding var period: PlanPeriod
+    @Binding var region: TaxRegion
+
+    @State private var legal: LegalDocument?
+    @State private var confirmationMessage: String?
+
+    private var storeProduct: Product? {
+        plans.products[plan.productID(period)]
+    }
+
+    private var baseSubtotal: Double {
+        if let product = storeProduct {
+            return NSDecimalNumber(decimal: product.price).doubleValue
+        }
+        return plan.plannedPrice(period) ?? 0
+    }
+
+    private var breakdown: TaxRegion.TaxBreakdown {
+        TaxRegion.taxBreakdown(subtotal: baseSubtotal, region: region)
+    }
+
+    private var trialDays: Int {
+        plan.trialDays ?? 0
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                H2Theme.obsidianBackdrop(accent: store.activeAccent)
+
+                ScrollView {
+                    VStack(spacing: 16) {
+                        planHeaderCard
+
+                        HalalCard {
+                            Text(store.l("Billing Cycle")).h2Heading()
+                            Picker(store.l("Billing"), selection: $period) {
+                                ForEach(PlanPeriod.allCases) { item in
+                                    Text(store.l(item.title)).tag(item)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+
+                            HStack {
+                                Text(store.l("Tax Region"))
+                                    .font(.subheadline.bold())
+                                Spacer()
+                                Picker(store.l("Tax Region"), selection: $region) {
+                                    ForEach(TaxRegion.allCases) { reg in
+                                        Text(reg.title).tag(reg)
+                                    }
+                                }
+                                .pickerStyle(.menu)
+                                .tint(store.activeAccent.inkHighlight)
+                            }
+                        }
+
+                        HalalCard {
+                            Text(store.l("Order Summary")).h2Heading()
+
+                            checkoutRow(
+                                label: "\(store.l(plan.title)) (\(store.l(period.title)))",
+                                value: storeProduct?.displayPrice ?? breakdown.subtotal.formatted(.currency(code: region.currencyCode))
+                            )
+                            checkoutRow(
+                                label: "\(store.l("Estimated Tax")) · \(region.shortTaxLabel)",
+                                value: breakdown.taxAmount.formatted(.currency(code: region.currencyCode))
+                            )
+                            Divider().overlay(H2Theme.subtleStroke)
+                            HStack {
+                                Text(store.l("Total after trial"))
+                                    .font(.headline.bold())
+                                Spacer()
+                                Text(breakdown.total, format: .currency(code: region.currencyCode))
+                                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                            }
+
+                            HStack(spacing: 10) {
+                                Image(systemName: "applelogo")
+                                    .font(.title3)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(store.l("Apple Pay / App Store Billing"))
+                                        .font(.subheadline.bold())
+                                    Text(store.l("Final tax is calculated by Apple based on your billing postal code at confirmation."))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                            .padding(12)
+                            .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 14, style: .continuous))
+                        }
+
+                        HalalCard {
+                            Text(store.l("Trial & Renewal Timeline")).h2Heading()
+                            timelineRow(icon: "checkmark.seal.fill", color: .green, title: store.l("Today"), detail: "\(store.l("Due now")): \(0.0, default: "")\(0.0.formatted(.currency(code: region.currencyCode))) · \(store.l("Instant full access"))")
+                            if trialDays > 0 {
+                                timelineRow(icon: "bell.badge.fill", color: .orange, title: "\(store.l("Day")) \(max(1, trialDays - 2))", detail: store.l("Cancel anytime in Apple Account Settings before trial ends"))
+                                timelineRow(icon: "calendar.badge.clock", color: store.activeAccent.inkHighlight, title: "\(store.l("Day")) \(trialDays)", detail: "\(store.l("First billing")): \(breakdown.total.formatted(.currency(code: region.currencyCode))) \(store.l(period.unit))")
+                            }
+                        }
+
+                        if let confirmationMessage {
+                            Text(confirmationMessage)
+                                .font(.footnote.bold())
+                                .foregroundStyle(.green)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal)
+                        }
+
+                        Button {
+                            H2Haptic.tap()
+                            if PlanStore.isSelling, let product = storeProduct {
+                                Task { await plans.buy(product) }
+                            } else {
+                                H2Haptic.success()
+                                confirmationMessage = store.l("Beta Preview Active — all \(plan.title) features are already unlocked at $0.00 during TestFlight!")
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: PlanStore.isSelling ? "lock.fill" : "sparkles")
+                                Text(PlanStore.isSelling ? store.l("Subscribe with App Store") : store.l("Preview Unlocked for Beta ($0.00)"))
+                                    .font(.headline.bold())
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(store.activeAccent.primary)
+                        .padding(.horizontal)
+
+                        HStack(spacing: 20) {
+                            Button(store.l("Terms & Conditions")) { legal = .terms }
+                            Button(store.l("Privacy Policy")) { legal = .privacy }
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical)
+                }
+            }
+            .navigationTitle(store.l("Checkout Preview"))
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(store.l("Done")) { dismiss() }
+                }
+            }
+            .sheet(item: $legal) { LegalView(document: $0).h2Sheet(store) }
+        }
+    }
+
+    private var planHeaderCard: some View {
+        HalalCard {
+            HStack(spacing: 14) {
+                Image(systemName: plan.icon)
+                    .font(.largeTitle)
+                    .foregroundStyle(LinearGradient(colors: plan.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(store.l(plan.title)) \(store.l("Plan"))")
+                        .font(.system(.title3, design: .rounded, weight: .heavy))
+                    Text("\(trialDays > 0 ? "\(trialDays) \(store.l("days free, then")) " : "")\(breakdown.subtotal.formatted(.currency(code: region.currencyCode))) \(store.l(period.unit))")
+                        .font(.caption.bold())
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+        }
+    }
+
+    private func checkoutRow(label: String, value: String) -> some View {
+        HStack {
+            Text(label)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text(value)
+                .font(.subheadline.bold())
+                .foregroundStyle(H2Theme.primaryText)
+        }
+    }
+
+    private func timelineRow(icon: String, color: Color, title: String, detail: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon)
+                .foregroundStyle(color)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.bold())
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+    }
+}
+

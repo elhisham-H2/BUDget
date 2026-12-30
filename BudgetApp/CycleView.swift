@@ -49,6 +49,29 @@ enum CycleMath {
         func periodDays(_ calendar: Calendar) -> Int? { end.flatMap { calendar.dateComponents([.day], from: start, to: $0).day }.map { $0 + 1 } }
     }
     struct Summary: Equatable { var average: Int, shortest: Int, longest: Int, period: Int, count: Int }
+    struct PhaseWindow: Identifiable, Equatable {
+        var phase: CyclePhase
+        var startDay: Int
+        var endDay: Int
+        var id: CyclePhase { phase }
+    }
+
+    static func phaseWindows(for summary: Summary?) -> [PhaseWindow] {
+        let length = max(15, summary?.average ?? 28)
+        let period = min(length - 3, max(1, summary?.period ?? 5))
+        let ovulation = max(period + 2, length - 13)
+        let folStart = min(length, period + 1)
+        let folEnd = max(folStart, ovulation - 2)
+        let ovStart = max(folEnd + 1, ovulation - 1)
+        let ovEnd = min(length, max(ovStart, ovulation + 1))
+        let lutStart = min(length, ovEnd + 1)
+        return [
+            PhaseWindow(phase: .period, startDay: 1, endDay: period),
+            PhaseWindow(phase: .follicular, startDay: folStart, endDay: folEnd),
+            PhaseWindow(phase: .ovulation, startDay: ovStart, endDay: ovEnd),
+            PhaseWindow(phase: .luteal, startDay: lutStart, endDay: length)
+        ]
+    }
 
     static func days(_ from: Date, _ to: Date, _ calendar: Calendar) -> Int {
         calendar.dateComponents([.day], from: calendar.startOfDay(for: from), to: calendar.startOfDay(for: to)).day ?? 0
@@ -114,6 +137,55 @@ enum CycleMath {
         Dictionary(notes.flatMap { $0.signs.map { ($0, 1) } }, uniquingKeysWith: +).map { ($0.key, $0.value) }.sorted { ($0.1, $1.0) > ($1.1, $0.0) }
     }
 
+    static func symptomPhases(_ notes: [CycleNote], records: [Record], now: Date = Date(), calendar: Calendar = .current) -> [(name: String, count: Int, topPhase: CyclePhase?)] {
+        var totals: [String: Int] = [:]
+        var byPhase: [String: [CyclePhase: Int]] = [:]
+        for note in notes {
+            let phase = phase(on: note.day, records, now: now, calendar: calendar)?.phase
+            for sign in note.signs {
+                totals[sign, default: 0] += 1
+                if let phase {
+                    byPhase[sign, default: [:]][phase, default: 0] += 1
+                }
+            }
+        }
+        return totals
+            .sorted { ($0.value, $1.key) > ($1.value, $0.key) }
+            .map { sign, count in
+                let top = byPhase[sign]?.max(by: { $0.value < $1.value })?.key
+                return (name: sign, count: count, topPhase: top)
+            }
+    }
+
+    @discardableResult
+    static func quickToggleToday(data: inout HealthData, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        let today = calendar.startOfDay(for: now)
+        let currentRecords = records(data, calendar: calendar)
+        if let newest = currentRecords.first,
+           newest.end == nil,
+           let elapsed = calendar.dateComponents([.day], from: newest.start, to: today).day,
+           elapsed >= 0 && elapsed < 12 {
+            var ends = data.periodEnds ?? [:]
+            ends[newest.start] = today
+            data.periodEnds = ends
+            return false
+        } else {
+            data.periodStarts.removeAll { calendar.isDate($0, inSameDayAs: today) }
+            data.periodStarts.append(today)
+            return true
+        }
+    }
+
+    static func removeStart(_ day: Date, from data: inout HealthData, calendar: Calendar = .current) {
+        data.periodStarts.removeAll { calendar.isDate($0, inSameDayAs: day) }
+        if var ends = data.periodEnds {
+            for key in ends.keys where calendar.isDate(key, inSameDayAs: day) {
+                ends.removeValue(forKey: key)
+            }
+            data.periodEnds = ends
+        }
+    }
+
     /// Plain words to show a doctor.
     static func report(_ data: HealthData, calendar: Calendar = .current) -> String {
         let records = records(data, calendar: calendar)
@@ -155,11 +227,27 @@ struct CycleCard: View {
 
     var body: some View {
         let records = CycleMath.records(vault.data)
+        let today = Calendar.current.startOfDay(for: Date())
+        let activePeriodOpen = records.first.map { r in
+            r.end == nil && CycleMath.days(r.start, today, .current) >= 0 && CycleMath.days(r.start, today, .current) < 12
+        } ?? false
+        let currentPhase = CycleMath.phase(on: today, records)?.phase
+
         HalalCard {
             HStack {
-                Text(store.l("Cycle")).h2Heading()
+                HStack(spacing: 8) {
+                    Text(store.l("Cycle")).h2Heading()
+                    if let currentPhase {
+                        Text(store.l(currentPhase.title))
+                            .font(.caption2.weight(.heavy))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(currentPhase.tint.opacity(0.2), in: .capsule)
+                            .foregroundStyle(currentPhase.tint)
+                    }
+                }
                 Spacer()
-                Button { logging = CycleDay(day: Calendar.current.startOfDay(for: Date())) } label: { Label(store.l("Log today"), systemImage: "plus.circle.fill").font(.subheadline.bold()) }
+                Button { logging = CycleDay(day: today) } label: { Label(store.l("Log today"), systemImage: "plus.circle.fill").font(.subheadline.bold()) }
                     .buttonStyle(.plain).foregroundStyle(CyclePhase.period.tint)
             }
             if records.isEmpty {
@@ -168,6 +256,22 @@ struct CycleCard: View {
             } else {
                 CycleRing(records: records)
             }
+            Button {
+                vault.change { _ = CycleMath.quickToggleToday(data: &$0) }
+                Task { _ = await vault.remind() }
+                H2Haptic.success()
+            } label: {
+                Label(
+                    store.l(activePeriodOpen ? "Period ended today" : "Period started today"),
+                    systemImage: activePeriodOpen ? "checkmark.circle.fill" : "drop.fill"
+                )
+                .font(.subheadline.weight(.bold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 7)
+            }
+            .buttonStyle(.bordered)
+            .tint(CyclePhase.period.tint)
+
             Button { isOpen = true } label: { Text(store.l("Calendar & every cycle")).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 8) }
                 .buttonStyle(.borderedProminent).tint(CyclePhase.period.tint).foregroundStyle(.black)
         }
@@ -221,22 +325,28 @@ struct CycleView: View {
     @ObservedObject private var vault = HealthVault.shared
     @State private var month = Date()
     @State private var logging: CycleDay?
+    @State private var inspectingFuture: CycleDay?
     private var calendar: Calendar { .current }
 
     var body: some View {
         let records = CycleMath.records(vault.data), notes = vault.data.cycleNotes ?? []
+        let todayInfo = CycleMath.phase(on: Date(), records)
+        let summary = CycleMath.summary(records)
         ToolPage(title: "Cycle") {
             if !records.isEmpty {
                 HalalCard {
                     CycleRing(records: records)
-                    if let phase = CycleMath.phase(on: Date(), records)?.phase { Text(store.l(phase.about)).font(.subheadline).foregroundStyle(.secondary) }
+                    if let phase = todayInfo?.phase { Text(store.l(phase.about)).font(.subheadline).foregroundStyle(.secondary) }
                 }
             }
             HalalCard { monthGrid(records, notes) }
+            if !records.isEmpty {
+                phaseBreakdownCard(windows: CycleMath.phaseWindows(for: summary), currentPhase: todayInfo?.phase)
+            }
             if let words = CycleMath.worthAsking(records) {
                 HalalCard { Label(store.l(words), systemImage: "stethoscope").font(.subheadline.bold()) }
             }
-            if let summary = CycleMath.summary(records) {
+            if let summary {
                 HalalCard {
                     Text(store.l("Your cycles")).h2Heading()
                     HStack { HealthNumber("Average", "\(summary.average) \(store.l("days"))"); HealthNumber("Period", "\(summary.period) \(store.l("days"))") }
@@ -259,12 +369,27 @@ struct CycleView: View {
                     }
                 }
             }
-            let common = CycleMath.common(notes)
-            if !common.isEmpty {
+            let symptomStats = CycleMath.symptomPhases(notes, records: records)
+            if !symptomStats.isEmpty {
                 HalalCard {
                     Text(store.l("What you notice most")).h2Heading()
-                    ForEach(common.prefix(6), id: \.name) { sign in
-                        HStack { Text(store.l(sign.name)); Spacer(); Text("\(sign.count)×").foregroundStyle(.secondary) }.font(.subheadline.bold())
+                    ForEach(symptomStats.prefix(6), id: \.name) { sign in
+                        HStack {
+                            Text(store.l(sign.name))
+                            Spacer()
+                            if let phase = sign.topPhase {
+                                Text(store.l(phase.title))
+                                    .font(.caption2.bold())
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(phase.tint.opacity(0.2), in: .capsule)
+                                    .foregroundStyle(phase.tint)
+                            }
+                            Text("\(sign.count)×")
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                        .font(.subheadline.bold())
                     }
                 }
             }
@@ -273,7 +398,22 @@ struct CycleView: View {
                 BringDataButton()
                 if records.isEmpty { Text(store.l("Tap a day on the calendar to add your first one.")).font(.subheadline).foregroundStyle(.secondary) }
                 ForEach(records) { record in
-                    Button { logging = CycleDay(day: record.start) } label: { row(record) }.buttonStyle(.plain)
+                    HStack(spacing: 10) {
+                        Button { logging = CycleDay(day: record.start) } label: { row(record) }.buttonStyle(.plain)
+                        Button(role: .destructive) {
+                            vault.change { CycleMath.removeStart(record.start, from: &$0, calendar: calendar) }
+                            Task { _ = await vault.remind() }
+                            H2Haptic.tap()
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.caption.bold())
+                                .foregroundStyle(.red.opacity(0.85))
+                                .padding(8)
+                                .background(H2Theme.obsidianElevated, in: .circle)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(store.l("Delete"))
+                    }
                 }
             }
             HalalCard {
@@ -295,6 +435,68 @@ struct CycleView: View {
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 34)
         }
         .sheet(item: $logging) { CycleDayEditor(day: $0.day).h2Sheet(store) }
+        .sheet(item: $inspectingFuture) { futureInspectorSheet($0.day, records: records).h2Sheet(store) }
+    }
+
+    private func phaseBreakdownCard(windows: [CycleMath.PhaseWindow], currentPhase: CyclePhase?) -> some View {
+        HalalCard {
+            Text(store.l("Cycle phases")).h2Heading()
+            ForEach(windows) { window in
+                let isNow = window.phase == currentPhase
+                HStack(spacing: 10) {
+                    Circle().fill(window.phase.tint).frame(width: 10, height: 10)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(store.l(window.phase.title)).font(.subheadline.bold())
+                            if isNow {
+                                Text(store.l("Now"))
+                                    .font(.caption2.weight(.heavy))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(window.phase.tint.opacity(0.22), in: .capsule)
+                                    .foregroundStyle(window.phase.tint)
+                            }
+                        }
+                        Text(store.l(window.phase.about))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("\(store.l("Days")) \(window.startDay)–\(window.endDay)")
+                        .font(.caption.bold().monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 3)
+            }
+        }
+    }
+
+    private func futureInspectorSheet(_ day: Date, records: [CycleMath.Record]) -> some View {
+        let estimate = CycleMath.phase(on: day, records)
+        return ToolPage(title: "Predicted day") {
+            HalalCard {
+                Text(day.formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(store.activeAppLocale)))
+                    .h2Heading()
+                if let estimate {
+                    HStack(spacing: 10) {
+                        Circle().fill(estimate.phase.tint).frame(width: 12, height: 12)
+                        Text("\(store.l(estimate.phase.title)) · \(store.l("Day")) \(estimate.dayNumber)")
+                            .font(.title3.weight(.heavy))
+                            .foregroundStyle(estimate.phase.tint)
+                    }
+                    Text(store.l(estimate.phase.about))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(store.l("Log at least one period start date to forecast upcoming phases."))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Text(store.l("Future dates are estimates based on your past cycle lengths and cannot be logged in advance."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 
     private func row(_ record: CycleMath.Record) -> some View {
@@ -313,7 +515,7 @@ struct CycleView: View {
         let first = calendar.dateInterval(of: .month, for: month)?.start ?? month
         let count = calendar.range(of: .day, in: .month, for: first)?.count ?? 30
         let lead = (calendar.component(.weekday, from: first) - calendar.firstWeekday + 7) % 7
-        let logged = Set(notes.filter { !$0.isEmpty }.map(\.day))
+        let noteMap = Dictionary(notes.map { (calendar.startOfDay(for: $0.day), $0) }, uniquingKeysWith: { $1 })
         return VStack(spacing: 14) {
             HStack {
                 Button { move(-1) } label: { Image(systemName: "chevron.backward").font(.headline).frame(width: 44, height: 44) }.accessibilityLabel(store.l("Previous month"))
@@ -328,7 +530,7 @@ struct CycleView: View {
                 ForEach(0..<lead, id: \.self) { _ in Color.clear.frame(height: 42) }
                 ForEach(0..<count, id: \.self) { index in
                     let day = calendar.date(byAdding: .day, value: index, to: first) ?? first
-                    cell(day, CycleMath.phase(on: day, records), logged.contains(day))
+                    cell(day, CycleMath.phase(on: day, records), noteMap[calendar.startOfDay(for: day)])
                 }
             }
             HStack(spacing: 12) {
@@ -342,21 +544,43 @@ struct CycleView: View {
         }
     }
 
-    private func cell(_ day: Date, _ found: (phase: CyclePhase, dayNumber: Int, isGuess: Bool)?, _ hasNote: Bool) -> some View {
+    private func cell(_ day: Date, _ found: (phase: CyclePhase, dayNumber: Int, isGuess: Bool)?, _ dayNote: CycleNote?) -> some View {
         let shows = found.map { $0.phase == .period || ($0.phase == .ovulation && vault.data.hidesFertility != true) } ?? false
-        let tint = found?.phase.tint ?? .clear, isGuess = found?.isGuess ?? false, isFuture = day > Date()
-        return Button { logging = CycleDay(day: day) } label: {
+        let tint = found?.phase.tint ?? .clear, isGuess = found?.isGuess ?? false
+        let isFuture = calendar.startOfDay(for: day) > calendar.startOfDay(for: Date())
+        let flowLevel = dayNote?.flow ?? 0
+        let hasNote = dayNote.map { !$0.isEmpty } ?? false
+        return Button {
+            H2Haptic.tap()
+            if isFuture {
+                inspectingFuture = CycleDay(day: day)
+            } else {
+                logging = CycleDay(day: day)
+            }
+        } label: {
             Text("\(calendar.component(.day, from: day))")
                 .font(.system(.subheadline, design: .rounded, weight: .heavy))
                 .foregroundStyle(shows && !isGuess ? .black : isFuture && !shows ? .secondary : H2Theme.primaryText)
                 .frame(maxWidth: .infinity, minHeight: 42)
                 .background { if shows { if isGuess { Circle().stroke(tint, style: StrokeStyle(lineWidth: 2, dash: [4])) } else { Circle().fill(tint) } } }
                 .overlay { if calendar.isDateInToday(day) { Circle().stroke(H2Theme.primaryText, lineWidth: 2) } }
-                .overlay(alignment: .bottom) { if hasNote { Circle().fill(CyclePhase.luteal.tint).frame(width: 6, height: 6).offset(y: 3) } }
+                .overlay(alignment: .bottom) {
+                    if flowLevel > 0 {
+                        HStack(spacing: 2) {
+                            ForEach(0..<min(4, flowLevel), id: \.self) { _ in
+                                Circle()
+                                    .fill(shows && !isGuess ? Color.black.opacity(0.65) : CyclePhase.period.tint)
+                                    .frame(width: 4, height: 4)
+                            }
+                        }
+                        .offset(y: 2)
+                    } else if hasNote {
+                        Circle().fill(CyclePhase.luteal.tint).frame(width: 6, height: 6).offset(y: 3)
+                    }
+                }
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .disabled(isFuture)
         .accessibilityLabel("\(day.formatted(date: .long, time: .omitted))\(shows ? ", \(store.l(found?.phase.title ?? ""))\(isGuess ? ", \(store.l("Expected"))" : "")" : "")")
     }
 
@@ -390,6 +614,16 @@ private struct CycleDayEditor: View {
                 signs("Body", CycleNote.body)
                 signs("Mood", CycleNote.moods)
                 Section { TextField(store.l("Anything else?"), text: $note.note, axis: .vertical).lineLimit(2...6) }.listRowBackground(H2Theme.obsidianSurface)
+                if starts {
+                    Section {
+                        Button(store.l("Remove period start"), role: .destructive) {
+                            HealthVault.shared.change { CycleMath.removeStart(note.day, from: &$0) }
+                            Task { _ = await HealthVault.shared.remind() }
+                            dismiss()
+                        }
+                    }
+                    .listRowBackground(H2Theme.obsidianSurface)
+                }
             }
             .tint(CyclePhase.period.tint)
             .h2Editor(store, title: "How was this day?", canSave: true, save: save)

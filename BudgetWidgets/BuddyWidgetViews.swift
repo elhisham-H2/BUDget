@@ -66,9 +66,36 @@ extension WidgetLook {
     /// One step away from Royal Purple, so a widget can tell them apart.
     static var isBlackPurple: Bool { hex == "7C3AEE" }
     static var isPlainWhite: Bool { hex == "27272A" }
-    /// Plain Black is truly black. Every other theme uses a deep shade of its own colour.
-    static var sky: Color { isPlainBlack || isBlackPurple ? .black : isPlainWhite ? Color(white: 0.11) : shade(0.36) }
-    static var ground: Color { isPlainBlack || isBlackPurple ? Color(white: 0.085) : isPlainWhite ? Color(white: 0.18) : shade(0.6) }
+    static var obsidianBase: Color { isPlainWhite ? Color(white: 0.11) : .black }
+    static var obsidianSurface: Color { isPlainWhite ? Color.white.opacity(0.10) : Color(white: 0.08) }
+    static var obsidianBorder: Color { Color.white.opacity(isPlainBlack ? 0.12 : 0.10) }
+    /// True H² Obsidian backdrop with subtle accent ambient glow across all widgets.
+    @ViewBuilder
+    static var sky: some View {
+        ZStack {
+            obsidianBase
+            RadialGradient(
+                colors: [
+                    glow.opacity(isPlainBlack ? 0.08 : isPlainWhite ? 0.12 : 0.24),
+                    fill.opacity(isPlainBlack ? 0.03 : 0.10),
+                    .clear
+                ],
+                center: .topLeading,
+                startRadius: 6,
+                endRadius: 230
+            )
+            RadialGradient(
+                colors: [
+                    fill.opacity(isPlainBlack ? 0.04 : 0.09),
+                    .clear
+                ],
+                center: .bottomTrailing,
+                startRadius: 12,
+                endRadius: 180
+            )
+        }
+    }
+    static var ground: Color { isPlainBlack || isBlackPurple ? Color(white: 0.085) : isPlainWhite ? Color(white: 0.18) : shade(0.45) }
     static func globe(_ place: BuddyPlace) -> Color { isPlainBlack || isPlainWhite ? place.tint : glow.mix(with: .white, by: 0.45) }
 }
 

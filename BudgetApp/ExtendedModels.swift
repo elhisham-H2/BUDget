@@ -89,6 +89,77 @@ enum MerchantNormalizer {
 
 // MARK: - Friends, Going-Out Budgets & e-Transfer
 
+nonisolated struct FriendLoanPayment: Identifiable, Hashable, Codable, Sendable {
+    var id: UUID
+    var amount: Double
+    var date: Date
+    var note: String?
+    var viaETransfer: Bool
+
+    init(id: UUID = UUID(), amount: Double, date: Date = Date(), note: String? = nil, viaETransfer: Bool = false) {
+        self.id = id
+        self.amount = amount
+        self.date = date
+        self.note = note
+        self.viaETransfer = viaETransfer
+    }
+}
+
+nonisolated struct FriendLoanEntry: Identifiable, Hashable, Codable, Sendable {
+    var id: UUID
+    var title: String
+    var amount: Double
+    var paidAmount: Double
+    /// `true` when you lent money to the friend (they owe you); `false` when you borrowed from them (you owe them).
+    var youLent: Bool
+    var date: Date
+    var dueDate: Date?
+    var notes: String?
+    var payments: [FriendLoanPayment]
+
+    init(
+        id: UUID = UUID(),
+        title: String,
+        amount: Double,
+        paidAmount: Double = 0,
+        youLent: Bool = true,
+        date: Date = Date(),
+        dueDate: Date? = nil,
+        notes: String? = nil,
+        payments: [FriendLoanPayment] = []
+    ) {
+        self.id = id
+        self.title = title
+        self.amount = amount
+        self.paidAmount = paidAmount
+        self.youLent = youLent
+        self.date = date
+        self.dueDate = dueDate
+        self.notes = notes
+        self.payments = payments
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, amount, paidAmount, youLent, date, dueDate, notes, payments
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Loan"
+        amount = try c.decodeIfPresent(Double.self, forKey: .amount) ?? 0
+        paidAmount = try c.decodeIfPresent(Double.self, forKey: .paidAmount) ?? 0
+        youLent = try c.decodeIfPresent(Bool.self, forKey: .youLent) ?? true
+        date = try c.decodeIfPresent(Date.self, forKey: .date) ?? Date()
+        dueDate = try c.decodeIfPresent(Date.self, forKey: .dueDate)
+        notes = try c.decodeIfPresent(String.self, forKey: .notes)
+        payments = try c.decodeIfPresent([FriendLoanPayment].self, forKey: .payments) ?? []
+    }
+
+    var remainingAmount: Double { max(0, amount - paidAmount) }
+    var isSettled: Bool { remainingAmount <= 0.005 }
+}
+
 struct FriendContact: Identifiable, Hashable, Codable, Sendable {
     var id: UUID
     var name: String
@@ -96,16 +167,25 @@ struct FriendContact: Identifiable, Hashable, Codable, Sendable {
     /// Interac e-Transfer email or mobile number.
     var eTransferHandle: String
     var colorHex: String
+    var loanEntries: [FriendLoanEntry]
 
-    init(id: UUID = UUID(), name: String, emoji: String = "🙂", eTransferHandle: String = "", colorHex: String = "38BDF8") {
+    init(
+        id: UUID = UUID(),
+        name: String,
+        emoji: String = "🙂",
+        eTransferHandle: String = "",
+        colorHex: String = "38BDF8",
+        loanEntries: [FriendLoanEntry] = []
+    ) {
         self.id = id
         self.name = name
         self.emoji = emoji
         self.eTransferHandle = eTransferHandle
         self.colorHex = colorHex
+        self.loanEntries = loanEntries
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, emoji, eTransferHandle, colorHex }
+    enum CodingKeys: String, CodingKey { case id, name, emoji, eTransferHandle, colorHex, loanEntries }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -114,6 +194,62 @@ struct FriendContact: Identifiable, Hashable, Codable, Sendable {
         emoji = try c.decodeIfPresent(String.self, forKey: .emoji) ?? "🙂"
         eTransferHandle = try c.decodeIfPresent(String.self, forKey: .eTransferHandle) ?? ""
         colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? "38BDF8"
+        loanEntries = try c.decodeIfPresent([FriendLoanEntry].self, forKey: .loanEntries) ?? []
+    }
+
+    var lentToFriendTotal: Double {
+        loanEntries.filter(\.youLent).reduce(0) { $0 + $1.remainingAmount }
+    }
+
+    var borrowedFromFriendTotal: Double {
+        loanEntries.filter { !$0.youLent }.reduce(0) { $0 + $1.remainingAmount }
+    }
+
+    /// Positive = friend owes you; negative = you owe friend.
+    var netLoanBalance: Double {
+        lentToFriendTotal - borrowedFromFriendTotal
+    }
+}
+
+nonisolated enum ETransferDirection: String, CaseIterable, Identifiable, Codable, Sendable {
+    case sent = "Sent"
+    case requested = "Requested"
+    case received = "Received"
+
+    var id: String { rawValue }
+}
+
+nonisolated struct ETransferRecord: Identifiable, Hashable, Codable, Sendable {
+    var id: UUID
+    var direction: ETransferDirection
+    var personName: String
+    var handle: String
+    var amount: Double
+    var reason: String
+    var bankRawValue: String
+    var date: Date
+    var reference: String?
+
+    init(
+        id: UUID = UUID(),
+        direction: ETransferDirection,
+        personName: String,
+        handle: String = "",
+        amount: Double,
+        reason: String,
+        bank: ETransferBank = .koho,
+        date: Date = Date(),
+        reference: String? = nil
+    ) {
+        self.id = id
+        self.direction = direction
+        self.personName = personName
+        self.handle = handle
+        self.amount = amount
+        self.reason = reason
+        self.bankRawValue = bank.rawValue
+        self.date = date
+        self.reference = reference
     }
 }
 
@@ -177,6 +313,8 @@ enum ETransferBank: String, CaseIterable, Identifiable, Codable, Sendable {
     case desjardins = "Desjardins"
     case national = "National Bank"
     case eq = "EQ Bank"
+    case neo = "Neo Financial"
+    case rogers = "Rogers Bank"
 
     var id: String { rawValue }
 
@@ -195,6 +333,8 @@ enum ETransferBank: String, CaseIterable, Identifiable, Codable, Sendable {
         case .desjardins: raw = "https://accesd.mouv.desjardins.com"
         case .national: raw = "https://bvi.bnc.ca"
         case .eq: raw = "https://secure.eqbank.ca"
+        case .neo: raw = "https://member.neofinancial.com"
+        case .rogers: raw = "https://www.rogersbank.com/en/login"
         }
         return URL(string: raw)!
     }

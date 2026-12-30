@@ -1125,8 +1125,17 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
     var colorStartHex: String
     var colorEndHex: String
     var dueDayOfMonth: Int
-    /// How far below zero the bank lets a debit account go.
+    /// How far below zero the bank lets a debit account go (e.g. KOHO Cover / Scotiabank Overdraft).
     var overdraftLimit: Double?
+    /// Rewards points (e.g. Scene+ points, Aeroplan, Amex MR).
+    var rewardsPoints: Int
+    /// Cashback / vault rewards balance available (e.g. KOHO Cash Back).
+    var cashbackAvailable: Double
+    var notes: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, nickname, issuer, network, last4, isCredit, creditLimit, currentBalance, apr, cashbackPercent, isApplePayLinked, colorStartHex, colorEndHex, dueDayOfMonth, overdraftLimit, rewardsPoints, cashbackAvailable, notes
+    }
 
     init(
         id: UUID = UUID(),
@@ -1142,7 +1151,11 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
         isApplePayLinked: Bool = true,
         colorStartHex: String = "7C3AED",
         colorEndHex: String = "1E0B38",
-        dueDayOfMonth: Int = 15
+        dueDayOfMonth: Int = 15,
+        overdraftLimit: Double? = nil,
+        rewardsPoints: Int = 0,
+        cashbackAvailable: Double = 0.0,
+        notes: String? = nil
     ) {
         self.id = id
         self.nickname = nickname
@@ -1158,11 +1171,49 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
         self.colorStartHex = colorStartHex
         self.colorEndHex = colorEndHex
         self.dueDayOfMonth = dueDayOfMonth
+        self.overdraftLimit = overdraftLimit
+        self.rewardsPoints = rewardsPoints
+        self.cashbackAvailable = cashbackAvailable
+        self.notes = notes
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        nickname = try c.decodeIfPresent(String.self, forKey: .nickname) ?? "Card"
+        issuer = try c.decodeIfPresent(String.self, forKey: .issuer) ?? ""
+        network = try c.decodeIfPresent(CardNetwork.self, forKey: .network) ?? .visa
+        last4 = try c.decodeIfPresent(String.self, forKey: .last4) ?? "0000"
+        isCredit = try c.decodeIfPresent(Bool.self, forKey: .isCredit) ?? true
+        creditLimit = try c.decodeIfPresent(Double.self, forKey: .creditLimit) ?? 0
+        currentBalance = try c.decodeIfPresent(Double.self, forKey: .currentBalance) ?? 0
+        apr = try c.decodeIfPresent(Double.self, forKey: .apr) ?? 0
+        cashbackPercent = try c.decodeIfPresent(Double.self, forKey: .cashbackPercent) ?? 0
+        isApplePayLinked = try c.decodeIfPresent(Bool.self, forKey: .isApplePayLinked) ?? false
+        colorStartHex = try c.decodeIfPresent(String.self, forKey: .colorStartHex) ?? "7C3AED"
+        colorEndHex = try c.decodeIfPresent(String.self, forKey: .colorEndHex) ?? "1E0B38"
+        dueDayOfMonth = try c.decodeIfPresent(Int.self, forKey: .dueDayOfMonth) ?? 15
+        overdraftLimit = try c.decodeIfPresent(Double.self, forKey: .overdraftLimit)
+        rewardsPoints = try c.decodeIfPresent(Int.self, forKey: .rewardsPoints) ?? 0
+        cashbackAvailable = try c.decodeIfPresent(Double.self, forKey: .cashbackAvailable) ?? 0
+        notes = try c.decodeIfPresent(String.self, forKey: .notes)
     }
 
     /// What can still be spent: cash plus any overdraft, or the credit that's left.
     var available: Double {
         isCredit ? max(0, creditLimit - currentBalance) : currentBalance + (overdraftLimit ?? 0)
+    }
+
+    /// How much of an overdraft / KOHO Cover allowance is currently in use.
+    var coverUsed: Double {
+        guard !isCredit, let limit = overdraftLimit, limit > 0, currentBalance < 0 else { return 0 }
+        return min(abs(currentBalance), limit)
+    }
+
+    /// How much overdraft / KOHO Cover buffer remains before declining.
+    var coverRemaining: Double {
+        guard !isCredit, let limit = overdraftLimit, limit > 0 else { return 0 }
+        return max(0, limit - coverUsed)
     }
 
     var utilization: Double {
@@ -1418,6 +1469,55 @@ struct IncomeSource: Identifiable, Hashable, Codable, Sendable {
     }
 }
 
+nonisolated enum DebtKind: String, CaseIterable, Identifiable, Codable, Sendable {
+    case creditCard = "Credit Card"
+    case lineOfCredit = "Line of Credit"
+    case personalLoan = "Personal Loan"
+    case studentLoan = "Student Loan"
+    case autoLoan = "Auto Loan"
+    case friendLoan = "Borrowed from Friend"
+    case bnpl = "Pay Later / BNPL"
+    case mortgage = "Mortgage"
+
+    var id: String { rawValue }
+
+    var iconName: String {
+        switch self {
+        case .creditCard: return "creditcard.fill"
+        case .lineOfCredit: return "chart.line.uptrend.xyaxis"
+        case .personalLoan: return "banknote.fill"
+        case .studentLoan: return "graduationcap.fill"
+        case .autoLoan: return "car.fill"
+        case .friendLoan: return "person.2.fill"
+        case .bnpl: return "calendar.badge.clock"
+        case .mortgage: return "house.fill"
+        }
+    }
+
+    var tintHex: String {
+        switch self {
+        case .creditCard: return "A855F7"
+        case .lineOfCredit: return "06B6D4"
+        case .personalLoan: return "F97316"
+        case .studentLoan: return "3B82F6"
+        case .autoLoan: return "10B981"
+        case .friendLoan: return "EC4899"
+        case .bnpl: return "EAB308"
+        case .mortgage: return "6366F1"
+        }
+    }
+
+    var supportsCreditLimit: Bool {
+        self == .creditCard || self == .lineOfCredit || self == .bnpl
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        let raw = (try? c.decode(String.self)) ?? ""
+        self = Self(rawValue: raw) ?? .creditCard
+    }
+}
+
 struct DebtItem: Identifiable, Hashable, Codable, Sendable {
     var id: UUID
     var name: String
@@ -1425,9 +1525,16 @@ struct DebtItem: Identifiable, Hashable, Codable, Sendable {
     var totalBalance: Double
     var isPaidThisMonth: Bool
     var interestRateAPR: Double
+    var kind: DebtKind
+    var creditLimit: Double
+    var originalBalance: Double
+    var dueDayOfMonth: Int?
+    var linkedFriendId: UUID?
+    var notes: String?
 
     enum CodingKeys: String, CodingKey {
         case id, name, monthlyPayment, totalBalance, isPaidThisMonth, interestRateAPR
+        case kind, creditLimit, originalBalance, dueDayOfMonth, linkedFriendId, notes
     }
 
     init(
@@ -1436,7 +1543,13 @@ struct DebtItem: Identifiable, Hashable, Codable, Sendable {
         monthlyPayment: Double,
         totalBalance: Double = 0.0,
         isPaidThisMonth: Bool = false,
-        interestRateAPR: Double = 19.99
+        interestRateAPR: Double = 19.99,
+        kind: DebtKind = .creditCard,
+        creditLimit: Double = 0.0,
+        originalBalance: Double = 0.0,
+        dueDayOfMonth: Int? = nil,
+        linkedFriendId: UUID? = nil,
+        notes: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -1444,6 +1557,12 @@ struct DebtItem: Identifiable, Hashable, Codable, Sendable {
         self.totalBalance = totalBalance
         self.isPaidThisMonth = isPaidThisMonth
         self.interestRateAPR = interestRateAPR
+        self.kind = kind
+        self.creditLimit = creditLimit
+        self.originalBalance = originalBalance
+        self.dueDayOfMonth = dueDayOfMonth
+        self.linkedFriendId = linkedFriendId
+        self.notes = notes
     }
 
     init(from decoder: Decoder) throws {
@@ -1454,6 +1573,27 @@ struct DebtItem: Identifiable, Hashable, Codable, Sendable {
         totalBalance = try container.decode(Double.self, forKey: .totalBalance)
         isPaidThisMonth = try container.decodeIfPresent(Bool.self, forKey: .isPaidThisMonth) ?? false
         interestRateAPR = try container.decodeIfPresent(Double.self, forKey: .interestRateAPR) ?? 19.99
+        kind = try container.decodeIfPresent(DebtKind.self, forKey: .kind) ?? .creditCard
+        creditLimit = try container.decodeIfPresent(Double.self, forKey: .creditLimit) ?? 0.0
+        originalBalance = try container.decodeIfPresent(Double.self, forKey: .originalBalance) ?? 0.0
+        dueDayOfMonth = try container.decodeIfPresent(Int.self, forKey: .dueDayOfMonth)
+        linkedFriendId = try container.decodeIfPresent(UUID.self, forKey: .linkedFriendId)
+        notes = try container.decodeIfPresent(String.self, forKey: .notes)
+    }
+
+    var availableCredit: Double {
+        guard creditLimit > 0 else { return 0 }
+        return max(0, creditLimit - totalBalance)
+    }
+
+    var creditUtilization: Double {
+        guard creditLimit > 0 else { return 0 }
+        return min(max(totalBalance / creditLimit, 0), 1)
+    }
+
+    var paidOffProgress: Double {
+        guard originalBalance > 0 else { return 0 }
+        return min(max((originalBalance - totalBalance) / originalBalance, 0), 1)
     }
 }
 

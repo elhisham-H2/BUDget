@@ -822,10 +822,14 @@ struct CreateFreshAccountSheet: View {
     }
 
     private var passwordIsReady: Bool {
-        password.isEmpty || PasswordRule.unmet(by: password, personal: personal).isEmpty
+        if role == .kid && skipsKidPassword { return true }
+        return !password.isEmpty && password == confirmPassword && PasswordRule.unmet(by: password, personal: personal).isEmpty
     }
     @State private var email: String = ""
     @State private var password: String = ""
+    @State private var confirmPassword: String = ""
+    @State private var showPassword = false
+    @State private var skipsKidPassword = false
     @State private var workspaceMode: WorkspaceMode = .personal
     @State private var role: AccountRole = .personal
     @State private var avatarEmoji: String = "🔮"
@@ -865,17 +869,69 @@ struct CreateFreshAccountSheet: View {
                     TextField(store.l("Your name"), text: $displayName)
                         .font(.system(.title2, design: .rounded, weight: .heavy))
                         .padding(.vertical, 8)
-                    if showsMore {
-                        TextField("Username", text: $username)
-                            .h2EmailKeyboard()
-                        TextField("Email (optional)", text: $email)
-                            .h2EmailKeyboard()
-                    }
+                    TextField(store.l("Username (auto-filled if empty)"), text: $username)
+                        .h2EmailKeyboard()
+                        .autocorrectionDisabled(true)
+                    TextField(store.l("Email (for recovery & alerts)"), text: $email)
+                        .h2EmailKeyboard()
+                        .autocorrectionDisabled(true)
                     if isUsernameTaken {
                         Text(store.l("That username is taken. Choose another one."))
                             .font(.footnote)
                             .foregroundStyle(.red)
                     }
+                }
+
+                Section {
+                    if role == .kid {
+                        Toggle(store.l("Kid profile without password (managed by parent)"), isOn: $skipsKidPassword.animation())
+                            .tint(accent.primary)
+                    }
+                    if !(role == .kid && skipsKidPassword) {
+                        HStack {
+                            Group {
+                                if showPassword {
+                                    TextField(store.l("Create strong password"), text: $password)
+                                } else {
+                                    SecureField(store.l("Create strong password"), text: $password)
+                                }
+                            }
+                            .textContentType(.newPassword)
+                            .autocorrectionDisabled(true)
+                            Button {
+                                showPassword.toggle()
+                            } label: {
+                                Image(systemName: showPassword ? "eye.slash.fill" : "eye.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Group {
+                            if showPassword {
+                                TextField(store.l("Confirm password"), text: $confirmPassword)
+                            } else {
+                                SecureField(store.l("Confirm password"), text: $confirmPassword)
+                            }
+                        }
+                        .textContentType(.newPassword)
+                        .autocorrectionDisabled(true)
+
+                        PasswordRulesView(password: password, personal: personal)
+
+                        if !confirmPassword.isEmpty && password != confirmPassword {
+                            Label(store.l("Passwords do not match"), systemImage: "xmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                        } else if !confirmPassword.isEmpty && password == confirmPassword {
+                            Label(store.l("Passwords match"), systemImage: "checkmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(.green)
+                        }
+                    }
+                } header: {
+                    Text(store.l("Account Security"))
+                } footer: {
+                    Text(store.l("Only a salted PBKDF2-SHA512 hash is stored on this device. Nobody can read your password, not even BUDget."))
                 }
 
                 if let currentAccount {
@@ -889,7 +945,7 @@ struct CreateFreshAccountSheet: View {
 
                 AgreementSection(hasAgreed: $hasAgreed)
 
-                Section { Toggle(store.l("Show more choices"), isOn: $showsMore.animation()).tint(accent.primary) } footer: { Text(store.l("Password, photo, currency, colours & account type. You can change these later.")) }
+                Section { Toggle(store.l("Show more choices"), isOn: $showsMore.animation()).tint(accent.primary) } footer: { Text(store.l("Photo, currency, colours & account type. You can change these later.")) }
 
                 if showsMore {
                 Section {
@@ -898,16 +954,6 @@ struct CreateFreshAccountSheet: View {
                     Text(store.l("Private Details"))
                 } footer: {
                     Text(store.l("Optional. Kept only in this iPhone's Keychain. It's never synced, backed up or sent to anyone, including BUDget."))
-                }
-
-                Section {
-                    SecureField(store.l("Password (optional)"), text: $password)
-                        .textContentType(.newPassword)
-                    if !password.isEmpty {
-                        PasswordRulesView(password: password, personal: personal)
-                    }
-                } footer: {
-                    Text(store.l("Only a scrambled, one-way copy is stored on this device. Nobody can read your password, not even BUDget."))
                 }
 
                 Section("Avatar") {
@@ -1025,11 +1071,12 @@ struct CreateFreshAccountSheet: View {
                     Button(store.l("Done")) {
                         let connected = connectsToCurrent ? currentAccount?.id : nil
                         let isFirst = store.profiles.isEmpty
+                        let effectivePassword = (role == .kid && skipsKidPassword) ? "" : password
                         let account = store.createFreshAccount(
                             displayName: displayName,
                             username: username,
                             email: email,
-                            password: password,
+                            password: effectivePassword,
                             role: role,
                             workspaceMode: workspaceMode,
                             avatarEmoji: avatarEmoji,

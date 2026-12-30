@@ -379,20 +379,50 @@ struct BodySection: View {
     @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.classic
     @State private var open: BodyMeasure?
     @State private var selectedVital: BodyVital?
+    @State private var showingWeightSheet = false
+
+    private func todayValue(for measure: BodyMeasure) -> Double {
+        let hk = book.today(measure)
+        switch measure {
+        case .steps:
+            return max(hk, Double(HealthMath.manualSteps(vault.data, on: Date()) ?? 0))
+        case .sleep:
+            if hk > 0 { return hk }
+            return HealthMath.manualSleepHours(vault.data, on: Date()) ?? 0
+        default:
+            return hk
+        }
+    }
 
     private func part(_ measure: BodyMeasure) -> Double {
-        book.today(measure) / BodyMath.goal(measure, vault.data.bodyGoals)
+        todayValue(for: measure) / BodyMath.goal(measure, vault.data.bodyGoals)
     }
 
     var body: some View {
         VStack(spacing: 16) {
+            WeightGoalCard(showingSheet: $showingWeightSheet)
+
             if !book.isAvailable {
-                HalalCard { Text(store.l("Apple Health isn't available here.")).font(.subheadline).foregroundStyle(.secondary) }
+                HalalCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label(store.l("Manual activity & sleep"), systemImage: "figure.walk")
+                            .font(.subheadline.bold())
+                        Text(store.l("Apple Health isn't available here. Log your steps and sleep below."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    tile(.steps)
+                    tile(.sleep)
+                }
+                .padding(.horizontal)
+                BedtimeCard()
             } else if !book.hasLooked {
                 HalalCard { ProgressView().frame(maxWidth: .infinity) }
             } else {
                 today
-                if let readiness = book.readiness {
+                if let readiness = book.readiness ?? fallbackReadiness {
                     readinessCard(readiness)
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -415,6 +445,12 @@ struct BodySection: View {
         .onDisappear { book.clear() }
         .sheet(item: $open) { BodyMeasureView(measure: $0).h2Sheet(store) }
         .sheet(item: $selectedVital) { BodyVitalDetailView(vital: $0).h2Sheet(store) }
+        .sheet(isPresented: $showingWeightSheet) { WeightManagerSheet().h2Sheet(store) }
+    }
+
+    private var fallbackReadiness: HealthMath.ReadinessEstimate? {
+        guard let manualSleep = HealthMath.manualSleepHours(vault.data, on: Date()) else { return nil }
+        return HealthMath.recoveryScore(sleepHours: manualSleep, usualSleepHours: BodyMath.goal(.sleep, vault.data.bodyGoals), rhr: nil, hrv: nil)
     }
 
     private func readinessCard(_ estimate: HealthMath.ReadinessEstimate) -> some View {
@@ -459,7 +495,7 @@ struct BodySection: View {
                     Button { open = measure } label: {
                         VStack(spacing: 3) {
                             Label(store.l(measure.title), systemImage: measure.icon).font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(measure.tint)
-                            RollingText(measure.words(book.today(measure), prefs: measurements.prefs)).font(.system(size: 21, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
+                            RollingText(measure.words(todayValue(for: measure), prefs: measurements.prefs)).font(.system(size: 21, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
                             Text("\(store.l("of")) \(measure.words(BodyMath.goal(measure, vault.data.bodyGoals), prefs: measurements.prefs))").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, minHeight: 64).contentShape(.rect).accessibilityElement(children: .combine)
@@ -471,10 +507,11 @@ struct BodySection: View {
     }
 
     private func tile(_ measure: BodyMeasure) -> some View {
-        Button { open = measure } label: {
+        let current = todayValue(for: measure)
+        return Button { open = measure } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Label(store.l(measure.title), systemImage: measure.icon).font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(measure.tint)
-                RollingText(measure.words(book.today(measure), prefs: measurements.prefs)).font(.system(size: 28, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
+                RollingText(measure.words(current, prefs: measurements.prefs)).font(.system(size: 28, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
                 Spacer(minLength: 0)
                 GeometryReader { box in
                     Capsule().fill(measure.tint.opacity(0.2))
@@ -682,25 +719,81 @@ struct BodyMeasureView: View {
     @ObservedObject private var measurements = MeasurementStore.shared
     let measure: BodyMeasure
     @State private var span = 7
+    @State private var manualStepsText = ""
+    @State private var manualSleepHours = 7.5
+
+    private func mergedValue(on day: Date) -> Double {
+        let hk = book.days[measure]?[day] ?? 0
+        switch measure {
+        case .steps:
+            return max(hk, Double(HealthMath.manualSteps(vault.data, on: day) ?? 0))
+        case .sleep:
+            if hk > 0 { return hk }
+            return HealthMath.manualSleepHours(vault.data, on: day) ?? 0
+        default:
+            return hk
+        }
+    }
 
     var body: some View {
         let goal = BodyMath.goal(measure, vault.data.bodyGoals)
-        let all = book.days[measure] ?? [:]
         let today = Calendar.current.startOfDay(for: Date())
-        let days = (0..<span).reversed().compactMap { Calendar.current.date(byAdding: .day, value: -$0, to: today) }.map { (day: $0, value: all[$0] ?? 0) }
+        let days = (0..<span).reversed().compactMap { Calendar.current.date(byAdding: .day, value: -$0, to: today) }.map { (day: $0, value: mergedValue(on: $0)) }
+        let all = Dictionary(uniqueKeysWithValues: (0..<30).compactMap { Calendar.current.date(byAdding: .day, value: -$0, to: today) }.map { ($0, mergedValue(on: $0)) })
+        let todayVal = mergedValue(on: today)
         let counted = days.map(\.value).filter { $0 > 0 }
         let prefs = measurements.prefs
 
         ToolPage(title: measure.title) {
             HalalCard {
-                RollingText(measure.words(book.today(measure), prefs: prefs))
+                RollingText(measure.words(todayVal, prefs: prefs))
                     .font(.system(size: 52, weight: .heavy, design: .rounded))
                     .foregroundStyle(measure.tint)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                Text(book.today(measure) >= goal ? store.l("Goal reached. Nice!") : "\(measure.words(goal - book.today(measure), prefs: prefs)) \(store.l("to go"))")
+                Text(todayVal >= goal ? store.l("Goal reached. Nice!") : "\(measure.words(goal - todayVal, prefs: prefs)) \(store.l("to go"))")
                     .font(.headline)
                     .foregroundStyle(.secondary)
+            }
+
+            if measure == .steps || measure == .sleep {
+                HalalCard {
+                    Text(store.l("Manual check-in")).h2Heading()
+                    if measure == .steps {
+                        HStack(spacing: 10) {
+                            TextField(store.l("Steps today"), text: $manualStepsText)
+                                #if os(iOS)
+                                .keyboardType(.numberPad)
+                                #endif
+                                .padding(10)
+                                .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+                            Button(store.l("Save")) {
+                                let cleaned = Int(manualStepsText.filter(\.isNumber))
+                                vault.change { HealthMath.setManualSteps(&$0, steps: cleaned, on: today) }
+                                H2Haptic.success()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(measure.tint)
+                            .foregroundStyle(.black)
+                        }
+                    } else {
+                        Stepper("\(store.l("Last night")): \(manualSleepHours.formatted(.number.precision(.fractionLength(1)))) \(store.l("hrs"))", value: $manualSleepHours, in: 1...16, step: 0.5)
+                        Button(store.l("Save sleep")) {
+                            vault.change { HealthMath.setManualSleep(&$0, hours: manualSleepHours, on: today) }
+                            H2Haptic.success()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(measure.tint)
+                        .foregroundStyle(.black)
+                    }
+                    Text(store.l("Helpful when your Apple Watch wasn't worn or Health sync isn't active."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .onAppear {
+                    if let s = HealthMath.manualSteps(vault.data, on: today) { manualStepsText = String(s) }
+                    if let h = HealthMath.manualSleepHours(vault.data, on: today) { manualSleepHours = h }
+                }
             }
 
             HalalCard {
@@ -767,5 +860,200 @@ struct BodyMeasureView: View {
         .buttonStyle(.h2Press)
         .disabled(!measure.range.contains(value))
         .accessibilityLabel(store.l(icon == "plus" ? "More" : "Less"))
+    }
+}
+
+// MARK: - Weight & Body Metrics
+
+private struct WeightGoalCard: View {
+    @EnvironmentObject private var store: AppDataStore
+    @ObservedObject private var vault = HealthVault.shared
+    @ObservedObject private var measurements = MeasurementStore.shared
+    @Binding var showingSheet: Bool
+
+    var body: some View {
+        let entries = (vault.data.weightEntries ?? []).sorted { $0.date < $1.date }
+        let latest = entries.last
+        let prev = entries.dropLast().last
+        let prefs = measurements.prefs
+        let bmi = latest.flatMap { e in vault.data.heightCm.flatMap { HealthMath.bmi(weightKg: e.weightKg, heightCm: $0) } }
+
+        HalalCard {
+            CardHeader("Weight & Body", systemImage: "scalemass.fill") {
+                showingSheet = true
+            }
+            if let latest {
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    Text(prefs.formatWeight(latest.weightKg))
+                        .font(.system(size: 34, weight: .heavy, design: .rounded))
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                    if let prev {
+                        let diffKg = latest.weightKg - prev.weightKg
+                        let sign = diffKg >= 0 ? "+" : "−"
+                        Text("\(sign)\(prefs.formatWeight(abs(diffKg)))")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(H2Theme.obsidianElevated, in: .capsule)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if let bmi {
+                        Text("BMI \(bmi.formatted(.number.precision(.fractionLength(1))))")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .background(store.activeAccent.primary.opacity(0.18), in: .capsule)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                    }
+                }
+                if let goalKg = vault.data.weightGoalKg, goalKg > 0 {
+                    let remaining = abs(latest.weightKg - goalKg)
+                    Text("\(store.l("Goal")): \(prefs.formatWeight(goalKg)) · \(prefs.formatWeight(remaining)) \(store.l("away"))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if entries.count >= 2 {
+                    Chart(entries.suffix(20)) { item in
+                        LineMark(
+                            x: .value("Date", item.date),
+                            y: .value("Weight", prefs.weight.convert(kg: item.weightKg))
+                        )
+                        .interpolationMethod(.catmullRom)
+                        .foregroundStyle(store.activeAccent.primary)
+                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+
+                        PointMark(
+                            x: .value("Date", item.date),
+                            y: .value("Weight", prefs.weight.convert(kg: item.weightKg))
+                        )
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+
+                        if let goalKg = vault.data.weightGoalKg, goalKg > 0 {
+                            RuleMark(y: .value("Goal", prefs.weight.convert(kg: goalKg)))
+                                .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4]))
+                                .foregroundStyle(.green.opacity(0.75))
+                        }
+                    }
+                    .chartXAxis(.hidden)
+                    .frame(height: 110)
+                }
+            } else {
+                Button {
+                    showingSheet = true
+                    H2Haptic.tap()
+                } label: {
+                    Text(store.l("Log your weight or height to follow trends over time."))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+private struct WeightManagerSheet: View {
+    @EnvironmentObject private var store: AppDataStore
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var vault = HealthVault.shared
+    @ObservedObject private var measurements = MeasurementStore.shared
+
+    @State private var weightText = ""
+    @State private var date = Date()
+    @State private var note = ""
+    @State private var goalText = ""
+    @State private var heightText = ""
+
+    var body: some View {
+        let prefs = measurements.prefs
+        let entries = (vault.data.weightEntries ?? []).sorted { $0.date > $1.date }
+
+        NavigationStack {
+            Form {
+                Section(store.l("Log weigh-in")) {
+                    AmountRow("\(store.l("Weight")) (\(prefs.weight.symbol))", text: $weightText)
+                    DatePicker(store.l("When"), selection: $date, in: ...Date())
+                    TextField(store.l("Note (optional)"), text: $note)
+                    Button(store.l("Add entry")) {
+                        guard let raw = HalalMath.amount(weightText), raw > 0 else { return }
+                        let kg = prefs.weight.toKilograms(raw)
+                        let cleanNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let entry = WeightEntry(date: date, weightKg: kg, note: cleanNote.isEmpty ? nil : cleanNote)
+                        vault.change { data in
+                            var list = data.weightEntries ?? []
+                            list.append(entry)
+                            data.weightEntries = list
+                        }
+                        weightText = ""
+                        note = ""
+                        H2Haptic.success()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(store.activeAccent.primary)
+                    .disabled((HalalMath.amount(weightText) ?? 0) <= 0)
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section(store.l("Body profile & goal")) {
+                    AmountRow("\(store.l("Goal weight")) (\(prefs.weight.symbol))", text: $goalText)
+                    AmountRow("\(store.l("Height")) (cm)", text: $heightText)
+                    Button(store.l("Save goals")) {
+                        let gKg = HalalMath.amount(goalText).flatMap { $0 > 0 ? prefs.weight.toKilograms($0) : nil }
+                        let hCm = HalalMath.amount(heightText).flatMap { $0 >= 80 && $0 <= 260 ? $0 : nil }
+                        vault.change { data in
+                            data.weightGoalKg = gKg
+                            data.heightCm = hCm
+                        }
+                        H2Haptic.success()
+                    }
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                if !entries.isEmpty {
+                    Section(store.l("History")) {
+                        ForEach(entries.prefix(20)) { entry in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(prefs.formatWeight(entry.weightKg)).font(.subheadline.bold())
+                                    Text(entry.date.formatted(.dateTime.month(.abbreviated).day().year().locale(store.activeAppLocale)))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    if let n = entry.note, !n.isEmpty {
+                                        Text(n).font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer()
+                                Button(role: .destructive) {
+                                    vault.change { data in
+                                        data.weightEntries?.removeAll { $0.id == entry.id }
+                                    }
+                                } label: {
+                                    Image(systemName: "trash").foregroundStyle(.red)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .listRowBackground(H2Theme.obsidianSurface)
+                }
+            }
+            .h2HideScrollBackground()
+            .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
+            .navigationTitle(store.l("Weight & Body"))
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(store.l("Done")) { dismiss() }
+                }
+            }
+            .onAppear {
+                if let g = vault.data.weightGoalKg, g > 0 {
+                    goalText = prefs.weight.convert(kg: g).formatted(.number.precision(.fractionLength(0...1)))
+                }
+                if let h = vault.data.heightCm, h > 0 {
+                    heightText = h.plainNumber
+                }
+            }
+        }
     }
 }

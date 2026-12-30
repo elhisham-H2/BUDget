@@ -87,6 +87,11 @@ struct DashboardView: View {
                         }
                         NearbyCardBanner()
                             .padding(.horizontal)
+
+                        if !store.isKidRestrictedMode && !store.isEmployeeRestrictedMode {
+                            workspaceSwitcherStrip
+                        }
+
                         H2Columns {
                             HelpCard()
                             nextUpSection
@@ -224,6 +229,43 @@ struct DashboardView: View {
         case nil: break
         }
         picked = nil
+    }
+
+    @ViewBuilder
+    private var workspaceSwitcherStrip: some View {
+        HStack(spacing: 8) {
+            ForEach(WorkspaceMode.allCases) { mode in
+                let isSelected = store.workspaceMode == mode
+                let tint = Color(hex: mode.badgeColorHex) ?? store.activeAccent.primary
+                Button {
+                    withAnimation(reducesMotion ? nil : .snappy(duration: 0.25)) {
+                        store.setWorkspaceMode(mode)
+                    }
+                    H2Haptic.tap()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: mode.iconName)
+                            .font(.caption.bold())
+                        Text(store.l(mode.rawValue))
+                            .font(.system(.caption, design: .rounded, weight: .bold))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 9)
+                    .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                    .background(
+                        isSelected ? tint.opacity(0.9) : H2Theme.obsidianSurface,
+                        in: .capsule
+                    )
+                    .overlay(
+                        Capsule()
+                            .stroke(isSelected ? tint : H2Theme.subtleStroke, lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal)
     }
 
     @ViewBuilder

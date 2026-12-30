@@ -52,6 +52,31 @@ enum PrayerSound: String, CaseIterable, Identifiable {
     }
 }
 
+enum AthanPreset: String, CaseIterable, Identifiable, Sendable {
+    case echo, makkahTone, madinahTone, customFile
+    static let mainKey = "h2_athan_preset_v1"
+    static let fajrKey = "h2_athan_fajr_preset_v1"
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .echo: "Echo"
+        case .makkahTone: "Makkah Tone"
+        case .madinahTone: "Madinah Tone"
+        case .customFile: "My Custom File"
+        }
+    }
+
+    var note: String {
+        switch self {
+        case .echo: "Warm resonant chime"
+        case .makkahTone: "Deep Haramain harmonic chord"
+        case .madinahTone: "Bright peaceful chime"
+        case .customFile: "Your own imported MP3 or M4A"
+        }
+    }
+}
+
 /// The athan someone picked. It's their own recording, so it stays on this device.
 @MainActor
 final class Athan: NSObject, ObservableObject, AVAudioPlayerDelegate {
@@ -60,7 +85,23 @@ final class Athan: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private static let fullKey = "h2_athan_file_v1", nameKey = "h2_athan_name_v1"
     @Published private(set) var isPlaying = false
     @Published private(set) var name = UserDefaults.standard.string(forKey: nameKey) ?? ""
+    @Published var mainPreset: AthanPreset = UserDefaults.standard.string(forKey: AthanPreset.mainKey).flatMap(AthanPreset.init) ?? .echo {
+        didSet { UserDefaults.standard.set(mainPreset.rawValue, forKey: AthanPreset.mainKey) }
+    }
+    @Published var fajrPreset: AthanPreset = UserDefaults.standard.string(forKey: AthanPreset.fajrKey).flatMap(AthanPreset.init) ?? .echo {
+        didSet { UserDefaults.standard.set(fajrPreset.rawValue, forKey: AthanPreset.fajrKey) }
+    }
     private var player: AVAudioPlayer?
+
+    var effectiveLabel: String {
+        if mainPreset == .customFile, Self.isReady, !name.isEmpty { return name }
+        return mainPreset.title
+    }
+
+    var effectiveFajrLabel: String {
+        if fajrPreset == .customFile, Self.isReady, !name.isEmpty { return name }
+        return fajrPreset.title
+    }
 
     private static var support: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0] }
     /// iOS looks for notification sounds here.
@@ -118,7 +159,14 @@ final class Athan: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 
     func play(short isShort: Bool = false) {
-        guard let url = isShort ? Self.short : Self.full, let new = try? AVAudioPlayer(contentsOf: url) else { return }
+        if mainPreset != .customFile || (!isShort && Self.full == nil) || (isShort && !Self.isReady) {
+            preview(mainPreset)
+            return
+        }
+        guard let url = isShort ? Self.short : Self.full, let new = try? AVAudioPlayer(contentsOf: url) else {
+            preview(.echo)
+            return
+        }
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback)
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -127,6 +175,70 @@ final class Athan: NSObject, ObservableObject, AVAudioPlayerDelegate {
         player = new
         isPlaying = new.play()
     }
+
+    func preview(_ preset: AthanPreset) {
+        stop()
+        if preset == .customFile, let url = Self.full, let custom = try? AVAudioPlayer(contentsOf: url) {
+            #if os(iOS)
+            try? AVAudioSession.sharedInstance().setCategory(.playback)
+            try? AVAudioSession.sharedInstance().setActive(true)
+            #endif
+            custom.delegate = self
+            player = custom
+            isPlaying = custom.play()
+            return
+        }
+        guard let wav = Self.synthesizeChimeWAV(for: preset), let new = try? AVAudioPlayer(data: wav) else { return }
+        #if os(iOS)
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        #endif
+        new.delegate = self
+        player = new
+        isPlaying = new.play()
+    }
+
+    private nonisolated static func synthesizeChimeWAV(for preset: AthanPreset) -> Data? {
+        let sampleRate = 22_050
+        let duration = 1.6
+        let frameCount = Int(Double(sampleRate) * duration)
+        let notes: [(freq: Double, start: Double)] = switch preset {
+        case .makkahTone: [(293.66, 0.0), (349.23, 0.22), (440.00, 0.48)]
+        case .madinahTone: [(392.00, 0.0), (493.88, 0.20), (587.33, 0.44)]
+        case .echo, .customFile: [(440.00, 0.0), (554.37, 0.18), (659.25, 0.36)]
+        }
+
+        var pcm = [Int16](repeating: 0, count: frameCount)
+        for i in 0..<frameCount {
+            let t = Double(i) / Double(sampleRate)
+            var mix = 0.0
+            for note in notes where t >= note.start {
+                let dt = t - note.start
+                let env = min(1.0, dt / 0.025) * exp(-dt * 2.6)
+                mix += (sin(2 * .pi * note.freq * dt) + 0.35 * sin(4 * .pi * note.freq * dt)) * env
+            }
+            let clamped = max(-1.0, min(1.0, mix * 0.25))
+            pcm[i] = Int16(clamped * 32_767)
+        }
+
+        let dataSize = UInt32(pcm.count * 2)
+        var header = Data()
+        header.append(contentsOf: "RIFF".utf8)
+        header.append(contentsOf: withUnsafeBytes(of: (36 + dataSize).littleEndian, Array.init))
+        header.append(contentsOf: "WAVEfmt ".utf8)
+        header.append(contentsOf: withUnsafeBytes(of: UInt32(16).littleEndian, Array.init))
+        header.append(contentsOf: withUnsafeBytes(of: UInt16(1).littleEndian, Array.init))
+        header.append(contentsOf: withUnsafeBytes(of: UInt16(1).littleEndian, Array.init))
+        header.append(contentsOf: withUnsafeBytes(of: UInt32(sampleRate).littleEndian, Array.init))
+        header.append(contentsOf: withUnsafeBytes(of: UInt32(sampleRate * 2).littleEndian, Array.init))
+        header.append(contentsOf: withUnsafeBytes(of: UInt16(2).littleEndian, Array.init))
+        header.append(contentsOf: withUnsafeBytes(of: UInt16(16).littleEndian, Array.init))
+        header.append(contentsOf: "data".utf8)
+        header.append(contentsOf: withUnsafeBytes(of: dataSize.littleEndian, Array.init))
+        pcm.withUnsafeBytes { header.append(contentsOf: $0) }
+        return header
+    }
+
     func stop() { player?.stop(); player = nil; isPlaying = false }
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) { Task { @MainActor in self.stop() } }
 }
@@ -147,7 +259,8 @@ struct PrayerControlView: View {
 
     var body: some View {
         let now = PrayerSound.of(prayer)
-        ToolPage(title: prayer.title) {
+        let title = PrayerReminders.displayName(for: prayer)
+        ToolPage(title: title) {
             if let next = PrayerReminders.upcoming().first(where: { $0.prayer == prayer })?.date {
                 BuddyHero(label: Calendar.current.isDateInToday(next) ? store.l("Today") : store.l("Tomorrow"), amount: next.formatted(date: .omitted, time: .shortened), note: store.l("It follows the new time every day."), place: .prayer, isShort: true).padding(.horizontal)
             }
@@ -171,17 +284,38 @@ struct PrayerControlView: View {
             }
             HalalCard {
                 Text(store.l("My athan")).h2Heading()
-                Text(Athan.isReady ? athan.name : store.l("Pick a recording you like from Files. Until then, the usual sound plays.")).font(.subheadline).foregroundStyle(.secondary)
-                HStack(spacing: 10) {
-                    Button { isPicking = true } label: { Label(store.l(Athan.isReady ? "Change" : "Pick a file"), systemImage: "folder.fill").font(.headline).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.borderedProminent).tint(store.activeAccent.primary)
-                    if Athan.isReady { Button { athan.isPlaying ? athan.stop() : athan.play() } label: { Label(store.l(athan.isPlaying ? "Stop" : "Play"), systemImage: athan.isPlaying ? "stop.fill" : "play.fill").font(.headline).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.bordered) }
+                let activePreset = prayer == .fajr ? $athan.fajrPreset : $athan.mainPreset
+                Picker(store.l(prayer == .fajr ? "Fajr Athan" : "Athan Sound"), selection: activePreset) {
+                    ForEach(AthanPreset.allCases) { preset in
+                        Text(store.l(preset.title)).tag(preset)
+                    }
                 }
-                Text(store.l("iPhone stops a notification sound at 30 seconds. Tap the notification to hear the full athan.")).font(.caption).foregroundStyle(.secondary)
+                .pickerStyle(.menu)
+                Text(Athan.isReady && activePreset.wrappedValue == .customFile ? athan.name : store.l(activePreset.wrappedValue.note))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    Button { isPicking = true } label: { Label(store.l(Athan.isReady ? "Change File" : "Pick a file"), systemImage: "folder.fill").font(.headline).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.borderedProminent).tint(store.activeAccent.primary)
+                    Button {
+                        if athan.isPlaying { athan.stop() } else { athan.preview(activePreset.wrappedValue) }
+                    } label: {
+                        Label(store.l(athan.isPlaying ? "Stop" : "Play"), systemImage: athan.isPlaying ? "stop.fill" : "play.fill").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                Text(store.l("Full Athan can play when your iPhone is locked or BUDget is open. iPhone notification sounds cap at 30 seconds.")).font(.caption).foregroundStyle(.secondary)
             }
         }
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.audio]) { result in
             guard case .success(let url) = result else { return }
-            Task { problem = await athan.use(url) ? nil : "That file couldn't be used. Try an MP3 or M4A."; save() }
+            Task {
+                let ok = await athan.use(url)
+                if ok {
+                    if prayer == .fajr { athan.fajrPreset = .customFile } else { athan.mainPreset = .customFile }
+                }
+                problem = ok ? nil : "That file couldn't be used. Try an MP3 or M4A."
+                save()
+            }
         }
         .onChange(of: "\(fajrAgain)\(fajrEarly)") { save() }
         .onDisappear { athan.stop() }

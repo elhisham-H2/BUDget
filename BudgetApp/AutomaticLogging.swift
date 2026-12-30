@@ -91,7 +91,12 @@ struct BankAlert: Equatable, Sendable {
     }
 
     static func parse(_ text: String) -> BankAlert? {
-        let clean = text.replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "\u{2019}", with: "'").replacingOccurrences(of: "\n", with: " ")
+        let normalizedNewlines = text
+            .replacingOccurrences(of: "\u{00A0}", with: " ")
+            .replacingOccurrences(of: "\u{2019}", with: "'")
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        let clean = normalizedNewlines.replacingOccurrences(of: "\n", with: " ")
         let lower = clean.lowercased()
         let skipped = ["declined", "was not completed", "couldn't be", "verification code", "passcode", "one-time", "security code", "payment received", "payment of", "balance for account", "last 5 transactions", "statement is", "payment is due", "refund pending"]
         guard !skipped.contains(where: lower.contains) else { return nil }
@@ -108,6 +113,39 @@ struct BankAlert: Equatable, Sendable {
         // "Your card was used at STORE for $5.00"
         if let found = match(#"(?:used|purchase|charge)\s+at\s+(.+?)\s+for\s+"# + money), let amount = value(found[1]) { return BankAlert(amount: amount, store: tidy(found[0])) }
         if let found = match(money + #"\s+(?:was added|has been added|was deposited|has been deposited)"#), let amount = value(found[0]) { return BankAlert(amount: amount, store: "Money added", isIncoming: true) }
+        // KOHO deposits, Instant Pay, Cashback & KOHO Cover additions:
+        // "Your KOHO account received $120.00 Instant Pay deposit.", "You earned $2.15 Cashback from KOHO.", "KOHO Cover added $50.00 to your Spendable."
+        if let found = match(#"(?:received|deposited|added|earned)\s+"# + money), let amount = value(found[0]) {
+            let storeLabel: String
+            if lower.contains("cashback") {
+                storeLabel = "KOHO Cashback"
+            } else if lower.contains("cover") {
+                storeLabel = "KOHO Cover"
+            } else if lower.contains("instant pay") || lower.contains("deposit") {
+                storeLabel = lower.contains("koho") ? "KOHO Deposit" : "Direct Deposit"
+            } else {
+                storeLabel = lower.contains("koho") ? "KOHO Credit" : "Money added"
+            }
+            return BankAlert(amount: amount, store: storeLabel, isIncoming: true)
+        }
+
+        // Multi-line Apple Wallet push notifications, e.g.:
+        // "KOHO Financial Inc.\nMcDonald's, Mississauga, ON\n$0.63"
+        let lines = normalizedNewlines
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        if lines.count >= 2, let lastLine = lines.last,
+           let amountMatch = lastLine.range(of: #"^\$\s?([0-9][0-9,]*\.[0-9]{2})$"#, options: .regularExpression) {
+            let numeric = String(lastLine[amountMatch]).replacingOccurrences(of: "$", with: "").replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces)
+            let issuerHints = ["koho", "scotiabank", "scotia", "rbc", "td ", "bmo", "cibc", "amex", "visa", "mastercard", "wealthsimple", "apple cash", "tangerine", "simplii", "wallet", "financial"]
+            let headerLower = lines[0].lowercased()
+            if issuerHints.contains(where: headerLower.contains), let amount = value(numeric) {
+                let merchantLine = lines.count >= 3 ? lines[1] : lines[0]
+                let merchantOnly = merchantLine.split(separator: ",").first.map(String.init) ?? merchantLine
+                return BankAlert(amount: amount, store: tidy(merchantOnly))
+            }
+        }
         return nil
     }
 
@@ -178,16 +216,18 @@ struct ETransferMessage: Equatable, Sendable {
         guard let amountText = first(#"\$\s?([0-9][0-9,]*(?:\.[0-9]{1,2})?)"#, in: clean),
               let amount = Double(amountText.replacingOccurrences(of: ",", with: "")), amount > 0 else { return nil }
 
-        let name = #"(\p{L}[\p{L}\p{M}'\-. ]{0,48}?)(?=\s+(?:for|was|has|have|and|in|on|with|of|sent|is|using)\b|\s*[($,:;!\n\r]|\.(?:\s|$)|\s*$)"#
+        let name = #"(\p{L}[\p{L}\p{M}\p{N}'\-. ]{0,48}?)(?=\s+(?:for|was|has|have|and|in|on|with|of|sent|is|using|by)\b|\s*[($,:;!\n\r]|\.(?:\s|$)|\s*$)"#
         let outgoing = [
             #"\byou(?:'ve| have)?(?: just)? sent [^\n]{0,40}?\bto "# + name,
-            #"\btransfer (?:[^\n]{0,40}? )?to "# + name
+            #"\btransfer (?:[^\n]{0,40}? )?to "# + name,
+            #"\bsent to[:\s]+(\p{L}[\p{L}\p{M}\p{N}'\-. ]{0,48}?)(?=\s*(?:\n|$))"#
         ]
         let incoming = [
             #"\breceived [^\n]{0,80}?\bfrom "# + name,
             #"\bdeposit(?:ed)? [^\n]{0,80}?\bfrom "# + name,
             #"\btransfer (?:[^\n]{0,40}? )?from "# + name,
-            #"(?:^|[.!,:\n]\s*)(\p{L}[\p{L}\p{M}'\-. ]{0,48}?) (?:has |just )*sent you\b"#
+            #"\bsent from[:\s]+(\p{L}[\p{L}\p{M}\p{N}'\-. ]{0,48}?)(?=\s*(?:\n|$))"#,
+            #"(?:^|[.!,:\n]\s*)(\p{L}[\p{L}\p{M}\p{N}'\-. ]{0,48}?) (?:has |just )*sent you\b"#
         ]
         let reference = first(#"\breference(?: number| no\.?| #)?\s*[:#]?\s*([A-Z0-9]*[0-9][A-Z0-9]{5,})"#, in: clean)
 
@@ -199,6 +239,13 @@ struct ETransferMessage: Equatable, Sendable {
         }
         if let to = person(outgoing) {
             return ETransferMessage(amount: amount, person: to, isIncoming: false, reference: reference)
+        }
+        // Unnamed Scotiabank / bank alert when a completed transfer moved without a recipient name,
+        // e.g. "An Interac e-Transfer for $65.00 was sent using account *****06*3883 at 9:58 am ET."
+        if lower.contains("was sent") || lower.contains("you sent") || lower.contains("transfer sent") {
+            let maskSuffix = first(#"account\s+[*x\d]*(\d{4})"#, in: clean)
+            let label = maskSuffix.map { "Account ••\($0)" } ?? "Interac Recipient"
+            return ETransferMessage(amount: amount, person: label, isIncoming: false, reference: reference)
         }
         return nil
     }

@@ -37,7 +37,14 @@ struct BudgetPlanView: View {
                 H2Theme.obsidianBackdrop(accent: store.activeAccent)
 
                 VStack(spacing: 0) {
-                    if showsFamily || showsBusiness {
+                    if !store.isKidRestrictedMode && !store.isEmployeeRestrictedMode {
+                        PillPicker(selection: $topHubMode, options: [
+                            (0, store.l("My plan")),
+                            (1, store.l("Family")),
+                            (2, store.l("Business"))
+                        ])
+                        .padding(.vertical, 8)
+                    } else if showsFamily || showsBusiness {
                         PillPicker(selection: $topHubMode, options: [(0, store.l("My plan"))]
                             + (showsFamily ? [(1, store.l("Family"))] : [])
                             + (showsBusiness ? [(2, store.l("Business"))] : []))
@@ -56,10 +63,24 @@ struct BudgetPlanView: View {
             }
             .navigationTitle(topHubMode == 2 ? store.l("Business Ops") : (topHubMode == 1 ? store.l("Family & Splits") : store.l("Budget Plan")))
             .onChange(of: store.workspaceMode) { _, newMode in
+                let target: Int
                 switch newMode {
-                case .business: topHubMode = 2
-                case .family: topHubMode = 1
-                case .personal: topHubMode = 0
+                case .business: target = 2
+                case .family: target = 1
+                case .personal: target = 0
+                }
+                if topHubMode != target { topHubMode = target }
+            }
+            .onChange(of: topHubMode) { _, newHub in
+                guard !store.isKidRestrictedMode && !store.isEmployeeRestrictedMode else { return }
+                let targetMode: WorkspaceMode
+                switch newHub {
+                case 2: targetMode = .business
+                case 1: targetMode = .family
+                default: targetMode = .personal
+                }
+                if store.workspaceMode != targetMode {
+                    store.setWorkspaceMode(targetMode)
                 }
             }
             .h2InlineNavigationTitle()
@@ -542,53 +563,105 @@ struct DebtRow: View {
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     let debt: DebtItem
 
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "creditcard.fill")
-                .foregroundStyle(BuddyPlace.bill.tint)
-                .frame(width: 54, height: 54)
-                .background(BuddyPlace.bill.tint.opacity(0.2))
-                .clipShape(Circle())
+    private var kindTint: Color {
+        Color(hex: debt.kind.tintHex) ?? BuddyPlace.bill.tint
+    }
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(debt.name)
-                    .font(.system(.title3, design: .rounded, weight: .heavy))
-                    .lineLimit(1)
-                    .foregroundStyle(H2Theme.primaryText)
-                Text("Bal: \(debt.totalBalance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) • \(String(format: "%.1f", debt.interestRateAPR))% APR")
-                    .font(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Image(systemName: debt.kind.iconName)
+                    .foregroundStyle(kindTint)
+                    .frame(width: 50, height: 50)
+                    .background(kindTint.opacity(0.2))
+                    .clipShape(Circle())
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(debt.name)
+                            .font(.system(.title3, design: .rounded, weight: .heavy))
+                            .lineLimit(1)
+                            .foregroundStyle(H2Theme.primaryText)
+                    }
+                    Text("\(debt.kind.rawValue) • \(String(format: "%.1f", debt.interestRateAPR))% APR\(debt.dueDayOfMonth.map { " • Due \($0)\(daySuffix(for: $0))" } ?? "")")
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+
+                    Text("Bal: \(debt.totalBalance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))\(debt.creditLimit > 0 ? " / \(debt.creditLimit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))" : "")")
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(debt.totalBalance <= 0 ? .green : H2Theme.primaryText.opacity(0.85))
+                }
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(debt.monthlyPayment.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
+                        .font(.system(.title3, design: .rounded, weight: .heavy))
+                        .monospacedDigit()
+                        .foregroundStyle(H2Theme.primaryText)
+
+                    Button {
+                        let willBePaid = !debt.isPaidThisMonth
+                        withAnimation(reducesMotion ? nil : .snappy(duration: 0.25)) {
+                            store.toggleDebtPaid(debt)
+                        }
+                        if willBePaid { H2Haptic.success() } else { H2Haptic.tap() }
+                    } label: {
+                        Text(debt.isPaidThisMonth ? "\(store.l("Paid")) ✓" : store.l("Mark Paid"))
+                            .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(debt.isPaidThisMonth ? Color.green.opacity(0.16) : H2Theme.primaryText.opacity(0.09))
+                            .foregroundStyle(debt.isPaidThisMonth ? Color.green : H2Theme.primaryText)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
 
-            Spacer()
-
-            VStack(alignment: .trailing, spacing: 4) {
-                Text(debt.monthlyPayment.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                    .font(.system(.title3, design: .rounded, weight: .heavy))
-                    .monospacedDigit()
-                    .foregroundStyle(H2Theme.primaryText)
-
-                Button {
-                    let willBePaid = !debt.isPaidThisMonth
-                    withAnimation(reducesMotion ? nil : .snappy(duration: 0.25)) {
-                        store.toggleDebtPaid(debt)
+            if debt.creditLimit > 0 {
+                VStack(alignment: .leading, spacing: 4) {
+                    ProgressView(value: debt.creditUtilization)
+                        .tint(debt.creditUtilization > 0.85 ? .red : (debt.creditUtilization > 0.5 ? .orange : kindTint))
+                    HStack {
+                        Text("Used \(Int((debt.creditUtilization * 100).rounded()))%")
+                        Spacer()
+                        Text("Available: \(debt.availableCredit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
+                            .foregroundStyle(.green)
                     }
-                    if willBePaid { H2Haptic.success() } else { H2Haptic.tap() }
-                } label: {
-                    Text(debt.isPaidThisMonth ? "\(store.l("Paid")) ✓" : store.l("Mark Paid"))
-                        .font(.system(.subheadline, design: .rounded, weight: .heavy))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(debt.isPaidThisMonth ? Color.green.opacity(0.16) : H2Theme.primaryText.opacity(0.09))
-                        .foregroundStyle(debt.isPaidThisMonth ? Color.green : H2Theme.primaryText)
-                        .clipShape(Capsule())
+                    .font(.caption2.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
+            } else if debt.originalBalance > 0 {
+                VStack(alignment: .leading, spacing: 4) {
+                    ProgressView(value: debt.paidOffProgress)
+                        .tint(.green)
+                    HStack {
+                        Text("Paid off \(Int((debt.paidOffProgress * 100).rounded()))%")
+                        Spacer()
+                        Text("Started: \(debt.originalBalance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                }
             }
         }
         .padding()
         .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+
+    private func daySuffix(for day: Int) -> String {
+        switch day {
+        case 1, 21, 31: return "st"
+        case 2, 22: return "nd"
+        case 3, 23: return "rd"
+        default: return "th"
+        }
     }
 }
 
@@ -695,9 +768,36 @@ struct AddEditDebtSheet: View {
     var debtToEdit: DebtItem? = nil
 
     @State private var name = ""
+    @State private var kind: DebtKind = .creditCard
     @State private var balanceString = ""
+    @State private var creditLimitString = ""
+    @State private var originalBalanceString = ""
     @State private var paymentString = ""
     @State private var aprString = "19.99"
+    @State private var hasDueDay = false
+    @State private var dueDayOfMonth = 15
+    @State private var linkedFriendId: UUID? = nil
+    @State private var notes = ""
+
+    @State private var quickAdjustmentString = ""
+    @State private var quickAdjustmentNote = ""
+    @State private var logQuickPaymentTx = true
+    @State private var feedbackMessage: String? = nil
+
+    private var currentEditingDebt: DebtItem? {
+        guard let debtToEdit else { return nil }
+        return store.debts.first(where: { $0.id == debtToEdit.id }) ?? debtToEdit
+    }
+
+    private func parseFlexibleAmount(_ raw: String) -> Double {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return 0 }
+        if let parsed = AppDataStore.parseIncomingAmount(trimmed) { return parsed }
+        return HalalMath.amount(trimmed) ?? 0
+    }
+
+    private var parsedBalance: Double { parseFlexibleAmount(balanceString) }
+    private var parsedLimit: Double { parseFlexibleAmount(creditLimitString) }
 
     var body: some View {
         NavigationStack {
@@ -705,20 +805,147 @@ struct AddEditDebtSheet: View {
                 H2Theme.obsidianBackdrop(accent: store.activeAccent)
 
                 Form {
-                    Section("Debt Account") {
-                        TextField("Account Name (e.g. Rewards Visa)", text: $name)
-                        TextField("Total Balance", text: $balanceString)
+                    Section {
+                        TextField("Account Name (e.g. Scotia LOC, Rewards Visa)", text: $name)
+                        Picker("Account Type", selection: $kind) {
+                            ForEach(DebtKind.allCases) { item in
+                                Label(item.rawValue, systemImage: item.iconName).tag(item)
+                            }
+                        }
+                        if kind == .friendLoan && !store.friends.isEmpty {
+                            Picker("Linked Friend", selection: $linkedFriendId) {
+                                Text("None").tag(UUID?.none)
+                                ForEach(store.friends) { friend in
+                                    Text("\(friend.emoji) \(friend.name)").tag(UUID?.some(friend.id))
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Loan or Credit Account")
+                    }
+                    .listRowBackground(H2Theme.obsidianSurface)
+
+                    Section {
+                        TextField("Current Balance Owed (e.g. 950.00)", text: $balanceString)
                             .h2DecimalKeyboard()
+                        if kind.supportsCreditLimit {
+                            TextField("Credit Limit (optional)", text: $creditLimitString)
+                                .h2DecimalKeyboard()
+                            if parsedLimit > 0 {
+                                let avail = max(0, parsedLimit - parsedBalance)
+                                HStack {
+                                    Text("Available Credit")
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                    Text(avail.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier))
+                                        .fontWeight(.bold)
+                                        .foregroundStyle(avail > 0 ? .green : .red)
+                                }
+                            }
+                        } else {
+                            TextField("Original Loan Amount (optional)", text: $originalBalanceString)
+                                .h2DecimalKeyboard()
+                        }
                         TextField("Monthly Payment", text: $paymentString)
                             .h2DecimalKeyboard()
                         TextField("Interest Rate APR (%)", text: $aprString)
                             .h2DecimalKeyboard()
+                    } header: {
+                        Text("Balances, Limits & Terms")
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
+
+                    Section {
+                        Toggle("Track Monthly Due Day", isOn: $hasDueDay)
+                            .tint(store.activeAccent.primary)
+                        if hasDueDay {
+                            Stepper("Due Day: \(dueDayOfMonth)", value: $dueDayOfMonth, in: 1...31)
+                        }
+                        TextField("Notes / Lender / Terms (optional)", text: $notes, axis: .vertical)
+                            .lineLimit(2...4)
+                    } header: {
+                        Text("Schedule & Notes")
+                    }
+                    .listRowBackground(H2Theme.obsidianSurface)
+
+                    if let editing = currentEditingDebt {
+                        Section {
+                            TextField("Amount (e.g. 100.00)", text: $quickAdjustmentString)
+                                .h2DecimalKeyboard()
+                            TextField("Adjustment Note (optional)", text: $quickAdjustmentNote)
+                            Toggle("Log payment in Transactions", isOn: $logQuickPaymentTx)
+                                .tint(store.activeAccent.primary)
+                            HStack(spacing: 10) {
+                                Button {
+                                    let amt = parseFlexibleAmount(quickAdjustmentString)
+                                    guard amt > 0 else { return }
+                                    store.recordDebtPayment(
+                                        debtId: editing.id,
+                                        amount: amt,
+                                        note: quickAdjustmentNote,
+                                        logTransaction: logQuickPaymentTx
+                                    )
+                                    if let updated = store.debts.first(where: { $0.id == editing.id }) {
+                                        balanceString = String(format: "%.2f", updated.totalBalance)
+                                    }
+                                    quickAdjustmentString = ""
+                                    quickAdjustmentNote = ""
+                                    feedbackMessage = "Payment recorded."
+                                    H2Haptic.success()
+                                } label: {
+                                    Label("Record Payment", systemImage: "arrow.down.circle.fill")
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(.green)
+                                .disabled(parseFlexibleAmount(quickAdjustmentString) <= 0)
+
+                                Button {
+                                    let amt = parseFlexibleAmount(quickAdjustmentString)
+                                    guard amt > 0 else { return }
+                                    store.recordDebtDraw(
+                                        debtId: editing.id,
+                                        amount: amt,
+                                        note: quickAdjustmentNote
+                                    )
+                                    if let updated = store.debts.first(where: { $0.id == editing.id }) {
+                                        balanceString = String(format: "%.2f", updated.totalBalance)
+                                    }
+                                    quickAdjustmentString = ""
+                                    quickAdjustmentNote = ""
+                                    feedbackMessage = "Balance increased."
+                                    H2Haptic.tap()
+                                } label: {
+                                    Label("Borrow More", systemImage: "plus.circle.fill")
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(.orange)
+                                .disabled(parseFlexibleAmount(quickAdjustmentString) <= 0)
+                            }
+                            if let feedbackMessage {
+                                Text(feedbackMessage)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.green)
+                            }
+                        } header: {
+                            Text("Quick Pay or Draw")
+                        }
+                        .listRowBackground(H2Theme.obsidianSurface)
+
+                        Section {
+                            Button("Delete Loan / Debt", role: .destructive) {
+                                store.deleteDebt(id: editing.id)
+                                dismiss()
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        .listRowBackground(H2Theme.obsidianSurface)
+                    }
                 }
                 .h2HideScrollBackground()
             }
-            .navigationTitle(debtToEdit == nil ? "Add Debt" : "Edit Debt")
+            .navigationTitle(debtToEdit == nil ? "Add Loan or Debt" : "Edit Loan / Debt")
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -726,21 +953,37 @@ struct AddEditDebtSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        let bal = Double(balanceString) ?? 0
-                        let pay = Double(paymentString) ?? 0
-                        let apr = Double(aprString) ?? 0
-                        if var existing = debtToEdit {
-                            existing.name = name
+                        let bal = parsedBalance
+                        let lim = kind.supportsCreditLimit ? parsedLimit : 0
+                        let orig = kind.supportsCreditLimit ? 0 : parseFlexibleAmount(originalBalanceString)
+                        let pay = parseFlexibleAmount(paymentString)
+                        let apr = parseFlexibleAmount(aprString)
+                        let cleanNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+
+                        if var existing = currentEditingDebt {
+                            existing.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                            existing.kind = kind
                             existing.totalBalance = bal
+                            existing.creditLimit = lim
+                            existing.originalBalance = orig
                             existing.monthlyPayment = pay
                             existing.interestRateAPR = apr
+                            existing.dueDayOfMonth = hasDueDay ? dueDayOfMonth : nil
+                            existing.linkedFriendId = kind == .friendLoan ? linkedFriendId : nil
+                            existing.notes = cleanNotes.isEmpty ? nil : cleanNotes
                             store.updateDebt(existing)
                         } else {
                             store.addDebt(DebtItem(
-                                name: name,
+                                name: name.trimmingCharacters(in: .whitespacesAndNewlines),
                                 monthlyPayment: pay,
                                 totalBalance: bal,
-                                interestRateAPR: apr
+                                interestRateAPR: apr,
+                                kind: kind,
+                                creditLimit: lim,
+                                originalBalance: orig > 0 ? orig : (kind.supportsCreditLimit ? 0 : bal),
+                                dueDayOfMonth: hasDueDay ? dueDayOfMonth : nil,
+                                linkedFriendId: kind == .friendLoan ? linkedFriendId : nil,
+                                notes: cleanNotes.isEmpty ? nil : cleanNotes
                             ))
                         }
                         dismiss()
@@ -751,9 +994,16 @@ struct AddEditDebtSheet: View {
             .onAppear {
                 if let d = debtToEdit {
                     name = d.name
+                    kind = d.kind
                     balanceString = String(format: "%.2f", d.totalBalance)
+                    creditLimitString = d.creditLimit > 0 ? String(format: "%.2f", d.creditLimit) : ""
+                    originalBalanceString = d.originalBalance > 0 ? String(format: "%.2f", d.originalBalance) : ""
                     paymentString = String(format: "%.2f", d.monthlyPayment)
                     aprString = String(format: "%.2f", d.interestRateAPR)
+                    hasDueDay = d.dueDayOfMonth != nil
+                    dueDayOfMonth = d.dueDayOfMonth ?? 15
+                    linkedFriendId = d.linkedFriendId
+                    notes = d.notes ?? ""
                 }
             }
         }

@@ -849,8 +849,11 @@ struct AddEditBusinessMemberSheet: View {
                 Section("Spending Cap & Role Switch PIN") {
                     TextField("Monthly Spend Limit", text: $spendLimitText)
                         .h2DecimalKeyboard()
-                    TextField("Quick-Switch PIN", text: $pinCode)
-                        .h2DecimalKeyboard()
+                    TextField("Quick-Switch PIN (4–8 digits)", text: Binding(
+                        get: { pinCode },
+                        set: { pinCode = String($0.filter(\.isNumber).prefix(8)) }
+                    ))
+                    .h2DecimalKeyboard()
                 }
                 .listRowBackground(H2Theme.obsidianSurface)
             }

@@ -29,9 +29,23 @@ struct BankDirectoryPreset: Identifiable, Hashable, Sendable {
         BankDirectoryPreset(name: "Desjardins", region: "Canada", defaultCurrency: "CAD", defaultProvider: .flinksCanada, accentHex: "15803D", swiftOrRoutingHint: "CCDQCAMM"),
         BankDirectoryPreset(name: "EQ Bank", region: "Canada", defaultCurrency: "CAD", defaultProvider: .openBanking, accentHex: "7C3AED", swiftOrRoutingHint: "EQBANK"),
         BankDirectoryPreset(name: "Neo Financial", region: "Canada", defaultCurrency: "CAD", defaultProvider: .openBanking, accentHex: "111827", swiftOrRoutingHint: "NEO"),
+        BankDirectoryPreset(name: "PC Financial", region: "Canada", defaultCurrency: "CAD", defaultProvider: .flinksCanada, accentHex: "DC2626", swiftOrRoutingHint: "PCFIN"),
+        BankDirectoryPreset(name: "Rogers Bank", region: "Canada", defaultCurrency: "CAD", defaultProvider: .flinksCanada, accentHex: "E11D48", swiftOrRoutingHint: "ROGERS"),
+        BankDirectoryPreset(name: "ATB Financial", region: "Canada", defaultCurrency: "CAD", defaultProvider: .flinksCanada, accentHex: "0284C7", swiftOrRoutingHint: "ATBFCATT"),
+        BankDirectoryPreset(name: "Meridian Credit Union", region: "Canada", defaultCurrency: "CAD", defaultProvider: .flinksCanada, accentHex: "0EA5E9", swiftOrRoutingHint: "MERIDIAN"),
         // US & Global
         BankDirectoryPreset(name: "Chase", region: "United States", defaultCurrency: "USD", defaultProvider: .openBanking, accentHex: "2563EB", swiftOrRoutingHint: "CHASUS33"),
         BankDirectoryPreset(name: "Bank of America", region: "United States", defaultCurrency: "USD", defaultProvider: .openBanking, accentHex: "DC2626", swiftOrRoutingHint: "BOFAUS3N"),
+        BankDirectoryPreset(name: "Wells Fargo", region: "United States", defaultCurrency: "USD", defaultProvider: .openBanking, accentHex: "B91C1C", swiftOrRoutingHint: "WFBIUS6S"),
+        BankDirectoryPreset(name: "Citibank", region: "United States", defaultCurrency: "USD", defaultProvider: .openBanking, accentHex: "0284C7", swiftOrRoutingHint: "CITIUS33"),
+        BankDirectoryPreset(name: "Capital One", region: "United States", defaultCurrency: "USD", defaultProvider: .openBanking, accentHex: "1D4ED8", swiftOrRoutingHint: "NFBKUS33"),
+        BankDirectoryPreset(name: "U.S. Bank", region: "United States", defaultCurrency: "USD", defaultProvider: .openBanking, accentHex: "1E3A8A", swiftOrRoutingHint: "USBKUS44"),
+        BankDirectoryPreset(name: "PNC Bank", region: "United States", defaultCurrency: "USD", defaultProvider: .openBanking, accentHex: "EA580C", swiftOrRoutingHint: "PNCCUS33"),
+        BankDirectoryPreset(name: "Truist Bank", region: "United States", defaultCurrency: "USD", defaultProvider: .openBanking, accentHex: "6D28D9", swiftOrRoutingHint: "BRBTUS33"),
+        BankDirectoryPreset(name: "SoFi", region: "United States", defaultCurrency: "USD", defaultProvider: .openBanking, accentHex: "0891B2", swiftOrRoutingHint: "SOFIUS"),
+        BankDirectoryPreset(name: "Chime", region: "United States", defaultCurrency: "USD", defaultProvider: .openBanking, accentHex: "16A34A", swiftOrRoutingHint: "CHIME"),
+        BankDirectoryPreset(name: "Discover Bank", region: "United States", defaultCurrency: "USD", defaultProvider: .openBanking, accentHex: "F97316", swiftOrRoutingHint: "DISCUS33"),
+        BankDirectoryPreset(name: "Ally Bank", region: "United States", defaultCurrency: "USD", defaultProvider: .openBanking, accentHex: "7C3AED", swiftOrRoutingHint: "ALLYUS31"),
         BankDirectoryPreset(name: "American Express", region: "Global", defaultCurrency: "USD", defaultProvider: .openBanking, accentHex: "0EA5E9", swiftOrRoutingHint: "AMEX"),
         BankDirectoryPreset(name: "Custom Bank / API", region: "Worldwide", defaultCurrency: "USD", defaultProvider: .customAPI, accentHex: "7C3AED", swiftOrRoutingHint: "CUSTOM")
     ]

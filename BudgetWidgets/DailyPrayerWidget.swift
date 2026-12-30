@@ -19,7 +19,10 @@ struct DailyPrayerEntry: TimelineEntry { let date: Date; let prayer: DailyPrayer
 
 struct DailyPrayerProvider: TimelineProvider {
     private var faiths: [String] { UserDefaults(suiteName: BudgetSharedConstants.appGroupID)?.stringArray(forKey: "h2_widget_faiths_v1") ?? [] }
-    func placeholder(in context: Context) -> DailyPrayerEntry { DailyPrayerEntry(date: Date(), prayer: DailyPrayer.at(Date(), faiths: ["islamic", "christian", "jewish"])) }
+    func placeholder(in context: Context) -> DailyPrayerEntry {
+        let active = faiths
+        return DailyPrayerEntry(date: Date(), prayer: DailyPrayer.at(Date(), faiths: active.isEmpty ? ["islamic", "christian", "jewish"] : active))
+    }
     func getSnapshot(in context: Context, completion: @escaping (DailyPrayerEntry) -> Void) {
         completion(DailyPrayerEntry(date: Date(), prayer: DailyPrayer.at(Date(), faiths: faiths.isEmpty && context.isPreview ? ["islamic", "christian", "jewish"] : faiths)))
     }

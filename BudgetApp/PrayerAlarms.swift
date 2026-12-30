@@ -197,7 +197,7 @@ struct PrayerLogCard: View {
         }
         .onAppear { syncWidgetProgress() }
         .sheet(isPresented: $showsQada) {
-            NavigationStack { QadaManagerSheet(log: $log) }.h2Sheet(store)
+            QadaManagerSheet(log: $log).h2Sheet(store)
         }
     }
 

@@ -378,8 +378,11 @@ struct AddEditFamilyMemberSheet: View {
                 Section("Allowance & Security") {
                     TextField("Monthly Allowance", text: $allowanceString)
                         .h2DecimalKeyboard()
-                    TextField("Quick-Switch PIN", text: $pinCode)
-                        .h2DecimalKeyboard()
+                    TextField("Quick-Switch PIN (4–8 digits)", text: Binding(
+                        get: { pinCode },
+                        set: { pinCode = String($0.filter(\.isNumber).prefix(8)) }
+                    ))
+                    .h2DecimalKeyboard()
                     if memberToEdit == nil {
                         Toggle("Also Create Separate Sign-In Account", isOn: $alsoCreateLoginProfile)
                             .tint(store.activeAccent.primary)

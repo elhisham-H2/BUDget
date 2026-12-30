@@ -243,3 +243,14 @@ struct OpenAddTransactionControlIntent: AppIntent {
         return .result()
     }
 }
+
+struct IncrementTasbihWidgetIntent: AppIntent {
+    static var title: LocalizedStringResource = "Count Dhikr (+1)"
+    static var description = IntentDescription("Increments your daily Tasbih counter directly from the widget.")
+
+    func perform() async throws -> some IntentResult {
+        BudgetSharedBridge.incrementWidgetTasbih()
+        WidgetCenter.shared.reloadTimelines(ofKind: "TasbeehQuickWidget")
+        return .result()
+    }
+}
