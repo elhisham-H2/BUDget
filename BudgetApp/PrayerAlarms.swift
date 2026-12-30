@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import BackgroundTasks
+#endif
 #if canImport(AlarmKit) && os(iOS)
 import AlarmKit
 #endif
@@ -39,6 +42,17 @@ enum PrayerAlarms {
         #endif
     }
 
+    /// iOS wakes BUDget about once a day, so alarms & reminders keep coming when it hasn't been opened.
+    nonisolated static let topUp = "com.h2.budget.prayer-times"
+    static func scheduleTopUp() {
+        #if os(iOS)
+        guard Faith.islamic.isOn, !chosen.isEmpty || UserDefaults.standard.bool(forKey: PrayerReminders.enabledKey) else { return }
+        let request = BGAppRefreshTaskRequest(identifier: topUp)
+        request.earliestBeginDate = Date().addingTimeInterval(12 * 3_600)
+        try? BGTaskScheduler.shared.submit(request)
+        #endif
+    }
+
     static func refresh(language: AppLanguage, now: Date = Date()) async {
         #if canImport(AlarmKit) && os(iOS)
         let defaults = UserDefaults.standard
@@ -46,7 +60,7 @@ enum PrayerAlarms {
         defaults.removeObject(forKey: savedKey)
         guard Faith.islamic.isOn, !chosen.isEmpty, AlarmManager.shared.authorizationState == .authorized else { return }
         var saved: [String] = []
-        for item in planned(PrayerReminders.upcoming(now: now), chosen: chosen, fajrEarly: defaults.integer(forKey: fajrEarlyKey), fajrAgain: defaults.bool(forKey: fajrAgainKey), now: now) {
+        for item in planned(PrayerReminders.upcoming(now: now, days: 10), chosen: chosen, fajrEarly: defaults.integer(forKey: fajrEarlyKey), fajrAgain: defaults.bool(forKey: fajrAgainKey), now: now) {
             let id = UUID()
             let name = H2L10n.t(item.name, language: language)
             let stop = AlarmButton(text: LocalizedStringResource(stringLiteral: H2L10n.t("Stop", language: language)), textColor: .white, systemImageName: "stop.fill")

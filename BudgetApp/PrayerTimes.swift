@@ -173,7 +173,7 @@ enum PrayerReminders {
 
     static var method: PrayerMethod { UserDefaults.standard.string(forKey: methodKey).flatMap(PrayerMethod.init) ?? .northAmerica }
 
-    static func upcoming(now: Date = Date()) -> [(prayer: Prayer, date: Date)] {
+    static func upcoming(now: Date = Date(), days: Int = days) -> [(prayer: Prayer, date: Date)] {
         guard place != nil else { return [] }
         return (0..<days).flatMap { offset -> [(prayer: Prayer, date: Date)] in
             guard let day = Calendar.current.date(byAdding: .day, value: offset, to: now),

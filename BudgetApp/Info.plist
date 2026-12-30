@@ -25,9 +25,14 @@
 	<string>If you turn on prayer alarms, BUDget rings at the prayers you pick, even in silent mode.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>With "Always" access, BUDget can remind you to use a saved card (like Scene+ at Cineplex) when you arrive at a linked place, even when the app is closed.</string>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.h2.budget.prayer-times</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>fetch</string>
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>

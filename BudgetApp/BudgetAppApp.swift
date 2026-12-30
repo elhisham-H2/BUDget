@@ -30,5 +30,11 @@ struct BudgetAppApp: App {
                     await SupportedCurrency.refreshLiveRates()
                 }
         }
+        #if os(iOS)
+        .backgroundTask(.appRefresh(PrayerAlarms.topUp)) {
+            await PrayerReminders.refresh(language: H2L10n.currentLanguage)
+            await PrayerAlarms.scheduleTopUp()
+        }
+        #endif
     }
 }

@@ -143,6 +143,7 @@ struct ContentView: View {
             await CarMath.refreshReminders(for: store)
             await ReceiptAlerts.refresh(for: store)
             await PrayerReminders.refresh(language: store.appLanguage)
+            PrayerAlarms.scheduleTopUp()
             await FaithReminders.refresh(language: store.appLanguage)
             await CalendarSync.refresh(for: store)
         }
