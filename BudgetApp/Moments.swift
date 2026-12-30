@@ -183,6 +183,7 @@ struct MomentsStage: View {
     var onWeather: () -> Void = {}
     var onFaith: () -> Void = {}
     @ObservedObject private var weather = WeatherCenter.shared
+    @ObservedObject private var measurements = MeasurementStore.shared
     @ObservedObject private var reactor = BuddyReactor.shared
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(Faith.islamic.key) private var islamic = false
@@ -261,8 +262,8 @@ struct MomentsStage: View {
                 HStack(spacing: 6) {
                     Image(systemName: outside.icon).symbolRenderingMode(.multicolor).font(.system(size: 17)).symbolEffect(.pulse, options: .repeating.speed(0.4), isActive: !reducesMotion)
                     VStack(alignment: .leading, spacing: 0) {
-                        RollingText(WeatherCenter.degrees(outside.hour.temperature)).font(.system(.subheadline, design: .rounded, weight: .heavy))
-                        if abs(outside.hour.feelsLike - outside.hour.temperature) >= 1.5 { Text("\(store.l("Feels")) \(WeatherCenter.degrees(outside.hour.feelsLike))").font(.system(size: 11, weight: .bold, design: .rounded)).opacity(0.75) }
+                        RollingText(measurements.prefs.formatTemperature(outside.hour.temperature)).font(.system(.subheadline, design: .rounded, weight: .heavy))
+                        if abs(outside.hour.feelsLike - outside.hour.temperature) >= 1.5 { Text("\(store.l("Feels")) \(measurements.prefs.formatTemperature(outside.hour.feelsLike))").font(.system(size: 11, weight: .bold, design: .rounded)).opacity(0.75) }
                     }
                 }
                 .foregroundStyle(world.ink)

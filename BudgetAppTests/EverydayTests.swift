@@ -318,6 +318,52 @@ struct EverydayTests {
         #expect(WeatherMath.moonName(WeatherMath.moon(day(2026, 12, 24, 0))) == "Full moon")
     }
 
+    @Test func weatherProUnitsAndMath() throws {
+        var metric = MeasurementPrefs(temperature: .celsius, wind: .kmh, rain: .mm, pressure: .kpa, distance: .km, weight: .kg, water: .ml)
+        #expect(metric.formatTemperatureDetailed(25) == "25°C")
+        #expect(metric.formatWind(36) == "36 km/h")
+        #expect(metric.formatPressure(1013) == "101.3 kPa")
+        #expect(metric.formatWeight(70) == "70 kg")
+        #expect(metric.formatWater(500) == "500 mL")
+
+        metric.temperature = .fahrenheit
+        metric.wind = .mph
+        metric.rain = .inches
+        metric.pressure = .inhg
+        metric.weight = .lb
+        metric.water = .oz
+        #expect(metric.formatTemperatureDetailed(0) == "32°F")
+        #expect(abs(metric.wind.convert(kmh: 100) - 62.1371) < 0.01)
+        #expect(abs(metric.rain.convert(mm: 25.4) - 1.0) < 0.001)
+        #expect(abs(metric.weight.convert(kg: 10) - 22.0462) < 0.01)
+        #expect(abs(metric.water.convert(ml: 295.735) - 10.0) < 0.01)
+
+        let curve = WeatherProMath.lunarCycleCurve(from: day(2026, 12, 20), days: 30)
+        #expect(curve.count == 30)
+        #expect(curve.allSatisfy { $0.illuminationPercent >= 0 && $0.illuminationPercent <= 100 })
+        #expect(WeatherProMath.beaufort(kmh: 25).level == 4)
+        #expect(WeatherProMath.uvAdvice(uv: 9).label == "Very high")
+        #expect(WeatherProMath.dewComfort(celsius: 13).zone == "Comfortable")
+
+        let rise = day(2026, 12, 30, 7)
+        let set = day(2026, 12, 30, 17)
+        let solar = SolarSchedule.compute(
+            sunrise: rise,
+            sunset: set,
+            tomorrowSunrise: rise.addingTimeInterval(86_400),
+            tomorrowSunset: set.addingTimeInterval(86_400 + 120)
+        )
+        #expect(Int(solar.daylightSeconds) == 36_000)
+        #expect(solar.solarNoon == day(2026, 12, 30, 12))
+        #expect(Int(solar.deltaVsTomorrowSeconds) == 120)
+
+        let clearHour = HangoutWeather.Hour(time: rise, temperature: 18, wind: 10, rain: 0, symbol: "clearsky_day", humidity: 50, clouds: 5, fog: 0)
+        let stormHour = HangoutWeather.Hour(time: rise, temperature: 2, wind: 55, rain: 4, symbol: "heavyrain_day", humidity: 90, clouds: 95, fog: 40)
+        let clearRun = try #require(WeatherProMath.outdoorReadiness(for: clearHour).first { $0.id == "run" })
+        let stormRun = try #require(WeatherProMath.outdoorReadiness(for: stormHour).first { $0.id == "run" })
+        #expect(clearRun.score > stormRun.score)
+    }
+
     // MARK: Bringing data from other apps
 
     private func read(_ text: String) -> FoundData { DataReader.read(Data(text.utf8), now: day(2026, 12, 30, 0), calendar: toronto) }
