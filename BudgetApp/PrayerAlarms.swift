@@ -48,9 +48,12 @@ enum PrayerAlarms {
     static func scheduleTopUp() {
         #if os(iOS)
         guard Faith.islamic.isOn, !chosen.isEmpty || UserDefaults.standard.bool(forKey: PrayerReminders.enabledKey) else { return }
-        let request = BGAppRefreshTaskRequest(identifier: topUp)
-        request.earliestBeginDate = Date().addingTimeInterval(12 * 3_600)
-        try? BGTaskScheduler.shared.submit(request)
+        let id = topUp
+        Task.detached {
+            let request = BGAppRefreshTaskRequest(identifier: id)
+            request.earliestBeginDate = Date().addingTimeInterval(12 * 3_600)
+            try? await BGTaskScheduler.shared.submitTaskRequest(request)
+        }
         #endif
     }
 
@@ -64,8 +67,7 @@ enum PrayerAlarms {
         for item in planned(PrayerReminders.upcoming(now: now, days: 10), chosen: chosen, fajrEarly: defaults.integer(forKey: fajrEarlyKey), fajrAgain: defaults.bool(forKey: fajrAgainKey), now: now) {
             let id = UUID()
             let name = H2L10n.t(item.name, language: language)
-            let stop = AlarmButton(text: LocalizedStringResource(stringLiteral: H2L10n.t("Stop", language: language)), textColor: .white, systemImageName: "stop.fill")
-            let alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: "\(H2L10n.t("Time for", language: language)) \(name)"), stopButton: stop)
+            let alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: "\(H2L10n.t("Time for", language: language)) \(name)"))
             let attributes = AlarmAttributes<PrayerAlarmInfo>(presentation: AlarmPresentation(alert: alert), metadata: PrayerAlarmInfo(name: item.name), tintColor: .orange)
             if (try? await AlarmManager.shared.schedule(id: id, configuration: .alarm(schedule: .fixed(item.date), attributes: attributes, sound: Athan.isReady ? .named(Athan.shortName) : .default))) != nil { saved.append(id.uuidString) }
         }

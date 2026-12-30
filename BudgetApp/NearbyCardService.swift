@@ -21,7 +21,7 @@ struct NearbyCardSuggestion: Identifiable, Hashable, Sendable {
 /// Finds real places (via MapKit search) for each vault card's linked keywords, e.g. Scene+ → Cineplex,
 /// Rec Room, then geofences the closest ones with CLMonitor and suggests the card once you've stayed a few minutes.
 /// How easily BUDget reminds you about a card.
-enum NearbyFeel: String, CaseIterable, Identifiable, Sendable {
+nonisolated enum NearbyFeel: String, CaseIterable, Identifiable, Sendable {
     case calm, normal, silent
     static let key = "h2_nearby_feel_v1"
     static var current: NearbyFeel { UserDefaults.standard.string(forKey: key).flatMap(NearbyFeel.init) ?? .calm }

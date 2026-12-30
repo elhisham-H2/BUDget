@@ -109,7 +109,8 @@ struct ClassesCard: View {
                 Text(Calendar.current.weekdaySymbols[day - 1]).font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(day == today ? .black : H2Theme.primaryText).padding(.horizontal, 14).padding(.vertical, 5).background(day == today ? AnyShapeStyle(BuddyPlace.plan.tint) : AnyShapeStyle(.primary.opacity(0.12)), in: .capsule)
                 ForEach(lists.week.filter { $0.weekday == day }) { item in Button { editing = item } label: { row(item) }.buttonStyle(.plain) }
             }
-            PhotosPicker(selection: $pick, matching: .images) { Label(store.l(isReading ? "Reading…" : "Add from a picture"), systemImage: "photo.on.rectangle").font(.headline).frame(maxWidth: .infinity, minHeight: 44) }.disabled(isReading)
+            let photoLabel = store.l(isReading ? "Reading…" : "Add from a picture")
+            PhotosPicker(selection: $pick, matching: .images) { Label(photoLabel, systemImage: "photo.on.rectangle").font(.headline).frame(maxWidth: .infinity, minHeight: 44) }.disabled(isReading)
             if problem { Text(store.l("No classes were found in that picture. Pick one with the days, times & courses in a list.")).font(.caption).foregroundStyle(H2Theme.notice) }
             if !lists.week.isEmpty { Button { isSetting = true } label: { Label(store.l("Term dates & reminders"), systemImage: "bell.fill").font(.subheadline.bold()).frame(minHeight: 44) }.buttonStyle(.plain) }
         }

@@ -173,7 +173,8 @@ struct BusinessView: View {
             CardHeader("Requests", systemImage: "tray.full.fill") { editing = ClientRequest() }
             if data.open.isEmpty { Text(store.l("When someone asks for help, add them here so nobody's forgotten.")).font(.subheadline).foregroundStyle(.secondary) }
             ForEach(showsPaid ? data.requests.sorted { $0.askedAt > $1.askedAt } : data.open) { row($0) }
-            PhotosPicker(selection: $pick, matching: .images) { Label(store.l(isReading ? "Reading…" : "Add from a screenshot of a message"), systemImage: "photo.on.rectangle").font(.headline).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }.disabled(isReading)
+            let screenshotLabel = store.l(isReading ? "Reading…" : "Add from a screenshot of a message")
+            PhotosPicker(selection: $pick, matching: .images) { Label(screenshotLabel, systemImage: "photo.on.rectangle").font(.headline).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }.disabled(isReading)
             if data.requests.contains(where: { $0.stage == .paid }) { Button(store.l(showsPaid ? "Hide paid" : "Show everyone")) { withAnimation { showsPaid.toggle() } }.font(.subheadline.bold()).frame(minHeight: 44).buttonStyle(.plain) }
         }
     }
