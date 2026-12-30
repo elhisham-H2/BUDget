@@ -27,7 +27,7 @@ enum HealthPart: String, Codable, CaseIterable, Identifiable, Sendable {
         case .gym: "Workouts, & what each visit really costs"
         case .body: "Read from Apple Health"
         case .medicine: "Reminders & how many are left"
-        case .cycle: "Dates, & about when the next one starts"
+        case .cycle: "Every cycle, symptoms, a calendar & what's next"
         }
     }
     var icon: String {
@@ -106,6 +106,11 @@ struct HealthData: Codable, Equatable, Sendable {
     var gymMonthlyCost: Double = 0
     var medicines: [Medicine] = []
     var periodStarts: [Date] = []
+    /// The last day of each period, by its first day. Optional so older saves still open.
+    var periodEnds: [Date: Date]?
+    var cycleNotes: [CycleNote]?
+    var hidesFertility: Bool?
+    var cycleReminderDays: Int?
 }
 
 enum HealthMath {
@@ -284,13 +289,14 @@ final class HealthVault: ObservableObject {
         try? FileManager.default.removeItem(at: url(account))
         PrivateKeychain.delete(keyName(account))
         if shared.account == account { shared.close() }
-        Task { await MedicineReminders.clear(account) }
+        Task { await MedicineReminders.clear(account); await CycleReminders.clear(account) }
     }
     func eraseOpen() { if let account { Self.erase(account) } }
 
     /// One reminder a day for each time, however many medicines share it.
     func remind() async -> Bool {
         guard let account else { return true }
+        await CycleReminders.refresh(data, account)
         return await MedicineReminders.refresh(data.parts.contains(.medicine) ? data.medicines : [], account)
     }
 }

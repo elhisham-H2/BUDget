@@ -1,6 +1,14 @@
 import WidgetKit
 import SwiftUI
 
+/// A bundle holds ten at most, so these come as a group.
+struct EverydayWidgets: WidgetBundle {
+    var body: some Widget {
+        WeatherWidget()
+        DailyPrayerWidget()
+    }
+}
+
 @main
 struct BudgetWidgetsBundle: WidgetBundle {
     var body: some Widget {
@@ -11,6 +19,7 @@ struct BudgetWidgetsBundle: WidgetBundle {
         PrayerTimesWidget()
         ShabbatWidget()
         FaithHolidaysWidget()
+        EverydayWidgets().body
         #if os(iOS)
         BudgetCycleLiveActivity()
         #endif

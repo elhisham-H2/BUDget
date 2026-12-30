@@ -30,6 +30,8 @@ struct AddTransactionView: View {
     @State private var notes = ""
     @State private var isRecurring = false
     @State private var showingAlert = false
+    @State private var isLeaving = false
+    @Environment(\.scenePhase) private var scenePhase
     @State private var alertMessage = ""
     @State private var showingAddCategorySheet = false
 
@@ -47,6 +49,12 @@ struct AddTransactionView: View {
     }
 
     private let amountPresets = [5, 10, 25, 50, 100]
+
+    /// Something typed that isn't saved yet.
+    private var hasUnsaved: Bool {
+        guard let old = transactionToEdit else { return !title.trimmingCharacters(in: .whitespaces).isEmpty || !amountString.isEmpty || !smartPromptText.isEmpty }
+        return title != old.title || amountString != String(format: "%.2f", old.amount) || selectedType != old.type || notes != (old.notes ?? "") || selectedCategoryId != old.categoryId || selectedCardId != old.cardId || date != old.date
+    }
 
     var body: some View {
         NavigationStack {
@@ -479,7 +487,7 @@ struct AddTransactionView: View {
             .toolbar {
                 if isPresentedAsSheet || transactionToEdit != nil {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
+                        Button("Close") { if hasUnsaved { isLeaving = true } else { dismiss() } }
                     }
                 }
             }
@@ -489,6 +497,20 @@ struct AddTransactionView: View {
                     .environment(\.locale, store.activeAppLocale)
                     .environment(\.layoutDirection, store.activeLayoutDirection)
             }
+            .interactiveDismissDisabled(hasUnsaved)
+            .confirmationDialog(store.l("Save this before you go?"), isPresented: $isLeaving, titleVisibility: .visible) {
+                Button(store.l("Save"), action: saveTransaction)
+                Button(store.l("Don't save"), role: .destructive) { UnsavedReminder.clear(); dismiss() }
+                Button(store.l("Keep editing"), role: .cancel) {}
+            }
+            .onChange(of: scenePhase) { _, phase in
+                switch phase {
+                case .background: if hasUnsaved { UnsavedReminder.set(title: title, amount: amountString) }
+                case .active: UnsavedReminder.clear()
+                default: break
+                }
+            }
+            .onChange(of: showingAlert) { _, shows in if shows { H2Haptic.failure() } }
             .alert("Missing Information", isPresented: $showingAlert) {
                 Button("OK", role: .cancel) { }
             } message: {
@@ -617,6 +639,7 @@ struct AddTransactionView: View {
             existing.paymentMethod = selectedPaymentMethod
             existing.cardId = selectedCardId
             store.updateTransaction(existing)
+            H2Haptic.success()
             dismiss()
             return
         }
@@ -666,9 +689,8 @@ struct AddTransactionView: View {
 
         store.addTransaction(tx)
 
-        #if canImport(UIKit) && os(iOS)
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        #endif
+        H2Haptic.success()
+        UnsavedReminder.clear()
 
         title = ""
         amountString = ""

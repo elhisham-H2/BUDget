@@ -80,6 +80,7 @@ struct DashboardView: View {
                         }
                         NearbyCardBanner()
                             .padding(.horizontal)
+                        WeatherStrip { tool = .weather }
                         H2Columns {
                             nextUpSection
                             moneySummary
@@ -102,7 +103,7 @@ struct DashboardView: View {
             .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now = $0 }
             .sheet(isPresented: $showingMenu, onDismiss: openPicked) { BuddyMenu { picked = $0 }.h2Sheet(store) }
             .confirmationDialog(billToPay.map { "\(store.l("Mark Paid")): \($0.name), \(store.money($0.netAmount))?" } ?? "", isPresented: Binding(get: { billToPay != nil }, set: { if !$0 { billToPay = nil } }), titleVisibility: .visible, presenting: billToPay) { bill in
-                Button(store.l("I paid it")) { withAnimation { store.toggleBillPaid(bill) } }
+                Button(store.l("I paid it")) { withAnimation { store.toggleBillPaid(bill) }; H2Haptic.success() }
                 Button(store.l("Cancel"), role: .cancel) {}
             }
             .sheet(item: $tool) { PowerToolDestination(tool: $0).h2Sheet(store) }

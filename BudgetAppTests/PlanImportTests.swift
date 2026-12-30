@@ -130,8 +130,8 @@ struct PlanImportTests {
 
     @Test func passingByDoesNotCountAsAVisit() {
         let arrived = Date(timeIntervalSince1970: 1_000_000)
-        #expect(NearbyCardService.wasPassingBy(arrived: arrived, now: arrived.addingTimeInterval(60)))
-        #expect(!NearbyCardService.wasPassingBy(arrived: arrived, now: arrived.addingTimeInterval(180)))
+        #expect(NearbyCardService.wasPassingBy(arrived: arrived, now: arrived.addingTimeInterval(60), stay: 240))
+        #expect(!NearbyCardService.wasPassingBy(arrived: arrived, now: arrived.addingTimeInterval(300), stay: 240))
     }
 
     @Test func purchasesKeepAnOverdrawnBalance() {

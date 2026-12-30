@@ -3,6 +3,7 @@ import SwiftUI
 /// Every advanced tool in one place. Shown as a strip on the Plan tab and as a full hub from Settings.
 enum PowerTool: String, CaseIterable, Identifiable {
     case vault
+    case weather
     case places
     case receipts
     case work
@@ -27,6 +28,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .vault: return "Card & ID Vault"
+        case .weather: return "Weather"
         case .receipts: return "Receipts"
         case .places: return "Places"
         case .hajj: return "Hajj & Umrah"
@@ -52,12 +54,13 @@ enum PowerTool: String, CaseIterable, Identifiable {
         switch self {
         case .vault: return "Scene+, licence, health card, passport"
         case .places: return "Go back, gas, food & fun"
+        case .weather: return "Today, by the hour & this week"
         case .receipts: return "Returns, warranties & taxes"
         case .hajj: return "Plan & save for the journey"
-        case .faith: return "Giving, times & holidays"
+        case .faith: return "Read, pray, give & holidays"
         case .work: return "Pay, trips & tax receipts"
         case .car: return "Gas, fuel use & services"
-        case .health: return "Food, gym, sleep & medicine"
+        case .health: return "Cycle, food, gym, sleep & medicine"
         case .payday: return "Split your pay in one tap"
         case .afford: return "Yes, tight or not this month"
         case .recap: return "Your last seven days"
@@ -75,6 +78,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .vault: return "wallet.pass.fill"
+        case .weather: return "cloud.sun.fill"
         case .receipts: return "doc.text.image.fill"
         case .places: return "map.fill"
         case .hajj: return "moon.stars.fill"
@@ -99,6 +103,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .vault: return .green
+        case .weather: return .cyan
         case .receipts: return .brown
         case .places: return .teal
         case .hajj: return .green
@@ -133,7 +138,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
     var isRestrictedHidden: Bool {
         switch self {
         case .vault, .places, .receipts, .hajj, .faith, .work, .car, .health, .payday, .dates, .trials, .friends, .rules, .report, .security: return true
-        case .coach, .subscriptions, .afford, .recap: return false
+        case .coach, .weather, .subscriptions, .afford, .recap: return false
         }
     }
 }
@@ -146,6 +151,7 @@ struct PowerToolDestination: View {
         Group {
             switch tool {
             case .vault: CardVaultView()
+            case .weather: WeatherView()
             case .places: PlanGate(feature: .places) { PlacesView() }
             case .receipts: PlanGate(feature: .receipts) { ReceiptKeeperView() }
             case .faith: FaithView()

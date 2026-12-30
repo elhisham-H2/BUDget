@@ -578,47 +578,7 @@ private struct MedicineEditor: View {
     }
 }
 
-// MARK: - Cycle
-
-private struct CycleCard: View {
-    @EnvironmentObject private var store: AppDataStore
-    @ObservedObject private var vault = HealthVault.shared
-    @State private var day = Date()
-
-    var body: some View {
-        HalalCard {
-            Label(store.l("Cycle"), systemImage: "drop.fill").font(.system(.title3, design: .rounded, weight: .heavy))
-            if let cycle = HealthMath.cycle(vault.data.periodStarts) {
-                HStack {
-                    HealthNumber("Next one, about", cycle.next.formatted(.dateTime.month(.abbreviated).day()))
-                    HealthNumber("Usual length", "\(cycle.length) \(store.l("days"))")
-                }
-                if cycle.spread > 7 { Text(store.l("Your dates vary a lot, so this is a rough guess.")).font(.caption).foregroundStyle(.secondary) }
-            } else {
-                Text(store.l("Add the first day of your last two periods to see about when the next one starts.")).font(.subheadline).foregroundStyle(.secondary)
-            }
-            HStack {
-                DatePicker(store.l("It started on"), selection: $day, in: ...Date(), displayedComponents: .date)
-                Button(store.l("Add")) {
-                    let start = Calendar.current.startOfDay(for: day)
-                    vault.change { if !$0.periodStarts.contains(start) { $0.periodStarts.append(start) } }
-                }
-                .buttonStyle(.borderedProminent).tint(store.activeAccent.primary)
-            }
-            ForEach(vault.data.periodStarts.sorted(by: >).prefix(6), id: \.self) { start in
-                HStack {
-                    Text(start.formatted(date: .abbreviated, time: .omitted)).font(.subheadline)
-                    Spacer()
-                    Button { vault.change { $0.periodStarts.removeAll { $0 == start } } } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel(store.l("Remove"))
-                }
-            }
-            Text(store.l("This is an estimate from your past dates. Don't use it as birth control or to find out if you're pregnant.")).font(.caption).foregroundStyle(.secondary)
-        }
-    }
-}
-
-private struct HealthNumber: View {
+struct HealthNumber: View {
     @EnvironmentObject private var store: AppDataStore
     let title: String
     let value: String

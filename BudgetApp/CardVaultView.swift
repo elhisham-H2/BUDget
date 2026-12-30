@@ -326,10 +326,11 @@ struct CardVaultView: View {
                     .font(.system(.subheadline, design: .rounded, weight: .bold))
             }
             .tint(store.activeAccent.primary)
-            Text(nearby.isEnabled ? nearby.statusText : "Link places to a card (Scene+ → Cineplex, Rec Room) and BUDget reminds you to use it once you've been there for 2 to 3 minutes. Choose \"Always\" location access so it works with the app closed.")
+            Text(nearby.isEnabled ? nearby.statusText : "Link places to a card (Scene+ → Cineplex, Rec Room) and BUDget reminds you to use it once you've been there for a while. Choose \"Always\" location access so it works with the app closed.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if nearby.isEnabled {
+                NearbyFeelPicker()
                 Button("Refresh nearby places") { Task { await nearby.refresh() } }
                     .font(.caption.weight(.bold))
             }
@@ -1352,6 +1353,18 @@ struct CreditHealthPanel: View {
         }
         .padding(14)
         .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+}
+
+struct NearbyFeelPicker: View {
+    @EnvironmentObject private var store: AppDataStore
+    @AppStorage(NearbyFeel.key) private var feel = NearbyFeel.calm
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker(store.l("Reminders"), selection: $feel) { ForEach(NearbyFeel.allCases) { Text(store.l($0.title)).tag($0) } }
+            Text(store.l(feel.detail)).font(.caption).foregroundStyle(.secondary)
+        }
     }
 }
 

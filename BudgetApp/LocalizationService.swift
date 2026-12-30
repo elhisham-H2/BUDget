@@ -69,7 +69,7 @@ enum H2L10n {
     static func t(_ key: String, language: AppLanguage? = nil) -> String {
         let lang = language ?? currentLanguage
         guard lang == .arabic else { return key }
-        return arabicMap[key] ?? arabicFile[key] ?? key
+        return arabicMap[key] ?? arabicMore[key] ?? arabicFile[key] ?? key
     }
 
     /// Labels written directly in the screens. SwiftUI reads the same file by itself.

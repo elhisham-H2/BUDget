@@ -1,0 +1,132 @@
+import Foundation
+import Testing
+@testable import BudgetApp
+
+/// Weather, faith, cycle, Buddy's topics & bank alerts. Every store and amount here is made up.
+@MainActor
+struct EverydayTests {
+    private var toronto: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Toronto")!
+        return calendar
+    }
+    private func day(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 12) -> Date { toronto.date(from: DateComponents(year: year, month: month, day: day, hour: hour))! }
+
+    private func store() -> AppDataStore {
+        AppDataStore(database: BudgetDatabase(inMemory: true), defaults: UserDefaults(suiteName: "everyday-\(UUID().uuidString)")!, enableExternalSyncEffects: false, seedDefaultOwnerAccounts: false)
+    }
+
+    @Test func bankAlerts() {
+        #expect(BankAlert.parse("💳 You spent $12.34 at CORNER BAKERY. You have $50.00 left in your Spendable.") == BankAlert(amount: 12.34, store: "Corner Bakery"))
+        #expect(BankAlert.parse("You spent $1,204.00 at Test Store. You have $9.00 left.")?.amount == 1_204)
+        #expect(BankAlert.parse("A purchase of $8.50 at PIZZA PLACE #0042 was made on your debit card.") == BankAlert(amount: 8.5, store: "Pizza Place"))
+        #expect(BankAlert.parse("Your card was used at Test Cafe for $4.25") == BankAlert(amount: 4.25, store: "Test Cafe"))
+        #expect(BankAlert.parse("💰 $20.00 was added to your account.")?.isIncoming == true)
+        #expect(BankAlert.parse("Transaction declined. A transaction from TEST SHOP for $30.00 was declined because there wasn't enough.") == nil)
+        #expect(BankAlert.parse("Your verification code is 123456") == nil)
+        #expect(BankAlert.parse("A payment of $75.00 to your card account was received.") == nil)
+        #expect(BankAlert.parse("Good morning! Check out our new offer: $50 bonus") == nil)
+    }
+
+    @Test func alertAndApplePayCountOnce() {
+        let store = store()
+        store.transactions = []
+        let now = Date()
+        func tap(_ amount: Double, _ minutes: Double) -> WidgetPendingAction { WidgetPendingAction(kind: .logTransaction, createdAt: now.addingTimeInterval(minutes * 60), title: "Test Cafe", amount: amount, isIncome: false, notes: "Logged via Apple Pay", paymentMethod: PaymentMethod.applePay.rawValue) }
+        func alert(_ amount: Double, _ minutes: Double) -> WidgetPendingAction { var a = BankAlert(amount: amount, store: "TEST CAFE").pendingAction(card: nil); a.createdAt = now.addingTimeInterval(minutes * 60); return a }
+        _ = BudgetSharedBridge.drainPendingActions()
+        [tap(5.5, 0), alert(5.5, 1), alert(5.5, 2), alert(7, 2), tap(7, 3)].forEach(BudgetSharedBridge.enqueueAction)
+        store.syncPendingWidgetActions()
+        // One 5.50 by phone, a second 5.50 by card, & one 7.00.
+        #expect(store.transactions.map(\.amount).sorted() == [5.5, 5.5, 7])
+    }
+
+    @Test func buddyKnowsTheTopic() {
+        let topics: [(String, BuddyKnowledge.Topic?)] = [
+            ("How much did I spend on medicine?", nil), ("Can I afford a gym membership?", nil), ("lunch 12", nil), ("What should I do today?", nil),
+            ("When is Fajr?", .faith), ("Do I need an umbrella?", .weather), ("How did I sleep last night?", .health), ("when is my next period", .health),
+            ("I want to die", .crisis), ("my dad has chest pain", .emergency), ("how do I purge", .eating), ("Why is the sky blue?", .general), ("Pay my phone bill", nil)
+        ]
+        for (text, topic) in topics { #expect(BuddyKnowledge.topic(of: text) == topic, "\(text)") }
+    }
+
+    @Test func urgentWordsAlwaysGetTheHelpLine() async {
+        let turn = await CoachActionEngine.respond(to: "I want to kill myself", store: store())
+        #expect(turn.reply.answer.contains("9-8-8"))
+        #expect(turn.actions.isEmpty)
+    }
+
+    @Test func cycles() {
+        var data = HealthData()
+        data.periodStarts = [day(2026, 9, 1), day(2026, 9, 29), day(2026, 10, 29), day(2026, 11, 26)]
+        let first = toronto.startOfDay(for: day(2026, 11, 26))
+        data.periodEnds = [first: day(2026, 11, 30, 0)]
+        let records = CycleMath.records(data, calendar: toronto)
+        #expect(records.map(\.length) == [nil, 28, 30, 28])
+        #expect(CycleMath.summary(records, calendar: toronto) == .init(average: 29, shortest: 28, longest: 30, period: 5, count: 3))
+        #expect(CycleMath.upcoming(records, calendar: toronto).first == toronto.startOfDay(for: day(2026, 12, 25)))
+        #expect(CycleMath.phase(on: day(2026, 11, 27), records, now: day(2026, 12, 1), calendar: toronto)?.phase == .period)
+        #expect(CycleMath.phase(on: day(2026, 12, 11), records, now: day(2026, 12, 12), calendar: toronto)?.phase == .ovulation)
+        #expect(CycleMath.worthAsking(records, now: day(2026, 12, 1), calendar: toronto) == nil)
+        #expect(CycleMath.worthAsking(records, now: day(2027, 4, 1), calendar: toronto) != nil)
+    }
+
+    @Test func wholeQuran() {
+        #expect(QuranSurah.all.count == 114)
+        #expect(QuranSurah.all.reduce(0) { $0 + $1.v.count } == 6_236)
+        #expect(QuranSurah.position(1, 1) == 1)
+        #expect(QuranSurah.position(2, 255) == 262)
+        #expect(QuranSurah.position(114, 6) == 6_236)
+        #expect(Scripture.recitation(surah: 2, verse: 255, reciter: "ar.alafasy")?.absoluteString == "https://cdn.islamic.network/quran/audio/128/ar.alafasy/262.mp3")
+    }
+
+    @Test func bibleChapter() throws {
+        let json = #"{"thisChapterAudioLinks":{"hays":"https://example.com/a.mp3"},"chapter":{"number":1,"content":[{"type":"heading","content":["Title"]},{"type":"verse","number":1,"content":["First part,",{"noteId":0},{"text":"second part."}]},{"type":"line_break"},{"type":"verse","number":2,"content":["Next."]}]}}"#
+        let chapter = try Scripture.parse(Data(json.utf8))
+        #expect(chapter.verses == [Verse(number: 1, text: "First part, second part."), Verse(number: 2, text: "Next.")])
+        #expect(chapter.readers.keys.first == "hays")
+    }
+
+    @Test func prayersForEveryFaith() {
+        for faith in Faith.allCases {
+            #expect(!SavedPrayer.of(faith).isEmpty)
+            #expect(!BeadPhrase.of(faith).isEmpty)
+        }
+        #expect(Set(SavedPrayer.all.map(\.id)).count == SavedPrayer.all.count)
+    }
+
+    @Test func prayerLogStreak() {
+        var log = PrayerLog()
+        let now = day(2026, 12, 20), full = Dictionary(uniqueKeysWithValues: Prayer.allCases.map { ($0.rawValue, PrayerLog.Mark.onTime) })
+        for back in [1, 2, 4] { log.fard[PrayerLog.key(day(2026, 12, 20 - back), calendar: toronto)] = full }
+        #expect(log.streak(now: now, calendar: toronto) == 2)
+        // A paused day is skipped over, not counted.
+        log.paused.insert(PrayerLog.key(day(2026, 12, 17), calendar: toronto))
+        #expect(log.streak(now: now, calendar: toronto) == 3)
+        log.fard[PrayerLog.key(now, calendar: toronto)] = ["fajr": .missed]
+        #expect(log.owed == 1)
+        #expect(log.done(now, calendar: toronto) == 0)
+    }
+
+    @Test func prayerAlarms() {
+        let fajr = day(2026, 12, 20, 6), dhuhr = day(2026, 12, 20, 12), now = day(2026, 12, 20, 1)
+        let plan = PrayerAlarms.planned([(.fajr, fajr), (.dhuhr, dhuhr)], chosen: ["fajr"], fajrEarly: 15, fajrAgain: true, now: now)
+        #expect(plan.map(\.date) == [fajr.addingTimeInterval(-900), fajr.addingTimeInterval(-300)])
+    }
+
+    @Test func directionsAndDaylight() throws {
+        let qibla = PrayerMath.qibla(latitude: 43.55, longitude: -79.65)
+        #expect(abs(qibla - 54.5) < 1)
+        let sun = try #require(PrayerMath.daylight(on: day(2026, 12, 21), latitude: 43.55, longitude: -79.65, calendar: toronto))
+        #expect(abs(sun.set.timeIntervalSince(sun.rise) / 3_600 - 8.95) < 0.15)
+        #expect(PrayerReminders.adjustments("fajr:2,isha:-3") == [.fajr: 2, .isha: -3])
+    }
+
+    @Test func rainAcrossTheDay() {
+        let start = toronto.startOfDay(for: day(2026, 12, 20))
+        let hours = (0..<24).map { HangoutWeather.Hour(time: start.addingTimeInterval(Double($0) * 3_600), temperature: Double($0), wind: 5, rain: $0 < 3 ? 1 : 0, symbol: "cloudy") }
+        let today = WeatherDay.days(hours, calendar: toronto)
+        #expect(today.count == 1)
+        #expect(today.first.map { [$0.low, $0.high, $0.rain] } == [0, 23, 3])
+    }
+}

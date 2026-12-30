@@ -72,7 +72,7 @@ struct PrayerTimesWidget: Widget {
 
     private var families: [WidgetFamily] {
         #if os(iOS)
-        [.accessoryRectangular, .accessoryCircular, .accessoryInline, .systemSmall]
+        [.accessoryRectangular, .accessoryCircular, .accessoryInline, .systemSmall, .systemMedium]
         #else
         [.systemSmall]
         #endif
@@ -89,7 +89,7 @@ struct PrayerTimesWidgetView: View {
         content
             .widgetURL(URL(string: "budgetapp://tab/dashboard"))
             .containerBackground(for: .widget) {
-                if family == .systemSmall {
+                if family == .systemSmall || family == .systemMedium {
                     WidgetLook.sky
                 } else {
                     Color.clear
@@ -105,11 +105,35 @@ struct PrayerTimesWidgetView: View {
             case .accessoryRectangular: rectangular(next)
             case .accessoryInline: Label("\(next.name) \(clock(next.date))", systemImage: next.icon)
             #endif
+            case .systemMedium: medium(next)
             default: small(next)
             }
         } else {
             Label("Open BUDget", systemImage: "moon.stars.fill").font(.caption.bold())
         }
+    }
+
+    private func medium(_ next: PrayerTime) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(next.name).font(.system(size: 34, weight: .heavy, design: .rounded))
+                Spacer()
+                Text(next.date, style: .relative).font(.system(size: 15, weight: .bold, design: .rounded)).multilineTextAlignment(.trailing)
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                ForEach(entry.next, id: \.self) { prayer in
+                    VStack(spacing: 5) {
+                        Image(systemName: prayer.icon).font(.system(size: 15, weight: .bold))
+                        Text(prayer.name).font(.system(size: 11, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(clock(prayer.date)).font(.system(size: 11, weight: .semibold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    .background(.white.opacity(prayer == next ? 0.3 : 0.12), in: .rect(cornerRadius: 14))
+                }
+            }
+        }
+        .foregroundStyle(.white)
     }
 
     private func circular(_ next: PrayerTime) -> some View {

@@ -59,6 +59,71 @@ struct LogApplePayPurchaseIntent: AppIntent {
     }
 }
 
+/// For Shortcuts → Automation → Notification, when a bank app says a card was used.
+struct LogBankAlertIntent: AppIntent {
+    static var title: LocalizedStringResource = "Log Bank Alert"
+    static var description = IntentDescription("Reads a purchase notification from your bank and logs the store and amount. Use it in a Notification automation for each bank app.")
+
+    @Parameter(title: "Alert") var alert: String
+    @Parameter(title: "Card", description: "The card's name in BUDget, like KOHO") var card: String?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Log the purchase in \(\.$alert) on \(\.$card)")
+    }
+
+    /// Alerts that aren't about money moving are skipped without an error, so the automation stays quiet.
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        if let found = BankAlert.parse(alert) { await logAutomatically(found.pendingAction(card: card)) }
+        return .result()
+    }
+}
+
+/// A purchase or deposit read from a bank's notification.
+struct BankAlert: Equatable, Sendable {
+    static let note = "Logged from a bank alert"
+    var amount: Double
+    var store: String
+    var isIncoming = false
+
+    func pendingAction(card: String?) -> WidgetPendingAction {
+        WidgetPendingAction(kind: .logTransaction, title: store, amount: amount, isIncome: isIncoming, notes: Self.note, cardHint: card, paymentMethod: (isIncoming ? PaymentMethod.eTransfer : .debit).rawValue)
+    }
+
+    static func parse(_ text: String) -> BankAlert? {
+        let clean = text.replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "\u{2019}", with: "'").replacingOccurrences(of: "\n", with: " ")
+        let lower = clean.lowercased()
+        let skipped = ["declined", "was not completed", "couldn't be", "verification code", "passcode", "one-time", "security code", "payment received", "payment of", "balance for account", "last 5 transactions", "statement is", "payment is due", "refund pending"]
+        guard !skipped.contains(where: lower.contains) else { return nil }
+        let money = #"\$\s?([0-9][0-9,]*\.?[0-9]{0,2})"#
+        func match(_ pattern: String) -> [String]? {
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive), let found = regex.firstMatch(in: clean, range: NSRange(clean.startIndex..., in: clean)) else { return nil }
+            return (1..<found.numberOfRanges).map { Range(found.range(at: $0), in: clean).map { String(clean[$0]) } ?? "" }
+        }
+        func value(_ text: String) -> Double? { Double(text.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: CharacterSet(charactersIn: "."))).flatMap { $0 > 0 ? $0 : nil } }
+        let ending = #"(?=\.\s|\.?$|\s+on\s|\s+was\s|\s+using\s|\s+with your\s|,\s)"#
+        for pattern in [#"(?:spent|purchase of|purchase for|transaction of|transaction for|charged|authorized for|used for|charge of)\s+"# + money + #"[^$]*?\s(?:at|from|to)\s+(.+?)"# + ending] {
+            if let found = match(pattern), let amount = value(found[0]) { return BankAlert(amount: amount, store: tidy(found[1])) }
+        }
+        // "Your card was used at STORE for $5.00"
+        if let found = match(#"(?:used|purchase|charge)\s+at\s+(.+?)\s+for\s+"# + money), let amount = value(found[1]) { return BankAlert(amount: amount, store: tidy(found[0])) }
+        if let found = match(money + #"\s+(?:was added|has been added|was deposited|has been deposited)"#), let amount = value(found[0]) { return BankAlert(amount: amount, store: "Money added", isIncoming: true) }
+        return nil
+    }
+
+    /// "MCDONALD'S #1234" reads better as "McDonald's".
+    static func tidy(_ name: String) -> String {
+        var text = name.replacingOccurrences(of: #"\s*#?\d{3,}.*$"#, with: "", options: .regularExpression).trimmingCharacters(in: CharacterSet(charactersIn: " .*-"))
+        if text.lowercased().hasPrefix("apple.com") { return "Apple" }
+        if text.isEmpty { return "Purchase" }
+        if text == text.uppercased() {
+            text = text.lowercased().split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+            if text.hasPrefix("Mcd") { text = "McD" + text.dropFirst(3) }
+        }
+        return text
+    }
+}
+
 /// For Shortcuts → Automation → Email or Message, when Interac or the bank writes about an e-Transfer.
 struct LogETransferIntent: AppIntent {
     static var title: LocalizedStringResource = "Log e-Transfer"

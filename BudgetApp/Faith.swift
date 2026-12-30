@@ -134,12 +134,16 @@ enum FaithDates {
 
     /// Candle lighting 18 minutes before sunset on Friday, & nightfall on Saturday.
     static func shabbat(after now: Date, latitude: Double, longitude: Double, calendar: Calendar = .current) -> (start: Date, end: Date)? {
+        // Communities light at different times. 18 minutes & nightfall are the usual ones.
+        let candles = Double(UserDefaults.standard.object(forKey: FaithReminders.candleKey) as? Int ?? 18), ending = UserDefaults.standard.object(forKey: FaithReminders.shabbatEndKey) as? Double ?? 8.5
         for offset in -1..<8 {
             guard let day = calendar.date(byAdding: .day, value: offset, to: now), calendar.component(.weekday, from: day) == 6,
                   let next = calendar.date(byAdding: .day, value: 1, to: day),
                   let sunset = PrayerMath.evening(on: day, latitude: latitude, longitude: longitude, degreesBelow: 0.833, calendar: calendar),
-                  let nightfall = PrayerMath.evening(on: next, latitude: latitude, longitude: longitude, degreesBelow: 8.5, calendar: calendar), nightfall > now else { continue }
-            return (sunset.addingTimeInterval(-18 * 60), nightfall)
+                  // A big number means minutes after sunset. A small one is how far down the sun is.
+                  let nightfall = ending > 20 ? PrayerMath.evening(on: next, latitude: latitude, longitude: longitude, degreesBelow: 0.833, calendar: calendar)?.addingTimeInterval(ending * 60)
+                    : PrayerMath.evening(on: next, latitude: latitude, longitude: longitude, degreesBelow: ending, calendar: calendar), nightfall > now else { continue }
+            return (sunset.addingTimeInterval(-candles * 60), nightfall)
         }
         return nil
     }
@@ -150,6 +154,10 @@ enum FaithDates {
 @MainActor
 enum FaithReminders {
     static let shabbatKey = "h2_shabbat_reminder_v1"
+    nonisolated static let candleKey = "h2_candle_minutes_v1"
+    nonisolated static let shabbatEndKey = "h2_shabbat_end_v1"
+    static let havdalahKey = "h2_havdalah_v1"
+    static let serviceDayKey = "h2_service_day_v1"
     static let sundayKey = "h2_sunday_reminder_v1"
     static let sundayMinuteKey = "h2_sunday_minute_v1"
     static let greetingsKey = "h2_faith_greetings_v1"
@@ -186,6 +194,9 @@ enum FaithReminders {
             for week in 0..<2 {
                 guard let shabbat = FaithDates.shabbat(after: from, latitude: place.latitude, longitude: place.longitude) else { break }
                 from = shabbat.end.addingTimeInterval(3_600)
+                if defaults.bool(forKey: havdalahKey), shabbat.end > now {
+                    await add("havdalah\(week)", H2L10n.t("Shabbat has ended. Shavua tov!", language: language), "", Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: shabbat.end), repeats: false)
+                }
                 let alert = shabbat.start.addingTimeInterval(-45 * 60)
                 guard alert > now else { continue }
                 await add("shabbat\(week)", "\(H2L10n.t("Candle lighting is at", language: language)) \(shabbat.start.formatted(date: .omitted, time: .shortened)) 🕯️",
@@ -203,7 +214,14 @@ enum FaithReminders {
             let minute = defaults.object(forKey: sundayMinuteKey) as? Int ?? 9 * 60
             await add("sunday", H2L10n.t("Time for church 🙏", language: language),
                       H2L10n.t("Time with God is worth more than money. May He bless you and the people you love.", language: language),
-                      DateComponents(hour: minute / 60, minute: minute % 60, weekday: 1), repeats: true)
+                      DateComponents(hour: minute / 60, minute: minute % 60, weekday: defaults.object(forKey: serviceDayKey) as? Int ?? 1), repeats: true)
+        }
+        for routine in FaithRoutine.all.filter({ Faith(rawValue: $0.faith)?.isOn == true }).prefix(12) {
+            let prayer = routine.prayerID.flatMap { id in SavedPrayer.all.first { $0.id == id } }
+            for day in routine.weekdays.isEmpty ? [0] : routine.weekdays.sorted() {
+                await add("routine_\(routine.id.uuidString)_\(day)", routine.title, prayer.map { $0.meaning.isEmpty ? $0.original : $0.meaning } ?? "",
+                          DateComponents(hour: routine.minute / 60, minute: routine.minute % 60, weekday: day == 0 ? nil : day), repeats: true)
+            }
         }
     }
 }
@@ -219,6 +237,10 @@ struct FaithSettingsView: View {
     @AppStorage(FaithReminders.sundayKey) private var sunday = false
     @AppStorage(FaithReminders.sundayMinuteKey) private var sundayMinute = 9 * 60
     @AppStorage("h2_orthodox_v1") private var isOrthodox = false
+    @AppStorage(FaithReminders.serviceDayKey) private var serviceDay = 1
+    @AppStorage(FaithReminders.candleKey) private var candles = 18
+    @AppStorage(FaithReminders.shabbatEndKey) private var shabbatEnd = 8.5
+    @AppStorage(FaithReminders.havdalahKey) private var havdalah = false
     @AppStorage(FaithReminders.greetingsKey) private var greetings = true
     @StateObject private var locator = QiblaLocator()
 
@@ -231,7 +253,10 @@ struct FaithSettingsView: View {
             .listRowBackground(Color.clear)
             section(.christian, $christian) {
                 Toggle(store.l("Remind me to go to church"), isOn: $sunday)
-                if sunday { DatePicker(store.l("Sunday at"), selection: sundayTime, displayedComponents: .hourAndMinute) }
+                if sunday {
+                    Picker(store.l("Day"), selection: $serviceDay) { ForEach(1...7, id: \.self) { Text(Calendar.current.weekdaySymbols[$0 - 1]).tag($0) } }
+                    DatePicker(store.l("At"), selection: sundayTime, displayedComponents: .hourAndMinute)
+                }
                 Picker(store.l("Easter dates"), selection: $isOrthodox) {
                     Text(store.l("Western")).tag(false)
                     Text(store.l("Orthodox")).tag(true)
@@ -242,6 +267,14 @@ struct FaithSettingsView: View {
             }
             section(.jewish, $jewish) {
                 Toggle(store.l("Remind me before Shabbat"), isOn: $shabbat)
+                Toggle(store.l("Tell me when Shabbat ends"), isOn: $havdalah)
+                Picker(store.l("Candle lighting"), selection: $candles) { ForEach([15, 18, 20, 22, 30, 40], id: \.self) { Text("\($0) \(store.l("minutes before sunset"))").tag($0) } }
+                Picker(store.l("Shabbat ends"), selection: $shabbatEnd) {
+                    Text(store.l("Three medium stars")).tag(7.08)
+                    Text(store.l("Three small stars")).tag(8.5)
+                    Text(store.l("50 minutes after sunset")).tag(50.0)
+                    Text(store.l("72 minutes after sunset")).tag(72.0)
+                }
                 if shabbat, locator.isBlocked { Text(store.l("Allow location for BUDget in iPhone Settings to work out the times.")).font(.caption).foregroundStyle(.orange) }
             }
             if christian || islamic || jewish {
@@ -269,6 +302,10 @@ struct FaithSettingsView: View {
         }
         .onChange(of: sunday) { _, isOn in refresh(asking: isOn) }
         .onChange(of: sundayMinute) { refresh() }
+        .onChange(of: serviceDay) { refresh() }
+        .onChange(of: candles) { refresh() }
+        .onChange(of: shabbatEnd) { refresh() }
+        .onChange(of: havdalah) { _, isOn in if isOn { locator.start(heading: false) }; refresh(asking: isOn) }
         .onChange(of: locator.place?.latitude) { refresh() }
     }
 
@@ -307,7 +344,6 @@ struct FaithView: View {
     @AppStorage("h2_orthodox_v1") private var isOrthodox = false
     @State private var faith = Faith.allCases.first(where: \.isOn) ?? .christian
     @State private var tool: PowerTool?
-    @State private var showingQibla = false
     @StateObject private var locator = QiblaLocator()
 
     var body: some View {
@@ -318,6 +354,7 @@ struct FaithView: View {
                 Picker(store.l("Faith"), selection: $faith) { ForEach(enabled) { Text(store.l($0.title)).tag($0) } }.pickerStyle(.segmented).padding(.horizontal)
             }
             if faith.isOn {
+                FaithDoors(faith: faith)
                 switch faith {
                 case .islamic: islamic
                 case .jewish: jewish
@@ -327,7 +364,6 @@ struct FaithView: View {
             }
         }
         .sheet(item: $tool) { PowerToolDestination(tool: $0) }
-        .sheet(isPresented: $showingQibla) { QiblaFinderView().h2Sheet(store) }
     }
 
     @ViewBuilder private var christian: some View {
@@ -337,9 +373,8 @@ struct FaithView: View {
     }
 
     @ViewBuilder private var islamic: some View {
+        PrayerLogCard()
         HalalCard {
-            Button { showingQibla = true } label: { HStack { KaabaIcon(size: 20); Text(store.l("Qibla & Prayer Times")); Spacer(); Image(systemName: "chevron.forward") }.font(.headline).contentShape(.rect) }.buttonStyle(.plain)
-            Divider()
             Button { tool = .hajj } label: { HStack { Image(systemName: "airplane"); Text(store.l("Hajj & Umrah Plan")); Spacer(); Image(systemName: "chevron.forward") }.font(.headline).contentShape(.rect) }.buttonStyle(.plain)
         }
         holidays(FaithDates.islamic(after: Date()))

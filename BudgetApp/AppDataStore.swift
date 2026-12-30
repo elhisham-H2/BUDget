@@ -215,6 +215,7 @@ final class AppDataStore: ObservableObject {
     @Published var requestedTabIndex: Int? = nil
     @Published var shouldOpenAddTransaction: Bool = false
     @Published var shouldOpenAICoach: Bool = false
+    @Published var requestedTool: PowerTool?
     @Published var shouldOpenSettings: Bool = false
 
     // Legacy UserDefaults Keys (Migrated once when genuine v2 data exists)
@@ -3153,6 +3154,23 @@ final class AppDataStore: ObservableObject {
         return first.count == 1 || second.count == 1 || first.last == second.last
     }
 
+    /// Apple Pay & the bank both report the same tap. Whichever comes second is matched to the first, once.
+    private func claimsExisting(_ action: WidgetPendingAction, amount: Double) -> Bool {
+        let isAlert = action.notes == BankAlert.note, isTap = action.paymentMethod == PaymentMethod.applePay.rawValue && action.notes == "Logged via Apple Pay"
+        guard isAlert || isTap else { return false }
+        let isIncome = action.isIncome ?? false
+        if isAlert, isIncome {
+            // Money you moved from one of your own accounts isn't income.
+            return transactions.contains { abs($0.amount - amount) < 0.005 && abs($0.date.timeIntervalSince(action.createdAt)) < 86_400 }
+        }
+        guard let index = transactions.firstIndex(where: {
+            $0.type == .expense && $0.bankReferenceId == nil && abs($0.amount - amount) < 0.005 && abs($0.date.timeIntervalSince(action.createdAt)) < 15 * 60
+                && (isAlert ? $0.notes != BankAlert.note : $0.notes == BankAlert.note)
+        }) else { return false }
+        transactions[index].bankReferenceId = "matched-\(action.id.uuidString)"
+        return true
+    }
+
     func syncPendingWidgetActions() {
         let pending = BudgetSharedBridge.drainPendingActions()
         guard !pending.isEmpty else { return }
@@ -3164,6 +3182,7 @@ final class AppDataStore: ObservableObject {
                 let amount = action.amount ?? 0
                 guard amount > 0 else { continue }
                 if let reference = action.reference, transactions.contains(where: { $0.bankReferenceId == reference }) { continue }
+                if claimsExisting(action, amount: amount) { continue }
                 if settleFriendShare(with: action) { continue }
                 let method = action.paymentMethod.flatMap(PaymentMethod.init) ?? .applePay
                 let resolvedCatId: UUID = {
@@ -3449,6 +3468,11 @@ final class AppDataStore: ObservableObject {
 
         if host == "ai-coach" || path == "/ai-coach" {
             shouldOpenAICoach = true
+            return
+        }
+
+        if host == "tool", let tool = PowerTool(rawValue: path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))) {
+            requestedTool = tool
             return
         }
 

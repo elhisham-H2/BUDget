@@ -119,6 +119,7 @@ struct ContentView: View {
                 .environment(\.locale, store.activeAppLocale)
                 .environment(\.layoutDirection, store.activeLayoutDirection)
         }
+        .sheet(item: $store.requestedTool) { PowerToolDestination(tool: $0).environmentObject(store) }
         .sheet(isPresented: $store.shouldOpenAICoach) {
             PlanGate(feature: .coach) { AICoachView() }
                 .environmentObject(store)
@@ -226,7 +227,7 @@ struct ContentView: View {
     /// Home Screen shortcuts wait for sign-in, Face ID & any sheet that's already open.
     private var isReadyForQuickAction: Bool {
         let sheetIsOpen = showingAddTransactionSheet || showingVaultFromLink || pendingPowerTool != nil
-            || store.pendingIncomingTransaction != nil || store.shouldOpenAICoach || store.shouldOpenSettings
+            || store.pendingIncomingTransaction != nil || store.shouldOpenAICoach || store.requestedTool != nil || store.shouldOpenSettings
         return store.isSignedIn && !store.showsKidsView && isUnlocked && !showSplashScreen && !sheetIsOpen
     }
 

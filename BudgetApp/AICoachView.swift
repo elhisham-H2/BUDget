@@ -16,6 +16,9 @@ struct AICoachView: View {
 
     private let quickPrompts = [
         "Gas 40, lunch 12, got paid 500",
+        "What's the weather today?",
+        "When is my next prayer?",
+        "How did I sleep last night?",
         "How do I keep a receipt?",
         "Show my subscriptions",
         "Build a 50/30/20 budget",
@@ -34,7 +37,7 @@ struct AICoachView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
-                        BuddyHero(label: store.l("Hi, it's Buddy."), amount: store.l("Tell me."), note: store.l("Spending, bills, plans, anything."), place: .talk)
+                        BuddyHero(label: store.l("Hi, it's Buddy."), amount: store.l("Tell me."), note: store.l("Money, health, faith, anything."), place: .talk)
                             .overlay(alignment: .topTrailing) {
                                 Button { Task { await loadReport() } } label: {
                                     Image(systemName: "arrow.clockwise")
@@ -214,6 +217,7 @@ struct AICoachView: View {
             Button {
                 if case .openTool(let tool) = action.kind { openedTool = tool; return }
                 let message = store.perform(action)
+                H2Haptic.success()
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                     completedActions[action.id] = message
                 }

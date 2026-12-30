@@ -20,6 +20,34 @@ struct NearbyCardSuggestion: Identifiable, Hashable, Sendable {
 
 /// Finds real places (via MapKit search) for each vault card's linked keywords, e.g. Scene+ → Cineplex,
 /// Rec Room, then geofences the closest ones with CLMonitor and suggests the card once you've stayed a few minutes.
+/// How easily BUDget reminds you about a card.
+enum NearbyFeel: String, CaseIterable, Identifiable, Sendable {
+    case calm, normal, silent
+    static let key = "h2_nearby_feel_v1"
+    static var current: NearbyFeel { UserDefaults.standard.string(forKey: key).flatMap(NearbyFeel.init) ?? .calm }
+    var id: String { rawValue }
+    var title: String { switch self { case .calm: "Calm"; case .normal: "Normal"; case .silent: "Only in the app" } }
+    var detail: String {
+        switch self {
+        case .calm: "After 10 minutes there, once a day for each card, 2 a day at most & never at night."
+        case .normal: "After 4 minutes there, at most every 6 hours for each card & never at night."
+        case .silent: "No notifications. The card shows on Home when you're close."
+        }
+    }
+    /// Driving past or stopping for a moment isn't worth a notification.
+    var stay: TimeInterval { self == .calm ? 600 : 240 }
+
+    /// `earlier` is when each card was last brought up.
+    func allows(card: UUID, now: Date, earlier: [UUID: Date], calendar: Calendar = .current) -> Bool {
+        guard self != .silent, (8..<22).contains(calendar.component(.hour, from: now.addingTimeInterval(stay))) else { return false }
+        if let last = earlier[card] {
+            if self == .calm, calendar.isDate(last, inSameDayAs: now) { return false }
+            if now.timeIntervalSince(last) < 6 * 3_600 { return false }
+        }
+        return self == .normal || earlier.values.filter { calendar.isDate($0, inSameDayAs: now) }.count < 2
+    }
+}
+
 @MainActor
 final class NearbyCardService: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = NearbyCardService()
@@ -39,12 +67,10 @@ final class NearbyCardService: NSObject, ObservableObject, UNUserNotificationCen
 
     private let enabledKey = "h2_nearby_cards_enabled_v1"
     private let monitorName = "H2NearbyCards"
-    private let triggerRadius: CLLocationDistance = 100
-    /// Driving past or stopping for a moment isn't worth a notification.
-    nonisolated static let minimumStay: TimeInterval = 150
+    private let triggerRadius: CLLocationDistance = 75
     private let arrivalsKey = "h2_nearby_arrivals_v1"
     private let titlesKey = "h2_nearby_titles_v1"
-    private let suggestionRadius: CLLocationDistance = 400
+    private let suggestionRadius: CLLocationDistance = 200
     private let locationManager = CLLocationManager()
     #if os(iOS)
     private var monitorTask: Task<CLMonitor, Never>?
@@ -210,8 +236,8 @@ final class NearbyCardService: NSObject, ObservableObject, UNUserNotificationCen
     }
 
     /// Whether someone who left at `now` was only passing by, so the reminder shouldn't show.
-    nonisolated static func wasPassingBy(arrived: Date, now: Date = Date()) -> Bool {
-        now.timeIntervalSince(arrived) < minimumStay
+    nonisolated static func wasPassingBy(arrived: Date, now: Date = Date(), stay: TimeInterval = NearbyFeel.current.stay) -> Bool {
+        now.timeIntervalSince(arrived) < stay
     }
 
     private func notificationID(_ identifier: String) -> String { "h2_nearby_\(identifier)" }
@@ -230,9 +256,13 @@ final class NearbyCardService: NSObject, ObservableObject, UNUserNotificationCen
         let place = parts[1]
         guard isEnabled else { return }
 
-        // Don't nag: at most one alert per place every 6 hours.
-        arrivals = arrivals.filter { Date().timeIntervalSince($0.value) < 6 * 3600 }
-        guard arrivals[identifier] == nil else { return }
+        // Don't nag. Each card counts once, however many of its stores are close together.
+        arrivals = arrivals.filter { Date().timeIntervalSince($0.value) < 24 * 3_600 }
+        let earlier = arrivals.reduce(into: [UUID: Date]()) { found, entry in
+            if let card = entry.key.split(separator: "|").first.flatMap({ UUID(uuidString: String($0)) }) { found[card] = max(found[card] ?? .distantPast, entry.value) }
+        }
+        let feel = NearbyFeel.current
+        guard feel.allows(card: itemId, now: Date(), earlier: earlier) else { return }
         arrivals[identifier] = Date()
 
         let content = UNMutableNotificationContent()
@@ -240,8 +270,8 @@ final class NearbyCardService: NSObject, ObservableObject, UNUserNotificationCen
         content.body = titles[identifier].map { "Use your \($0) card. Tap to open it." } ?? "You have a card for this place. Tap to open it."
         content.sound = .default
         content.userInfo = ["vaultItemId": itemId.uuidString]
-        content.interruptionLevel = .timeSensitive
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: Self.minimumStay, repeats: false)
+        content.interruptionLevel = feel == .calm ? .passive : .active
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: feel.stay, repeats: false)
         let request = UNNotificationRequest(identifier: notificationID(identifier), content: content, trigger: trigger)
         try? await UNUserNotificationCenter.current().add(request)
     }

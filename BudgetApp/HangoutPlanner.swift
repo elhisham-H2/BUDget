@@ -113,17 +113,22 @@ final class HangoutForecast {
 
     func weather(latitude: Double, longitude: Double, on date: Date, now: Date = Date()) async -> HangoutWeather? {
         guard date > now.addingTimeInterval(-3_600), date < now.addingTimeInterval(9.5 * 86_400) else { return nil }
+        return HangoutWeather.at(date, in: await hours(latitude: latitude, longitude: longitude, now: now))
+    }
+
+    /// Every hour the forecast has, soonest first. Empty when it can't be reached.
+    func hours(latitude: Double, longitude: Double, now: Date = Date()) async -> [HangoutWeather.Hour] {
         let spot = String(format: "lat=%.2f&lon=%.2f", locale: Locale(identifier: "en_US_POSIX"), latitude, longitude)
-        if let (time, hours) = saved[spot], now.timeIntervalSince(time) < 3_600 { return HangoutWeather.at(date, in: hours) }
-        guard let url = URL(string: "https://api.met.no/weatherapi/locationforecast/2.0/compact?\(spot)") else { return nil }
+        if let (time, hours) = saved[spot], now.timeIntervalSince(time) < 3_600 { return hours }
+        guard let url = URL(string: "https://api.met.no/weatherapi/locationforecast/2.0/compact?\(spot)") else { return [] }
         var request = URLRequest(url: url, timeoutInterval: 12)
         // MET Norway asks every app to say who it is & where to reach its developer.
         request.setValue("BUDget/1.0 https://github.com/elhisham-H2/BUDget", forHTTPHeaderField: "User-Agent")
-        guard let (data, response) = try? await URLSession.shared.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        guard let (data, response) = try? await URLSession.shared.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { return saved[spot]?.1 ?? [] }
         let hours = HangoutWeather.decode(data)
-        guard !hours.isEmpty else { return nil }
+        guard !hours.isEmpty else { return saved[spot]?.1 ?? [] }
         saved[spot] = (now, hours)
-        return HangoutWeather.at(date, in: hours)
+        return hours
     }
 }
 

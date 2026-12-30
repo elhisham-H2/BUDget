@@ -1,0 +1,462 @@
+[
+ {
+  "faith": "islamic",
+  "group": "Morning & evening",
+  "id": "wake",
+  "title": "When you wake up",
+  "original": "الحَمْدُ لله الذِي أحْيَانا بَعْدَ مَا أمَاتَنَا وإلَيْهِ النَشُور",
+  "latin": "Alhamdu lillahil-ladhi ahyana ba'da ma amatana wa ilayhin-nushur",
+  "meaning": "Praise be to Allah, who gave us life after He made us die, and to Him we return.",
+  "source": "Bukhari"
+ },
+ {
+  "faith": "islamic",
+  "group": "Morning & evening",
+  "id": "name",
+  "title": "For protection, three times",
+  "original": "بسم الله الذي لا يضرُّ مع اسمه شيء في الأرض ولا في السماء وهو السميع العليم",
+  "latin": "Bismillahil-ladhi la yadurru ma'asmihi shay'un fil-ardi wa la fis-sama', wa huwas-sami'ul-'alim",
+  "meaning": "In the name of Allah. With His name, nothing on earth or in the sky can harm. He hears and knows everything.",
+  "source": "Abu Dawud, Tirmidhi"
+ },
+ {
+  "faith": "islamic",
+  "group": "Morning & evening",
+  "id": "hayy",
+  "title": "Asking for help with everything",
+  "original": "يا حي يا قيوم برحمتك أستغيث أصلح لي شأني كُله ولا تَكِلْني إلى نفسي طرفة عين",
+  "latin": "Ya Hayyu ya Qayyum, bi-rahmatika astaghith, aslih li sha'ni kullahu wa la takilni ila nafsi tarfata 'ayn",
+  "meaning": "O Ever-Living, O Sustainer, by Your mercy I ask for help. Put all my affairs right, and don't leave me to myself even for the blink of an eye.",
+  "source": "Hakim"
+ },
+ {
+  "faith": "islamic",
+  "group": "Morning & evening",
+  "id": "sayyid",
+  "title": "The best way to ask forgiveness",
+  "original": "اللهم أنت ربي لا إله إلا أنت خَلَقتني وأنا عَبْدُك وأنا على عهدك ووعدك ما استطعت أعوذ بك من شر ما صنعت أبوء لك بنعمتك علي وأبوء بذنبي فاغفر لي فإنه لا يغفر الذنوب إلا أنت",
+  "latin": "Allahumma anta rabbi la ilaha illa ant, khalaqtani wa ana 'abduk, wa ana 'ala 'ahdika wa wa'dika mastata't, a'udhu bika min sharri ma sana't, abu'u laka bi-ni'matika 'alayya wa abu'u bi-dhanbi faghfir li, fa-innahu la yaghfirudh-dhunuba illa ant",
+  "meaning": "O Allah, You are my Lord. There is no god but You. You made me and I am Your servant. I keep my promise to You as well as I can. I seek Your protection from the wrong I've done. I admit Your blessings to me and I admit my sins, so forgive me. No one forgives sins but You.",
+  "source": "Bukhari"
+ },
+ {
+  "faith": "islamic",
+  "group": "Morning & evening",
+  "id": "afiyah",
+  "title": "For wellbeing and safety",
+  "original": "اللهم إني أسألك العفو والعافية في الدنيا والآخرة، اللهم إني أسألك العفو والعافية في ديني ودنياي وأهلي ومالي،اللهم استر عوراتي وآمن روعاتي، اللهم احفظني من بين يديَّ ومن خلفي وعن يميني وعن شمالي ومن فوقي وأعوذ بعظمتك أن أغتال من تحتي",
+  "latin": "Allahumma inni as'alukal-'afwa wal-'afiyata fid-dunya wal-akhirah, allahumma inni as'alukal-'afwa wal-'afiyata fi dini wa dunyaya wa ahli wa mali, allahummastur 'awrati wa amin raw'ati, allahummahfazni min bayni yadayya wa min khalfi wa 'an yamini wa 'an shimali wa min fawqi, wa a'udhu bi-'azamatika an ughtala min tahti",
+  "meaning": "O Allah, I ask You for pardon and wellbeing in this life and the next, in my faith, my life, my family and my money. Cover my faults and calm my fears. Protect me from the front and behind, from my right and my left and from above, and I seek refuge in Your greatness from harm beneath me.",
+  "source": "Abu Dawud, Ibn Majah"
+ },
+ {
+  "faith": "islamic",
+  "group": "Morning & evening",
+  "id": "sleep",
+  "title": "Before sleep",
+  "original": "باسمك ربي وضعت جنبي وبك أرفعه إن أمسكت نفسي فارحمها، وإن أرسلتها فاحفظها بما تحفظ به عبادك الصالحين",
+  "latin": "Bismika rabbi wada'tu janbi wa bika arfa'uh, in amsakta nafsi farhamha, wa in arsaltaha fahfazha bima tahfazu bihi 'ibadakas-salihin",
+  "meaning": "In Your name, my Lord, I lie down, and by You I rise. If You take my soul, have mercy on it. If You let it go, protect it as You protect Your righteous servants.",
+  "source": "Bukhari, Muslim"
+ },
+ {
+  "faith": "islamic",
+  "group": "Every day",
+  "id": "leaving",
+  "title": "Leaving home",
+  "original": "بسم الله، توكَّلْتُ على الله، ولا حَوْلَ ولا قُوةَ إلا بالله",
+  "latin": "Bismillah, tawakkaltu 'alallah, wa la hawla wa la quwwata illa billah",
+  "meaning": "In the name of Allah. I trust in Allah. There is no power or strength except through Allah.",
+  "source": "Abu Dawud, Tirmidhi"
+ },
+ {
+  "faith": "islamic",
+  "group": "Every day",
+  "id": "ate",
+  "title": "After eating",
+  "original": "الحمد لله الذي أطعمني هذا،وزرقنيه،من غير حول مني ولا قوة",
+  "latin": "Alhamdu lillahil-ladhi at'amani hadha wa razaqanihi min ghayri hawlin minni wa la quwwah",
+  "meaning": "Praise be to Allah, who fed me this and provided it for me without any strength or power of my own.",
+  "source": "Abu Dawud, Tirmidhi"
+ },
+ {
+  "faith": "islamic",
+  "group": "Every day",
+  "id": "fast",
+  "title": "Breaking your fast",
+  "original": "ذَهبَ الظَّمأُ، وابتلَّت العروقُ وثَبَتَ الأجرُ إنْ شاء الله",
+  "latin": "Dhahabadh-dhama'u wabtallatil-'uruqu wa thabatal-ajru in sha' Allah",
+  "meaning": "The thirst is gone, the veins are wet again and the reward is sure, if Allah wills.",
+  "source": "Abu Dawud"
+ },
+ {
+  "faith": "islamic",
+  "group": "Every day",
+  "id": "rain",
+  "title": "When it rains",
+  "original": "اللهم صيباً نافعاً",
+  "latin": "Allahumma sayyiban nafi'a",
+  "meaning": "O Allah, let it be rain that brings good.",
+  "source": "Bukhari"
+ },
+ {
+  "faith": "islamic",
+  "group": "Every day",
+  "id": "ride",
+  "title": "Getting in the car",
+  "original": "سُبۡحَٰنَ ٱلَّذِي سَخَّرَ لَنَا هَٰذَا وَمَا كُنَّا لَهُۥ مُقۡرِنِينَ وَإِنَّآ إِلَىٰ رَبِّنَا لَمُنقَلِبُونَ",
+  "latin": "Subhanal-ladhi sakh-khara lana hadha wa ma kunna lahu muqrinin, wa inna ila rabbina lamunqalibun",
+  "meaning": "Glory to Him who put this at our service, when we could never have done it ourselves. And to our Lord we will return.",
+  "source": "Quran 43:13-14"
+ },
+ {
+  "faith": "islamic",
+  "group": "Every day",
+  "id": "wudu",
+  "title": "After wudu",
+  "original": "أشهد أن لا إله إلا الله وحده لا شريك له، وأشهد أن محمداً عبده ورسوله",
+  "latin": "Ashhadu an la ilaha illallahu wahdahu la sharika lah, wa ashhadu anna muhammadan 'abduhu wa rasuluh",
+  "meaning": "I bear witness that there is no god but Allah alone, without partner, and I bear witness that Muhammad is His servant and messenger.",
+  "source": "Muslim"
+ },
+ {
+  "faith": "islamic",
+  "group": "Hard times",
+  "id": "worry",
+  "title": "Worry, sadness and debt",
+  "original": "اللهم إني أعوذ بك من الهم والحزن، والعجز والكسل والبخل والجبن، وضلع الدين وغلبة الرجال",
+  "latin": "Allahumma inni a'udhu bika minal-hammi wal-hazan, wal-'ajzi wal-kasal, wal-bukhli wal-jubn, wa dala'id-dayni wa ghalabatir-rijal",
+  "meaning": "O Allah, I seek refuge in You from worry and sadness, weakness and laziness, stinginess and fear, the weight of debt and being overpowered by others.",
+  "source": "Bukhari"
+ },
+ {
+  "faith": "islamic",
+  "group": "Hard times",
+  "id": "debt",
+  "title": "When you owe money",
+  "original": "اللهم اكفني بحلالك عن حرامك، وأغنني بفضلك عمن سواك",
+  "latin": "Allahummakfini bi-halalika 'an haramik, wa aghnini bi-fadlika 'amman siwak",
+  "meaning": "O Allah, let what You made lawful be enough for me, so I don't need what You forbade, and by Your kindness let me need no one but You.",
+  "source": "Tirmidhi"
+ },
+ {
+  "faith": "islamic",
+  "group": "Hard times",
+  "id": "yunus",
+  "title": "The prayer of Yunus",
+  "original": "لَّآ إِلَٰهَ إِلَّآ أَنتَ سُبۡحَٰنَكَ إِنِّي كُنتُ مِنَ ٱلظَّـٰلِمِينَ",
+  "latin": "La ilaha illa anta subhanaka inni kuntu minadh-dhalimin",
+  "meaning": "There is no god but You. Glory to You. I have been one of the wrongdoers.",
+  "source": "Quran 21:87"
+ },
+ {
+  "faith": "islamic",
+  "group": "Hard times",
+  "id": "enough",
+  "title": "Allah is enough",
+  "original": "حَسۡبُنَا ٱللَّهُ وَنِعۡمَ ٱلۡوَكِيلُ",
+  "latin": "Hasbunallahu wa ni'mal-wakil",
+  "meaning": "Allah is enough for us, and He is the best to rely on.",
+  "source": "Quran 3:173"
+ },
+ {
+  "faith": "islamic",
+  "group": "Hard times",
+  "id": "hardmatter",
+  "title": "When something is hard",
+  "original": "اللهم لا سهل إلا ما جعلته سهلاً وأنت تجعل الحزن إذا شئت سهلاً",
+  "latin": "Allahumma la sahla illa ma ja'altahu sahla, wa anta taj'alul-hazna idha shi'ta sahla",
+  "meaning": "O Allah, nothing is easy except what You make easy, and You make the hard thing easy when You will.",
+  "source": "Ibn Hibban"
+ },
+ {
+  "faith": "islamic",
+  "group": "Hard times",
+  "id": "loss",
+  "title": "After a loss",
+  "original": "إنا لله وإنا إليه راجعون اللهم أجرني في مصيبتي وأخلف لي خيراً منها",
+  "latin": "Inna lillahi wa inna ilayhi raji'un, allahumma'jurni fi musibati wa akhlif li khayran minha",
+  "meaning": "We belong to Allah and to Him we return. O Allah, reward me in this trial and give me something better in its place.",
+  "source": "Muslim"
+ },
+ {
+  "faith": "islamic",
+  "group": "Hard times",
+  "id": "sick",
+  "title": "Visiting someone who is sick",
+  "original": "أسأل الله العظيم رب العرش العظيم أن يشفيك",
+  "latin": "As'alullahal-'adhim, rabbal-'arshil-'adhim, an yashfiyak",
+  "meaning": "I ask Allah the Great, Lord of the great throne, to heal you.",
+  "source": "Abu Dawud, Tirmidhi"
+ },
+ {
+  "faith": "islamic",
+  "group": "From the Quran",
+  "id": "both",
+  "title": "Good in this life and the next",
+  "original": "رَبَّنَآ ءَاتِنَا فِي ٱلدُّنۡيَا حَسَنَةٗ وَفِي ٱلۡأٓخِرَةِ حَسَنَةٗ وَقِنَا عَذَابَ ٱلنَّارِ",
+  "latin": "Rabbana atina fid-dunya hasanatan wa fil-akhirati hasanatan wa qina 'adhaban-nar",
+  "meaning": "Our Lord, give us good in this life and good in the next, and protect us from the punishment of the Fire.",
+  "source": "Quran 2:201"
+ },
+ {
+  "faith": "islamic",
+  "group": "From the Quran",
+  "id": "knowledge",
+  "title": "For knowledge",
+  "original": "رَّبِّ زِدۡنِي عِلۡمٗا",
+  "latin": "Rabbi zidni 'ilma",
+  "meaning": "My Lord, give me more knowledge.",
+  "source": "Quran 20:114"
+ },
+ {
+  "faith": "islamic",
+  "group": "From the Quran",
+  "id": "exam",
+  "title": "Before an exam or a talk",
+  "original": "رَبِّ ٱشۡرَحۡ لِي صَدۡرِي وَيَسِّرۡ لِيٓ أَمۡرِي وَٱحۡلُلۡ عُقۡدَةٗ مِّن لِّسَانِي يَفۡقَهُواْ قَوۡلِي",
+  "latin": "Rabbish-rah li sadri, wa yassir li amri, wahlul 'uqdatan min lisani, yafqahu qawli",
+  "meaning": "My Lord, open my heart, make my task easy, and untie the knot in my tongue so they understand what I say.",
+  "source": "Quran 20:25-28"
+ },
+ {
+  "faith": "islamic",
+  "group": "From the Quran",
+  "id": "parents",
+  "title": "For your parents",
+  "original": "رَّبِّ ٱرۡحَمۡهُمَا كَمَا رَبَّيَانِي صَغِيرٗا",
+  "latin": "Rabbir-hamhuma kama rabbayani saghira",
+  "meaning": "My Lord, have mercy on them both, as they raised me when I was small.",
+  "source": "Quran 17:24"
+ },
+ {
+  "faith": "islamic",
+  "group": "From the Quran",
+  "id": "family",
+  "title": "For your family",
+  "original": "رَبَّنَا هَبۡ لَنَا مِنۡ أَزۡوَٰجِنَا وَذُرِّيَّـٰتِنَا قُرَّةَ أَعۡيُنٖ وَٱجۡعَلۡنَا لِلۡمُتَّقِينَ إِمَامًا",
+  "latin": "Rabbana hab lana min azwajina wa dhurriyyatina qurrata a'yunin waj'alna lil-muttaqina imama",
+  "meaning": "Our Lord, let our spouses and children be a joy to our eyes, and make us good examples for those who are mindful of You.",
+  "source": "Quran 25:74"
+ },
+ {
+  "faith": "islamic",
+  "group": "From the Quran",
+  "id": "provision",
+  "title": "For work and provision",
+  "original": "رَبِّ إِنِّي لِمَآ أَنزَلۡتَ إِلَيَّ مِنۡ خَيۡرٖ فَقِيرٞ",
+  "latin": "Rabbi inni lima anzalta ilayya min khayrin faqir",
+  "meaning": "My Lord, I truly need whatever good You send me.",
+  "source": "Quran 28:24"
+ },
+ {
+  "faith": "christian",
+  "group": "Every day",
+  "id": "lords",
+  "title": "The Lord's Prayer",
+  "original": "Our Father, who art in heaven, hallowed be thy name; thy kingdom come; thy will be done on earth as it is in heaven. Give us this day our daily bread; and forgive us our trespasses, as we forgive those who trespass against us; and lead us not into temptation, but deliver us from evil. Amen.",
+  "latin": "",
+  "meaning": "",
+  "source": "Matthew 6:9-13, traditional wording"
+ },
+ {
+  "faith": "christian",
+  "group": "Every day",
+  "id": "jesus",
+  "title": "The Jesus Prayer",
+  "original": "Lord Jesus Christ, Son of God, have mercy on me, a sinner.",
+  "latin": "",
+  "meaning": "",
+  "source": "Traditional"
+ },
+ {
+  "faith": "christian",
+  "group": "Every day",
+  "id": "glory",
+  "title": "Glory Be",
+  "original": "Glory be to the Father, and to the Son, and to the Holy Spirit. As it was in the beginning, is now, and ever shall be, world without end. Amen.",
+  "latin": "",
+  "meaning": "",
+  "source": "Traditional"
+ },
+ {
+  "faith": "christian",
+  "group": "Every day",
+  "id": "hail",
+  "title": "Hail Mary",
+  "original": "Hail Mary, full of grace, the Lord is with thee. Blessed art thou among women, and blessed is the fruit of thy womb, Jesus. Holy Mary, Mother of God, pray for us sinners, now and at the hour of our death. Amen.",
+  "latin": "",
+  "meaning": "",
+  "source": "Traditional, prayed by Catholics"
+ },
+ {
+  "faith": "christian",
+  "group": "Every day",
+  "id": "gracemeal",
+  "title": "Grace before a meal",
+  "original": "Bless us, O Lord, and these thy gifts, which we are about to receive from thy bounty, through Christ our Lord. Amen.",
+  "latin": "",
+  "meaning": "",
+  "source": "Traditional"
+ },
+ {
+  "faith": "christian",
+  "group": "Hard times",
+  "id": "psalm23",
+  "title": "Psalm 23",
+  "original": "The LORD is my shepherd; I shall not want. He maketh me to lie down in green pastures: he leadeth me beside the still waters. He restoreth my soul: he leadeth me in the paths of righteousness for his name’s sake. Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me. Thou preparest a table before me in the presence of mine enemies: thou anointest my head with oil; my cup runneth over. Surely goodness and mercy shall follow me all the days of my life: and I will dwell in the house of the LORD for ever.",
+  "latin": "",
+  "meaning": "",
+  "source": "Psalm 23, King James Version"
+ },
+ {
+  "faith": "christian",
+  "group": "Hard times",
+  "id": "fear",
+  "title": "When you are afraid",
+  "original": "Fear thou not; for I am with thee: be not dismayed; for I am thy God: I will strengthen thee; yea, I will help thee; yea, I will uphold thee with the right hand of my righteousness.",
+  "latin": "",
+  "meaning": "",
+  "source": "Isaiah 41:10, King James Version"
+ },
+ {
+  "faith": "christian",
+  "group": "Hard times",
+  "id": "anxious",
+  "title": "When you are worried",
+  "original": "Be careful for nothing; but in every thing by prayer and supplication with thanksgiving let your requests be made known unto God. And the peace of God, which passeth all understanding, shall keep your hearts and minds through Christ Jesus.",
+  "latin": "",
+  "meaning": "",
+  "source": "Philippians 4:6-7, King James Version"
+ },
+ {
+  "faith": "christian",
+  "group": "Hard times",
+  "id": "rest",
+  "title": "When you are tired",
+  "original": "Come unto me, all ye that labour and are heavy laden, and I will give you rest.",
+  "latin": "",
+  "meaning": "",
+  "source": "Matthew 11:28, King James Version"
+ },
+ {
+  "faith": "christian",
+  "group": "Morning & evening",
+  "id": "morningp",
+  "title": "In the morning",
+  "original": "This is the day which the LORD hath made; we will rejoice and be glad in it.",
+  "latin": "",
+  "meaning": "",
+  "source": "Psalm 118:24, King James Version"
+ },
+ {
+  "faith": "christian",
+  "group": "Morning & evening",
+  "id": "nightp",
+  "title": "Before sleep",
+  "original": "I will both lay me down in peace, and sleep: for thou, LORD, only makest me dwell in safety.",
+  "latin": "",
+  "meaning": "",
+  "source": "Psalm 4:8, King James Version"
+ },
+ {
+  "faith": "jewish",
+  "group": "Morning & evening",
+  "id": "modeh",
+  "title": "When you wake up",
+  "original": "מוֹדֶה אֲנִי לְפָנֶיךָ מֶלֶךְ חַי וְקַיָּם, שֶׁהֶחֱזַרְתָּ בִּי נִשְׁמָתִי בְּחֶמְלָה, רַבָּה אֱמוּנָתֶךָ.",
+  "latin": "Modeh ani lefanekha, melekh chai vekayam, shehechezarta bi nishmati bechemlah, rabbah emunatekha. Women say Modah.",
+  "meaning": "I give thanks to You, living and lasting King, for returning my soul to me with compassion. Great is Your faithfulness.",
+  "source": "Modeh Ani"
+ },
+ {
+  "faith": "jewish",
+  "group": "Morning & evening",
+  "id": "shema",
+  "title": "Shema",
+  "original": "שְׁמַע יִשְׂרָאֵל, יְיָ אֱלֹהֵינוּ, יְיָ אֶחָד.",
+  "latin": "Shema Yisrael, Adonai Eloheinu, Adonai echad.",
+  "meaning": "Hear, O Israel: the Lord is our God, the Lord is One.",
+  "source": "Deuteronomy 6:4"
+ },
+ {
+  "faith": "jewish",
+  "group": "Every day",
+  "id": "hamotzi",
+  "title": "Before bread",
+  "original": "בָּרוּךְ אַתָּה יְיָ אֱלֹהֵינוּ מֶלֶךְ הָעוֹלָם, הַמּוֹצִיא לֶחֶם מִן הָאָרֶץ.",
+  "latin": "Barukh atah Adonai, Eloheinu melekh ha-olam, hamotzi lechem min ha-aretz.",
+  "meaning": "Blessed are You, Lord our God, King of the universe, who brings bread out of the earth.",
+  "source": "Traditional"
+ },
+ {
+  "faith": "jewish",
+  "group": "Every day",
+  "id": "sheh",
+  "title": "For something new",
+  "original": "בָּרוּךְ אַתָּה יְיָ אֱלֹהֵינוּ מֶלֶךְ הָעוֹלָם, שֶׁהֶחֱיָנוּ וְקִיְּמָנוּ וְהִגִּיעָנוּ לַזְּמַן הַזֶּה.",
+  "latin": "Barukh atah Adonai, Eloheinu melekh ha-olam, shehecheyanu vekiyemanu vehigianu lazman hazeh.",
+  "meaning": "Blessed are You, Lord our God, King of the universe, who has kept us alive, held us up and brought us to this time.",
+  "source": "Shehecheyanu"
+ },
+ {
+  "faith": "jewish",
+  "group": "Every day",
+  "id": "psalm121",
+  "title": "Before a journey",
+  "original": "אֶשָּׂא עֵינַי אֶל הֶהָרִים, מֵאַיִן יָבֹא עֶזְרִי. עֶזְרִי מֵעִם יְיָ, עֹשֵׂה שָׁמַיִם וָאָרֶץ.",
+  "latin": "Esa einai el he-harim, me-ayin yavo ezri. Ezri me-im Adonai, oseh shamayim va-aretz.",
+  "meaning": "I lift my eyes to the hills. Where will my help come from? My help comes from the Lord, who made heaven and earth.",
+  "source": "Psalm 121:1-2"
+ },
+ {
+  "faith": "jewish",
+  "group": "Shabbat",
+  "id": "candles",
+  "title": "Lighting candles",
+  "original": "בָּרוּךְ אַתָּה יְיָ אֱלֹהֵינוּ מֶלֶךְ הָעוֹלָם, אֲשֶׁר קִדְּשָׁנוּ בְּמִצְוֹתָיו וְצִוָּנוּ לְהַדְלִיק נֵר שֶׁל שַׁבָּת.",
+  "latin": "Barukh atah Adonai, Eloheinu melekh ha-olam, asher kideshanu bemitzvotav vetzivanu lehadlik ner shel Shabbat.",
+  "meaning": "Blessed are You, Lord our God, King of the universe, who made us holy with His commandments and commanded us to light the Shabbat candle.",
+  "source": "Traditional"
+ },
+ {
+  "faith": "jewish",
+  "group": "Shabbat",
+  "id": "wine",
+  "title": "Over wine",
+  "original": "בָּרוּךְ אַתָּה יְיָ אֱלֹהֵינוּ מֶלֶךְ הָעוֹלָם, בּוֹרֵא פְּרִי הַגָּפֶן.",
+  "latin": "Barukh atah Adonai, Eloheinu melekh ha-olam, borei peri hagafen.",
+  "meaning": "Blessed are You, Lord our God, King of the universe, who creates the fruit of the vine.",
+  "source": "Traditional"
+ },
+ {
+  "faith": "jewish",
+  "group": "Shabbat",
+  "id": "children",
+  "title": "Blessing your children",
+  "original": "יְבָרֶכְךָ יְיָ וְיִשְׁמְרֶךָ. יָאֵר יְיָ פָּנָיו אֵלֶיךָ וִיחֻנֶּךָּ. יִשָּׂא יְיָ פָּנָיו אֵלֶיךָ, וְיָשֵׂם לְךָ שָׁלוֹם.",
+  "latin": "Yevarekhekha Adonai veyishmerekha. Ya’er Adonai panav elekha vichuneka. Yisa Adonai panav elekha, veyasem lekha shalom.",
+  "meaning": "May the Lord bless you and protect you. May the Lord shine His face on you and be gracious to you. May the Lord lift His face to you and give you peace.",
+  "source": "Numbers 6:24-26"
+ },
+ {
+  "faith": "jewish",
+  "group": "Hard times",
+  "id": "heal",
+  "title": "For healing",
+  "original": "אֵל נָא רְפָא נָא לָהּ.",
+  "latin": "El na refa na lah.",
+  "meaning": "Please, God, heal her.",
+  "source": "Numbers 12:13"
+ },
+ {
+  "faith": "jewish",
+  "group": "Hard times",
+  "id": "oseh",
+  "title": "For peace",
+  "original": "עֹשֶׂה שָׁלוֹם בִּמְרוֹמָיו, הוּא יַעֲשֶׂה שָׁלוֹם עָלֵינוּ וְעַל כָּל יִשְׂרָאֵל, וְאִמְרוּ אָמֵן.",
+  "latin": "Oseh shalom bimromav, hu ya’aseh shalom aleinu ve’al kol Yisrael, ve’imru amen.",
+  "meaning": "May He who makes peace in His heights make peace for us and for all Israel, and say: Amen.",
+  "source": "Traditional"
+ }
+]

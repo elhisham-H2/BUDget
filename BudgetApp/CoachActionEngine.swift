@@ -69,7 +69,10 @@ enum CoachActionEngine {
     @MainActor
     static func respond(to question: String, store: AppDataStore) async -> CoachTurn {
         let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        let topic = BuddyKnowledge.topic(of: trimmed)
+        if topic == .crisis || topic == .emergency || topic == .eating, let turn = await BuddyKnowledge.answer(trimmed, store: store) { return turn }
         if let turn = help(with: trimmed, store: store) ?? logEverything(in: trimmed, store: store) { return turn }
+        if let turn = await BuddyKnowledge.answer(trimmed, store: store) { return turn }
         let plan = await understand(trimmed, store: store)
         if let turn = executePlan(plan, question: trimmed, store: store) {
             return turn

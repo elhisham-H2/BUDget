@@ -13,7 +13,7 @@ enum Prayer: String, CaseIterable, Identifiable, Sendable {
 }
 
 enum PrayerMethod: String, CaseIterable, Identifiable, Sendable {
-    case northAmerica, muslimWorldLeague, egypt, ummAlQura, karachi
+    case northAmerica, muslimWorldLeague, egypt, ummAlQura, karachi, gulf, kuwait, qatar, singapore, turkey, france, custom
     var id: String { rawValue }
 
     var title: String {
@@ -23,8 +23,18 @@ enum PrayerMethod: String, CaseIterable, Identifiable, Sendable {
         case .egypt: "Egypt"
         case .ummAlQura: "Umm al-Qura (Makkah)"
         case .karachi: "Karachi"
+        case .gulf: "Dubai & the Gulf"
+        case .kuwait: "Kuwait"
+        case .qatar: "Qatar"
+        case .singapore: "Singapore, Malaysia & Indonesia"
+        case .turkey: "Türkiye (Diyanet)"
+        case .france: "France (UOIF)"
+        case .custom: "My own angles"
         }
     }
+
+    static let fajrAngleKey = "h2_prayer_fajr_angle_v1"
+    static let ishaAngleKey = "h2_prayer_isha_angle_v1"
 
     /// How far the sun is below the horizon at Fajr & Isha.
     var angles: (fajr: Double, isha: Double?) {
@@ -34,6 +44,13 @@ enum PrayerMethod: String, CaseIterable, Identifiable, Sendable {
         case .egypt: (19.5, 17.5)
         case .ummAlQura: (18.5, nil)
         case .karachi: (18, 18)
+        case .gulf: (18.2, 18.2)
+        case .kuwait: (18, 17.5)
+        case .qatar: (18, nil)
+        case .singapore: (20, 18)
+        case .turkey: (18, 17)
+        case .france: (12, 12)
+        case .custom: (UserDefaults.standard.object(forKey: Self.fajrAngleKey) as? Double ?? 15, UserDefaults.standard.object(forKey: Self.ishaAngleKey) as? Double ?? 15)
         }
     }
 }
@@ -92,9 +109,16 @@ enum PrayerMath {
         return sun.at(sun.noon + hours)
     }
 
+    static func daylight(on date: Date, latitude: Double, longitude: Double, calendar: Calendar = .current) -> (rise: Date, set: Date)? {
+        guard let sun = sun(on: date, latitude: latitude, longitude: longitude, calendar: calendar), let hours = sun.hours(0.833) else { return nil }
+        return (sun.at(sun.noon - hours), sun.at(sun.noon + hours))
+    }
+
+    static func qibla(latitude: Double, longitude: Double) -> Double { bearing(latitude: latitude, longitude: longitude, to: kaaba) }
+
     /// Degrees clockwise from true north.
-    static func qibla(latitude: Double, longitude: Double) -> Double {
-        let from = radians(latitude), to = radians(kaaba.latitude), turn = radians(kaaba.longitude - longitude)
+    static func bearing(latitude: Double, longitude: Double, to place: CLLocationCoordinate2D) -> Double {
+        let from = radians(latitude), to = radians(place.latitude), turn = radians(place.longitude - longitude)
         return wrap(degrees(atan2(sin(turn), cos(from) * tan(to) - sin(from) * cos(turn))), 360)
     }
 
@@ -111,10 +135,28 @@ enum PrayerReminders {
     static let methodKey = "h2_prayer_method_v1"
     static let hanafiKey = "h2_prayer_hanafi_v1"
     static let mutedKey = "h2_prayer_muted_v1"
+    /// Minutes added to each prayer, like "fajr:2,isha:-3", to match a mosque.
+    static let adjustKey = "h2_prayer_adjust_v1"
+    static let beforeKey = "h2_prayer_before_v1"
     private static let placeKey = "h2_prayer_place_v1"
     private static let prefix = "h2_prayer_"
     /// iOS holds 64 waiting notifications per app, so these are topped up each time BUDget opens.
-    static let days = 4
+    static var days: Int { before > 0 ? 3 : 4 }
+    static var before: Int { UserDefaults.standard.integer(forKey: beforeKey) }
+
+    static func adjustments(_ text: String? = UserDefaults.standard.string(forKey: adjustKey)) -> [Prayer: Int] {
+        (text ?? "").split(separator: ",").reduce(into: [:]) { found, part in
+            let pair = part.split(separator: ":")
+            if pair.count == 2, let prayer = Prayer(rawValue: String(pair[0])), let minutes = Int(pair[1]) { found[prayer] = minutes }
+        }
+    }
+
+    /// The five times with the person's own choices.
+    static func times(on day: Date) -> [Prayer: Date]? {
+        guard let place, var times = PrayerMath.times(on: day, latitude: place.latitude, longitude: place.longitude, method: method, hanafiAsr: UserDefaults.standard.bool(forKey: hanafiKey)) else { return nil }
+        for (prayer, minutes) in adjustments() { times[prayer]?.addTimeInterval(Double(minutes) * 60) }
+        return times
+    }
 
     static let messages = [
         "Prayer is worth more than any amount of money. May Allah reward you and bless you with more, in sha Allah.",
@@ -132,11 +174,10 @@ enum PrayerReminders {
     static var method: PrayerMethod { UserDefaults.standard.string(forKey: methodKey).flatMap(PrayerMethod.init) ?? .northAmerica }
 
     static func upcoming(now: Date = Date()) -> [(prayer: Prayer, date: Date)] {
-        guard let place else { return [] }
+        guard place != nil else { return [] }
         return (0..<days).flatMap { offset -> [(prayer: Prayer, date: Date)] in
             guard let day = Calendar.current.date(byAdding: .day, value: offset, to: now),
-                  let times = PrayerMath.times(on: day, latitude: place.latitude, longitude: place.longitude, method: method,
-                                               hanafiAsr: UserDefaults.standard.bool(forKey: hanafiKey)) else { return [] }
+                  let times = times(on: day) else { return [] }
             return Prayer.allCases.compactMap { prayer in times[prayer].map { (prayer, $0) } }
         }
         .filter { $0.date > now }
@@ -146,13 +187,19 @@ enum PrayerReminders {
     static func shareWithWidget(now: Date = Date()) {
         guard let shared = UserDefaults(suiteName: BudgetSharedConstants.appGroupID) else { return }
         var saved: [[String: Any]] = []
-        if Faith.islamic.isOn, let place {
-            let hanafi = UserDefaults.standard.bool(forKey: hanafiKey)
+        if Faith.islamic.isOn, place != nil {
             for offset in 0..<30 {
                 guard let day = Calendar.current.date(byAdding: .day, value: offset, to: now),
-                      let times = PrayerMath.times(on: day, latitude: place.latitude, longitude: place.longitude, method: method, hanafiAsr: hanafi) else { continue }
+                      let times = times(on: day) else { continue }
                 saved += Prayer.allCases.compactMap { prayer in times[prayer].map { ["name": prayer.title, "time": $0.timeIntervalSince1970] } }
             }
+        }
+        let faiths = Faith.allCases.filter(\.isOn).map(\.rawValue)
+        if shared.stringArray(forKey: "h2_widget_faiths_v1") != faiths {
+            shared.set(faiths, forKey: "h2_widget_faiths_v1")
+            #if canImport(WidgetKit) && !os(tvOS)
+            WidgetCenter.shared.reloadTimelines(ofKind: "DailyPrayerWidget")
+            #endif
         }
         let isOrthodox = UserDefaults.standard.bool(forKey: "h2_orthodox_v1")
         let holidays: [[String: Any]] = Faith.allCases.filter(\.isOn).flatMap { faith in
@@ -182,6 +229,7 @@ enum PrayerReminders {
 
     static func refresh(language: AppLanguage, now: Date = Date()) async {
         shareWithWidget(now: now)
+        await PrayerAlarms.refresh(language: language, now: now)
         let center = UNUserNotificationCenter.current()
         let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
         center.removePendingNotificationRequests(withIdentifiers: old)
@@ -189,12 +237,22 @@ enum PrayerReminders {
         let muted = Set((UserDefaults.standard.string(forKey: mutedKey) ?? "").split(separator: ",").map(String.init))
         for (index, item) in upcoming(now: now).enumerated() where !muted.contains(item.prayer.rawValue) {
             let content = UNMutableNotificationContent()
-            content.title = "\(H2L10n.t("Time for", language: language)) \(H2L10n.t(item.prayer.title, language: language)) 🕌"
+            let isFriday = item.prayer == .dhuhr && Calendar.current.component(.weekday, from: item.date) == 6
+            let name = H2L10n.t(isFriday ? "Jumu'ah" : item.prayer.title, language: language)
+            content.title = "\(H2L10n.t("Time for", language: language)) \(name) 🕌"
             let day = Calendar.current.ordinality(of: .day, in: .era, for: item.date) ?? 0
             content.body = H2L10n.t(messages[(day + index) % messages.count], language: language)
             content.sound = .default
             let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: item.date)
             try? await center.add(UNNotificationRequest(identifier: "\(prefix)\(index)", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
+            let early = item.date.addingTimeInterval(-Double(before) * 60)
+            if before > 0, early > now {
+                let soon = UNMutableNotificationContent()
+                soon.title = "\(name) \(H2L10n.t("in", language: language)) \(before) \(H2L10n.t("minutes", language: language))"
+                soon.sound = .default
+                let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: early)
+                try? await center.add(UNNotificationRequest(identifier: "\(prefix)early\(index)", content: soon, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+            }
         }
     }
 }
@@ -214,6 +272,9 @@ final class QiblaLocator: NSObject, ObservableObject, CLLocationManagerDelegate 
         wantsHeading = heading
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyKilometer
+        #if os(iOS)
+        manager.headingFilter = 1
+        #endif
         if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() } else { begin() }
     }
 
@@ -272,132 +333,6 @@ struct KaabaIcon: View {
             .overlay(RoundedRectangle(cornerRadius: size * 0.12).stroke(Color.white.opacity(0.7), lineWidth: 1))
             .frame(width: size, height: size)
             .accessibilityHidden(true)
-    }
-}
-
-struct QiblaFinderView: View {
-    @EnvironmentObject private var store: AppDataStore
-    @StateObject private var locator = QiblaLocator()
-
-    var body: some View {
-        ToolPage(title: "Qibla & Prayer Times") {
-            HalalCard {
-                if let place = locator.place {
-                    let qibla = PrayerMath.qibla(latitude: place.latitude, longitude: place.longitude)
-                    let turn = qibla - (locator.heading ?? 0)
-                    let isFacing = locator.heading != nil && abs(remainder(turn, 360)) < 5
-                    ZStack {
-                        Circle().stroke(isFacing ? Color.green : store.activeAccent.primary.opacity(0.5), lineWidth: 6)
-                        Text("N").font(.caption.bold()).foregroundStyle(.red).offset(y: -92).rotationEffect(.degrees(-(locator.heading ?? 0)))
-                        VStack(spacing: 6) {
-                            KaabaIcon(size: 30)
-                            Image(systemName: "arrow.up").font(.system(size: 70, weight: .bold)).foregroundStyle(isFacing ? Color.green : store.activeAccent.inkHighlight)
-                            Spacer()
-                        }
-                        .padding(.top, 34)
-                        .rotationEffect(.degrees(turn))
-                    }
-                    .frame(width: 230, height: 230)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityElement()
-                    .accessibilityLabel("\(store.l("Qibla")) \(Int(qibla))°")
-                    Text(locator.heading == nil ? "\(store.l("The qibla is")) \(Int(qibla.rounded()))° \(store.l("from north"))." : store.l(isFacing ? "You're facing the qibla" : "Turn until the arrow points up"))
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                    Text(store.l(locator.heading != nil && (locator.accuracy < 0 || locator.accuracy > 20)
-                                 ? "The compass isn't sure. Move your phone in a figure 8, away from metal and magnets."
-                                 : "Hold your phone flat, away from metal and magnets."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                } else {
-                    Text(store.l(locator.isBlocked ? "Allow location for BUDget in iPhone Settings to find the qibla." : "Finding where you are…")).font(.subheadline)
-                }
-            }
-            if !PrayerReminders.upcoming().isEmpty {
-                HalalCard {
-                    Label(store.l("Next prayers"), systemImage: "clock.fill").font(.system(.title3, design: .rounded, weight: .heavy))
-                    ForEach(PrayerReminders.upcoming().prefix(5), id: \.date) { item in
-                        HStack { Text(store.l(item.prayer.title)); Spacer(); Text(item.date.formatted(date: .omitted, time: .shortened)).bold() }.font(.subheadline)
-                    }
-                    Text(store.l("Times are calculated and can differ from your mosque by a few minutes. Follow your mosque.")).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-        }
-        .onAppear { locator.start(heading: true) }
-        .onDisappear { locator.stop() }
-    }
-}
-
-struct PrayerSettingsView: View {
-    @EnvironmentObject private var store: AppDataStore
-    @StateObject private var locator = QiblaLocator()
-    @AppStorage(PrayerReminders.enabledKey) private var isOn = false
-    @AppStorage(PrayerReminders.qiblaKey) private var showsQibla = false
-    @AppStorage(PrayerReminders.methodKey) private var method = PrayerMethod.northAmerica
-    @AppStorage(PrayerReminders.hanafiKey) private var isHanafi = false
-    @AppStorage(PrayerReminders.mutedKey) private var muted = ""
-    @State private var isBlocked = false
-
-    var body: some View {
-        Form {
-            Section {
-                Toggle(store.l("Prayer reminders"), isOn: $isOn)
-                Toggle(store.l("Qibla finder on Home"), isOn: $showsQibla)
-            } footer: {
-                Text(store.l(PrayerReminders.messages[0]))
-            }
-            .listRowBackground(H2Theme.obsidianSurface)
-            if isBlocked || locator.isBlocked {
-                Text(store.l(locator.isBlocked ? "Allow location for BUDget in iPhone Settings to work out prayer times." : "Notifications are off for BUDget in iPhone Settings."))
-                    .font(.caption).foregroundStyle(.orange).listRowBackground(H2Theme.obsidianSurface)
-            }
-            if isOn {
-                Section {
-                    ForEach(Prayer.allCases) { prayer in
-                        Toggle(isOn: sound(prayer)) {
-                            let next = PrayerReminders.upcoming().first { $0.prayer == prayer }?.date
-                            LabeledContent(store.l(prayer.title), value: next?.formatted(date: .omitted, time: .shortened) ?? "")
-                        }
-                    }
-                }
-                .listRowBackground(H2Theme.obsidianSurface)
-                Section {
-                    Picker(store.l("Method"), selection: $method) { ForEach(PrayerMethod.allCases) { Text(store.l($0.title)).tag($0) } }
-                    Picker(store.l("Asr"), selection: $isHanafi) {
-                        Text(store.l("Standard")).tag(false)
-                        Text(store.l("Hanafi")).tag(true)
-                    }
-                } footer: {
-                    Text(store.l("Times are calculated on your iPhone and can differ from your mosque by a few minutes. Open BUDget every few days to keep reminders coming, and when you travel."))
-                }
-                .listRowBackground(H2Theme.obsidianSurface)
-            }
-        }
-        .tint(store.activeAccent.primary)
-        .h2HideScrollBackground()
-        .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
-        .navigationTitle(store.l("Prayer & Qibla"))
-        .h2InlineNavigationTitle()
-        .onChange(of: isOn) { _, isOn in
-            if isOn { locator.start(heading: false) }
-            Task {
-                if isOn { isBlocked = !(await NotificationAndSecurityService.requestNotificationPermission()) }
-                await PrayerReminders.refresh(language: store.appLanguage)
-            }
-        }
-        .onChange(of: showsQibla) { _, isOn in if isOn { locator.start(heading: false) } }
-        .onChange(of: method) { refresh() }
-        .onChange(of: isHanafi) { refresh() }
-        .onChange(of: muted) { refresh() }
-        .onChange(of: locator.place?.latitude) { refresh() }
-    }
-
-    private func refresh() { Task { await PrayerReminders.refresh(language: store.appLanguage) } }
-
-    private func sound(_ prayer: Prayer) -> Binding<Bool> {
-        let off = Set(muted.split(separator: ",").map(String.init))
-        return Binding(get: { !off.contains(prayer.rawValue) }, set: { muted = (($0 ? off.subtracting([prayer.rawValue]) : off.union([prayer.rawValue]))).sorted().joined(separator: ",") })
     }
 }
 
