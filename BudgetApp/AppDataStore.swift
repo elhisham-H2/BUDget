@@ -1188,6 +1188,7 @@ final class AppDataStore: ObservableObject {
         HealthVault.erase(id)
         ListKeeper.erase(id)
         BuddyMemory.erase(id)
+        BusinessKeeper.erase(id)
         ContactDetails.remove(for: id)
         disconnectAccount(id)
         profiles.removeAll { $0.id == id }
@@ -2863,7 +2864,7 @@ final class AppDataStore: ObservableObject {
     /// Empties the active account. The account itself, its login & the card vault stay.
     func eraseEverythingKeepingAccount() {
         ReceiptPhotos.delete(growth.keptReceipts)
-        if let activeProfileId { HealthVault.erase(activeProfileId); ListKeeper.erase(activeProfileId); BuddyMemory.erase(activeProfileId) }
+        if let activeProfileId { HealthVault.erase(activeProfileId); ListKeeper.erase(activeProfileId); BuddyMemory.erase(activeProfileId); BusinessKeeper.erase(activeProfileId) }
         resetToFresh()
         if let activeProfileId { QuickLogSettings.remove(for: activeProfileId) }
         defaults.removeObject(forKey: "h2_credit_scores_v1")
@@ -2880,6 +2881,7 @@ final class AppDataStore: ObservableObject {
             HealthVault.erase(account.id)
             ListKeeper.erase(account.id)
             BuddyMemory.erase(account.id)
+            BusinessKeeper.erase(account.id)
         }
         eraseEverythingKeepingAccount()
     }

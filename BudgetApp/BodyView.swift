@@ -73,6 +73,8 @@ final class BodyBook: ObservableObject {
     @Published private(set) var days: [BodyMeasure: [Date: Double]] = [:]
     @Published private(set) var vitals: [BodyVital] = []
     @Published private(set) var hasLooked = false
+    /// Minutes after midnight, from the last two weeks.
+    @Published private(set) var usualBedtime: Int?
     @Published private(set) var isAvailable = true
 
     func today(_ measure: BodyMeasure) -> Double { days[measure]?[Calendar.current.startOfDay(for: Date())] ?? 0 }
@@ -114,7 +116,9 @@ final class BodyBook: ObservableObject {
         for hour in await samples(stand, from) where hour.value == HKCategoryValueAppleStandHour.stood.rawValue { found[.stand, default: [:]][calendar.startOfDay(for: hour.startDate), default: 0] += 1 }
         for session in await samples(mindful, from) { found[.mindful, default: [:]][calendar.startOfDay(for: session.startDate), default: 0] += session.endDate.timeIntervalSince(session.startDate) / 60 }
         let asleep = Set(HKCategoryValueSleepAnalysis.allAsleepValues.map(\.rawValue))
-        found[.sleep] = BodyReader.sleepByNight(await samples(sleep, from.addingTimeInterval(-21_600)).filter { asleep.contains($0.value) }.map { DateInterval(start: $0.startDate, end: $0.endDate) }).mapValues { $0 / 3_600 }
+        let slept = await samples(sleep, from.addingTimeInterval(-21_600)).filter { asleep.contains($0.value) }
+        usualBedtime = Bedtime.usual(slept.map(\.startDate).filter { $0 > now.addingTimeInterval(-14 * 86_400) })
+        found[.sleep] = BodyReader.sleepByNight(slept.map { DateInterval(start: $0.startDate, end: $0.endDate) }).mapValues { $0 / 3_600 }
 
         var newest: [BodyVital] = []
         for (title, icon, type, unit, words) in latest {
@@ -160,6 +164,7 @@ struct BodySection: View {
                 }
                 .padding(.horizontal)
                 heart
+                BedtimeCard()
                 HalalCard {
                     Toggle(store.l("Show today on my widgets"), isOn: Binding(get: { vault.data.showsBodyWidget == true }, set: { isOn in
                         vault.change { $0.showsBodyWidget = isOn }
@@ -266,6 +271,7 @@ struct BodyMeasureView: View {
                     HealthNumber("Streak", "\(BodyMath.streak(all, goal: goal))")
                 }
             }
+            if measure == .sleep { BedtimeCard() }
             HalalCard {
                 Text(store.l("My goal")).h2Heading()
                 HStack(spacing: 16) {

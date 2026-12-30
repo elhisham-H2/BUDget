@@ -223,6 +223,7 @@ struct AICoachView: View {
                     .buttonStyle(.h2Press)
                 }
             }
+            HelpCard(isPlain: true)
         }
         .frame(maxWidth: 640)
     }

@@ -9,7 +9,7 @@ import HealthKit
 
 /// Each part is off until the person turns it on.
 enum HealthPart: String, Codable, CaseIterable, Identifiable, Sendable {
-    case food, gym, body, medicine, cycle
+    case body, cycle, food, gym, medicine
 
     var id: String { rawValue }
     var title: String {

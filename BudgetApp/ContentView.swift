@@ -138,6 +138,8 @@ struct ContentView: View {
         .task { PlanStore.shared.start() }
         .task(id: store.activeProfileId) { ListKeeper.shared.open(store.activeProfileId)
             BuddyMemory.shared.use(store.activeProfileId)
+            BusinessKeeper.shared.open(store.activeProfileId)
+            OwnStart.fill(store.activeProfileId)
         }
         #if os(iOS)
         .task { await SeasonLook.matchIcon() }

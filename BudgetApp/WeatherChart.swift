@@ -85,7 +85,7 @@ struct WeatherChart: View {
             .animation(.snappy, value: kind).animation(.snappy, value: day)
             .onChange(of: near?.time) { _, time in if time != nil { H2Haptic.tap() } }
             if kind == .temperature || kind == .wind { Text(store.l(kind == .wind ? "The dotted line is gusts." : "The dotted line is what it feels like.")).font(.caption).foregroundStyle(.secondary) }
-            PillPicker(selection: $kind, options: kinds.map { ($0, store.l($0.title)) })
+            PillPicker(selection: $kind, options: kinds.map { ($0, store.l($0.title)) }).padding(.horizontal, -18)
         }
     }
 }

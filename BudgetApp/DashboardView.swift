@@ -83,6 +83,7 @@ struct DashboardView: View {
                         NearbyCardBanner()
                             .padding(.horizontal)
                         H2Columns {
+                            HelpCard()
                             nextUpSection
                             moneySummary
                             PowerToolsStrip().guideTarget(.tools)

@@ -81,6 +81,9 @@ struct WeatherGrid: View {
                 if let pressure = now.pressure {
                     WeatherTile(title: "Pressure", icon: "gauge.with.dots.needle.50percent", value: "\((pressure / 10).formatted(.number.precision(.fractionLength(1)))) kPa", note: store.l(WeatherMath.pressureTrend(hours))) { bar((pressure - 970) / 80, [.indigo, .teal]) }
                 }
+                if let dew = now.dewPoint {
+                    WeatherTile(title: "Dew point", icon: "drop.degreesign.fill", value: WeatherCenter.degrees(dew), note: store.l(dew >= 18 ? "The air feels sticky." : dew <= 0 ? "The air is dry. Drink some water." : "The air feels comfortable.")) { bar((dew + 15) / 40, [.orange.opacity(0.6), .green, .blue]) }
+                }
                 if let clouds = now.clouds {
                     WeatherTile(title: "Clouds", icon: "cloud.fill", value: percent(clouds), note: (now.fog ?? 0) >= 20 ? "\(store.l("Fog")) \(percent(now.fog ?? 0))" : store.l("No fog")) { bar(clouds / 100, [.white.opacity(0.4), .gray]) }
                 }

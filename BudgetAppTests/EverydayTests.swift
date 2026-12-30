@@ -276,6 +276,22 @@ struct EverydayTests {
         #expect((try? JSONDecoder().decode(EverydayLists.self, from: Data(#"{"todos":[],"shopping":[],"expiring":[],"prices":{}}"#.utf8)))?.classes == nil)
     }
 
+    @Test func businessNamesAndMoney() {
+        #expect(["@some.one", "https://www.instagram.com/some.one/?hl=en", "ig.me/m/some.one", " some.one "].map(BusinessData.cleanHandle) == Array(repeating: "some.one", count: 4))
+        #expect(BusinessData.message("some.one")?.absoluteString == "https://ig.me/m/some.one" && BusinessData.message("") == nil)
+        #expect(BusinessData.fill("Hey {name}! That's {price}.", name: "Sam Lee", price: "$40") == "Hey Sam! That's $40." && BusinessData.fill("Hey {name}!", name: "", price: nil) == "Hey!")
+        var data = BusinessData()
+        data.requests = [ClientRequest(price: 40, stage: .done), ClientRequest(price: 60, stage: .paid, paidAt: day(2026, 12, 3)), ClientRequest(price: 90, stage: .paid, paidAt: day(2026, 11, 3))]
+        #expect(data.owed == 40 && data.earned(in: day(2026, 12, 30), calendar: toronto) == 60 && data.open.count == 1)
+    }
+
+    @Test func bedtimeGoesBackOverMidnight() {
+        #expect(Bedtime.before(0, by: 60) == 23 * 60 && Bedtime.before(10, by: 15) == 23 * 60 + 55 && Bedtime.before(22 * 60, by: 60) == 21 * 60)
+        let nights = [day(2026, 12, 1, 23), day(2026, 12, 3, 0), day(2026, 12, 4, 1), day(2026, 12, 4, 5)]
+        #expect(Bedtime.usual(nights, calendar: toronto) == 0)
+        #expect(Bedtime.usual([day(2026, 12, 1, 23)], calendar: toronto) == nil)
+    }
+
     @Test func goalsStayKind() {
         let today = toronto.startOfDay(for: day(2026, 12, 30)), back = { (days: Int) in self.toronto.date(byAdding: .day, value: -days, to: today)! }
         // A slow start today doesn't break the streak.

@@ -55,6 +55,7 @@ export function Home({ go, openTool }: { go: (tab: string) => void; openTool: (i
     </div>
     <h2 className="heading">{t('whatNeed')}</h2>
     <ToolTiles open={openTool} />
+    <section className="panel ask"><h2>{t('askTitle')}</h2><p className="muted">{t('askNote')}</p><a className="ask-go" href="https://ig.me/m/elshiraida" target="_blank" rel="noopener noreferrer">{t('askGo')}</a></section>
   </>;
 }
 /** Buddy talks first, one thing at a time. */
