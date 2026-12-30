@@ -43,6 +43,36 @@ enum SharedBuddy {
         return Image("BuddyClassic")
     }
 
+    // MARK: Growing & the weather
+
+    static let growthKey = "h2_widget_growth_v1", weatherKey = "h2_widget_weather_v1", listsKey = "h2_widget_lists_v1"
+    static var growth: Int { defaults.object(forKey: growthKey) as? Int ?? 1 }
+    static func save(growth: Int) {
+        guard defaults.object(forKey: growthKey) as? Int != growth else { return }
+        defaults.set(growth, forKey: growthKey)
+        #if canImport(WidgetKit) && !os(tvOS)
+        WidgetCenter.shared.reloadAllTimelines()
+        #endif
+    }
+
+    /// "rain", "snow", "sun", "cold" or nothing, with the time it was checked.
+    static func save(weather: String) { defaults.set(["is": weather, "at": Date().timeIntervalSince1970], forKey: weatherKey) }
+    /// Three hours is about how long a forecast like that stays true.
+    static func weather(at date: Date) -> String? {
+        guard let saved = defaults.dictionary(forKey: weatherKey), let at = saved["at"] as? Double, abs(date.timeIntervalSince1970 - at) < 3 * 3_600 else { return nil }
+        return saved["is"] as? String
+    }
+
+    /// To-dos, the shopping list & what expires next, already put into words.
+    static func save(lists: [[String: Any]]) {
+        guard !((defaults.array(forKey: listsKey) ?? []) as NSArray).isEqual(lists as NSArray) else { return }
+        defaults.set(lists, forKey: listsKey)
+        #if canImport(WidgetKit) && !os(tvOS)
+        WidgetCenter.shared.reloadTimelines(ofKind: "ListsWidget")
+        #endif
+    }
+    static var lists: [[String: Any]] { defaults.array(forKey: listsKey) as? [[String: Any]] ?? [] }
+
     static func save(event: (title: String, start: Date, leave: Date?)?) {
         let new: [String: Any]? = event.map { ["title": $0.title, "start": $0.start.timeIntervalSince1970, "leave": ($0.leave ?? $0.start).timeIntervalSince1970, "drives": $0.leave != nil] }
         let old = defaults.dictionary(forKey: eventKey)

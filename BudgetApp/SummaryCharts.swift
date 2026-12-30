@@ -244,7 +244,7 @@ struct WhereItWentChart: View {
                 .chartLegend(.hidden)
                 .chartAngleSelection(value: $angle)
                 .chartBackground { _ in
-                    LivingBuddy(picture: Image(icon.buddy), mood: .smile, hasLightFace: icon == .white).frame(height: 128)
+                    LivingBuddy(picture: Image(SeasonLook.outfit(icon).buddy), mood: .smile, hasLightFace: SeasonLook.outfit(icon) == .white).frame(height: 128)
                 }
                 .frame(height: 250)
                 .onChange(of: angle) { _, value in

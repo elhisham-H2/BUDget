@@ -53,41 +53,6 @@ final class WeatherCenter: ObservableObject {
     }
 }
 
-/// One line on Home. It stays away until there's a forecast.
-struct WeatherStrip: View {
-    @EnvironmentObject private var store: AppDataStore
-    @Environment(\.scenePhase) private var scenePhase
-    @ObservedObject private var weather = WeatherCenter.shared
-    var open: () -> Void
-
-    var body: some View {
-        Group {
-            if let now = weather.hours.first, let today = WeatherDay.days(weather.hours).first {
-                let look = HangoutWeather(hour: now)
-                Button(action: open) {
-                    HStack(spacing: 14) {
-                        Image(systemName: look.icon).symbolRenderingMode(.multicolor).font(.system(size: 30)).frame(width: 44)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(WeatherCenter.degrees(now.temperature)).font(.system(.title2, design: .rounded, weight: .heavy))
-                            Text(store.l(look.advice.rawValue)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        Spacer(minLength: 4)
-                        Text("↑\(WeatherCenter.degrees(today.high)) ↓\(WeatherCenter.degrees(today.low))").font(.system(.subheadline, design: .rounded, weight: .bold)).foregroundStyle(.secondary)
-                    }
-                    .foregroundStyle(H2Theme.primaryText)
-                    .padding(.horizontal, 20).padding(.vertical, 14)
-                    .h2ObsidianCard(cornerRadius: 32, accent: store.activeAccent)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal)
-                .accessibilityElement(children: .combine)
-            }
-        }
-        .task(id: scenePhase) { if scenePhase == .active { await weather.refresh() } }
-    }
-}
-
 struct WeatherView: View {
     @EnvironmentObject private var store: AppDataStore
     @ObservedObject private var weather = WeatherCenter.shared

@@ -25,7 +25,7 @@ final class AppDataStore: ObservableObject {
     var canDeleteActiveProfile: Bool { activeProfile != nil }
 
     var activeAccent: H2ThemeAccent {
-        let accent = activeProfile?.themeAccent ?? .royalPurple
+        let accent = SeasonLook.colours ? SeasonLook.colour(SeasonLook.current()) : activeProfile?.themeAccent ?? .royalPurple
         H2Theme.accent = accent
         return accent
     }
@@ -1187,6 +1187,7 @@ final class AppDataStore: ObservableObject {
         QuickLogSettings.remove(for: id)
         HealthVault.erase(id)
         ListKeeper.erase(id)
+        BuddyMemory.erase(id)
         ContactDetails.remove(for: id)
         disconnectAccount(id)
         profiles.removeAll { $0.id == id }
@@ -2647,6 +2648,7 @@ final class AppDataStore: ObservableObject {
     func setBillPaid(id: UUID, _ paid: Bool) {
         guard let idx = monthlyBills.firstIndex(where: { $0.id == id }), monthlyBills[idx].isPaidThisMonth != paid else { return }
         monthlyBills[idx].isPaidThisMonth = paid
+        if paid { BuddyReactor.shared.feel(.paid) }
         let purchaseID = BillPayment.purchaseID(for: id, cycleStartDay: paymentCycleDay)
         guard paid else { return deleteTransaction(id: purchaseID) }
         guard monthlyBills[idx].amount > 0, !transactions.contains(where: { $0.id == purchaseID }) else { return }
@@ -2747,11 +2749,14 @@ final class AppDataStore: ObservableObject {
     func contributeToGoal(id: UUID, amount: Double) {
         guard amount > 0, let idx = savingsGoals.firstIndex(where: { $0.id == id }) else { return }
         savingsGoals[idx].currentAmount += amount
+        BuddyReactor.shared.feel(.saved)
     }
 
     // MARK: - Transaction & Category Management
 
     func addTransaction(_ t: AppTransaction) {
+        let isOver = t.type == .expense && category(for: t.categoryId).map { $0.budgetLimit > 0 && spentForCategory(id: $0.id) + t.amount > $0.budgetLimit } ?? false
+        BuddyReactor.shared.feel(t.type == .income ? .income : isOver ? .over : .spent)
         withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
             transactions.insert(t, at: 0)
         }
@@ -2858,7 +2863,7 @@ final class AppDataStore: ObservableObject {
     /// Empties the active account. The account itself, its login & the card vault stay.
     func eraseEverythingKeepingAccount() {
         ReceiptPhotos.delete(growth.keptReceipts)
-        if let activeProfileId { HealthVault.erase(activeProfileId); ListKeeper.erase(activeProfileId) }
+        if let activeProfileId { HealthVault.erase(activeProfileId); ListKeeper.erase(activeProfileId); BuddyMemory.erase(activeProfileId) }
         resetToFresh()
         if let activeProfileId { QuickLogSettings.remove(for: activeProfileId) }
         defaults.removeObject(forKey: "h2_credit_scores_v1")
@@ -2874,6 +2879,7 @@ final class AppDataStore: ObservableObject {
             QuickLogSettings.remove(for: account.id)
             HealthVault.erase(account.id)
             ListKeeper.erase(account.id)
+            BuddyMemory.erase(account.id)
         }
         eraseEverythingKeepingAccount()
     }

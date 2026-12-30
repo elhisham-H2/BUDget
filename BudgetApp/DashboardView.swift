@@ -61,7 +61,9 @@ struct DashboardView: View {
                             onBuddy: { showingMenu = true },
                             onTalk: { showingAICoach = true },
                             onSettings: { showingSettings = true },
-                            onMoney: { selectedTab = 3 }
+                            onMoney: { selectedTab = 3 },
+                            onWeather: { tool = .weather },
+                            onFaith: { tool = .faith }
                         )
                         .containerRelativeFrame(.vertical) { height, _ in max(height * 0.8, 540) }
 
@@ -80,7 +82,6 @@ struct DashboardView: View {
                         }
                         NearbyCardBanner()
                             .padding(.horizontal)
-                        WeatherStrip { tool = .weather }
                         H2Columns {
                             nextUpSection
                             moneySummary

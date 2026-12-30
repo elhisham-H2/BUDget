@@ -109,6 +109,8 @@ class SpendWidget : AppWidgetProvider() {
             setTextViewText(R.id.amount, if (fresh) saved.getString("safe", "") else "↻")
             setTextViewText(R.id.left, if (fresh) saved.getString("left", "") else "")
             setTextViewText(R.id.bills, if (fresh) saved.getString("bills", "") else "")
+            val buddy = context.resources.getIdentifier("buddy_${context.getSharedPreferences("budget", Context.MODE_PRIVATE).getString("icon", "classic")}", "drawable", context.packageName)
+            if (buddy != 0) setImageViewResource(R.id.buddy, buddy)
             setTextViewText(R.id.log, saved.getString("log", "+"))
             setOnClickPendingIntent(R.id.root, open(context, null, 1))
             setOnClickPendingIntent(R.id.log, open(context, "log", 2))

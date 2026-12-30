@@ -15,7 +15,7 @@ struct SplashScreenView: View {
                 .frame(width: 290, height: 290)
                 .scaleEffect(isUp || reducesMotion ? 1 : 0.01)
                 .overlay(alignment: .bottom) {
-                    LivingBuddy(picture: Image(icon.buddy), mood: .happy, hasLightFace: icon == .white)
+                    LivingBuddy(picture: Image(SeasonLook.outfit(icon).buddy), mood: .happy, hasLightFace: SeasonLook.outfit(icon) == .white)
                         .frame(height: 330)
                         .offset(y: isUp || reducesMotion ? 0 : 420)
                         .mask(alignment: .bottom) {

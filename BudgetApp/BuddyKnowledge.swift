@@ -50,7 +50,7 @@ enum BuddyKnowledge {
 
     private static func ask(_ text: String, about: String) async -> String? {
         guard SystemLanguageModel.default.isAvailable else { return nil }
-        let session = LanguageModelSession(instructions: "You're Buddy, a warm and honest helper inside an app called BUDget. Answer in 2 to 5 short sentences, in the language of the question. Never make up facts. This question is about \(about).")
+        let session = LanguageModelSession(instructions: "You're Buddy, a warm and honest helper inside an app called BUDget. Answer in 2 to 5 short sentences, in the language of the question. Never make up facts. This question is about \(about).\(BuddyMemory.shared.context)")
         return try? await TimeLimit.run(.seconds(20)) { try await session.respond(to: text).content }
     }
 

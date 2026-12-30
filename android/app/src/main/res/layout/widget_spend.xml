@@ -1,15 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_back"
-    android:gravity="center_vertical"
-    android:orientation="vertical"
-    android:padding="16dp">
-    <TextView android:id="@+id/label" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textColor="#E9D5FF" android:textSize="14sp" android:textStyle="bold" />
-    <TextView android:id="@+id/amount" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:autoSizeTextType="uniform" android:autoSizeMaxTextSize="44sp" android:autoSizeMinTextSize="16sp" android:gravity="center_vertical" android:maxLines="1" android:textColor="#FFFFFF" android:textStyle="bold" />
-    <TextView android:id="@+id/left" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textColor="#F5F3FF" android:textSize="13sp" />
-    <TextView android:id="@+id/bills" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textColor="#F5F3FF" android:textSize="13sp" />
-    <TextView android:id="@+id/log" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:background="@drawable/widget_pill" android:minHeight="40dp" android:gravity="center" android:paddingHorizontal="18dp" android:textColor="#4B1D95" android:textSize="14sp" android:textStyle="bold" />
-</LinearLayout>
+    android:background="@drawable/widget_back">
+    <ImageView android:id="@+id/buddy" android:layout_width="96dp" android:layout_height="match_parent" android:layout_gravity="end|bottom" android:layout_marginTop="14dp" android:layout_marginEnd="6dp" android:contentDescription="@null" android:scaleType="fitEnd" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingVertical="14dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="84dp">
+        <TextView android:id="@+id/label" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#E9D5FF" android:textSize="14sp" android:textStyle="bold" />
+        <TextView android:id="@+id/amount" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:autoSizeMaxTextSize="44sp" android:autoSizeMinTextSize="16sp" android:autoSizeTextType="uniform" android:gravity="center_vertical" android:maxLines="1" android:textColor="#FFFFFF" android:textStyle="bold" />
+        <TextView android:id="@+id/left" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#F5F3FF" android:textSize="13sp" />
+        <TextView android:id="@+id/bills" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#F5F3FF" android:textSize="13sp" />
+        <TextView android:id="@+id/log" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:background="@drawable/widget_pill" android:gravity="center" android:minHeight="40dp" android:paddingHorizontal="18dp" android:textColor="#4B1D95" android:textSize="14sp" android:textStyle="bold" />
+    </LinearLayout>
+</FrameLayout>

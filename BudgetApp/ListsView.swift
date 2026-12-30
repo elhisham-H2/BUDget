@@ -91,18 +91,32 @@ final class ListKeeper: ObservableObject {
         guard id != account else { return }
         account = id
         lists = id.flatMap { try? Data(contentsOf: Self.url($0)) }.flatMap { try? JSONDecoder().decode(EverydayLists.self, from: $0) } ?? EverydayLists()
+        share()
     }
 
     func change(_ edit: (inout EverydayLists) -> Void) {
         guard let account else { return }
         edit(&lists)
         if let data = try? JSONEncoder().encode(lists) { try? data.write(to: Self.url(account), options: .atomic) }
+        share()
         Task { await Self.remind(lists) }
+    }
+
+    private func share() { SharedBuddy.save(lists: Self.words(lists)) }
+
+    /// The next few things for the widget: to-dos first, then what expires within a week, then the shopping list.
+    nonisolated static func words(_ lists: EverydayLists, now: Date = Date(), calendar: Calendar = .current) -> [[String: Any]] {
+        var found: [[String: Any]] = lists.open.prefix(4).map { item in ["kind": item.isSchool ? "school" : "todo", "title": item.title, "date": item.due?.timeIntervalSince1970 ?? 0] }
+        let week = now.addingTimeInterval(7 * 86_400)
+        found += lists.expiring.filter { $0.date > calendar.startOfDay(for: now) && $0.date < week }.sorted { $0.date < $1.date }.prefix(2).map { ["kind": "expiry", "title": $0.name, "date": $0.date.timeIntervalSince1970] }
+        let left = lists.shopping.filter { !$0.isInCart }.count
+        if left > 0 { found.append(["kind": "shop", "title": "\(left)", "date": 0]) }
+        return found
     }
 
     static func erase(_ id: UUID) {
         try? FileManager.default.removeItem(at: url(id))
-        if shared.account == id { (shared.account, shared.lists) = (nil, EverydayLists()); Task { await remind(EverydayLists()) } }
+        if shared.account == id { (shared.account, shared.lists) = (nil, EverydayLists()); shared.share(); Task { await remind(EverydayLists()) } }
     }
 
     /// The soonest 20, because an iPhone holds 64 for the whole app.
@@ -181,7 +195,7 @@ struct ListsView: View {
         HStack(spacing: 14) {
             Button {
                 keeper.change { lists in if let index = lists.todos.firstIndex(where: { $0.id == item.id }) { lists.todos[index].doneAt = item.doneAt == nil ? Date() : nil } }
-                if item.doneAt == nil { H2Haptic.success() } else { H2Haptic.tap() }
+                if item.doneAt == nil { H2Haptic.success(); BuddyReactor.shared.feel(.done) } else { H2Haptic.tap() }
             } label: { Image(systemName: item.doneAt == nil ? "circle" : "checkmark.circle.fill").font(.system(size: 30, weight: .semibold)).foregroundStyle(item.doneAt == nil ? H2Theme.primaryText.opacity(0.4) : .green).frame(width: 44, height: 44) }
                 .accessibilityLabel(store.l(item.doneAt == nil ? "Mark as done" : "Not done"))
             Button { editing = item } label: {

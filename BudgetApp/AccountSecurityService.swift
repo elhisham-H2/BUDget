@@ -473,7 +473,7 @@ struct PrivacyShieldView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             VStack(spacing: 6) {
-                BuddySceneView(place: .night, picture: Image(icon.buddy), globe: BuddyPlace.night.tint, ground: Color(white: 0.085), hasLightFace: icon == .white, isAlive: false)
+                BuddySceneView(place: .night, picture: Image(SeasonLook.outfit(icon).buddy), globe: BuddyPlace.night.tint, ground: Color(white: 0.085), hasLightFace: SeasonLook.outfit(icon) == .white, isAlive: false)
                     .frame(width: 300)
                 Text(H2L10n.t("Shhh."))
                     .font(.system(size: 60, weight: .heavy, design: .rounded))

@@ -178,6 +178,14 @@ struct MomentsStage: View {
     var onTalk: () -> Void
     var onSettings: () -> Void
     var onMoney: () -> Void = {}
+    var onWeather: () -> Void = {}
+    var onFaith: () -> Void = {}
+    @ObservedObject private var weather = WeatherCenter.shared
+    @ObservedObject private var reactor = BuddyReactor.shared
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(Faith.islamic.key) private var islamic = false
+    @AppStorage(Faith.jewish.key) private var jewish = false
+    @AppStorage(Faith.christian.key) private var christian = false
     @State private var current: String?
     @State private var tapCount = 0
     @State private var sceneHeight: CGFloat = 300
@@ -190,7 +198,7 @@ struct MomentsStage: View {
 
     var body: some View {
         if let moment = moments.isEmpty ? nil : moments[index] {
-            let world = world(moment.place)
+            let world = world(scene(moment))
             VStack(spacing: 0) {
                 topRow(world)
                 pages
@@ -211,9 +219,69 @@ struct MomentsStage: View {
                 UnevenRoundedRectangle(bottomLeadingRadius: 44, bottomTrailingRadius: 44, style: .continuous).padding(.top, -900)
             }
             .animation(reducesMotion ? nil : .easeInOut(duration: 0.3), value: moment.id)
+            .task(id: scenePhase) { if scenePhase == .active { await weather.refresh() } }
+            .onChange(of: outside, initial: true) { _, now in
+                guard let now else { return }
+                let place = scene(BuddyMoment(id: "", place: .money, title: "", note: "", button: ""))
+                SharedBuddy.save(weather: place == .rain ? "rain" : place == .snow ? "snow" : wear(.money) == .chilly ? "cold" : wear(.money) == .sunglasses ? "sun" : now.icon.isEmpty ? "" : "mild")
+            }
+            .onChange(of: store.buddyStage, initial: true) { _, stage in SharedBuddy.save(growth: stage) }
             .sensoryFeedback(.impact(weight: .light), trigger: tapCount)
             .sensoryFeedback(.selection, trigger: moment.id)
             .accessibilityAction(named: Text(store.l("Next"))) { move(by: 1) }
+        }
+    }
+
+    // MARK: The weather outside
+
+    private var outside: HangoutWeather? { weather.hours.first.map { HangoutWeather(hour: $0) } }
+    private var isDaytime: Bool { (7..<19).contains(Calendar.current.component(.hour, from: Date())) }
+
+    /// On the money page Buddy stands in the real weather: under an umbrella in the rain, or out in the snow.
+    private func scene(_ moment: BuddyMoment) -> BuddyPlace {
+        guard moment.place == .money, let advice = outside?.advice else { return moment.place }
+        return switch advice { case .snow: .snow; case .wet, .thunder: .rain; default: .money }
+    }
+    /// Snow & rain fall on every page while it's really coming down.
+    private func air(_ moment: BuddyMoment) -> BuddyPlace {
+        guard moment.place != .birthday, moment.place != .night, let advice = outside?.advice else { return moment.place }
+        return switch advice { case .snow: .snow; case .wet, .thunder: .rain; default: moment.place }
+    }
+    private func wear(_ place: BuddyPlace) -> BuddyWear? {
+        guard place != .night, let outside else { return nil }
+        if outside.hour.temperature <= 3 { return .chilly }
+        return isDaytime && outside.hour.temperature >= 16 && ["clearsky", "fair"].contains { outside.hour.symbol.hasPrefix($0) } ? .sunglasses : nil
+    }
+
+    @ViewBuilder private func weatherBadge(_ world: MomentWorld) -> some View {
+        if let outside {
+            Button(action: onWeather) {
+                HStack(spacing: 6) {
+                    Image(systemName: outside.icon).symbolRenderingMode(.multicolor).font(.system(size: 17)).symbolEffect(.pulse, options: .repeating.speed(0.4), isActive: !reducesMotion)
+                    RollingText(WeatherCenter.degrees(outside.hour.temperature)).font(.system(.subheadline, design: .rounded, weight: .heavy))
+                }
+                .foregroundStyle(world.ink)
+                .padding(.horizontal, 12).frame(minHeight: 40)
+                .background(world.ink.opacity(0.12), in: .capsule)
+                .contentShape(.capsule)
+            }
+            .buttonStyle(.h2Press)
+            .transition(.scale.combined(with: .opacity))
+            .accessibilityLabel("\(store.l("Weather")), \(WeatherCenter.degrees(outside.hour.temperature))")
+        }
+    }
+
+    /// One tap to prayer times, holy books & more, for people with a faith section on.
+    @ViewBuilder private func faithButton(_ world: MomentWorld) -> some View {
+        if islamic || jewish || christian {
+            Button(action: onFaith) {
+                Group {
+                    if islamic { KaabaIcon(size: 24) } else { Image(systemName: jewish ? Faith.jewish.icon : Faith.christian.icon).font(.system(size: 17, weight: .bold)).foregroundStyle(world.ink) }
+                }
+                .frame(width: 40, height: 40).background(world.ink.opacity(0.12), in: .circle).frame(width: 44, height: 44).contentShape(.circle)
+            }
+            .buttonStyle(.h2Press)
+            .accessibilityLabel(store.l("Faith"))
         }
     }
 
@@ -225,12 +293,15 @@ struct MomentsStage: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
                 ForEach(moments) { item in
-                    let world = world(item.place)
+                    let place = scene(item)
+                    let world = world(place)
                     VStack(spacing: 0) {
                         words(item, world)
                         Spacer(minLength: 0)
-                        Button { tapCount += 1; onBuddy() } label: {
-                            BuddySceneView(place: item.place, picture: Image(icon.buddy), globe: world.globe, ground: world.ground, isDark: world.isDark, showsGlobe: world.showsGlobe, hasLightFace: icon == .white, isAlive: item.id == moments[index].id, isTuckedIn: true)
+                        Button { tapCount += 1; reactor.poke(); onBuddy() } label: {
+                            BuddySceneView(place: place, picture: Image(SeasonLook.outfit(icon).buddy), globe: world.globe, ground: world.ground, isDark: world.isDark, showsGlobe: world.showsGlobe, hasLightFace: SeasonLook.outfit(icon) == .white, isAlive: item.id == moments[index].id, isTuckedIn: true, mood: item.place == .night ? nil : reactor.mood, growth: store.buddyStage, wear: wear(place))
+                                .modifier(BuddyJump())
+                                .modifier(Shiver(isOn: wear(place) == .chilly))
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sceneHeight = $0 }
                         }
                         .buttonStyle(.plain)
@@ -238,7 +309,7 @@ struct MomentsStage: View {
                         .accessibilityLabel(store.l("What do you need?"))
                     }
                     .containerRelativeFrame(.horizontal)
-                    .background { AirAround(place: item.place, ink: world.ink, isOn: item.id == moments[index].id) }
+                    .background { AirAround(place: air(item), ink: world.ink, isOn: item.id == moments[index].id) }
                     .id(item.id)
                 }
             }
@@ -260,6 +331,7 @@ struct MomentsStage: View {
         HStack(spacing: 12) {
             H2LogoSettingsButton(size: 38, showBadge: false, action: onSettings)
                 .guideTarget(.settings)
+            weatherBadge(world)
             Spacer()
             HStack(spacing: 6) {
                 ForEach(moments) { item in
@@ -269,6 +341,7 @@ struct MomentsStage: View {
             .opacity(moments.count > 1 ? 1 : 0)
             .accessibilityHidden(true)
             Spacer()
+            faithButton(world)
             Button { withAnimation { store.isPrivacyMode.toggle() } } label: {
                 Image(systemName: store.isPrivacyMode ? "eye.slash.fill" : "eye.fill")
                     .font(.system(size: 16, weight: .bold))
@@ -369,6 +442,15 @@ struct MomentsStage: View {
     }
 }
 
+/// A small shake when it's freezing.
+private struct Shiver: ViewModifier {
+    let isOn: Bool
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    func body(content: Content) -> some View {
+        content.phaseAnimator(isOn && !reducesMotion ? [0.0, -1.6, 1.6, -1.6, 1.6, 0, 0] : [0.0]) { view, shift in view.offset(x: shift) } animation: { $0 == 0 ? .easeInOut(duration: 1.4) : .linear(duration: 0.07) }
+    }
+}
+
 /// Everything else, one tap on Buddy away.
 struct BuddyMenu: View {
     enum Stop: Identifiable, Hashable { case tab(Int), tool(PowerTool); var id: Self { self } }
@@ -402,7 +484,7 @@ struct BuddyMenu: View {
                         .tracking(-1)
                         .foregroundStyle(H2Theme.primaryText)
                     Spacer(minLength: 0)
-                    LivingBuddy(picture: Image(icon.buddy), hasLightFace: icon == .white).frame(height: 150).rotationEffect(.degrees(8))
+                    LivingBuddy(picture: Image(SeasonLook.outfit(icon).buddy), hasLightFace: SeasonLook.outfit(icon) == .white).frame(height: 150).rotationEffect(.degrees(8))
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                     ForEach(tiles) { tile in

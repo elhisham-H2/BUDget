@@ -113,7 +113,8 @@ struct ContentView: View {
                     place: now.place,
                     picture: Image(accent.buddy),
                     globe: isPlain ? now.place.tint : accent.highlight.mix(with: .white, by: 0.45),
-                    ground: isPlain ? Color(white: 0.1) : accent.deepTint
+                    ground: isPlain ? Color(white: 0.1) : accent.deepTint,
+                    growth: BuddyGrowth.stage(left: store.moneyLeft, monthly: store.totalMonthlyBudgetLimit)
                 )
                 .frame(maxHeight: .infinity)
             }

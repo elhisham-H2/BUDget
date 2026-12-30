@@ -174,7 +174,8 @@ struct ContentView: View {
                 place: place,
                 picture: Image(accent.buddy),
                 globe: isPlain ? place.tint : accent.highlight.mix(with: .white, by: 0.45),
-                ground: isPlain ? Color(white: 0.09) : accent.primary.opacity(0.5)
+                ground: isPlain ? Color(white: 0.09) : accent.primary.opacity(0.5),
+                growth: BuddyGrowth.stage(left: store.netBalance, monthly: store.totalBudgetLimit)
             )
             .frame(width: 420)
         }

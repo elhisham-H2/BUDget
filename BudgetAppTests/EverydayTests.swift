@@ -208,4 +208,55 @@ struct EverydayTests {
         #expect(RollingText.start("$1,240.35 to spend.") == "$0,000.00 to spend.")
         #expect(RollingText.start("Good night.") == "Good night.")
     }
+
+    @Test func plantGrowsWithMoneyPutAside() {
+        #expect([-50, 100, 600, 1_500, 3_200].map { BuddyGrowth.stage(left: $0, monthly: 1_000) } == [0, 1, 2, 3, 4])
+        #expect(BuddyGrowth.stage(left: 100, monthly: 1_000, savings: 3_000) == 4)
+        #expect(BuddyGrowth.names.count == 5 && BuddyGrowth.words.count == 5)
+        // Buddy never makes anyone feel bad about money.
+        let said = (BuddyGrowth.words + BuddyReactor.words.values.flatMap { $0 }).joined(separator: " ").lowercased()
+        #expect(!["bad", "fail", "poor", "broke", "ashamed", "should have"].contains { said.contains($0) })
+    }
+
+    @Test func outfitsFollowTheYear() {
+        func look(_ month: Int, _ date: Int, _ faiths: Set<Faith> = []) -> AppIconChoice { SeasonLook.today(day(2026, month, date), faiths: faiths, calendar: toronto) }
+        #expect([look(12, 24), look(12, 30), look(2, 14), look(7, 15), look(10, 31), look(1, 20)] == [.christmas, .newyearseve, .valentines, .summer, .halloween, .winter])
+        #expect(look(12, 24, [.islamic]) == .winter)
+        #expect(look(12, 24, [.christian]) == .christmas)
+        #expect(SeasonLook.today(day(2027, 2, 20), faiths: [.islamic], calendar: toronto) == .ramadan)
+        #expect(SeasonLook.today(day(2027, 2, 20), faiths: [], calendar: toronto) == .winter)
+    }
+
+    @Test func buddyRemembersOnlyWhatHeShould() {
+        #expect(MemoryWords.read("Remember that I get paid on Fridays.") == .remember("I get paid on Fridays"))
+        #expect(MemoryWords.read("don't forget my rent is due on the 1st") == .remember("my rent is due on the 1st"))
+        #expect(MemoryWords.read("Forget about my rent") == .forget("my rent"))
+        #expect(MemoryWords.read("What do you remember?") == .list)
+        #expect(MemoryWords.read("Can I afford lunch?") == nil)
+        #expect(MemoryWords.isSecret("my card is 4111 1111 1111 1111"))
+        #expect(MemoryWords.isSecret("my wifi password is cat"))
+        #expect(!MemoryWords.isSecret("I get paid $1,200 on Fridays"))
+        #expect(MemoryWords.matches(["I get paid on Fridays", "Sam likes sushi"], "that sam likes sushi") == [1])
+        #expect(MemoryWords.matches(["a", "b"], "everything") == [0, 1])
+    }
+
+    @Test func memoryStaysOutOfHealth() {
+        let memory = BuddyMemory.shared, account = UUID()
+        memory.use(account)
+        defer { BuddyMemory.erase(account) }
+        #expect(memory.answer("remember I get paid on Fridays", l: { $0 })?.contains("Fridays") == true)
+        #expect(memory.saved.facts == ["I get paid on Fridays"])
+        _ = memory.answer("remember my period started today", l: { $0 })
+        _ = memory.answer("remember my password is cat", l: { $0 })
+        #expect(memory.saved.facts.count == 1)
+        memory.add(ChatLine(isMine: true, text: "Can I afford lunch?"))
+        memory.add(ChatLine(isMine: true, text: "when is my next period", isPrivate: true))
+        memory.add(ChatLine(isMine: true, text: "and dinner?"))
+        #expect(!memory.context.contains("period"))
+        #expect(memory.context.contains("Fridays") && memory.context.contains("lunch"))
+        #expect(BuddyMemory.kept(memory.open)?.lines.count == 2)
+        #expect(memory.open.title == "Can I afford lunch?")
+        _ = memory.answer("forget fridays", l: { $0 })
+        #expect(memory.saved.facts.isEmpty)
+    }
 }

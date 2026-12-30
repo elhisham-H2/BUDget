@@ -63,12 +63,107 @@ struct BuddyFace: View {
     }
 }
 
+/// How far Buddy's plant has grown.
+enum BuddyGrowth {
+    /// 0 resting, 1 sprout, 2 leafy, 3 flower, 4 in full bloom. It's how long the money that's left would last.
+    static func stage(left: Double, monthly: Double, savings: Double = 0) -> Int {
+        guard left > 0 else { return 0 }
+        let months = (left + max(0, savings)) / max(monthly, 1)
+        return months >= 3 ? 4 : months >= 1 ? 3 : months >= 0.35 ? 2 : 1
+    }
+    static let names = ["Resting", "Sprout", "Leafy", "In flower", "Full bloom"]
+}
+
+/// What Buddy puts on for the weather.
+enum BuddyWear: String, Equatable, Sendable { case sunglasses, chilly }
+
+/// Leaves, a flower & then coins on Buddy's sprout. It grows with what's put aside.
+struct BuddyCrown: View {
+    /// 0 is resting & 4 is in full bloom.
+    let stage: Int
+
+    var body: some View {
+        Canvas { context, size in
+            let unit = size.width / 336
+            context.scaleBy(x: unit, y: unit)
+            let green = Color(red: 0.42, green: 0.84, blue: 0.5), dark = Color(red: 0.2, green: 0.62, blue: 0.36)
+            func leaf(_ x: CGFloat, _ y: CGFloat, _ length: CGFloat, _ turn: Double) {
+                var part = context
+                part.translateBy(x: x, y: y)
+                part.rotate(by: .degrees(turn))
+                var path = Path()
+                path.move(to: .zero)
+                path.addQuadCurve(to: CGPoint(x: length, y: 0), control: CGPoint(x: length * 0.5, y: -length * 0.55))
+                path.addQuadCurve(to: .zero, control: CGPoint(x: length * 0.5, y: length * 0.3))
+                part.fill(path, with: .linearGradient(Gradient(colors: [green, dark]), startPoint: .zero, endPoint: CGPoint(x: length, y: 10)))
+            }
+            let base: CGFloat = 212, top: CGFloat = stage >= 4 ? 62 : 112
+            if stage >= 3 {
+                var stem = Path()
+                stem.move(to: CGPoint(x: 160, y: base))
+                stem.addQuadCurve(to: CGPoint(x: 162, y: top), control: CGPoint(x: stage >= 4 ? 176 : 170, y: (base + top) / 2))
+                context.stroke(stem, with: .color(dark), style: StrokeStyle(lineWidth: 11, lineCap: .round))
+            }
+            if stage >= 2 { leaf(158, base - 6, 74, -156); leaf(164, base - 6, 74, -24) }
+            if stage >= 4 {
+                leaf(166, 138, 56, -148); leaf(168, 138, 56, -32)
+                for (x, y) in [(96.0, 178.0), (236, 176)] {
+                    let coin = CGRect(x: x - 17, y: y - 17, width: 34, height: 34)
+                    context.fill(Path(ellipseIn: coin), with: .color(Color(red: 1, green: 0.76, blue: 0.2)))
+                    context.stroke(Path(ellipseIn: coin.insetBy(dx: 5, dy: 5)), with: .color(Color(red: 0.86, green: 0.55, blue: 0.08)), lineWidth: 3)
+                }
+            }
+            if stage >= 3 {
+                let size: CGFloat = stage >= 4 ? 19 : 15
+                for petal in 0..<6 {
+                    let angle = Double(petal) * .pi / 3
+                    context.fill(Path(ellipseIn: CGRect(x: 162 + cos(angle) * size - size * 0.86, y: top + sin(angle) * size - size * 0.86, width: size * 1.72, height: size * 1.72)), with: .color(Color(red: 1, green: 0.62, blue: 0.78)))
+                }
+                context.fill(Path(ellipseIn: CGRect(x: 162 - size * 0.7, y: top - size * 0.7, width: size * 1.4, height: size * 1.4)), with: .color(Color(red: 1, green: 0.85, blue: 0.35)))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+private struct WearView: View {
+    let wear: BuddyWear
+    var body: some View {
+        Canvas { context, size in
+            let unit = size.width * 0.9 / 560
+            context.translateBy(x: size.width * 0.4859, y: size.height * 0.59)
+            context.scaleBy(x: unit, y: unit)
+            switch wear {
+            case .sunglasses:
+                let ink = Color(red: 0.05, green: 0.05, blue: 0.08)
+                var bridge = Path()
+                bridge.move(to: CGPoint(x: -118, y: -42))
+                bridge.addLine(to: CGPoint(x: 118, y: -42))
+                context.stroke(bridge, with: .color(ink), style: StrokeStyle(lineWidth: 14, lineCap: .round))
+                for x in [-56.0, 56] {
+                    context.fill(Path(roundedRect: CGRect(x: x - 47, y: -52, width: 94, height: 74), cornerRadius: 28), with: .color(ink))
+                    var shine = Path()
+                    shine.move(to: CGPoint(x: x - 24, y: -34))
+                    shine.addLine(to: CGPoint(x: x - 4, y: -34))
+                    context.stroke(shine, with: .color(.white.opacity(0.75)), style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                }
+            case .chilly:
+                for x in [-98.0, 98] { context.fill(Path(ellipseIn: CGRect(x: x - 24, y: 14, width: 48, height: 28)), with: .color(Color(red: 1, green: 0.42, blue: 0.5).opacity(0.7))) }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// Buddy with his face on. He blinks & breathes, unless Reduce Motion is on.
 struct LivingBuddy: View {
     let picture: Image
     var mood: BuddyMood = .smile
     var isAlive = true
     var hasLightFace = false
+    /// `nil` leaves the sprout the way it is in the picture.
+    var growth: Int?
+    var wear: BuddyWear?
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var isBlinking = false
 
@@ -85,6 +180,19 @@ struct LivingBuddy: View {
                     isBlinking: isBlinking
                 )
             }
+            .overlay { if let wear, mood != .asleep { WearView(wear: wear) } }
+            .overlay {
+                if let growth, growth >= 2 {
+                    GeometryReader { box in
+                        BuddyCrown(stage: growth)
+                            .frame(width: box.size.width, height: box.size.height * 0.42)
+                            .offset(y: -box.size.height * 0.24)
+                            .transition(.scale(scale: 0.2, anchor: .bottom).combined(with: .opacity))
+                            .id(growth)
+                    }
+                }
+            }
+            .scaleEffect(growth.map { [0.88, 0.94, 0.95, 0.91, 0.87][min(4, max(0, $0))] } ?? 1, anchor: .bottom)
             .phaseAnimator(moves ? [false, true] : [false]) { buddy, up in
                 buddy
                     .rotationEffect(.degrees(up ? 1.6 : -0.6), anchor: .bottom)
@@ -195,6 +303,10 @@ struct BuddySceneView: View {
     var isAlive = true
     /// The page draws the blanket itself, so the scene leaves it out.
     var isTuckedIn = false
+    /// How he feels right now, when it isn't what the place suggests.
+    var mood: BuddyMood?
+    var growth: Int?
+    var wear: BuddyWear?
 
     static let size = CGSize(width: 390, height: 440)
 
@@ -226,7 +338,7 @@ struct BuddySceneView: View {
                     for shape in behind { shape.draw(in: context) }
                 }
                 .frame(width: Self.size.width, height: Self.size.height)
-                LivingBuddy(picture: picture, mood: place.mood, isAlive: isAlive, hasLightFace: hasLightFace)
+                LivingBuddy(picture: picture, mood: mood ?? place.mood, isAlive: isAlive, hasLightFace: hasLightFace, growth: growth, wear: wear)
                     .frame(width: buddy.height * 336 / 576, height: buddy.height)
                     .rotationEffect(.degrees(place == .night ? -5 : 0))
                     .offset(x: buddy.x, y: buddy.y)

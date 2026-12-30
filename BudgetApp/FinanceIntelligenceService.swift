@@ -234,7 +234,7 @@ enum FinanceIntelligenceService {
                 You are H², the financial buddy inside the BUDget app. Answer the user's money question concisely using their real budget data below.
                 Be practical, specific, and encouraging like a smart financial buddy.
                 Use only the numbers below. Never call unpaid bills or missed insurance a saving, and say so plainly when they're over budget.
-                \(contextPrompt)
+                \(contextPrompt)\(BuddyMemory.shared.context)
                 """
             )
             do {

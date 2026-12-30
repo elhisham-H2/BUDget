@@ -136,7 +136,13 @@ struct ContentView: View {
         }
         .modifier(QuickActionPresenter(store: store, selectedTab: $selectedTab, isReady: isReadyForQuickAction))
         .task { PlanStore.shared.start() }
-        .task(id: buddyIcon) { SharedBuddy.save(buddyIcon.buddy, hasLightFace: buddyIcon == .white) }
+        .task(id: store.activeProfileId) { ListKeeper.shared.open(store.activeProfileId)
+            BuddyMemory.shared.use(store.activeProfileId)
+        }
+        #if os(iOS)
+        .task { await SeasonLook.matchIcon() }
+        #endif
+        .task(id: buddyIcon) { SharedBuddy.save(SeasonLook.outfit(buddyIcon).buddy, hasLightFace: SeasonLook.outfit(buddyIcon) == .white) }
         .task(id: "\(store.activeProfileId?.uuidString ?? "")\(scenePhase == .active)") {
             guard scenePhase == .active else { return }
             await MoneyTools.refreshTrialAlerts(for: store)
@@ -256,6 +262,12 @@ struct ContentView: View {
             .tint(store.activeAccent.isPlain ? store.activeAccent.inkHighlight : store.activeAccent.primary)
             .environmentObject(store)
 
+            BuddyPeek()
+                .environmentObject(store)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                .padding(.bottom, 58)
+                .allowsHitTesting(false)
+
             // Floating Quick-Add Button (hidden on Home where Log Entry is already prominent)
             if !showSplashScreen && isUnlocked && selectedTab != 0 {
                 GlassEffectContainer {
@@ -325,7 +337,7 @@ struct ContentView: View {
             H2Theme.obsidianBackdrop(accent: store.activeAccent)
 
             VStack(spacing: 18) {
-                BuddySceneView(place: .night, picture: Image(AppIconChoice.current.buddy), globe: BuddyPlace.night.tint, ground: .clear, hasLightFace: AppIconChoice.current == .white)
+                BuddySceneView(place: .night, picture: Image(SeasonLook.outfit(.current).buddy), globe: BuddyPlace.night.tint, ground: .clear, hasLightFace: SeasonLook.outfit(.current) == .white)
                     .frame(width: AppPIN.isSet ? 170 : 280)
                 Text(store.l("Locked."))
                     .font(.system(size: AppPIN.isSet ? 40 : 60, weight: .heavy, design: .rounded))

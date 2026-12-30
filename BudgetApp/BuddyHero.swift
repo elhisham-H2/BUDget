@@ -14,7 +14,7 @@ struct BuddyImage: View {
     var mood: BuddyMood = .smile
 
     var body: some View {
-        LivingBuddy(picture: Image(icon.buddy), mood: mood, hasLightFace: icon == .white)
+        LivingBuddy(picture: Image(SeasonLook.outfit(icon).buddy), mood: mood, hasLightFace: SeasonLook.outfit(icon) == .white)
             .frame(height: height)
             .rotationEffect(.degrees(6))
     }

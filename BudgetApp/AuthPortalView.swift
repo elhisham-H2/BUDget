@@ -85,7 +85,7 @@ struct AuthPortalView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                    BuddySceneView(place: .talk, picture: Image(AppIconChoice.current.buddy), globe: BuddyPlace.travel.tint, ground: .clear, hasLightFace: AppIconChoice.current == .white)
+                    BuddySceneView(place: .talk, picture: Image(SeasonLook.outfit(.current).buddy), globe: BuddyPlace.travel.tint, ground: .clear, hasLightFace: SeasonLook.outfit(.current) == .white)
                         .frame(width: store.profiles.isEmpty ? 330 : 220)
 
                     if !store.profiles.isEmpty {
@@ -858,7 +858,7 @@ struct CreateFreshAccountSheet: View {
                             .tracking(-1.4)
                             .foregroundStyle(H2Theme.primaryText)
                         Spacer(minLength: 0)
-                        LivingBuddy(picture: Image(AppIconChoice.current.buddy), mood: .happy, hasLightFace: AppIconChoice.current == .white).frame(height: 128)
+                        LivingBuddy(picture: Image(SeasonLook.outfit(.current).buddy), mood: .happy, hasLightFace: SeasonLook.outfit(.current) == .white).frame(height: 128)
                     }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))

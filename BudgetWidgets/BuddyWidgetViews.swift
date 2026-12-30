@@ -6,6 +6,18 @@ struct BuddyNow {
     var place: BuddyPlace
     var title: String
     var note: String
+    var wear: BuddyWear?
+
+    /// The money scene in the weather outside, the same as on Home.
+    private static func money(_ title: String, _ note: String, _ date: Date) -> BuddyNow {
+        switch SharedBuddy.weather(at: date) {
+        case "rain": BuddyNow(place: .rain, title: title, note: note)
+        case "snow": BuddyNow(place: .snow, title: title, note: note, wear: .chilly)
+        case "cold": BuddyNow(place: .money, title: title, note: note, wear: .chilly)
+        case "sun": BuddyNow(place: .money, title: title, note: note, wear: .sunglasses)
+        default: BuddyNow(place: .money, title: title, note: note)
+        }
+    }
 
     private static var prayers: [(name: String, date: Date)] {
         let saved = UserDefaults(suiteName: BudgetSharedConstants.appGroupID)?.array(forKey: BudgetSharedConstants.prayerTimesKey) as? [[String: Any]] ?? []
@@ -33,7 +45,7 @@ struct BuddyNow {
             return BuddyNow(place: .bill, title: bill.name, note: "\(BudgetSharedBridge.formatCurrency(bill.netAmount, privacyHidden: hidden)) \(isToday ? "today" : "tomorrow")")
         }
         if snap.safeToSpendToday > 0 {
-            return BuddyNow(place: .money, title: BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden), note: "to spend today")
+            return money(BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden), "to spend today", date)
         }
         return BuddyNow(place: snap.overallProgress >= 1 ? .slow : .money, title: BudgetSharedBridge.formatCurrency(snap.netBalance, privacyHidden: hidden), note: "Money left")
     }
@@ -71,7 +83,7 @@ struct BuddyWidgetScene: View {
             let height = width * BuddySceneView.size.height / BuddySceneView.size.width
             ZStack(alignment: .topLeading) {
                 WidgetLook.sky
-                BuddySceneView(place: now.place, picture: SharedBuddy.picture, globe: WidgetLook.globe(now.place), ground: family == .systemLarge ? WidgetLook.ground : .clear, hasLightFace: SharedBuddy.hasLightFace, isAlive: false)
+                BuddySceneView(place: now.place, picture: SharedBuddy.picture, globe: WidgetLook.globe(now.place), ground: family == .systemLarge ? WidgetLook.ground : .clear, hasLightFace: SharedBuddy.hasLightFace, isAlive: false, growth: SharedBuddy.growth, wear: now.wear)
                     .frame(width: width, height: height)
                     .offset(
                         x: family == .systemLarge ? (size.width - width) / 2 : size.width - width * (family == .systemMedium ? 1.04 : 0.88),

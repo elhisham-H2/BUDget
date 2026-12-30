@@ -6,6 +6,8 @@ struct EverydayWidgets: WidgetBundle {
     var body: some Widget {
         WeatherWidget()
         DailyPrayerWidget()
+        ListsWidget()
+        BuddyPlantWidget()
     }
 }
 

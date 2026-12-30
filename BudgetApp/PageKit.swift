@@ -20,7 +20,7 @@ struct BuddyHero<Extra: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .bottomTrailing) {
-                BuddySceneView(place: place, picture: Image(icon.buddy), globe: globe, ground: isShort ? .clear : ground, hasLightFace: icon == .white)
+                BuddySceneView(place: place, picture: Image(SeasonLook.outfit(icon).buddy), globe: globe, ground: isShort ? .clear : ground, hasLightFace: SeasonLook.outfit(icon) == .white)
                     .frame(width: isShort ? 150 : 268)
                     .offset(x: isShort ? 6 : 22, y: isShort ? 14 : 0)
                 VStack(alignment: .leading, spacing: 0) {

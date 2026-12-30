@@ -78,7 +78,7 @@ struct SettingsAndToolsView: View {
                             }
                             .padding(.bottom, 14)
                             Spacer(minLength: 0)
-                            LivingBuddy(picture: Image(AppIconChoice.current.buddy), hasLightFace: AppIconChoice.current == .white).frame(height: 136)
+                            LivingBuddy(picture: Image(SeasonLook.outfit(.current).buddy), hasLightFace: SeasonLook.outfit(.current) == .white, growth: store.buddyStage).frame(height: 136)
                         }
                         .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6))
                         .listRowBackground(Color.clear)
@@ -100,6 +100,7 @@ struct SettingsAndToolsView: View {
                         .listRowBackground(Color.clear)
 
                     if group == .look {
+                    SeasonSection()
                     LookSection(accent: $selectedAccent)
                         .listRowBackground(H2Theme.obsidianSurface)
 
