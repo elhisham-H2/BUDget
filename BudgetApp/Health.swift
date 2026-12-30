@@ -114,6 +114,8 @@ struct HealthData: Codable, Equatable, Sendable {
     /// By the name of what it's for. Missing ones use a usual goal.
     var bodyGoals: [String: Double]?
     var showsBodyWidget: Bool?
+    var waterIntakeByDay: [String: Double]?
+    var waterGoalML: Double?
 }
 
 enum HealthMath {
@@ -155,6 +157,130 @@ enum HealthMath {
         let length = Int((Double(gaps.reduce(0, +)) / Double(gaps.count)).rounded())
         guard let next = calendar.date(byAdding: .day, value: length, to: last) else { return nil }
         return Cycle(length: length, spread: longest - shortest, next: next)
+    }
+
+    static let defaultWaterGoalML = 2_500.0
+
+    static func waterKey(_ day: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: day)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    static func waterML(_ data: HealthData, on day: Date, calendar: Calendar = .current) -> Double {
+        max(0, data.waterIntakeByDay?[waterKey(day, calendar: calendar)] ?? 0)
+    }
+
+    static func addWater(_ data: inout HealthData, ml: Double, on day: Date = Date(), calendar: Calendar = .current) {
+        let key = waterKey(day, calendar: calendar)
+        var map = data.waterIntakeByDay ?? [:]
+        map[key] = max(0, (map[key] ?? 0) + ml)
+        data.waterIntakeByDay = map
+    }
+
+    static func sevenDayNutrition(_ foods: [FoodEntry], now: Date = Date(), calendar: Calendar = .current) -> [(day: Date, calories: Double, protein: Double)] {
+        let today = calendar.startOfDay(for: now)
+        return (0..<7).reversed().compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { return nil }
+            let totals = total(foods, on: day, calendar: calendar)
+            return (day, totals.calories, totals.protein)
+        }
+    }
+
+    struct MuscleGroupStat: Identifiable, Equatable {
+        var group: String
+        var sets: Int
+        var volume: Double
+        var id: String { group }
+    }
+
+    static func muscleGroup(for exerciseName: String) -> String {
+        let lower = exerciseName.lowercased()
+        if ["bench", "chest", "fly", "pushup", "push-up", "dip", "pec"].contains(where: lower.contains) { return "Chest" }
+        if ["row", "pullup", "pull-up", "chin", "lat", "deadlift", "back"].contains(where: lower.contains) { return "Back" }
+        if ["squat", "leg", "lunge", "calf", "hamstring", "quad", "glute", "press"].contains(where: lower.contains) && !lower.contains("shoulder") && !lower.contains("overhead") && !lower.contains("bench") { return "Legs" }
+        if ["shoulder", "overhead", "ohp", "lateral", "delt", "arnold", "face pull"].contains(where: lower.contains) { return "Shoulders" }
+        if ["curl", "bicep", "tricep", "extension", "skull", "hammer", "arm"].contains(where: lower.contains) { return "Arms" }
+        if ["plank", "crunch", "ab", "core", "twist", "leg raise"].contains(where: lower.contains) { return "Core" }
+        return "Full body"
+    }
+
+    static func muscleGroupSummary(_ workouts: [Workout]) -> [MuscleGroupStat] {
+        var grouped: [String: (sets: Int, volume: Double)] = [:]
+        for workout in workouts {
+            for ex in workout.exercises {
+                let group = muscleGroup(for: ex.name)
+                grouped[group, default: (0, 0)].sets += ex.sets
+                grouped[group, default: (0, 0)].volume += Double(ex.sets * ex.reps) * ex.weight
+            }
+        }
+        return grouped.map { MuscleGroupStat(group: $0.key, sets: $0.value.sets, volume: $0.value.volume) }
+            .sorted { ($0.volume, $0.sets) > ($1.volume, $1.sets) }
+    }
+
+    struct ExercisePR: Identifiable, Equatable {
+        var exercise: String
+        var maxWeight: Double
+        var estimated1RM: Double
+        var bestSetReps: Int
+        var id: String { exercise }
+    }
+
+    static func exercisePRs(_ workouts: [Workout]) -> [ExercisePR] {
+        var best: [String: ExercisePR] = [:]
+        for workout in workouts {
+            for ex in workout.exercises {
+                let clean = ex.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !clean.isEmpty, ex.weight > 0 else { continue }
+                let e1rm = ex.reps > 1 ? ex.weight * (1.0 + Double(ex.reps) / 30.0) : ex.weight
+                let key = clean.lowercased()
+                if let current = best[key] {
+                    if e1rm > current.estimated1RM || (e1rm == current.estimated1RM && ex.weight > current.maxWeight) {
+                        best[key] = ExercisePR(exercise: clean, maxWeight: max(current.maxWeight, ex.weight), estimated1RM: e1rm, bestSetReps: ex.reps)
+                    }
+                } else {
+                    best[key] = ExercisePR(exercise: clean, maxWeight: ex.weight, estimated1RM: e1rm, bestSetReps: ex.reps)
+                }
+            }
+        }
+        return best.values.sorted { $0.estimated1RM > $1.estimated1RM }
+    }
+
+    struct ReadinessEstimate: Equatable {
+        var score: Int
+        var label: String
+        var tip: String
+    }
+
+    static func recoveryScore(sleepHours: Double?, usualSleepHours: Double?, rhr: Double?, hrv: Double?) -> ReadinessEstimate? {
+        guard sleepHours != nil || rhr != nil || hrv != nil else { return nil }
+        var points = 72.0
+        var weights = 0
+
+        if let sleep = sleepHours {
+            let target = max(6.5, usualSleepHours ?? 8.0)
+            let ratio = min(1.15, sleep / target)
+            points = ratio * 82.0
+            weights += 1
+        }
+        if let hrv {
+            if hrv >= 55 { points += 10 }
+            else if hrv < 28 { points -= 12 }
+            weights += 1
+        }
+        if let rhr {
+            if rhr <= 58 { points += 8 }
+            else if rhr >= 78 { points -= 10 }
+            weights += 1
+        }
+        guard weights > 0 else { return nil }
+        let clamped = max(15, min(100, Int(points.rounded())))
+        if clamped >= 80 {
+            return ReadinessEstimate(score: clamped, label: "Ready to push", tip: "Sleep and recovery look strong today.")
+        } else if clamped >= 55 {
+            return ReadinessEstimate(score: clamped, label: "Steady day", tip: "A moderate pace fits your recovery.")
+        } else {
+            return ReadinessEstimate(score: clamped, label: "Take it gentle", tip: "Prioritize rest, water, and lighter movement.")
+        }
     }
 }
 

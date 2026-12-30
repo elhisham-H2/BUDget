@@ -364,6 +364,44 @@ struct EverydayTests {
         #expect(clearRun.score > stormRun.score)
     }
 
+    @Test func healthProHydrationPRsAndRecovery() throws {
+        var data = HealthData()
+        let today = day(2026, 12, 30, 9)
+        HealthMath.addWater(&data, ml: 500, on: today, calendar: toronto)
+        HealthMath.addWater(&data, ml: 250, on: today, calendar: toronto)
+        #expect(HealthMath.waterML(data, on: today, calendar: toronto) == 750)
+        HealthMath.addWater(&data, ml: -1_000, on: today, calendar: toronto)
+        #expect(HealthMath.waterML(data, on: today, calendar: toronto) == 0)
+
+        data.foods = [
+            FoodEntry(date: today, name: "Breakfast", calories: 500, protein: 35),
+            FoodEntry(date: today.addingTimeInterval(-86_400), name: "Dinner", calories: 700, protein: 40)
+        ]
+        let sevenDays = HealthMath.sevenDayNutrition(data.foods, now: today, calendar: toronto)
+        #expect(sevenDays.count == 7)
+        #expect(sevenDays.last?.calories == 500)
+        #expect(sevenDays.dropLast().last?.protein == 40)
+
+        let workouts = [
+            Workout(date: today, name: "Push", minutes: 50, exercises: [
+                .init(name: "Bench Press", sets: 3, reps: 10, weight: 80),
+                .init(name: "Overhead Shoulder Press", sets: 3, reps: 8, weight: 50)
+            ])
+        ]
+        let groups = HealthMath.muscleGroupSummary(workouts)
+        #expect(groups.contains { $0.group == "Chest" && $0.sets == 3 })
+        #expect(groups.contains { $0.group == "Shoulders" && $0.sets == 3 })
+
+        let prs = HealthMath.exercisePRs(workouts)
+        let benchPR = try #require(prs.first { $0.exercise == "Bench Press" })
+        #expect(abs(benchPR.estimated1RM - (80.0 * (1.0 + 10.0 / 30.0))) < 0.01)
+
+        let ready = try #require(HealthMath.recoveryScore(sleepHours: 8.2, usualSleepHours: 7.5, rhr: 54, hrv: 68))
+        let tired = try #require(HealthMath.recoveryScore(sleepHours: 4.5, usualSleepHours: 8.0, rhr: 82, hrv: 20))
+        #expect(ready.score > tired.score)
+        #expect(ready.label == "Ready to push")
+    }
+
     // MARK: Bringing data from other apps
 
     private func read(_ text: String) -> FoundData { DataReader.read(Data(text.utf8), now: day(2026, 12, 30, 0), calendar: toronto) }

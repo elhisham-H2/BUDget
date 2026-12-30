@@ -1,3 +1,4 @@
+import Charts
 import PhotosUI
 import SwiftUI
 
@@ -5,12 +6,19 @@ struct HealthView: View {
     @EnvironmentObject private var store: AppDataStore
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var vault = HealthVault.shared
+    @ObservedObject private var measurements = MeasurementStore.shared
     @State private var isChoosing = false
     @State private var isErasing = false
+    @State private var showingUnits = false
 
     var body: some View {
         ToolPage(title: "Health") {
-            if let problem = vault.problem { HalalCard { Label(store.l(problem), systemImage: "exclamationmark.triangle.fill").foregroundStyle(H2Theme.notice) } }
+            if let problem = vault.problem {
+                HalalCard {
+                    Label(store.l(problem), systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(H2Theme.notice)
+                }
+            }
             if !vault.isOpen {
                 locked
             } else if vault.data.parts.isEmpty || isChoosing {
@@ -18,21 +26,49 @@ struct HealthView: View {
             } else {
                 ForEach(HealthPart.allCases.filter(vault.data.parts.contains)) { part in
                     switch part {
-                    case .food: FoodCard(); MealPrepCard()
-                    case .gym: GymCard()
-                    case .body: BodySection()
-                    case .medicine: MedicineCard()
-                    case .cycle: CycleCard()
+                    case .food:
+                        FoodCard()
+                        HydrationCard()
+                        MealPrepCard()
+                    case .gym:
+                        GymCard()
+                    case .body:
+                        BodySection()
+                        if !vault.data.parts.contains(.food) {
+                            HydrationCard()
+                        }
+                    case .medicine:
+                        MedicineCard()
+                    case .cycle:
+                        CycleCard()
                     }
                 }
                 HalalCard {
                     Button { isChoosing = true } label: { Label(store.l("Choose what to track"), systemImage: "slider.horizontal.3") }
                     BringDataButton()
                     Button(role: .destructive) { isErasing = true } label: { Label(store.l("Erase my health details"), systemImage: "trash") }
-                    Text(store.l("This is for keeping track only. It isn't medical advice. Ask a doctor or pharmacist about your health.")).font(.caption).foregroundStyle(.secondary)
+                    Text(store.l("This is for keeping track only. It isn't medical advice. Ask a doctor or pharmacist about your health."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
             }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    H2Haptic.tap()
+                    showingUnits = true
+                } label: {
+                    Image(systemName: "ruler")
+                }
+                .accessibilityLabel(store.l("Measurement units"))
+            }
+        }
+        .sheet(isPresented: $showingUnits) {
+            MeasurementSettingsSheet(measurements: measurements)
+                .environmentObject(store)
+                .preferredColorScheme(store.preferredColorScheme)
         }
         .task { await open() }
         .onDisappear { vault.close() }
@@ -40,15 +76,23 @@ struct HealthView: View {
         .alert(store.l("Erase my health details"), isPresented: $isErasing) {
             Button(store.l("Cancel"), role: .cancel) {}
             Button(store.l("Erase"), role: .destructive) { vault.eraseOpen() }
-        } message: { Text(store.l("Food, workouts, medicine, reminders & cycle dates will be erased from this device for good.")) }
+        } message: {
+            Text(store.l("Food, workouts, medicine, reminders & cycle dates will be erased from this device for good."))
+        }
     }
 
     private var locked: some View {
         HalalCard {
-            Label(store.l("Locked"), systemImage: "lock.fill").font(.system(.title3, design: .rounded, weight: .heavy))
-            Text(store.l("Your health details are encrypted & stay on this device. They're never synced, backed up or shared.")).font(.subheadline).foregroundStyle(.secondary)
-            Button { Task { await open() } } label: { Text(store.l("Open")).frame(maxWidth: .infinity).padding(.vertical, 6) }
-                .buttonStyle(.borderedProminent).tint(store.activeAccent.primary)
+            Label(store.l("Locked"), systemImage: "lock.fill")
+                .font(.system(.title3, design: .rounded, weight: .heavy))
+            Text(store.l("Your health details are encrypted & stay on this device. They're never synced, backed up or shared."))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Button { Task { await open() } } label: {
+                Text(store.l("Open")).frame(maxWidth: .infinity).padding(.vertical, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(store.activeAccent.primary)
         }
     }
 
@@ -90,6 +134,155 @@ private struct HealthPartsCard: View {
     }
 }
 
+// MARK: - Hydration Wave Tracker
+
+private struct HydrationCard: View {
+    @EnvironmentObject private var store: AppDataStore
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var vault = HealthVault.shared
+    @ObservedObject private var measurements = MeasurementStore.shared
+    @State private var isEditingGoal = false
+
+    private var todayML: Double { HealthMath.waterML(vault.data, on: Date()) }
+    private var goalML: Double { max(500, vault.data.waterGoalML ?? HealthMath.defaultWaterGoalML) }
+    private var fillRatio: Double { min(1.0, todayML / goalML) }
+
+    var body: some View {
+        let prefs = measurements.prefs
+        HalalCard {
+            HStack {
+                Label(store.l("Water"), systemImage: "drop.fill")
+                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                    .foregroundStyle(.cyan)
+                Spacer()
+                Button {
+                    withAnimation { isEditingGoal.toggle() }
+                    H2Haptic.tap()
+                } label: {
+                    Text("\(store.l("Goal")) \(prefs.formatWater(goalML))")
+                        .font(.caption.bold())
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+
+            HStack(spacing: 16) {
+                HydrationWaveTank(progress: fillRatio, isAnimated: !reducesMotion && scenePhase == .active)
+                    .frame(width: 68, height: 84)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    RollingText(prefs.formatWater(todayML))
+                        .font(.system(size: 32, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.cyan)
+                    Text("\(Int((fillRatio * 100).rounded()))% \(store.l("of daily goal"))")
+                        .font(.caption.bold())
+                        .foregroundStyle(.secondary)
+
+                    HStack(spacing: 8) {
+                        quickWaterButton(ml: 250)
+                        quickWaterButton(ml: 500)
+                        if todayML >= 250 {
+                            Button {
+                                addWater(-250)
+                            } label: {
+                                Image(systemName: "arrow.uturn.backward")
+                                    .font(.caption.bold())
+                                    .frame(width: 32, height: 32)
+                                    .background(H2Theme.obsidianElevated, in: .circle)
+                            }
+                            .buttonStyle(.h2Press)
+                            .accessibilityLabel(store.l("Undo"))
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+
+            if isEditingGoal {
+                Stepper(
+                    "\(store.l("Daily goal")): \(prefs.formatWater(goalML))",
+                    value: Binding(
+                        get: { goalML },
+                        set: { newVal in
+                            vault.change { $0.waterGoalML = min(6_000, max(500, newVal)) }
+                        }
+                    ),
+                    in: 500...6_000,
+                    step: 250
+                )
+                .font(.subheadline.bold())
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+
+    private func quickWaterButton(ml: Double) -> some View {
+        Button {
+            addWater(ml)
+        } label: {
+            Text("+\(measurements.prefs.formatWater(ml))")
+                .font(.caption.weight(.heavy))
+                .foregroundStyle(.black)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Color.cyan, in: .capsule)
+        }
+        .buttonStyle(.h2Press)
+    }
+
+    private func addWater(_ delta: Double) {
+        withAnimation(reducesMotion ? nil : .spring(response: 0.45, dampingFraction: 0.78)) {
+            vault.change { HealthMath.addWater(&$0, ml: delta, on: Date()) }
+        }
+        H2Haptic.tap()
+    }
+}
+
+private struct HydrationWaveTank: View {
+    let progress: Double
+    let isAnimated: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !isAnimated)) { timeline in
+            let phase = isAnimated ? timeline.date.timeIntervalSinceReferenceDate * 2.4 : 0
+            Canvas { context, size in
+                let rect = CGRect(origin: .zero, size: size)
+                let rounded = Path(roundedRect: rect, cornerRadius: 20, style: .continuous)
+                context.fill(rounded, with: .color(.cyan.opacity(0.12)))
+
+                if progress > 0.01 {
+                    var clipped = context
+                    clipped.clip(to: rounded)
+                    let waterTop = size.height * (1.0 - min(1.0, max(0.05, progress)))
+                    var wave = Path()
+                    wave.move(to: CGPoint(x: 0, y: size.height))
+                    wave.addLine(to: CGPoint(x: 0, y: waterTop))
+                    let steps = 28
+                    for step in 0...steps {
+                        let x = CGFloat(step) / CGFloat(steps) * size.width
+                        let y = waterTop + sin(CGFloat(step) * 0.35 + phase) * (isAnimated ? 3.5 : 0)
+                        wave.addLine(to: CGPoint(x: x, y: y))
+                    }
+                    wave.addLine(to: CGPoint(x: size.width, y: size.height))
+                    wave.closeSubpath()
+                    clipped.fill(
+                        wave,
+                        with: .linearGradient(
+                            Gradient(colors: [.cyan.opacity(0.95), .blue.opacity(0.75)]),
+                            startPoint: CGPoint(x: 0, y: waterTop),
+                            endPoint: CGPoint(x: 0, y: size.height)
+                        )
+                    )
+                }
+
+                context.stroke(rounded, with: .color(.cyan.opacity(0.4)), lineWidth: 1.5)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Food
 
 private struct FoodCard: View {
@@ -97,6 +290,7 @@ private struct FoodCard: View {
     @ObservedObject private var vault = HealthVault.shared
     @State private var editing: FoodEntry?
     @State private var isSetting = false
+    @State private var showingTrends = false
 
     var body: some View {
         let total = HealthMath.total(vault.data.foods, on: Date())
@@ -104,31 +298,129 @@ private struct FoodCard: View {
         HalalCard {
             CardHeader("Food today", systemImage: "fork.knife") { editing = FoodEntry() }
             if !vault.data.hidesCalories {
-                HStack {
-                    HealthNumber("Calories", total.calories.formatted(.number.precision(.fractionLength(0))))
-                    HealthNumber("Protein", "\(total.protein.formatted(.number.precision(.fractionLength(0)))) g")
+                Button {
+                    showingTrends = true
+                    H2Haptic.tap()
+                } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            HealthNumber("Calories", total.calories.formatted(.number.precision(.fractionLength(0))))
+                            HealthNumber("Protein", "\(total.protein.formatted(.number.precision(.fractionLength(0)))) g")
+                            Image(systemName: "chart.bar.fill")
+                                .font(.caption.bold())
+                                .foregroundStyle(store.activeAccent.inkHighlight)
+                        }
+                        if let goal = vault.data.calorieGoal {
+                            ProgressView(value: min(total.calories / goal, 1)).tint(store.activeAccent.primary)
+                            Text("\(store.l("Daily goal")): \(goal.formatted(.number.precision(.fractionLength(0))))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .contentShape(.rect)
                 }
-                if let goal = vault.data.calorieGoal {
-                    ProgressView(value: min(total.calories / goal, 1)).tint(store.activeAccent.primary)
-                    Text("\(store.l("Daily goal")): \(goal.formatted(.number.precision(.fractionLength(0))))").font(.caption).foregroundStyle(.secondary)
-                }
+                .buttonStyle(.h2Press)
             }
-            if today.isEmpty { Text(store.l("Add a meal by typing it or with a photo.")).font(.subheadline).foregroundStyle(.secondary) }
+            if today.isEmpty {
+                Text(store.l("Add a meal by typing it or with a photo."))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
             ForEach(today) { food in
                 Button { editing = food } label: {
                     HStack {
                         Text(H2L10n.t(food.name))
                         Spacer()
-                        if !vault.data.hidesCalories { Text(food.calories.formatted(.number.precision(.fractionLength(0)))).monospacedDigit().foregroundStyle(.secondary) }
+                        if !vault.data.hidesCalories {
+                            Text(food.calories.formatted(.number.precision(.fractionLength(0))))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
-            Button(store.l("Food settings")) { isSetting = true }.font(.caption.bold()).buttonStyle(.plain).foregroundStyle(store.activeAccent.inkHighlight)
+            HStack {
+                Button(store.l("Food settings")) { isSetting = true }
+                    .font(.caption.bold())
+                    .buttonStyle(.plain)
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+                Spacer()
+                if !vault.data.hidesCalories, !vault.data.foods.isEmpty {
+                    Button(store.l("7-day trends")) {
+                        showingTrends = true
+                        H2Haptic.tap()
+                    }
+                    .font(.caption.bold())
+                    .buttonStyle(.plain)
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+            }
         }
         .sheet(item: $editing) { FoodEditor(food: $0).h2Sheet(store) }
         .sheet(isPresented: $isSetting) { FoodSettings().h2Sheet(store) }
+        .sheet(isPresented: $showingTrends) { FoodAnalyticsSheet().h2Sheet(store) }
+    }
+}
+
+private struct FoodAnalyticsSheet: View {
+    @EnvironmentObject private var store: AppDataStore
+    @ObservedObject private var vault = HealthVault.shared
+
+    var body: some View {
+        let week = HealthMath.sevenDayNutrition(vault.data.foods)
+        let avgCal = week.map(\.calories).reduce(0, +) / Double(max(1, week.count))
+        let avgProt = week.map(\.protein).reduce(0, +) / Double(max(1, week.count))
+
+        ToolPage(title: "7-day nutrition") {
+            HalalCard {
+                Text(store.l("Calories")).h2Heading()
+                Chart(week, id: \.day) { item in
+                    BarMark(
+                        x: .value("Day", item.day, unit: .day),
+                        y: .value("Calories", item.calories),
+                        width: .ratio(0.66)
+                    )
+                    .foregroundStyle(store.activeAccent.primary.gradient)
+                    .cornerRadius(6)
+                    if let goal = vault.data.calorieGoal {
+                        RuleMark(y: .value("Goal", goal))
+                            .lineStyle(StrokeStyle(lineWidth: 2, dash: [4]))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .chartXAxis {
+                    AxisMarks(values: .stride(by: .day)) { _ in
+                        AxisValueLabel(format: .dateTime.weekday(.narrow))
+                    }
+                }
+                .frame(height: 185)
+                HStack {
+                    HealthNumber("7-day avg", avgCal.formatted(.number.precision(.fractionLength(0))))
+                    HealthNumber("Protein avg", "\(avgProt.formatted(.number.precision(.fractionLength(0)))) g")
+                }
+            }
+
+            HalalCard {
+                Text(store.l("Protein (g)")).h2Heading()
+                Chart(week, id: \.day) { item in
+                    BarMark(
+                        x: .value("Day", item.day, unit: .day),
+                        y: .value("Protein", item.protein),
+                        width: .ratio(0.66)
+                    )
+                    .foregroundStyle(Color.mint.gradient)
+                    .cornerRadius(6)
+                }
+                .chartXAxis {
+                    AxisMarks(values: .stride(by: .day)) { _ in
+                        AxisValueLabel(format: .dateTime.weekday(.narrow))
+                    }
+                }
+                .frame(height: 160)
+            }
+        }
     }
 }
 
@@ -248,9 +540,11 @@ private struct FoodEditor: View {
             }
         }
     }
+
     private func scale(_ times: Double) {
         for text in [$calories, $protein] { if let value = HalalMath.amount(text.wrappedValue) { text.wrappedValue = (value * times).rounded().plainNumber } }
     }
+
     private func look(_ data: Data) async {
         isLooking = true
         guesses = await TypicalFood.recognize(data)
@@ -343,10 +637,13 @@ private struct MealPrepEditor: View {
 private struct GymCard: View {
     @EnvironmentObject private var store: AppDataStore
     @ObservedObject private var vault = HealthVault.shared
+    @ObservedObject private var measurements = MeasurementStore.shared
     @State private var editing: Workout?
     @State private var cost = ""
+    @State private var showingAnalytics = false
 
     var body: some View {
+        let prefs = measurements.prefs
         HalalCard {
             CardHeader("Gym", systemImage: "dumbbell.fill") {
                 // Starts from the last workout, since most people repeat one.
@@ -355,10 +652,20 @@ private struct GymCard: View {
                 editing = next
             }
             if let visit = HealthMath.costPerVisit(vault.data) {
-                HStack {
-                    HealthNumber("Visits in 30 days", String(visit.visits))
-                    HealthNumber("Each visit cost", store.money(visit.each))
+                Button {
+                    showingAnalytics = true
+                    H2Haptic.tap()
+                } label: {
+                    HStack {
+                        HealthNumber("Visits in 30 days", String(visit.visits))
+                        HealthNumber("Each visit cost", store.money(visit.each))
+                        Image(systemName: "chart.xyaxis.line")
+                            .font(.caption.bold())
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                    }
+                    .contentShape(.rect)
                 }
+                .buttonStyle(.h2Press)
             }
             AmountRow("Membership for a month", text: $cost)
                 .onChange(of: cost) { _, text in
@@ -373,25 +680,114 @@ private struct GymCard: View {
                             Text("\(workout.date.formatted(date: .abbreviated, time: .omitted)) • \(workout.minutes) min").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        if workout.volume > 0 { Text("\(workout.volume.formatted(.number.precision(.fractionLength(0)))) kg").font(.caption.bold().monospacedDigit()) }
+                        if workout.volume > 0 {
+                            Text(prefs.formatWeight(workout.volume))
+                                .font(.caption.bold().monospacedDigit())
+                        }
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
+            if !vault.data.workouts.isEmpty {
+                Button(store.l("Workout PRs & muscle breakdown")) {
+                    showingAnalytics = true
+                    H2Haptic.tap()
+                }
+                .font(.caption.bold())
+                .buttonStyle(.plain)
+                .foregroundStyle(store.activeAccent.inkHighlight)
+            }
         }
         .onAppear { if vault.data.gymMonthlyCost > 0 { cost = vault.data.gymMonthlyCost.plainNumber } }
         .sheet(item: $editing) { WorkoutEditor(workout: $0).h2Sheet(store) }
+        .sheet(isPresented: $showingAnalytics) { GymAnalyticsSheet().h2Sheet(store) }
+    }
+}
+
+private struct GymAnalyticsSheet: View {
+    @EnvironmentObject private var store: AppDataStore
+    @ObservedObject private var vault = HealthVault.shared
+    @ObservedObject private var measurements = MeasurementStore.shared
+
+    var body: some View {
+        let workouts = vault.data.workouts.sorted { $0.date < $1.date }
+        let groups = HealthMath.muscleGroupSummary(workouts)
+        let prs = HealthMath.exercisePRs(workouts)
+        let prefs = measurements.prefs
+
+        ToolPage(title: "Gym insights") {
+            if !workouts.isEmpty {
+                HalalCard {
+                    Text(store.l("Session volume")).h2Heading()
+                    Chart(workouts.suffix(12)) { workout in
+                        BarMark(
+                            x: .value("Date", workout.date, unit: .day),
+                            y: .value("Volume", prefs.weight.convert(kg: workout.volume)),
+                            width: .ratio(0.65)
+                        )
+                        .foregroundStyle(store.activeAccent.primary.gradient)
+                        .cornerRadius(6)
+                    }
+                    .frame(height: 180)
+                }
+            }
+
+            if !groups.isEmpty {
+                HalalCard {
+                    Text(store.l("Muscle groups")).h2Heading()
+                    let maxSets = max(1, groups.map(\.sets).max() ?? 1)
+                    ForEach(groups) { item in
+                        HStack(spacing: 10) {
+                            Text(store.l(item.group))
+                                .font(.subheadline.bold())
+                                .frame(width: 90, alignment: .leading)
+                            GeometryReader { box in
+                                Capsule().fill(H2Theme.primaryText.opacity(0.1))
+                                Capsule().fill(store.activeAccent.primary)
+                                    .frame(width: max(8, box.size.width * CGFloat(item.sets) / CGFloat(maxSets)))
+                            }
+                            .frame(height: 8)
+                            Text("\(item.sets) \(store.l("sets"))")
+                                .font(.caption.bold())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+
+            if !prs.isEmpty {
+                HalalCard {
+                    Text(store.l("Personal records (Est. 1RM)")).h2Heading()
+                    ForEach(prs.prefix(12)) { pr in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(pr.exercise).font(.headline.bold())
+                                Text("\(store.l("Heaviest")): \(prefs.formatWeight(pr.maxWeight)) · \(pr.bestSetReps) \(store.l("reps"))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(prefs.formatWeight(pr.estimated1RM))
+                                .font(.system(.title3, design: .rounded, weight: .heavy))
+                                .foregroundStyle(store.activeAccent.inkHighlight)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 private struct WorkoutEditor: View {
     @EnvironmentObject private var store: AppDataStore
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var measurements = MeasurementStore.shared
     @State var workout: Workout
     private var exists: Bool { HealthVault.shared.data.workouts.contains { $0.id == workout.id } }
 
     var body: some View {
+        let prefs = measurements.prefs
         NavigationStack {
             Form {
                 Section {
@@ -405,7 +801,7 @@ private struct WorkoutEditor: View {
                         TextField(store.l("Exercise"), text: $exercise.name)
                         Stepper("\(exercise.sets) \(store.l("sets"))", value: $exercise.sets, in: 1...20)
                         Stepper("\(exercise.reps) \(store.l("reps"))", value: $exercise.reps, in: 1...100)
-                        Stepper("\(exercise.weight.plainNumber) kg", value: $exercise.weight, in: 0...500, step: 2.5)
+                        Stepper(prefs.formatWeight(exercise.weight), value: $exercise.weight, in: 0...500, step: 2.5)
                         Button(store.l("Remove"), role: .destructive) { workout.exercises.removeAll { $0.id == exercise.id } }
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
@@ -479,6 +875,7 @@ private struct MedicineCard: View {
         .sheet(item: $editing) { MedicineEditor(medicine: $0) { Task { isBlocked = !(await vault.remind()) } }.h2Sheet(store) }
     }
 }
+
 private func clock(_ minutes: Int) -> String {
     (Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: Date()) ?? Date()).formatted(date: .omitted, time: .shortened)
 }
