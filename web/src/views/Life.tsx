@@ -9,12 +9,12 @@ import { useLoad } from './Everyday';
 import { AreaButton, useArea } from './Faith';
 
 /** English & Arabic side by side, for words only these pages use. */
-function useWords() {
+export function useWords() {
   const { profile } = useBudget(), ar = profile.language === 'ar';
   return { w: (en: string, arabic: string) => (ar ? arabic : en), locale: ar ? 'ar-u-nu-latn' : 'en-CA' };
 }
 /** Kept in this browser for this account. It isn't sent anywhere. */
-function useMine<T extends object>(name: string, empty: T): [T, (edit: (old: T) => T) => void] {
+export function useMine<T extends object>(name: string, empty: T): [T, (edit: (old: T) => T) => void] {
   const { profile } = useBudget(), [text, save] = usePref(`mine.${profile.createdAt}.${name}`), value = load(text, empty);
   return [value, (edit) => save(JSON.stringify(edit(value)))];
 }

@@ -121,3 +121,10 @@ table { width: 100%; border-collapse: collapse; font-size: .88rem; } td { paddin
 .tool > * { min-width: 0; } .tool > div { max-width: 100%; } .hours { max-width: 100%; overflow-x: auto; }
 .five b { font-size: .78rem; white-space: nowrap; } .five small { font-size: .74rem; }
 .columns { grid-auto-flow: row dense; }
+
+.ask-buddy { width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--raised); display: grid; place-items: center; flex: none; } .ask-buddy svg { width: 22px; fill: var(--accent-text); }
+.chat { display: grid; gap: .7rem; padding: 0 1.1rem 1.1rem; } .chat-lines { display: grid; gap: .6rem; align-content: start; min-height: 42vh; max-height: 58vh; overflow-y: auto; } .said { display: grid; gap: .4rem; justify-items: start; } .said p { background: var(--raised); border-radius: 22px; padding: .7rem 1rem; max-width: 88%; overflow-wrap: anywhere; } .said.mine { justify-items: end; } .said.mine p { background: var(--accent); color: #fff; } .chat-bar { display: flex; gap: .5rem; } .chat-bar input { flex: 1; min-width: 0; border-radius: 99px; }
+.stepper { display: flex; gap: .5rem; } .stepper input { flex: 1; min-width: 0; text-align: center; font-weight: 800; } .stepper button { width: 52px; font-size: 1.3rem; } .week { display: flex; gap: 5px; height: 46px; } .week i { flex: 1; background: var(--raised); border-radius: 8px; display: flex; align-items: end; overflow: hidden; } .week b { width: 100%; background: var(--highlight); border-radius: 8px; }
+@media print { nav, .fab, .top, .panel button, .field { display: none !important; } }
+@media (max-width: 520px) { .top .back ~ .status { display: none; } .top .back ~ h1 { font-size: 1.35rem; } }
+[data-accent=blackPurple] .warn { color: var(--highlight); }

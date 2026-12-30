@@ -1,3 +1,4 @@
+import { BuddyChat } from './views/Buddy';
 import type { User } from 'firebase/auth';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { localDate, summarize } from '../../shared/calc/calc.mjs';
@@ -54,7 +55,7 @@ function Main({ store, lang, setLang, look, theme, setTheme, onLeave }: { store:
   const setTab = (id: string) => { setTabState(id); setTool(null); };
   const openTool = (id: ToolId | null) => { setTool(id); window.scrollTo(0, 0); };
   const [editing, setEditing] = useState<Editing>(null);
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState(false), [chatting, setChatting] = useState(false);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
   const [clock, setClock] = useState(() => new Date());
   const [view] = usePref('private.view');
@@ -95,14 +96,15 @@ function Main({ store, lang, setLang, look, theme, setTheme, onLeave }: { store:
       <nav aria-label="BUDget"><img src={logo(look.icon)} alt="" width="40" height="40" />
         {TABS.map(([id, path]) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); window.scrollTo(0, 0); }}><svg viewBox="0 0 24 24" aria-hidden><path d={path} /></svg>{t(id)}</button>)}</nav>
       <main>
-        {tab === 'home' && !tool ? <header className="top brand"><div className="grow"><small>{t(hour < 4 || hour >= 17 ? 'goodEvening' : hour < 12 ? 'goodMorning' : 'goodAfternoon')}, {profile.displayName.split(' ')[0]}</small>
+        {tab === 'home' && !tool ? <header className="top brand"><button type="button" className="ask-buddy" onClick={() => setChatting(true)} aria-label={t('askBuddy')}><svg viewBox="0 0 24 24" aria-hidden><path d="M10 3l1.900 5.100L17 10l-5.100 1.900L10 17l-1.900-5.100L3 10l5.100-1.900zM18 14l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" /></svg></button><div className="grow"><small>{t(hour < 4 || hour >= 17 ? 'goodEvening' : hour < 12 ? 'goodMorning' : 'goodAfternoon')}, {profile.displayName.split(' ')[0]}</small>
           <h1><button type="button" className="logo" onClick={() => setSettings(true)} aria-label={t('settings')}><img src={logo(look.icon)} alt="" width="36" height="36" /></button>BUDget</h1></div><span className="status" data-status={status}>{t(status)}</span></header>
-        : <header className="top">{tool && <button type="button" className="quiet back" onClick={() => openTool(null)} aria-label={t('back')}>‹</button>}<h1>{t(tool ? `tool_${tool}` : tab)}</h1><span className="status" data-status={status}>{t(status)}</span><button type="button" className="quiet" onClick={() => setSettings(true)}>{t('settings')}</button></header>}
+        : <header className="top">{tool && <button type="button" className="quiet back" onClick={() => openTool(null)} aria-label={t('back')}>‹</button>}<button type="button" className="ask-buddy" onClick={() => setChatting(true)} aria-label={t('askBuddy')}><svg viewBox="0 0 24 24" aria-hidden><path d="M10 3l1.900 5.100L17 10l-5.100 1.900L10 17l-1.900-5.100L3 10l5.100-1.900zM18 14l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" /></svg></button><h1>{t(tool ? `tool_${tool}` : tab)}</h1><span className="status" data-status={status}>{t(status)}</span><button type="button" className="quiet" onClick={() => setSettings(true)}>{t('settings')}</button></header>}
         {tool ? <ToolPage id={tool} /> : tab === 'home' ? <Home go={setTab} openTool={openTool} /> : tab === 'plan' ? <Plan /> : tab === 'activity' ? <Activity /> : tab === 'wallet' ? <Wallet /> : <Wealth />}
       </main>
       {(tab !== 'home' || tool) && <button type="button" className="fab primary" onClick={() => setEditing({ kind: 'transactions' })} aria-label={t('addTransaction')}>+</button>}
     </div>}
     {editing && <RecordForm kind={editing.kind} record={editing.record} preset={editing.preset} onClose={() => setEditing(null)} />}
+    {chatting && <BuddyChat onClose={() => setChatting(false)} go={(id) => { setTab(id); window.scrollTo(0, 0); }} openTool={openTool} />}
     {settings && <Settings look={look} lang={lang} theme={theme} setTheme={setTheme} onLeave={onLeave} onClose={() => setSettings(false)} />}
     {banner}
   </BudgetContext>;

@@ -17,6 +17,7 @@ import { moneyInput, parseMoney } from './money';
 import { fuelUse, monthlySetAside, per100, readingFits, serviceDue } from './car';
 import { afford, billsBefore, perWeek, recap, splitPay, workYear } from './tools';
 import { growth } from './buddy';
+import { care, readEntries, reply, streak, subscriptions } from './chat';
 import { feelsLike, moon } from './hangout';
 import { cleanHandle, courseMark, fill, needed, nextClass, NO_LISTS, readClasses, readItem, type ToDo } from './life';
 
@@ -250,4 +251,22 @@ it('matches the app on feels like & the moon', () => {
   expect(Math.round(feelsLike({ ...hour, temperature: -10, wind: 30 }))).toBe(-20);
   expect(Math.round(feelsLike({ ...hour, temperature: 30, wind: 5, dew: 20 }))).toBe(38);
   expect(Math.round(moon(Date.UTC(2026, 11, 24, 5)) * 8)).toBe(4);
+});
+
+it('lets Buddy answer from real numbers, log what was said & put safety first', () => {
+  expect(readEntries('gas 40, lunch 12.50 and got paid 1,500', 2).map((x) => [x.title, x.minor, x.type])).toEqual([['Gas', 4000, 'expense'], ['Lunch', 1250, 'expense'], ['Pay', 150000, 'income']]);
+  for (const x of ['I want to die, can I afford 20?', 'I took too many pills', "I've been purging"]) expect(care(x)).toBeTruthy();
+  expect(care('What is left this month?')).toBeNull();
+  const data = emptyData(), summary = summarize({ ...data, profile: { cycleStartDay: 1, manualAssetsMinor: 0 } }, '2026-12-30');
+  const known = { data, summary, today: '2026-12-30', exponent: 2, money: (n: number) => `$${n / 100}`, day: (d: string) => d };
+  expect(reply('What bills are due?', known)?.text).toContain('Every bill is paid');
+  expect(reply('coffee 5', known)?.steps).toEqual([{ do: 'log', title: 'Coffee', minor: 500, type: 'expense' }]);
+  expect(reply('Why is the sky blue?', known)).toBeNull();
+});
+it('finds subscriptions & counts streaks', () => {
+  const pay = (title: string, localDate: string, amountMinor: number) => ({ id: title + localDate, title, localDate, amountMinor, type: 'expense', deletedAt: null }) as never;
+  const list = [pay('Netflix', '2026-12-10', 1899), pay('Box Club', '2026-11-05', 2500), pay('Box Club', '2026-12-05', 2500), pay('Cafe', '2026-12-01', 500), pay('Cafe', '2026-12-03', 700), pay('Bell Pepper Market', '2026-12-04', 900)];
+  expect(subscriptions(list, '2026-12-30').map((x) => x.name)).toContain('Box Club');
+  expect(subscriptions(list, '2026-12-30').map((x) => x.name)).not.toContain('Cafe');
+  expect(streak({ '2026-12-28': 9, '2026-12-29': 8, '2026-12-30': 2 }, 8, '2026-12-30')).toBe(2);
 });
