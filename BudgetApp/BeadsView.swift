@@ -124,6 +124,7 @@ private final class BeadScene {
 
 struct BeadsView: View {
     @EnvironmentObject private var store: AppDataStore
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     let faith: Faith
     @AppStorage("h2_beads_look_v1") private var look = "beads"
     @AppStorage("h2_beads_style_v1") private var style = BeadStyle.amber
@@ -135,6 +136,7 @@ struct BeadsView: View {
     @State private var beads: BeadScene?
     @State private var dragged = false
     @State private var isSetting = false
+    @State private var celebrating = false
 
     private var phrases: [BeadPhrase] { BeadPhrase.of(faith) + (ownPhrase.isEmpty ? [] : [BeadPhrase(title: ownPhrase, original: ownPhrase, goal: 33)]) }
     private var current: BeadPhrase { phrase ?? phrases[0] }
@@ -149,18 +151,23 @@ struct BeadsView: View {
             case "button":
                 Button { step() } label: {
                     ZStack {
-                        Circle().fill(style.color.gradient).shadow(color: style.color.opacity(0.5), radius: 30, y: 14)
+                        if celebrating && !reducesMotion {
+                            Circle().stroke(style.color.opacity(0.6), lineWidth: 16).frame(width: 315, height: 315).blur(radius: 6)
+                        }
+                        Circle().fill(style.color.gradient).shadow(color: style.color.opacity(celebrating ? 0.85 : 0.5), radius: celebrating ? 40 : 30, y: 14)
                         Circle().stroke(.white.opacity(0.25), lineWidth: 10).padding(5)
                         Circle().trim(from: 0, to: progress).stroke(.white, style: StrokeStyle(lineWidth: 10, lineCap: .round)).rotationEffect(.degrees(-90)).padding(5)
                         Text("\(count)").font(.system(size: 92, weight: .heavy, design: .rounded)).contentTransition(.numericText()).foregroundStyle(style == .pearl ? .black : .white)
                     }
                     .frame(width: 290, height: 290).frame(minHeight: 390)
+                    .scaleEffect(celebrating && !reducesMotion ? 1.05 : 1)
                 }
                 .buttonStyle(.plain)
             default:
                 ZStack(alignment: .trailing) {
                     if let beads { ClearScene(scene: beads.scene, camera: beads.camera).frame(height: 430).allowsHitTesting(false) }
                     Text("\(count)").font(.system(size: 76, weight: .heavy, design: .rounded)).tracking(-3).contentTransition(.numericText()).padding(.trailing, 30)
+                        .foregroundStyle(celebrating ? style.color : H2Theme.primaryText)
                 }
                 .frame(maxWidth: .infinity).contentShape(.rect)
                 .onTapGesture { step() }
@@ -188,8 +195,18 @@ struct BeadsView: View {
         withAnimation(.snappy(duration: 0.18)) { count += 1 }
         BeadCount.add(1, current.title)
         beads?.pull()
-        guard buzzes else { return }
-        if count % max(goal, 1) == 0 { H2Haptic.success() } else { H2Haptic.bead() }
+        if count % max(goal, 1) == 0 {
+            if buzzes { H2Haptic.success() }
+            if !reducesMotion {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) { celebrating = true }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    withAnimation(.easeOut(duration: 0.25)) { celebrating = false }
+                }
+            }
+        } else if buzzes {
+            H2Haptic.bead()
+        }
     }
 
     private func pill(_ title: String, _ icon: String, _ run: @escaping () -> Void) -> some View {

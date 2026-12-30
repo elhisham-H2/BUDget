@@ -130,17 +130,38 @@ struct PrayerLogCard: View {
     @State private var log = PrayerLog.load()
     @State private var day = Calendar.current.startOfDay(for: Date())
     @State private var showsAll = false
+    @State private var showsHeatmap = false
+    @State private var showsQada = false
     private var key: String { PrayerLog.key(day) }
 
     var body: some View {
+        let totalOwed = QadaStore.totalOwed(log: log)
+        let streak = log.streak()
         HalalCard {
             HStack {
                 Text(store.l("Prayer log")).h2Heading()
                 Spacer()
-                let streak = log.streak()
-                if streak > 1 { Label("\(streak) \(store.l("days"))", systemImage: "flame.fill").font(.subheadline.bold()).foregroundStyle(H2Theme.notice) }
+                if streak > 1 {
+                    Label("\(streak) \(store.l("days"))", systemImage: "flame.fill")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(H2Theme.notice)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(H2Theme.notice.opacity(0.14), in: .capsule)
+                }
+                Button { withAnimation(.snappy) { showsHeatmap.toggle() }; H2Haptic.tap() } label: {
+                    Image(systemName: showsHeatmap ? "calendar.circle.fill" : "square.grid.3x3.fill")
+                        .font(.subheadline.bold())
+                        .frame(width: 34, height: 34)
+                        .background(showsHeatmap ? AnyShapeStyle(store.activeAccent.primary.opacity(0.25)) : AnyShapeStyle(H2Theme.primaryText.opacity(0.1)), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(store.l("30-day consistency"))
             }
-            week
+            if showsHeatmap {
+                PrayerConsistencyHeatmap(log: log, selectedDay: $day)
+            } else {
+                week
+            }
             ForEach(Prayer.allCases) { prayer in row(prayer) }
             DisclosureGroup(isExpanded: $showsAll) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 8)], spacing: 8) {
@@ -160,8 +181,22 @@ struct PrayerLogCard: View {
             } label: { Text(store.l("Sunnah & extra prayers")).font(.headline) }
             .tint(H2Theme.primaryText)
             Toggle(store.l("Not praying today"), isOn: Binding(get: { log.paused.contains(key) }, set: { if $0 { log.paused.insert(key) } else { log.paused.remove(key) }; log.save() })).font(.subheadline)
-            if log.owed > 0 { Text("\(store.l("To make up")): \(log.owed)").font(.caption.bold()).foregroundStyle(.secondary) }
+            Button { showsQada = true } label: {
+                HStack {
+                    Label(totalOwed > 0 ? "\(store.l("To make up")): \(totalOwed)" : store.l("Qada tracker"), systemImage: "arrow.uturn.backward.circle.fill")
+                        .font(.caption.bold())
+                        .foregroundStyle(totalOwed > 0 ? .orange : .secondary)
+                    Spacer()
+                    Image(systemName: "chevron.forward").font(.caption2.bold()).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 6)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
             Text(store.l("Only you can see this. It never leaves your device.")).font(.caption).foregroundStyle(.secondary)
+        }
+        .sheet(isPresented: $showsQada) {
+            NavigationStack { QadaManagerSheet(log: $log) }.h2Sheet(store)
         }
     }
 

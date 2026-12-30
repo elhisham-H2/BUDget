@@ -193,21 +193,41 @@ struct ScriptureView: View {
     @State private var problem = false
     @State private var isPicking = false
     @State private var reading: Reading?
+    @State private var revFilter = "all"
+    @State private var showBookmarks = false
     struct Reading: Identifiable { var surah: QuranSurah?; var book: BibleBook?; var translation: BibleTranslation?; var chapter = 1; var id: String { "\(surah?.n ?? 0)\(book?.id ?? "")\(chapter)" } }
     private var version: String { faith == .jewish ? tanakh : bible }
 
     var body: some View {
         ToolPage(title: faith == .islamic ? "Quran" : faith == .jewish ? "Tanakh" : "Bible") {
-            TextField(store.l("Search"), text: $search).font(.headline).padding(.horizontal, 22).frame(minHeight: 56).background(H2Theme.obsidianElevated, in: .capsule).padding(.horizontal)
+            HStack(spacing: 10) {
+                TextField(store.l("Search"), text: $search).font(.headline).padding(.horizontal, 22).frame(minHeight: 56).background(H2Theme.obsidianElevated, in: .capsule)
+                if faith == .islamic {
+                    Button { showBookmarks = true } label: {
+                        Image(systemName: "bookmark.fill").font(.headline).foregroundStyle(.yellow).frame(width: 56, height: 56).background(H2Theme.obsidianElevated, in: .circle)
+                    }
+                    .buttonStyle(.h2Press)
+                    .accessibilityLabel(store.l("Bookmarks"))
+                }
+            }
+            .padding(.horizontal)
             if faith == .islamic { quran } else { bookList }
         }
         .task(id: version) { await loadBooks() }
         .sheet(item: $reading) { ReaderView(faith: faith, surah: $0.surah, book: $0.book, translation: $0.translation, chapter: $0.chapter).h2Sheet(store) }
         .sheet(isPresented: $isPicking) { VersionPicker(options: Scripture.forFaith(translations, faith), chosen: version) { if faith == .jewish { tanakh = $0 } else { bible = $0 } }.h2Sheet(store) }
+        .sheet(isPresented: $showBookmarks) {
+            NavigationStack {
+                QuranBookmarksSheet { surah, verse in reading = Reading(surah: surah, chapter: verse) }
+            }
+            .h2Sheet(store)
+        }
     }
 
     @ViewBuilder private var quran: some View {
         let place = quranPlace.split(separator: ":").compactMap { Int($0) }
+        let currentSurah = place.count == 2 ? place[0] : 1
+        let currentVerse = place.count == 2 ? place[1] : 1
         if search.isEmpty, place.count == 2, let last = QuranSurah.all.first(where: { $0.n == place[0] }) {
             HalalCard {
                 Button { reading = Reading(surah: last, chapter: place[1]) } label: {
@@ -216,13 +236,24 @@ struct ScriptureView: View {
                 .buttonStyle(.plain)
             }
         }
+        if search.isEmpty {
+            QuranKhatmahCard(surahNumber: currentSurah, verseNumber: currentVerse) { surahNum, verseNum in
+                if let target = QuranSurah.all.first(where: { $0.n == surahNum }) {
+                    reading = Reading(surah: target, chapter: verseNum)
+                }
+            }
+            PillPicker(selection: $revFilter, options: [("all", store.l("All")), ("meccan", store.l("Makki")), ("medinan", store.l("Madani"))]).padding(.horizontal)
+        }
         HalalCard {
             LazyVStack(spacing: 16) {
-                ForEach(QuranSurah.all.filter { search.isEmpty || "\($0.n) \($0.t) \($0.e) \($0.a)".localizedCaseInsensitiveContains(search) }) { surah in
+                ForEach(QuranSurah.all.filter {
+                    (revFilter == "all" || $0.p == revFilter || !search.isEmpty) &&
+                    (search.isEmpty || "\($0.n) \($0.t) \($0.e) \($0.a)".localizedCaseInsensitiveContains(search))
+                }) { surah in
                     Button { reading = Reading(surah: surah, chapter: 1) } label: {
                         HStack(spacing: 14) {
                             Text("\(surah.n)").font(.system(.headline, design: .rounded, weight: .heavy)).frame(width: 44, height: 44).background(H2Theme.primaryText.opacity(0.1), in: .circle)
-                            VStack(alignment: .leading, spacing: 2) { Text(surah.t).font(.headline); Text("\(surah.e) · \(surah.v.count)").font(.caption).foregroundStyle(.secondary) }
+                            VStack(alignment: .leading, spacing: 2) { Text(surah.t).font(.headline); Text("\(surah.e) · \(surah.v.count) · \(store.l(surah.p == "meccan" ? "Makki" : "Madani"))").font(.caption).foregroundStyle(.secondary) }
                             Spacer()
                             Text(surah.a).font(.title3.bold())
                         }
@@ -406,10 +437,20 @@ struct ReaderView: View {
                 .accessibilityLabel(store.l(player.isPlaying ? "Pause" : "Play"))
             VStack(alignment: .leading, spacing: 2) {
                 Text(readerName).font(.headline).lineLimit(1)
-                Text(player.current.map { "\(store.l("Verse")) \($0)" } ?? store.l("Tap to listen")).font(.caption).foregroundStyle(.secondary)
+                let verseInfo = player.current.map { "\(store.l("Verse")) \($0)" } ?? store.l("Tap to listen")
+                if let surah {
+                    let activeVerse = player.current ?? chapter
+                    let juz = FaithProMath.juzNumber(surah: surah.n, verse: activeVerse)
+                    Text("\(verseInfo) · \(store.l("Juz")) \(juz)").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text(verseInfo).font(.caption).foregroundStyle(.secondary)
+                }
             }
             Spacer()
-            if player.current != nil { Button { player.stop() } label: { Image(systemName: "stop.fill").frame(width: 48, height: 48).background(H2Theme.primaryText.opacity(0.1), in: .circle) }.accessibilityLabel(store.l("Stop")) }
+            if player.current != nil {
+                RecitationWaveformView(isPlaying: player.isPlaying, tint: store.activeAccent.primary)
+                Button { player.stop() } label: { Image(systemName: "stop.fill").frame(width: 48, height: 48).background(H2Theme.primaryText.opacity(0.1), in: .circle) }.accessibilityLabel(store.l("Stop"))
+            }
         }
         .buttonStyle(.plain)
         .padding(10).background(H2Theme.obsidianElevated, in: .capsule).shadow(color: .black.opacity(0.35), radius: 18, y: 8).padding(.horizontal, 18).padding(.bottom, 8)

@@ -128,6 +128,7 @@ typealias PlatformFont = UIFont
 struct QiblaFinderView: View {
     var place = HolyPlace.kaaba
     @EnvironmentObject private var store: AppDataStore
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @StateObject private var locator = QiblaLocator()
     @State private var compass: CompassScene?
     /// Keeps counting past 360, so the dial never spins the long way around.
@@ -141,8 +142,18 @@ struct QiblaFinderView: View {
                 let bearing = PrayerMath.bearing(latitude: here.latitude, longitude: here.longitude, to: place.spot)
                 let off = locator.heading.map { remainder(bearing - $0, 360) }
                 let isFacing = off.map { abs($0) < 4 } ?? false
+                let needsCalibration = locator.heading != nil && (locator.accuracy < 0 || locator.accuracy > 20)
                 VStack(spacing: 6) {
                     ZStack(alignment: .top) {
+                        if isFacing && !reducesMotion {
+                            Circle()
+                                .stroke(Color.green.opacity(0.38), lineWidth: 6)
+                                .frame(width: 280, height: 280)
+                                .scaleEffect(1.06)
+                                .blur(radius: 6)
+                                .offset(y: 55)
+                                .allowsHitTesting(false)
+                        }
                         if let compass { ClearScene(scene: compass.scene, camera: compass.camera).frame(height: 390) }
                         Image(systemName: "triangle.fill").rotationEffect(.degrees(180)).font(.title2).foregroundStyle(isFacing ? .green : H2Theme.primaryText).padding(.top, 6)
                     }
@@ -151,7 +162,14 @@ struct QiblaFinderView: View {
                         .font(.system(size: isFacing ? 34 : 64, weight: .heavy, design: .rounded)).tracking(-1.5).contentTransition(.numericText())
                         .foregroundStyle(isFacing ? .green : H2Theme.primaryText).multilineTextAlignment(.center)
                     if let off, !isFacing { Label(store.l(off > 0 ? "Turn right" : "Turn left"), systemImage: off > 0 ? "arrow.turn.up.right" : "arrow.turn.up.left").font(.system(.title3, design: .rounded, weight: .heavy)) }
-                    Text(store.l(locator.heading == nil ? "From north. This device has no compass." : locator.accuracy < 0 || locator.accuracy > 20 ? "The compass isn't sure. Move your phone in a figure 8, away from metal and magnets." : "Hold your phone flat, away from metal and magnets."))
+                    if needsCalibration {
+                        Label(store.l("Figure-8 calibration suggested"), systemImage: "infinity")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(Color.orange.opacity(0.18), in: .capsule)
+                            .foregroundStyle(.orange)
+                    }
+                    Text(store.l(locator.heading == nil ? "From north. This device has no compass." : needsCalibration ? "The compass isn't sure. Move your phone in a figure 8, away from metal and magnets." : "Hold your phone flat, away from metal and magnets."))
                         .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .padding(.horizontal)
@@ -372,14 +390,16 @@ struct FaithDoors: View {
     @EnvironmentObject private var store: AppDataStore
     let faith: Faith
     @State private var open: Door?
-    private enum Door: String, Identifiable { case read, prayers, beads, direction, routines; var id: String { rawValue } }
+    private enum Door: String, Identifiable { case read, prayers, beads, direction, routines, asma, fasting; var id: String { rawValue } }
 
     var body: some View {
         let doors: [(Door, String, String, Color)] = [
             (.read, faith == .islamic ? "Quran" : faith == .jewish ? "Tanakh" : "Bible", "book.fill", .green),
             (.prayers, faith == .islamic ? "Duas" : "Prayers", "hands.sparkles.fill", H2Theme.pop(.orange)),
             (.beads, faith == .islamic ? "Tasbih" : "Counter", "circle.hexagongrid.fill", .purple)
-        ] + (faith == .christian ? [] : [(.direction, faith == .islamic ? "Qibla" : "Jerusalem", "location.north.line.fill", .cyan)]) + (faith == .christian ? [(.routines, "Reminders", "bell.fill", .pink)] : [])
+        ] + (faith == .christian ? [] : [(.direction, faith == .islamic ? "Qibla" : "Jerusalem", "location.north.line.fill", .cyan)])
+        + (faith == .islamic ? [(.asma, "99 Names", "sparkles", .yellow), (.fasting, "Fasting & Hijri", "calendar.badge.clock", .mint)] : [])
+        + (faith == .christian ? [(.routines, "Reminders", "bell.fill", .pink)] : [])
         VStack(spacing: 12) {
         if faith == .islamic { NextPrayerCard { open = .routines } }
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -409,6 +429,8 @@ struct FaithDoors: View {
                 case .beads: BeadsView(faith: faith)
                 case .direction: QiblaFinderView(place: faith == .islamic ? .kaaba : .jerusalem)
                 case .routines: RoutinesView(faith: faith)
+                case .asma: AsmaUlHusnaView()
+                case .fasting: SunnahFastingView()
                 }
             }
             .h2Sheet(store)
@@ -422,6 +444,7 @@ struct SavedPrayersView: View {
     @AppStorage("h2_prayer_favourites_v1") private var favourites = ""
     @State private var search = ""
     @State private var reminding: FaithRoutine?
+    @State private var showDeck = false
 
     var body: some View {
         let liked = Set(favourites.split(separator: ",").map(String.init))
@@ -429,11 +452,29 @@ struct SavedPrayersView: View {
         let groups = all.map(\.group).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         ToolPage(title: faith == .islamic ? "Duas" : "Prayers") {
             TextField(store.l("Search"), text: $search).font(.headline).padding(.horizontal, 22).frame(minHeight: 56).background(H2Theme.obsidianElevated, in: .capsule).padding(.horizontal)
+            if faith == .islamic, search.isEmpty {
+                HalalCard {
+                    Button { showDeck = true } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "square.stack.3d.up.fill").font(.title2).foregroundStyle(store.activeAccent.primary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(store.l("Guided Adhkar")).font(.system(.headline, design: .rounded, weight: .heavy))
+                                Text(store.l("Morning, evening & after prayer step-by-step deck")).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.forward").font(.caption.bold()).foregroundStyle(.secondary)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
             section("Favourites", all.filter { liked.contains($0.id) }, liked)
             ForEach(groups, id: \.self) { group in section(group, all.filter { $0.group == group }, liked) }
             if faith == .islamic { Text(store.l("Arabic from Hisn al-Muslim and the Quran. The English is a plain meaning, not a replacement. Ask someone you trust if you're unsure.")).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 34) }
         }
         .sheet(item: $reminding) { RoutineEditor(routine: $0).h2Sheet(store) }
+        .sheet(isPresented: $showDeck) { AdhkarDeckView().h2Sheet(store) }
     }
 
     @ViewBuilder private func section(_ title: String, _ list: [SavedPrayer], _ liked: Set<String>) -> some View {

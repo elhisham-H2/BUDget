@@ -402,6 +402,37 @@ struct EverydayTests {
         #expect(ready.label == "Ready to push")
     }
 
+    @Test func faithProSolarQadaQuranAndFasting() throws {
+        #expect(AsmaUlHusnaItem.all.count == 99)
+        #expect(FaithProMath.juzStarts.count == 30)
+        #expect(FaithProMath.juzNumber(surah: 1, verse: 1) == 1)
+        #expect(FaithProMath.juzNumber(surah: 2, verse: 255) == 3)
+        #expect(FaithProMath.juzNumber(surah: 114, verse: 1) == 30)
+        #expect(FaithProMath.estimatedPage(globalVerse: 1) == 1)
+        #expect(FaithProMath.estimatedPage(globalVerse: 6236) == 604)
+        #expect(FaithProMath.dailyPagesForKhatmah(remainingPages: 600, targetDays: 30) == 20)
+
+        let noonElev = FaithProMath.solarElevation(hour: 12.0, sunriseHour: 6.0, sunsetHour: 18.0)
+        let midNightElev = FaithProMath.solarElevation(hour: 0.0, sunriseHour: 6.0, sunsetHour: 18.0)
+        #expect(noonElev > 0.9 && midNightElev < -0.9)
+
+        let monday = day(2026, 12, 21, 12) // Dec 21 2026 is a Monday
+        #expect(FaithProMath.sunnahFastingReasons(on: monday, hijriShift: 0).contains(.monday))
+
+        var log = PrayerLog()
+        let key = PrayerLog.key(monday, calendar: toronto)
+        log.fard[key] = [Prayer.fajr.rawValue: .missed]
+        let suite = UserDefaults.standard
+        let old = suite.dictionary(forKey: "h2_qada_backlog_v1")
+        defer { suite.set(old, forKey: "h2_qada_backlog_v1") }
+        QadaStore.setBacklog(.dhuhr, count: 2)
+        #expect(QadaStore.totalOwed(log: log) == 3)
+        #expect(QadaStore.completeOne(prayer: .fajr, log: &log))
+        #expect(QadaStore.totalOwed(log: log) == 2)
+        #expect(QadaStore.completeOne(prayer: .dhuhr, log: &log))
+        #expect(QadaStore.totalOwed(log: log) == 1)
+    }
+
     // MARK: Bringing data from other apps
 
     private func read(_ text: String) -> FoundData { DataReader.read(Data(text.utf8), now: day(2026, 12, 30, 0), calendar: toronto) }
