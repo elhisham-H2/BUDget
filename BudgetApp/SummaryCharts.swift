@@ -21,6 +21,7 @@ struct ChartCard<Content: View>: View {
                     .foregroundStyle(H2Theme.primaryText)
                     .lineLimit(2)
                     .minimumScaleFactor(0.6)
+                    .monospacedDigit()
                     .contentTransition(.numericText())
                 if let note {
                     Text(note)
@@ -58,6 +59,7 @@ enum MonthSpending {
 /// Is this month on track?
 struct MonthChart: View {
     @EnvironmentObject private var store: AppDataStore
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var picked: Int?
 
     private var days: Int { Calendar.current.range(of: .day, in: .month, for: Date())?.count ?? 30 }
@@ -108,6 +110,7 @@ struct MonthChart: View {
         }
         .chartXSelection(value: $picked)
         .sensoryFeedback(.selection, trigger: picked)
+        .animation(reducesMotion ? nil : .snappy(duration: 0.25), value: picked)
         .frame(height: 220)
     }
 
@@ -204,7 +207,13 @@ struct WeekChart: View {
                 }
             }
             .sensoryFeedback(.selection, trigger: picked)
-            .onAppear { withAnimation(.spring(response: 0.7, dampingFraction: 0.72).delay(0.1)) { hasGrown = true } }
+            .onAppear {
+                if reducesMotion {
+                    hasGrown = true
+                } else {
+                    withAnimation(.spring(response: 0.7, dampingFraction: 0.72).delay(0.1)) { hasGrown = true }
+                }
+            }
         }
     }
 }
@@ -212,6 +221,7 @@ struct WeekChart: View {
 /// Where did it go? A thick ring with Buddy in the middle. Tap a colour or a name.
 struct WhereItWentChart: View {
     @EnvironmentObject private var store: AppDataStore
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.classic
     @State private var angle: Double?
     @State private var picked: String?
@@ -252,20 +262,24 @@ struct WhereItWentChart: View {
                     var sum = 0.0
                     for slice in slices {
                         sum += slice.amount
-                        if value <= sum { withAnimation(.snappy) { picked = slice.id }; break }
+                        if value <= sum { withAnimation(reducesMotion ? nil : .snappy) { picked = slice.id }; break }
                     }
                 }
                 .sensoryFeedback(.selection, trigger: picked)
 
                 VStack(spacing: 0) {
                     ForEach(slices) { slice in
-                        Button { withAnimation(.snappy) { picked = picked == slice.id ? nil : slice.id } } label: {
+                        Button { withAnimation(reducesMotion ? nil : .snappy) { picked = picked == slice.id ? nil : slice.id } } label: {
                             HStack(spacing: 14) {
                                 Circle().fill(slice.colour).frame(width: 18, height: 18)
                                 Text(slice.id).lineLimit(1)
                                 Spacer(minLength: 8)
-                                Text((slice.amount / total).formatted(.percent.precision(.fractionLength(0)))).foregroundStyle(.secondary)
-                                Text(store.money(slice.amount)).fontWeight(.heavy)
+                                Text((slice.amount / total).formatted(.percent.precision(.fractionLength(0))))
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                                Text(store.money(slice.amount))
+                                    .fontWeight(.heavy)
+                                    .monospacedDigit()
                             }
                             .font(.system(.body, design: .rounded, weight: .bold))
                             .foregroundStyle(H2Theme.primaryText)
@@ -285,7 +299,9 @@ struct WhereItWentChart: View {
 /// Which budgets are nearly gone? The fullest first.
 struct BudgetBars: View {
     @EnvironmentObject private var store: AppDataStore
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var showsAll = false
+    @State private var hasGrown = false
 
     private struct Row {
         let category: BudgetCategory, spent: Double
@@ -303,6 +319,7 @@ struct BudgetBars: View {
 
     private func width(_ spent: Double, of limit: Double, in full: CGFloat) -> CGFloat {
         guard spent > 0 else { return 0 }
+        guard hasGrown || reducesMotion else { return 14 }
         guard limit > 0 else { return full }
         return max(22, full * min(1, spent / limit))
     }
@@ -321,6 +338,7 @@ struct BudgetBars: View {
                                 Spacer(minLength: 8)
                                 Text("\(store.money(abs(left))) \(store.l(left < 0 ? "over" : "left"))")
                                     .foregroundStyle(left < 0 ? H2Theme.pop(BuddyPlace.money.tint) : Color.secondary)
+                                    .monospacedDigit()
                             }
                             .font(.system(.body, design: .rounded, weight: .bold))
                             .foregroundStyle(H2Theme.primaryText)
@@ -335,7 +353,7 @@ struct BudgetBars: View {
                         .accessibilityElement(children: .combine)
                     }
                     if rows.count > 5 {
-                        Button { withAnimation(.snappy) { showsAll.toggle() } } label: {
+                        Button { withAnimation(reducesMotion ? nil : .snappy) { showsAll.toggle() } } label: {
                             Text(store.l(showsAll ? "Show less" : "Show all"))
                                 .font(.system(.headline, design: .rounded, weight: .heavy))
                                 .foregroundStyle(H2Theme.primaryText)
@@ -346,6 +364,13 @@ struct BudgetBars: View {
                         .buttonStyle(.plain)
                     }
                 }
+                .onAppear {
+                    if reducesMotion {
+                        hasGrown = true
+                    } else {
+                        withAnimation(.spring(response: 0.7, dampingFraction: 0.76).delay(0.08)) { hasGrown = true }
+                    }
+                }
             }
         }
     }
@@ -354,6 +379,8 @@ struct BudgetBars: View {
 /// Everything you own next to everything you owe.
 struct NetWorthChart: View {
     @EnvironmentObject private var store: AppDataStore
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @State private var hasGrown = false
 
     var body: some View {
         let own = store.totalAssets, owe = store.totalLiabilities, most = max(own, owe, 1)
@@ -375,6 +402,13 @@ struct NetWorthChart: View {
                 bar("You own", own, own / most, BuddyPlace.grow.tint)
                 bar("You owe", owe, owe / most, BuddyPlace.bill.tint)
             }
+            .onAppear {
+                if reducesMotion {
+                    hasGrown = true
+                } else {
+                    withAnimation(.spring(response: 0.72, dampingFraction: 0.78).delay(0.08)) { hasGrown = true }
+                }
+            }
         }
     }
 
@@ -383,12 +417,13 @@ struct NetWorthChart: View {
             HStack {
                 Text(store.l(title))
                 Spacer(minLength: 8)
-                Text(store.money(amount)).fontWeight(.heavy)
+                Text(store.money(amount)).fontWeight(.heavy).monospacedDigit()
             }
             .font(.system(.body, design: .rounded, weight: .bold))
             .foregroundStyle(H2Theme.primaryText)
             GeometryReader { geometry in
-                Capsule().fill(colour).frame(width: max(30, geometry.size.width * min(1, max(0, share))))
+                let targetWidth = max(30, geometry.size.width * min(1, max(0, share)))
+                Capsule().fill(colour).frame(width: hasGrown || reducesMotion ? targetWidth : 30)
             }
             .frame(height: 30)
         }

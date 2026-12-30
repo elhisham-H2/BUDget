@@ -23,6 +23,8 @@ struct DashboardView: View {
 
     @State private var daysUntilBirthday: Int?
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @ObservedObject private var day = BuddyDay.shared
     @State private var now = Date()
     @State private var showingMenu = false
@@ -65,9 +67,12 @@ struct DashboardView: View {
                             onWeather: { tool = .weather },
                             onFaith: { tool = .faith }
                         )
-                        .containerRelativeFrame(.vertical) { height, _ in max(height * 0.8, 540) }
+                        .containerRelativeFrame(.vertical) { height, _ in
+                            verticalSizeClass == .compact ? max(height - 10, 290) : max(height - 4, 480)
+                        }
 
                         HomeVault()
+                            .padding(.top, verticalSizeClass == .compact ? 24 : 76)
 
                         #if os(iOS)
                         if showLivePulseHUD {
@@ -97,6 +102,7 @@ struct DashboardView: View {
                             moreInsightsSection
                         }
                     }
+                    .padding(.bottom, 96)
                 }
             }
             .navigationTitle(store.l("Home"))
@@ -431,7 +437,7 @@ struct DashboardView: View {
     private var moreInsightsSection: some View {
         VStack(spacing: 14) {
             Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                withAnimation(reducesMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85)) {
                     showMoreInsights.toggle()
                 }
             } label: {
@@ -459,7 +465,6 @@ struct DashboardView: View {
                 spendingBreakdownSection
             }
         }
-        .padding(.bottom, 96)
     }
 
 @ViewBuilder

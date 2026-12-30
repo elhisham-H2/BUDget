@@ -19,6 +19,7 @@ enum LedgerSortOption: String, CaseIterable, Identifiable {
 
 struct TransactionsLedgerView: View {
     @EnvironmentObject var store: AppDataStore
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var activeSurface = 0 // 0 = Ledger, 1 = Map, 2 = Calendar
 
     @State private var searchText = ""
@@ -133,6 +134,7 @@ struct TransactionsLedgerView: View {
                             .h2InteractiveKeyboardDismiss()
                     }
                 }
+                .animation(reducesMotion ? nil : .snappy(duration: 0.25), value: activeSurface)
             }
             .navigationTitle(store.l("Activity"))
             .h2InlineNavigationTitle()
@@ -225,6 +227,7 @@ struct TransactionsLedgerView: View {
             if isFiltered || !searchText.isEmpty {
                 Text("\(filteredTransactions.count) · \(store.money(filteredTotal))")
                     .font(.system(.headline, design: .rounded, weight: .heavy))
+                    .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
         }
@@ -289,10 +292,13 @@ struct TransactionsLedgerView: View {
                         .foregroundStyle(.secondary)
 
                     Button("Reset Filters") {
-                        searchText = ""
-                        selectedFilterCategory = nil
-                        selectedTypeFilter = "All"
-                        selectedTimeFilter = .all
+                        withAnimation(reducesMotion ? nil : .snappy(duration: 0.25)) {
+                            searchText = ""
+                            selectedFilterCategory = nil
+                            selectedTypeFilter = "All"
+                            selectedTimeFilter = .all
+                        }
+                        H2Haptic.tap()
                     }
                     .font(.system(.subheadline, design: .rounded, weight: .semibold))
                     .foregroundStyle(store.activeAccent.inkHighlight)

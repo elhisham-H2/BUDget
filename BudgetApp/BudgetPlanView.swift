@@ -7,6 +7,7 @@ import AppKit
 
 struct BudgetPlanView: View {
     @EnvironmentObject var store: AppDataStore
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var topHubMode = 0 // 0 = Monthly Blueprint, 1 = Family & Bill Splits, 2 = Business Ops
     @State private var selectedSegment = 0
     @State private var showingApplePayGuide = false
@@ -51,6 +52,7 @@ struct BudgetPlanView: View {
                         blueprintContent.h2ReadableWidth()
                     }
                 }
+                .animation(reducesMotion ? nil : .snappy(duration: 0.25), value: topHubMode)
             }
             .navigationTitle(topHubMode == 2 ? store.l("Business Ops") : (topHubMode == 1 ? store.l("Family & Splits") : store.l("Budget Plan")))
             .onChange(of: store.workspaceMode) { _, newMode in
@@ -395,7 +397,7 @@ struct BudgetPlanView: View {
                 }
 
                 MoreSection(title: "See the numbers") {
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 14) {
                         PlanMetricCell(title: "Income", amount: store.planTotalIncome.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: .green, icon: "arrow.down.left.circle.fill")
                         PlanMetricCell(title: "Reimbursements", amount: store.planTotalReimbursements.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: .teal, icon: "arrow.triangle.2.circlepath.circle.fill")
                         PlanMetricCell(title: "Fixed & Bills", amount: store.planFixedBills.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: .orange, icon: "house.fill")
@@ -411,6 +413,7 @@ struct BudgetPlanView: View {
                 .padding(.horizontal)
             }
             .padding(.bottom, 90)
+            .animation(reducesMotion ? nil : .snappy(duration: 0.25), value: selectedSegment)
         }
     }
 
@@ -442,6 +445,7 @@ struct PlanMetricCell: View {
                     .foregroundStyle(.secondary)
                 Text(amount)
                     .font(.system(size: 18, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
                     .foregroundStyle(H2Theme.primaryText)
             }
             Spacer()
@@ -452,6 +456,7 @@ struct PlanMetricCell: View {
 
 struct MonthlyBillRow: View {
     @EnvironmentObject var store: AppDataStore
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     let bill: MonthlyBill
 
     private var suffix: String {
@@ -468,6 +473,7 @@ struct MonthlyBillRow: View {
             VStack(spacing: 1) {
                 Text("\(bill.dayOfMonth)")
                     .font(.system(size: 22, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
                 Text(suffix)
                     .font(.system(size: 12, weight: .bold, design: .rounded))
                     .textCase(.uppercase)
@@ -488,6 +494,7 @@ struct MonthlyBillRow: View {
                 if bill.reimbursement > 0 {
                     Text("Reimb: \(bill.reimbursement.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) (Net: \(bill.netAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)))")
                         .font(.system(size: 13, weight: .medium))
+                        .monospacedDigit()
                         .foregroundStyle(.teal)
                 } else {
                     Text(H2L10n.t(bill.group))
@@ -501,10 +508,15 @@ struct MonthlyBillRow: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Text(bill.amount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                     .font(.system(.title3, design: .rounded, weight: .heavy))
+                    .monospacedDigit()
                     .foregroundStyle(H2Theme.primaryText)
 
                 Button {
-                    store.toggleBillPaid(bill)
+                    let willBePaid = !bill.isPaidThisMonth
+                    withAnimation(reducesMotion ? nil : .snappy(duration: 0.25)) {
+                        store.toggleBillPaid(bill)
+                    }
+                    if willBePaid { H2Haptic.success() } else { H2Haptic.tap() }
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: bill.isPaidThisMonth ? "checkmark.circle.fill" : "circle")
@@ -527,6 +539,7 @@ struct MonthlyBillRow: View {
 
 struct DebtRow: View {
     @EnvironmentObject var store: AppDataStore
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     let debt: DebtItem
 
     var body: some View {
@@ -540,10 +553,11 @@ struct DebtRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(debt.name)
                     .font(.system(.title3, design: .rounded, weight: .heavy))
-                        .lineLimit(1)
+                    .lineLimit(1)
                     .foregroundStyle(H2Theme.primaryText)
                 Text("Bal: \(debt.totalBalance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) • \(String(format: "%.1f", debt.interestRateAPR))% APR")
                     .font(.caption)
+                    .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
 
@@ -552,10 +566,15 @@ struct DebtRow: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Text(debt.monthlyPayment.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                     .font(.system(.title3, design: .rounded, weight: .heavy))
+                    .monospacedDigit()
                     .foregroundStyle(H2Theme.primaryText)
 
                 Button {
-                    store.toggleDebtPaid(debt)
+                    let willBePaid = !debt.isPaidThisMonth
+                    withAnimation(reducesMotion ? nil : .snappy(duration: 0.25)) {
+                        store.toggleDebtPaid(debt)
+                    }
+                    if willBePaid { H2Haptic.success() } else { H2Haptic.tap() }
                 } label: {
                     Text(debt.isPaidThisMonth ? "\(store.l("Paid")) ✓" : store.l("Mark Paid"))
                         .font(.system(.subheadline, design: .rounded, weight: .heavy))

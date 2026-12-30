@@ -8,6 +8,7 @@ import AppKit
 
 struct WalletCardsView: View {
     @EnvironmentObject var store: AppDataStore
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @StateObject private var walletPassService = WalletPassService.shared
     @State private var statementPreview: AppDataStore.StatementImportPreview?
     @State private var bankDetail: BankConnection?
@@ -214,17 +215,19 @@ struct WalletCardsView: View {
             }
 
             // What Apple Pay Provides
-            HStack(spacing: 8) {
-                Label("Amount", systemImage: "dollarsign.circle.fill")
-                Label("Card ••••", systemImage: "creditcard.fill")
-                Label("Live GPS Location", systemImage: "location.fill")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Label("Amount", systemImage: "dollarsign.circle.fill")
+                    Label("Card ••••", systemImage: "creditcard.fill")
+                    Label("Live GPS Location", systemImage: "location.fill")
+                }
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .foregroundStyle(store.activeAccent.inkHighlight)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(store.activeAccent.primary.opacity(0.14))
+                .clipShape(Capsule())
             }
-            .font(.system(size: 12, weight: .bold, design: .rounded))
-            .foregroundStyle(store.activeAccent.inkHighlight)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(store.activeAccent.primary.opacity(0.14))
-            .clipShape(Capsule())
 
             ApplePayShortcutRecipeView(showsSteps: false)
         }
@@ -265,17 +268,19 @@ struct WalletCardsView: View {
             }
 
             // What Direct Bank Sync Provides
-            HStack(spacing: 8) {
-                Label("Descriptors", systemImage: "text.alignleft")
-                Label("MCC & Status", systemImage: "tag.fill")
-                Label("Running Balance", systemImage: "chart.line.uptrend.xyaxis")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Label("Descriptors", systemImage: "text.alignleft")
+                    Label("MCC & Status", systemImage: "tag.fill")
+                    Label("Running Balance", systemImage: "chart.line.uptrend.xyaxis")
+                }
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .foregroundStyle(.cyan)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.cyan.opacity(0.12))
+                .clipShape(Capsule())
             }
-            .font(.system(size: 12, weight: .bold, design: .rounded))
-            .foregroundStyle(.cyan)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Color.cyan.opacity(0.12))
-            .clipShape(Capsule())
 
             Text("Connect KOHO, Scotiabank, RBC, TD, BMO, CIBC, Tangerine, Wealthsimple, Bank Muscat, NBO, Chase, or custom Open Banking endpoints — or import real CSV / OFX / QFX bank statements for full posted/pending & balance metadata.")
                 .font(.caption)
@@ -346,6 +351,7 @@ struct WalletCardsView: View {
                                 VStack(alignment: .trailing, spacing: 2) {
                                     Text(bank.currentBalance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: SupportedCurrency(rawValue: bank.currencyCode).localeIdentifier))
                                         .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                                        .monospacedDigit()
                                         .foregroundStyle(bank.accountType.isCreditLiability || bank.currentBalance < 0 ? H2Theme.overBudget : .green)
                                     if let syncedAt = bank.lastSyncedAt {
                                         Text("Synced \(syncedAt.formatted(.relative(presentation: .named)))")

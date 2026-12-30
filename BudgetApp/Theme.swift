@@ -177,23 +177,45 @@ struct H2ObsidianCardModifier: ViewModifier {
 
 /// One column on a phone, two side by side once there's room: an open iPhone Duo on its side, iPad & Mac.
 /// It goes by the space it's given, so folding or Split View just moves things over & nothing is lost.
+nonisolated private struct H2ColumnsLayoutState: Equatable, Sendable {
+    let isWide: Bool
+    let divisionGap: CGFloat
+}
+
 struct H2Columns<Leading: View, Trailing: View>: View {
-    static var wideWidth: CGFloat { 700 }
+    static var wideWidth: CGFloat { 640 }
     var spacing: CGFloat = 16
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
     @State private var isWide = false
+    @State private var divisionGap: CGFloat = 0
 
     var body: some View {
+        let horizontalSpacing = divisionGap > 0 ? divisionGap : spacing
         let layout = isWide
-            ? AnyLayout(HStackLayout(alignment: .top, spacing: 0))
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: horizontalSpacing))
             : AnyLayout(VStackLayout(spacing: spacing))
         layout {
             VStack(spacing: spacing) { leading }.frame(maxWidth: .infinity)
             VStack(spacing: spacing) { trailing }.frame(maxWidth: .infinity)
         }
         .frame(maxWidth: .infinity)
-        .onGeometryChange(for: Bool.self) { $0.size.width >= Self.wideWidth } action: { isWide = $0 }
+        .onGeometryChange(for: H2ColumnsLayoutState.self) { proxy in
+            #if os(iOS)
+            if #available(iOS 27.1, *),
+               let division = proxy.reservedRegions(kind: .division).first {
+                let frame = division.frame
+                if frame.height > frame.width {
+                    return H2ColumnsLayoutState(isWide: true, divisionGap: frame.width)
+                }
+                return H2ColumnsLayoutState(isWide: false, divisionGap: 0)
+            }
+            #endif
+            return H2ColumnsLayoutState(isWide: proxy.size.width >= Self.wideWidth, divisionGap: 0)
+        } action: { state in
+            isWide = state.isWide
+            divisionGap = state.divisionGap
+        }
     }
 }
 

@@ -172,6 +172,7 @@ struct MomentsStage: View {
     @EnvironmentObject private var store: AppDataStore
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.classic
     @AppStorage(MomentWorld.colourfulKey) private var isColourful = false
     let moments: [BuddyMoment]
@@ -194,6 +195,7 @@ struct MomentsStage: View {
     @State private var sceneHeight: CGFloat = 300
 
     private var index: Int { moments.firstIndex { $0.id == current } ?? 0 }
+    private var isCompactHeight: Bool { verticalSizeClass == .compact }
 
     private func world(_ place: BuddyPlace) -> MomentWorld {
         MomentWorld(place: place, accent: store.activeAccent, scheme: scheme, isColourful: isColourful)
@@ -203,23 +205,39 @@ struct MomentsStage: View {
         if let moment = moments.isEmpty ? nil : moments[index] {
             let world = world(scene(moment))
             VStack(spacing: 0) {
-                topRow(world)
-                pages
-                VStack(spacing: 16) {
-                    if showsMoney { moneyPair(world) }
-                    bottomRow(moment, world)
-                }
-                .padding(.top, showsMoney && moment.place != .night ? 20 : 0)
-                .frame(maxWidth: .infinity)
-                .background {
-                    if moment.place == .night { Blanket(color: blanket(world), rise: sceneHeight * 0.33) } else { world.ground.padding(.top, -3) }
+                topRow(world, compact: isCompactHeight)
+                if isCompactHeight {
+                    landscapePages
+                    HStack(spacing: 14) {
+                        if showsMoney { moneyPair(world, compact: true) }
+                        Spacer(minLength: 0)
+                        bottomRow(moment, world, compact: true)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 8)
+                    .padding(.bottom, 10)
+                    .frame(maxWidth: .infinity)
+                    .background {
+                        if moment.place == .night { Blanket(color: blanket(world), rise: min(sceneHeight * 0.28, 72)) } else { world.ground.padding(.top, -3) }
+                    }
+                } else {
+                    pages
+                    VStack(spacing: 16) {
+                        if showsMoney { moneyPair(world) }
+                        bottomRow(moment, world)
+                    }
+                    .padding(.top, showsMoney && moment.place != .night ? 20 : 0)
+                    .frame(maxWidth: .infinity)
+                    .background {
+                        if moment.place == .night { Blanket(color: blanket(world), rise: sceneHeight * 0.33) } else { world.ground.padding(.top, -3) }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(alignment: .top) { world.sky.padding(.top, -900) }
             .mask(alignment: .bottom) {
                 // Only the bottom corners are round. The sky carries on above.
-                UnevenRoundedRectangle(bottomLeadingRadius: 44, bottomTrailingRadius: 44, style: .continuous).padding(.top, -900)
+                UnevenRoundedRectangle(bottomLeadingRadius: isCompactHeight ? 32 : 44, bottomTrailingRadius: isCompactHeight ? 32 : 44, style: .continuous).padding(.top, -900)
             }
             .animation(reducesMotion ? nil : .easeInOut(duration: 0.3), value: moment.id)
             .task(id: scenePhase) { if scenePhase == .active { await weather.refresh() } }
@@ -326,6 +344,38 @@ struct MomentsStage: View {
         .guideTarget(.buddy)
     }
 
+    private var landscapePages: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                ForEach(moments) { item in
+                    let place = scene(item)
+                    let world = world(place)
+                    HStack(alignment: .bottom, spacing: 14) {
+                        words(item, world, compact: true)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        Button { tapCount += 1; reactor.poke(); onBuddy() } label: {
+                            BuddySceneView(place: place, picture: Image(SeasonLook.outfit(icon).buddy), globe: world.globe, ground: world.ground, isDark: world.isDark, showsGlobe: world.showsGlobe, hasLightFace: SeasonLook.outfit(icon) == .white, isAlive: item.id == moments[index].id, isTuckedIn: true, mood: item.place == .night ? nil : reactor.mood, growth: store.buddyStage, wear: wear(place))
+                                .modifier(BuddyJump())
+                                .modifier(Shiver(isOn: wear(place) == .chilly))
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sceneHeight = $0 }
+                        }
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: 180)
+                        .accessibilityLabel(store.l("What do you need?"))
+                    }
+                    .padding(.trailing, 18)
+                    .containerRelativeFrame(.horizontal)
+                    .background { AirAround(place: air(item), ink: world.ink, isOn: item.id == moments[index].id) }
+                    .id(item.id)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $current)
+        .guideTarget(.buddy)
+    }
+
     private func move(by step: Int) {
         guard moments.count > 1 else { return }
         withAnimation(reducesMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85)) {
@@ -333,10 +383,10 @@ struct MomentsStage: View {
         }
     }
 
-    private func topRow(_ world: MomentWorld) -> some View {
-        VStack(spacing: 8) {
+    private func topRow(_ world: MomentWorld, compact: Bool = false) -> some View {
+        VStack(spacing: compact ? 4 : 8) {
             HStack(spacing: 8) {
-                H2LogoSettingsButton(size: 38, showBadge: false, action: onSettings)
+                H2LogoSettingsButton(size: compact ? 34 : 38, showBadge: false, action: onSettings)
                     .guideTarget(.settings)
                 AskBuddyButton(ink: world.ink)
                 weatherBadge(world)
@@ -346,7 +396,7 @@ struct MomentsStage: View {
                     Image(systemName: store.isPrivacyMode ? "eye.slash.fill" : "eye.fill")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(world.ink)
-                        .frame(width: 44, height: 44)
+                        .frame(width: compact ? 38 : 44, height: compact ? 38 : 44)
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
@@ -361,25 +411,26 @@ struct MomentsStage: View {
             .accessibilityHidden(true)
         }
         .padding(.horizontal, 22)
-        .padding(.top, 4)
+        .padding(.top, compact ? 2 : 4)
     }
 
-    private func words(_ moment: BuddyMoment, _ world: MomentWorld) -> some View {
+    private func words(_ moment: BuddyMoment, _ world: MomentWorld, compact: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(moment.note)
-                .font(.system(.title3, design: .rounded, weight: .bold))
+                .font(.system(compact ? .subheadline : .title3, design: .rounded, weight: .bold))
                 .opacity(0.92)
             RollingText(moment.title)
-                .font(.system(size: 56, weight: .heavy, design: .rounded))
-                .tracking(-1.6)
+                .font(.system(size: compact ? 36 : 56, weight: .heavy, design: .rounded))
+                .tracking(compact ? -1.0 : -1.6)
                 .lineLimit(2)
                 .minimumScaleFactor(0.5)
+                .monospacedDigit()
                 .contentTransition(.numericText())
         }
         .foregroundStyle(world.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 26)
-        .padding(.top, 10)
+        .padding(.top, compact ? 2 : 10)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
         .guideTarget(.balance)
@@ -390,63 +441,65 @@ struct MomentsStage: View {
     }
 
     /// What's there now, & what's left once every loan, card & friend is paid back.
-    private func moneyPair(_ world: MomentWorld) -> some View {
+    private func moneyPair(_ world: MomentWorld, compact: Bool = false) -> some View {
         Button(action: onMoney) {
             HStack(spacing: 0) {
-                amount("Left now", store.moneyLeft)
-                Capsule().fill(world.buttonInk.opacity(0.25)).frame(width: 3, height: 34).padding(.horizontal, 18)
-                amount("After debts", store.moneyAfterDebt)
-                Spacer(minLength: 0)
+                amount("Left now", store.moneyLeft, compact: compact)
+                Capsule().fill(world.buttonInk.opacity(0.25)).frame(width: compact ? 2 : 3, height: compact ? 26 : 34).padding(.horizontal, compact ? 12 : 18)
+                amount("After debts", store.moneyAfterDebt, compact: compact)
+                if !compact { Spacer(minLength: 0) }
             }
             .foregroundStyle(world.buttonInk)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .frame(maxWidth: 520)
-        .padding(.horizontal, 26)
+        .frame(maxWidth: compact ? nil : 520)
+        .padding(.horizontal, compact ? 0 : 26)
     }
 
-    private func amount(_ label: String, _ value: Double) -> some View {
+    private func amount(_ label: String, _ value: Double, compact: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(store.l(label)).font(.system(.subheadline, design: .rounded, weight: .bold)).opacity(0.75)
+            Text(store.l(label)).font(.system(compact ? .caption : .subheadline, design: .rounded, weight: .bold)).opacity(0.75)
             RollingText(store.money(value))
-                .font(.system(.title2, design: .rounded, weight: .heavy))
+                .font(.system(compact ? .headline : .title2, design: .rounded, weight: .heavy))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+                .monospacedDigit()
                 .contentTransition(.numericText())
         }
         .accessibilityElement(children: .combine)
     }
 
-    private func bottomRow(_ moment: BuddyMoment, _ world: MomentWorld) -> some View {
-        HStack(spacing: 12) {
+    private func bottomRow(_ moment: BuddyMoment, _ world: MomentWorld, compact: Bool = false) -> some View {
+        HStack(spacing: compact ? 8 : 12) {
             Button {
                 tapCount += 1
                 if moment.action == .next { move(by: 1) } else { onAction(moment.action) }
             } label: {
                 Text(moment.button)
-                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                    .font(.system(compact ? .subheadline : .title3, design: .rounded, weight: .heavy))
                     .foregroundStyle(world.buttonInk == .white ? Color.black : .white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .frame(maxWidth: .infinity, minHeight: 64)
+                    .padding(.horizontal, compact ? 20 : 0)
+                    .frame(maxWidth: compact ? nil : .infinity, minHeight: compact ? 48 : 64)
                     .background(world.buttonInk, in: .capsule)
             }
             .guideTarget(.logEntry)
             Button { tapCount += 1; onTalk() } label: {
                 Image(systemName: "mic.fill")
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.system(size: compact ? 18 : 22, weight: .bold))
                     .foregroundStyle(world.buttonInk)
-                    .frame(width: 64, height: 64)
+                    .frame(width: compact ? 48 : 64, height: compact ? 48 : 64)
                     .background(world.buttonInk.opacity(0.17), in: .circle)
             }
             .accessibilityLabel(store.l("Tell Buddy"))
         }
         .buttonStyle(.h2Press)
-        .frame(maxWidth: 520)
-        .padding(.horizontal, 22)
-        .padding(.top, 8)
-        .padding(.bottom, 22)
+        .frame(maxWidth: compact ? nil : 520)
+        .padding(.horizontal, compact ? 0 : 22)
+        .padding(.top, compact ? 0 : 8)
+        .padding(.bottom, compact ? 0 : 22)
     }
 }
 
