@@ -1,5 +1,8 @@
 package ca.sheridancollege.budget
 
+import ca.sheridancollege.budget.store.NewRecord
+import ca.sheridancollege.budget.core.Kind
+import androidx.compose.ui.test.assertIsDisplayed
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -128,6 +131,7 @@ class AppTest {
         waitFor("This device only")
         ui.activityRule.scenario.recreate()
         waitFor("Cafe")
+        cardLayouts()
         faithAndCalmViews()
         ui.onNodeWithContentDescription("Settings").performClick(); waitFor("Currency: ")
         ui.runOnUiThread { (ui.activity.application as BudgetApplication).model.store!!.updateProfile(mapOf("language" to "ar")) }
@@ -138,6 +142,24 @@ class AppTest {
         ui.onNodeWithContentDescription("إغلاق").performClick()
         waitFor("أموالك الآن")
         picture("5-arabic")
+    }
+
+    private fun cardLayouts() {
+        val names = listOf("Everyday", "Travel", "Savings")
+        ui.runOnUiThread {
+            (ui.activity.application as BudgetApplication).model.store!!.create(Kind.CARDS, names.mapIndexed { i, name ->
+                NewRecord(UUID.randomUUID().toString(), mapOf("nickname" to name, "issuer" to null, "last4" to "000$i", "isCredit" to (i == 1), "anchorBalanceMinor" to 12_345L * (i + 1), "anchorAt" to "2026-01-01T00:00:00.000Z", "limitMinor" to 0L, "cashbackBps" to 0L))
+            })
+        }
+        tap("Wallet"); waitFor("Everyday")
+        for (look in listOf("Swipe", "Grid", "List", "Stack")) {
+            tap(look)
+            ui.onAllNodesWithText("Everyday").onFirst().assertIsDisplayed()
+            // The other cards are off to the side in Swipe.
+            if (look != "Swipe") names.forEach { ui.onNodeWithText(it).performScrollTo().assertIsDisplayed() }
+            picture("3-wallet-${look.lowercase()}")
+        }
+        tap("Home")
     }
 
     private fun faithAndCalmViews() {
