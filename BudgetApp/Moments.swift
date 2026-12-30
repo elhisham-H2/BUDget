@@ -180,6 +180,7 @@ struct MomentsStage: View {
     var onMoney: () -> Void = {}
     @State private var current: String?
     @State private var tapCount = 0
+    @State private var sceneHeight: CGFloat = 300
 
     private var index: Int { moments.firstIndex { $0.id == current } ?? 0 }
 
@@ -197,9 +198,11 @@ struct MomentsStage: View {
                     if showsMoney { moneyPair(world) }
                     bottomRow(moment, world)
                 }
-                .padding(.top, showsMoney ? 20 : 0)
+                .padding(.top, showsMoney && moment.place != .night ? 20 : 0)
                 .frame(maxWidth: .infinity)
-                .background { world.ground.padding(.top, -3) }
+                .background {
+                    if moment.place == .night { Blanket(color: blanket(world), rise: sceneHeight * 0.33) } else { world.ground.padding(.top, -3) }
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(alignment: .top) { world.sky.padding(.top, -900) }
@@ -214,6 +217,9 @@ struct MomentsStage: View {
         }
     }
 
+    /// At night the money sits on Buddy's blanket.
+    private func blanket(_ world: MomentWorld) -> Color { world.isDark && !isColourful ? Color(red: 0.2, green: 0.2, blue: 0.33) : world.ground }
+
     /// One thing to a page. Swipe either way to see the rest.
     private var pages: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -224,13 +230,15 @@ struct MomentsStage: View {
                         words(item, world)
                         Spacer(minLength: 0)
                         Button { tapCount += 1; onBuddy() } label: {
-                            BuddySceneView(place: item.place, picture: Image(icon.buddy), globe: world.globe, ground: world.ground, isDark: world.isDark, showsGlobe: world.showsGlobe, hasLightFace: icon == .white, isAlive: item.id == moments[index].id)
+                            BuddySceneView(place: item.place, picture: Image(icon.buddy), globe: world.globe, ground: world.ground, isDark: world.isDark, showsGlobe: world.showsGlobe, hasLightFace: icon == .white, isAlive: item.id == moments[index].id, isTuckedIn: true)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sceneHeight = $0 }
                         }
                         .buttonStyle(.plain)
                         .frame(maxWidth: 520)
                         .accessibilityLabel(store.l("What do you need?"))
                     }
                     .containerRelativeFrame(.horizontal)
+                    .background { AirAround(place: item.place, ink: world.ink, isOn: item.id == moments[index].id) }
                     .id(item.id)
                 }
             }
@@ -280,7 +288,7 @@ struct MomentsStage: View {
             Text(moment.note)
                 .font(.system(.title3, design: .rounded, weight: .bold))
                 .opacity(0.92)
-            Text(moment.title)
+            RollingText(moment.title)
                 .font(.system(size: 56, weight: .heavy, design: .rounded))
                 .tracking(-1.6)
                 .lineLimit(2)
@@ -320,7 +328,7 @@ struct MomentsStage: View {
     private func amount(_ label: String, _ value: Double) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(store.l(label)).font(.system(.subheadline, design: .rounded, weight: .bold)).opacity(0.75)
-            Text(store.money(value))
+            RollingText(store.money(value))
                 .font(.system(.title2, design: .rounded, weight: .heavy))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -353,7 +361,7 @@ struct MomentsStage: View {
             }
             .accessibilityLabel(store.l("Tell Buddy"))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.h2Press)
         .frame(maxWidth: 520)
         .padding(.horizontal, 22)
         .padding(.top, 8)
@@ -412,7 +420,7 @@ struct BuddyMenu: View {
                             .padding(18)
                             .background(dark ? AnyShapeStyle(H2Theme.obsidianElevated) : AnyShapeStyle(tile.tint), in: .rect(cornerRadius: 32, style: .continuous))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.h2Press)
                     }
                 }
             }

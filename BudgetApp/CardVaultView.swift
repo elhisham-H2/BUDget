@@ -415,7 +415,7 @@ struct VaultCards: View {
 
     private func card(_ item: VaultItem, @ViewBuilder face: () -> some View) -> some View {
         Button { onOpen(item) } label: { face().contentShape(.rect) }
-            .buttonStyle(.plain)
+            .buttonStyle(.h2Press)
             .accessibilityElement(children: .combine)
     }
 }

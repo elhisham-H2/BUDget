@@ -27,7 +27,7 @@ struct BuddyHero<Extra: View>: View {
                     Text(label)
                         .font(.system(.title3, design: .rounded, weight: .bold))
                         .opacity(0.92)
-                    Text(amount)
+                    RollingText(amount)
                         .font(.system(size: isShort ? 44 : 54, weight: .heavy, design: .rounded))
                         .tracking(-1.6)
                         .lineLimit(1)

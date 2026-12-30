@@ -203,4 +203,9 @@ struct EverydayTests {
         #expect(RewardsHint.find(list, cards: ["My PC Optimum"], now: now).isEmpty)
         #expect(RewardsHint.find(list, cards: [], dismissed: ["PC Optimum"], now: now).isEmpty)
     }
+
+    @Test func digitsRollFromZero() {
+        #expect(RollingText.start("$1,240.35 to spend.") == "$0,000.00 to spend.")
+        #expect(RollingText.start("Good night.") == "Good night.")
+    }
 }

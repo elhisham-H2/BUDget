@@ -1,0 +1,183 @@
+import SwiftUI
+
+// All the movement in BUDget lives here, & all of it rests when Reduce Motion is on.
+
+/// Buttons give a little under a finger.
+struct H2Press: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reducesMotion ? 0.95 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.spring(response: 0.26, dampingFraction: 0.58), value: configuration.isPressed)
+    }
+}
+extension ButtonStyle where Self == H2Press { static var h2Press: H2Press { H2Press() } }
+
+/// The digits roll from zero to the real number the first time it's seen, then again whenever it changes.
+struct RollingText: View {
+    let text: String
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @State private var shown: String?
+
+    init(_ text: String) { self.text = text }
+    static func start(_ text: String) -> String { String(text.map { $0.isNumber ? "0" : $0 }) }
+
+    var body: some View {
+        Text(shown ?? (reducesMotion ? text : Self.start(text)))
+            .contentTransition(.numericText())
+            .accessibilityLabel(text)
+            .task(id: text) {
+                guard shown != text else { return }
+                if shown == nil, !reducesMotion { try? await Task.sleep(for: .milliseconds(180)) }
+                withAnimation(reducesMotion ? nil : .spring(response: 0.75, dampingFraction: 0.82)) { shown = text }
+            }
+    }
+}
+
+/// Cards glide up into place, the top one first.
+private struct Arrive: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @State private var isHere = false
+    func body(content: Content) -> some View {
+        content
+            .opacity(isHere || reducesMotion ? 1 : 0)
+            .offset(y: isHere || reducesMotion ? 0 : 26)
+            .scaleEffect(isHere || reducesMotion ? 1 : 0.97)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { y in
+                guard !isHere else { return }
+                withAnimation(.spring(response: 0.5, dampingFraction: 0.8).delay(min(0.32, max(0, y) / 2_600))) { isHere = true }
+            }
+            .onAppear {
+                // In case the size never changes, like in a window that's already laid out.
+                Task { try? await Task.sleep(for: .milliseconds(500)); if !isHere { isHere = true } }
+            }
+    }
+}
+extension View { func h2Arrive() -> some View { modifier(Arrive()) } }
+
+/// Buddy's blanket: the panel with the money on it, pulled up to his chin. It rises & falls as he sleeps.
+struct BlanketShape: Shape {
+    var rise: CGFloat
+    /// How much of the fold at the top to draw. `nil` is the whole blanket.
+    var fold: CGFloat?
+    var animatableData: CGFloat { get { rise } set { rise = newValue } }
+
+    func path(in rect: CGRect) -> Path {
+        let edge = rect.minY - rise * 0.8, middle = rect.minY - rise * 1.2
+        return Path { path in
+            path.move(to: CGPoint(x: rect.minX, y: edge))
+            path.addQuadCurve(to: CGPoint(x: rect.maxX, y: edge), control: CGPoint(x: rect.midX, y: middle))
+            if let fold {
+                path.addLine(to: CGPoint(x: rect.maxX, y: edge + fold))
+                path.addQuadCurve(to: CGPoint(x: rect.minX, y: edge + fold), control: CGPoint(x: rect.midX, y: middle + fold))
+            } else {
+                path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+                path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            }
+            path.closeSubpath()
+        }
+    }
+}
+
+struct Blanket: View {
+    let color: Color
+    let rise: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+    var body: some View {
+        Color.clear.phaseAnimator(reducesMotion ? [false] : [false, true]) { _, up in
+            let height = rise * (up ? 1.05 : 1)
+            ZStack {
+                BlanketShape(rise: height).fill(color)
+                BlanketShape(rise: height, fold: min(38, rise * 0.36)).fill(.white.opacity(0.16))
+            }
+        } animation: { _ in .easeInOut(duration: 2.6) }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// What's in the air around Buddy: snow, rain, stars, confetti, leaves or a few sparkles.
+struct AirAround: View {
+    let place: BuddyPlace
+    let ink: Color
+    var isOn: Bool
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        if isOn, !reducesMotion {
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: scenePhase != .active)) { time in
+                Canvas { context, size in draw(context, size, time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000)) }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// Always the same number for the same seed, so nothing jumps between frames.
+    private func random(_ seed: Int) -> Double { let x = sin(Double(seed) * 127.1 + 11.7) * 43_758.5453; return x - x.rounded(.down) }
+
+    private func draw(_ context: GraphicsContext, _ size: CGSize, _ time: Double) {
+        func fall(_ count: Int, _ speed: Double, _ sway: Double, _ each: (Int, CGPoint, Double) -> Void) {
+            for index in 0..<count {
+                let pace = speed * (0.6 + random(index) * 0.8), way = (random(index + 50) + time * pace).truncatingRemainder(dividingBy: 1)
+                each(index, CGPoint(x: random(index + 99) * size.width + sin(time * 0.9 + Double(index)) * sway, y: way * size.height), sin(way * .pi))
+            }
+        }
+        func twinkle(_ count: Int, _ color: Color, below: Double = 0.75) {
+            for index in 0..<count {
+                let glow = 0.5 + 0.5 * sin(time * (0.8 + random(index) * 1.4) + Double(index) * 2), radius = 1.2 + random(index + 7) * 2
+                let spot = CGPoint(x: random(index + 21) * size.width, y: random(index + 43) * size.height * below)
+                var star = Path()
+                star.addEllipse(in: CGRect(x: spot.x - radius, y: spot.y - radius, width: radius * 2, height: radius * 2))
+                if index % 3 == 0 {
+                    star.addRoundedRect(in: CGRect(x: spot.x - radius * 3, y: spot.y - 0.5, width: radius * 6, height: 1), cornerSize: CGSize(width: 1, height: 1))
+                    star.addRoundedRect(in: CGRect(x: spot.x - 0.5, y: spot.y - radius * 3, width: 1, height: radius * 6), cornerSize: CGSize(width: 1, height: 1))
+                }
+                context.fill(star, with: .color(color.opacity(0.15 + glow * 0.6)))
+            }
+        }
+        switch place {
+        case .snow:
+            fall(34, 0.11, 12) { index, spot, light in
+                let radius = 1.8 + random(index + 5) * 3
+                context.fill(Path(ellipseIn: CGRect(x: spot.x, y: spot.y, width: radius * 2, height: radius * 2)), with: .color(.white.opacity(0.85 * light)))
+            }
+        case .rain:
+            fall(30, 0.9, 0) { index, spot, light in
+                context.fill(Path(roundedRect: CGRect(x: spot.x, y: spot.y, width: 2.4, height: 16 + random(index) * 12), cornerRadius: 1.2), with: .color(place.tint.opacity(0.7 * light)))
+            }
+        case .birthday:
+            let colours = [BuddyPlace.travel.tint, BuddyPlace.car.tint, BuddyPlace.snow.tint, BuddyPlace.bill.tint]
+            fall(30, 0.16, 16) { index, spot, light in
+                var paper = context
+                paper.translateBy(x: spot.x, y: spot.y)
+                paper.rotate(by: .radians(time * (1 + random(index)) + Double(index)))
+                paper.fill(Path(roundedRect: CGRect(x: -4, y: -2.5, width: 9, height: 5), cornerRadius: 1.5), with: .color(colours[index % colours.count].opacity(light)))
+            }
+        case .grow:
+            fall(12, 0.07, 14) { index, spot, light in
+                var leaf = context
+                leaf.translateBy(x: spot.x, y: size.height - spot.y)
+                leaf.rotate(by: .radians(sin(time + Double(index)) * 0.8))
+                var shape = Path()
+                shape.move(to: CGPoint(x: 0, y: 7))
+                shape.addQuadCurve(to: CGPoint(x: 0, y: -7), control: CGPoint(x: 8, y: 0))
+                shape.addQuadCurve(to: CGPoint(x: 0, y: 7), control: CGPoint(x: -8, y: 0))
+                leaf.fill(shape, with: .color(place.tint.opacity(0.7 * light)))
+            }
+        case .night:
+            twinkle(22, .white)
+            for index in 0..<3 {
+                let way = (time * 0.22 + Double(index) / 3).truncatingRemainder(dividingBy: 1)
+                let spot = CGPoint(x: size.width * 0.66 + way * 52 + sin(way * 7) * 7, y: size.height * (0.4 - way * 0.34))
+                context.draw(Text("z").font(.system(size: 18 + way * 26, weight: .heavy, design: .rounded)).foregroundStyle(ink.opacity(sin(way * .pi) * 0.9)), at: spot)
+            }
+        case .prayer: twinkle(18, Color(red: 1, green: 0.94, blue: 0.79), below: 0.5)
+        case .money, .wallet, .talk, .plan, .receipt: twinkle(9, place.tint, below: 0.9)
+        case .car, .travel, .bill, .slow: break
+        }
+    }
+}

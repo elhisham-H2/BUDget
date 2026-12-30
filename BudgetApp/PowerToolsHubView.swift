@@ -217,7 +217,7 @@ struct PowerToolsStrip: View {
                     .background(Color.green.opacity(0.12))
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.h2Press)
                 .padding(.horizontal, Self.edgeInset)
             }
             // Tiles scroll edge-to-edge but rest aligned with the cards above and below.
@@ -227,7 +227,7 @@ struct PowerToolsStrip: View {
                         Button { activeTool = tool } label: {
                             PowerToolTile(tool: tool, compact: true)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.h2Press)
                     }
                 }
                 .padding(.vertical, 2)
@@ -284,7 +284,7 @@ struct PowerToolsHubView: View {
                             Button { activeTool = tool } label: {
                                 PowerToolTile(tool: tool)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.h2Press)
                         }
                     }
                     .padding()

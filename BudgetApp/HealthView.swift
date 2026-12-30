@@ -587,7 +587,7 @@ struct HealthNumber: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(store.l(title)).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.7)
+            RollingText(value).font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)

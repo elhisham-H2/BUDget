@@ -389,7 +389,7 @@ struct FaithDoors: View {
                     .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading).padding(18)
                     .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 32, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.h2Press)
             }
         }
         .padding(.horizontal)

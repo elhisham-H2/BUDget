@@ -456,6 +456,7 @@ struct HalalCard<Content: View>: View {
             .padding(22)
             .h2ObsidianCard(cornerRadius: 36, accent: store.activeAccent)
             .padding(.horizontal)
+            .h2Arrive()
     }
 }
 

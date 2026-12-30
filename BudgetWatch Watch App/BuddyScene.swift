@@ -193,6 +193,8 @@ struct BuddySceneView: View {
     var showsGlobe = true
     var hasLightFace = false
     var isAlive = true
+    /// The page draws the blanket itself, so the scene leaves it out.
+    var isTuckedIn = false
 
     static let size = CGSize(width: 390, height: 440)
 
@@ -348,6 +350,7 @@ struct BuddySceneView: View {
                 .path("M346 400C314 398 296 380 292 354C322 350 344 370 346 400ZM346 372C376 370 396 350 398 324C366 322 346 342 346 372ZM344 340C330 326 328 306 338 288C354 302 356 324 344 340Z", leaf)
             ]
         case .night:
+            if isTuckedIn { return [] }
             let quilt = isDark && ground != Color(red: 0.36, green: 0.36, blue: 1) ? Color(red: 0.2, green: 0.2, blue: 0.33) : ground
             return [.path("M34 322Q195 274 356 322V404Q356 432 328 432H62Q34 432 34 404Z", quilt), .path("M34 322Q195 274 356 322V368Q195 320 34 368Z", .white.opacity(0.16))]
         case .birthday:
