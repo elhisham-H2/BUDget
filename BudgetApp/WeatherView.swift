@@ -57,6 +57,7 @@ struct WeatherView: View {
     @EnvironmentObject private var store: AppDataStore
     @ObservedObject private var weather = WeatherCenter.shared
     @ObservedObject private var location = LocationService.shared
+    @State private var day: Date?
 
     var body: some View {
         ToolPage(title: "Weather") {
@@ -80,10 +81,12 @@ struct WeatherView: View {
                         }
                     }
                 }
+                WeatherChart(hours: weather.hours, day: $day)
                 HalalCard {
                     Text(store.l("This week")).h2Heading()
                     let low = days.map(\.low).min() ?? 0, high = max((days.map(\.high).max() ?? 1), low + 1)
                     ForEach(days) { day in
+                        Button { withAnimation { self.day = day.date }; H2Haptic.tap() } label: {
                         HStack(spacing: 10) {
                             Text(Calendar.current.isDateInToday(day.date) ? store.l("Today") : day.date.formatted(.dateTime.weekday(.abbreviated).locale(store.activeAppLocale))).frame(width: 58, alignment: .leading)
                             Image(systemName: HangoutWeather(hour: .init(time: day.date, temperature: day.high, wind: 0, rain: day.rain, symbol: day.symbol)).icon).symbolRenderingMode(.multicolor).frame(width: 28)
@@ -97,7 +100,10 @@ struct WeatherView: View {
                             Text(WeatherCenter.degrees(day.high)).frame(width: 42, alignment: .trailing)
                         }
                         .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                        .frame(minHeight: 38).contentShape(.rect)
                         .accessibilityElement(children: .combine)
+                        }
+                        .buttonStyle(.h2Press)
                     }
                 }
                 WeatherGrid(hours: weather.hours, sun: weather.spot.flatMap { PrayerMath.daylight(on: Date(), latitude: $0.latitude, longitude: $0.longitude) })
