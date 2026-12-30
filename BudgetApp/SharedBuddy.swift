@@ -106,4 +106,37 @@ enum SharedBuddy {
         guard let saved = defaults.dictionary(forKey: eventKey), let title = saved["title"] as? String, let start = saved["start"] as? Double, let leave = saved["leave"] as? Double else { return nil }
         return (title, Date(timeIntervalSince1970: start), Date(timeIntervalSince1970: leave), saved["drives"] as? Bool ?? false)
     }
+
+    static func savePrayerProgress(done: Int, streak: Int, hijri: String, day: Date = Date()) {
+        let new: [String: Any] = [
+            "day": Calendar.current.startOfDay(for: day).timeIntervalSince1970,
+            "done": min(5, max(0, done)),
+            "streak": max(0, streak),
+            "hijri": hijri
+        ]
+        let old = defaults.dictionary(forKey: BudgetSharedConstants.prayerProgressKey) ?? [:]
+        guard !NSDictionary(dictionary: old).isEqual(to: new) else { return }
+        defaults.set(new, forKey: BudgetSharedConstants.prayerProgressKey)
+        #if canImport(WidgetKit) && !os(tvOS)
+        WidgetCenter.shared.reloadTimelines(ofKind: "PrayerTimesWidget")
+        #endif
+    }
+
+    static func clearPrayerProgress() {
+        guard defaults.object(forKey: BudgetSharedConstants.prayerProgressKey) != nil else { return }
+        defaults.removeObject(forKey: BudgetSharedConstants.prayerProgressKey)
+        #if canImport(WidgetKit) && !os(tvOS)
+        WidgetCenter.shared.reloadTimelines(ofKind: "PrayerTimesWidget")
+        #endif
+    }
+
+    static func prayerProgress(on date: Date = Date(), calendar: Calendar = .current) -> (done: Int, streak: Int, hijri: String)? {
+        guard let saved = defaults.dictionary(forKey: BudgetSharedConstants.prayerProgressKey) else { return nil }
+        let savedDay = (saved["day"] as? Double).map { Date(timeIntervalSince1970: $0) }
+        let isToday = savedDay.map { calendar.isDate($0, inSameDayAs: date) } ?? false
+        let done = isToday ? (saved["done"] as? Int ?? 0) : 0
+        let streak = saved["streak"] as? Int ?? 0
+        let hijri = saved["hijri"] as? String ?? ""
+        return (done, streak, hijri)
+    }
 }

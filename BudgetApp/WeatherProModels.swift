@@ -2,6 +2,9 @@ import Combine
 import CoreLocation
 import Foundation
 import SwiftUI
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 
 // MARK: - Custom Measurement Units (shared with Widgets via App Group)
 
@@ -201,11 +204,19 @@ final class MeasurementStore: ObservableObject {
         didSet {
             prefs.save()
             NotificationCenter.default.post(name: .h2MeasurementsChanged, object: nil)
+            #if canImport(WidgetKit) && !os(tvOS)
+            WidgetCenter.shared.reloadTimelines(ofKind: "WeatherWidget")
+            WidgetCenter.shared.reloadTimelines(ofKind: "BodyWidget")
+            #endif
         }
     }
 
     private init() {
-        self.prefs = MeasurementPrefs.current
+        let loaded = MeasurementPrefs.current
+        self.prefs = loaded
+        if UserDefaults(suiteName: BudgetSharedConstants.appGroupID)?.data(forKey: MeasurementPrefs.storageKey) == nil {
+            loaded.save()
+        }
     }
 
     func applyMetricPreset() {

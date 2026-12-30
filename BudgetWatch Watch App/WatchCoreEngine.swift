@@ -526,6 +526,20 @@ extension Color {
     }
 }
 
+struct WatchCategorySpend: Identifiable, Sendable {
+    var id: UUID
+    var name: String
+    var iconName: String
+    var colorHex: String
+    var spent: Double
+    var limit: Double
+
+    var progress: Double {
+        guard limit > 0 else { return 0 }
+        return min(max(spent / limit, 0), 1.0)
+    }
+}
+
 // MARK: - Watch Sync & Finance Store
 
 @MainActor
@@ -536,6 +550,11 @@ final class WatchFinanceStore: NSObject, ObservableObject {
     @Published var bundles: [AccountLedgerBundle] = []
     @Published var activeAccountId: UUID?
     @Published var syncStatus: String = "iCloud • Watch"
+    @Published var isPrivacyMode: Bool = UserDefaults.standard.bool(forKey: "h2_watch_privacy_v1") {
+        didSet {
+            UserDefaults.standard.set(isPrivacyMode, forKey: "h2_watch_privacy_v1")
+        }
+    }
     private var lastSnapshotRequest = Date.distantPast
     @Published var lastSyncAt: Date?
     @Published var quickEntriesByAccount: [String: [WatchQuickEntry]] = [:]
@@ -643,6 +662,34 @@ final class WatchFinanceStore: NSObject, ObservableObject {
     var budgetProgress: Double {
         guard totalMonthlyBudgetLimit > 0 else { return 0 }
         return min(max(thisMonthExpenses / totalMonthlyBudgetLimit, 0), 1.0)
+    }
+
+    var topCategories: [WatchCategorySpend] {
+        guard let bundle = activeBundle else { return [] }
+        let cal = Calendar.current
+        let now = Date()
+        let monthExpenses = bundle.transactions.filter {
+            $0.type == .expense && cal.isDate($0.date, equalTo: now, toGranularity: .month)
+        }
+        return bundle.categories
+            .filter { $0.budgetLimit > 0 }
+            .map { cat in
+                let spent = monthExpenses.filter { $0.categoryId == cat.id }.reduce(0) { $0 + $1.amount }
+                return WatchCategorySpend(
+                    id: cat.id,
+                    name: cat.name,
+                    iconName: cat.iconName,
+                    colorHex: cat.colorHex,
+                    spent: spent,
+                    limit: cat.budgetLimit
+                )
+            }
+            .sorted { $0.progress > $1.progress }
+    }
+
+    func togglePrivacyMode() {
+        isPrivacyMode.toggle()
+        WKInterfaceDevice.current().play(.click)
     }
 
     var netWorth: Double {

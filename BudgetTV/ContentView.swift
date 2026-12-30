@@ -41,6 +41,9 @@ struct ContentView: View {
                         topHeaderBar
                         heroKpiGrid
                         velocityAndBillsRow
+                        if !store.categoryProgressRows.isEmpty {
+                            categoriesBreakdownSection
+                        }
                         walletCardsDeck
                         if !(store.activeProfile?.role.isKidMode ?? false) {
                             familyAndGoalsRow
@@ -262,6 +265,54 @@ struct ContentView: View {
             .padding(28)
             .frame(maxWidth: .infinity)
             .background(RoundedRectangle(cornerRadius: 26).fill(surface))
+        }
+    }
+
+    // MARK: - Budget Categories
+
+    private var categoriesBreakdownSection: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Budget categories")
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 22), count: 3), spacing: 22) {
+                ForEach(store.categoryProgressRows.prefix(6)) { cat in
+                    let catColor = Color(hex: cat.colorHex) ?? accent.primary
+                    let isHigh = cat.progress >= 0.9
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 12) {
+                            Image(systemName: cat.iconName)
+                                .font(.system(size: 20, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 42, height: 42)
+                                .background(catColor, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            Text(cat.name)
+                                .font(.system(size: 20, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            Spacer(minLength: 6)
+                            Text("\(cat.percentage)%")
+                                .font(.system(size: 20, weight: .heavy, design: .rounded))
+                                .foregroundStyle(isHigh ? .red : catColor)
+                        }
+
+                        ProgressView(value: cat.progress)
+                            .tint(isHigh ? .red : catColor)
+
+                        HStack {
+                            Text("\(cat.spent.tvCurrency(localeIdentifier: store.localeIdentifier, hidden: store.isPrivacyMode)) spent")
+                            Spacer()
+                            Text("of \(cat.limit.tvCurrency(localeIdentifier: store.localeIdentifier, hidden: store.isPrivacyMode))")
+                        }
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    }
+                    .padding(22)
+                    .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(surface))
+                }
+            }
         }
     }
 

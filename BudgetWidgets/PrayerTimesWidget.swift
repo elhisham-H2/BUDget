@@ -40,24 +40,51 @@ struct PrayerEntry: TimelineEntry {
     let date: Date
     /// The next five prayers after `date`.
     let next: [PrayerTime]
+    var doneToday: Int = 0
+    var streak: Int = 0
+    var hijri: String = ""
 }
 
 struct PrayerProvider: TimelineProvider {
-    private func entry(at date: Date, from times: [PrayerTime]) -> PrayerEntry {
-        PrayerEntry(date: date, next: Array(times.filter { $0.date > date }.prefix(5)))
+    private static func defaultHijri(on date: Date) -> String {
+        var cal = Calendar(identifier: .islamicUmmAlQura)
+        cal.timeZone = .current
+        return date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, calendar: cal))
     }
 
-    func placeholder(in context: Context) -> PrayerEntry { entry(at: Date(), from: PrayerTime.sample(Date())) }
+    private func entry(at date: Date, from times: [PrayerTime], preview: Bool = false) -> PrayerEntry {
+        if preview {
+            return PrayerEntry(
+                date: date,
+                next: Array(times.filter { $0.date > date }.prefix(5)),
+                doneToday: 3,
+                streak: 7,
+                hijri: Self.defaultHijri(on: date)
+            )
+        }
+        let progress = SharedBuddy.prayerProgress(on: date)
+        return PrayerEntry(
+            date: date,
+            next: Array(times.filter { $0.date > date }.prefix(5)),
+            doneToday: progress?.done ?? 0,
+            streak: progress?.streak ?? 0,
+            hijri: (progress?.hijri.isEmpty == false ? progress?.hijri : nil) ?? Self.defaultHijri(on: date)
+        )
+    }
+
+    func placeholder(in context: Context) -> PrayerEntry { entry(at: Date(), from: PrayerTime.sample(Date()), preview: true) }
 
     func getSnapshot(in context: Context, completion: @escaping (PrayerEntry) -> Void) {
         let saved = PrayerTime.saved()
-        completion(entry(at: Date(), from: saved.isEmpty && context.isPreview ? PrayerTime.sample(Date()) : saved))
+        let isPreviewSample = saved.isEmpty && context.isPreview
+        completion(entry(at: Date(), from: isPreviewSample ? PrayerTime.sample(Date()) : saved, preview: isPreviewSample))
     }
 
     /// Moves on to the next prayer the moment one begins.
     func getTimeline(in context: Context, completion: @escaping (Timeline<PrayerEntry>) -> Void) {
         let now = Date(), times = PrayerTime.saved()
-        let changes = times.map(\.date).filter { $0 > now }.prefix(10)
+        let midnight = Calendar.current.startOfDay(for: now).addingTimeInterval(86_400)
+        let changes = (times.map(\.date).filter { $0 > now }.prefix(10) + [midnight]).sorted()
         completion(Timeline(entries: ([now] + changes).map { entry(at: $0, from: times) }, policy: .atEnd))
     }
 }
@@ -114,11 +141,30 @@ struct PrayerTimesWidgetView: View {
     }
 
     private func medium(_ next: PrayerTime) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(next.name).font(.system(size: 34, weight: .heavy, design: .rounded))
-                Spacer()
-                Text(next.date, style: .relative).font(.system(size: 15, weight: .bold, design: .rounded)).multilineTextAlignment(.trailing)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(next.name).font(.system(size: 32, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                    if !entry.hijri.isEmpty {
+                        Text(entry.hijri).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.72)).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 6)
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(next.date, style: .relative).font(.system(size: 14, weight: .bold, design: .rounded)).multilineTextAlignment(.trailing)
+                    HStack(spacing: 5) {
+                        if entry.streak > 1 {
+                            Label("\(entry.streak)d", systemImage: "flame.fill")
+                                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.orange)
+                        }
+                        Text("\(entry.doneToday)/5")
+                            .font(.system(size: 10, weight: .heavy, design: .rounded))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(.white.opacity(entry.doneToday == 5 ? 0.28 : 0.14), in: .capsule)
+                    }
+                }
             }
             Spacer(minLength: 0)
             HStack(spacing: 6) {
@@ -128,7 +174,7 @@ struct PrayerTimesWidgetView: View {
                         Text(prayer.name).font(.system(size: 11, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
                         Text(clock(prayer.date)).font(.system(size: 11, weight: .semibold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
                     }
-                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity).padding(.vertical, 7)
                     .background(.white.opacity(prayer == next ? 0.3 : 0.12), in: .rect(cornerRadius: 14))
                 }
             }
@@ -170,7 +216,21 @@ struct PrayerTimesWidgetView: View {
     }
 
     private func small(_ next: PrayerTime) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                Text(next.date, style: .relative)
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(WidgetLook.glow)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 2)
+                Text("\(entry.doneToday)/5")
+                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(.white.opacity(entry.doneToday == 5 ? 0.28 : 0.14), in: .capsule)
+            }
             ForEach(entry.next, id: \.self) { prayer in
                 HStack(spacing: 5) {
                     Image(systemName: prayer.icon).font(.caption2).frame(width: 16)

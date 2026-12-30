@@ -435,6 +435,25 @@ struct TVSpendDayPoint: Identifiable {
     let amount: Double
 }
 
+struct TVCategoryProgress: Identifiable, Sendable {
+    let id: UUID
+    let name: String
+    let iconName: String
+    let colorHex: String
+    let spent: Double
+    let limit: Double
+
+    var progress: Double {
+        guard limit > 0 else { return 0 }
+        return min(max(spent / limit, 0), 1.0)
+    }
+
+    var percentage: Int {
+        guard limit > 0 else { return 0 }
+        return Int((spent / limit) * 100)
+    }
+}
+
 // MARK: - SwiftData TV Vault
 
 @Model
@@ -581,6 +600,29 @@ final class TVFinanceStore: ObservableObject {
                 .reduce(0) { $0 + $1.amount }
             return TVSpendDayPoint(label: formatter.string(from: day), amount: total)
         }
+    }
+
+    var categoryProgressRows: [TVCategoryProgress] {
+        guard let bundle = activeBundle else { return [] }
+        let cal = Calendar.current
+        let now = Date()
+        let monthExpenses = bundle.transactions.filter {
+            $0.type == .expense && cal.isDate($0.date, equalTo: now, toGranularity: .month)
+        }
+        return bundle.categories
+            .filter { $0.budgetLimit > 0 }
+            .map { cat in
+                let spent = monthExpenses.filter { $0.categoryId == cat.id }.reduce(0) { $0 + $1.amount }
+                return TVCategoryProgress(
+                    id: cat.id,
+                    name: cat.name,
+                    iconName: cat.iconName,
+                    colorHex: cat.colorHex,
+                    spent: spent,
+                    limit: cat.budgetLimit
+                )
+            }
+            .sorted { $0.progress > $1.progress }
     }
 
     // MARK: - Actions

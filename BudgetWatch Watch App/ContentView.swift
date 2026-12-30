@@ -36,7 +36,12 @@ struct ContentView: View {
     private let owed = Color(red: 0.96, green: 0.68, blue: 0.38)
 
     private func money(_ value: Double, compact: Bool = false) -> String {
-        value.watchCurrency(localeIdentifier: store.localeIdentifier, compact: compact)
+        if store.isPrivacyMode { return "••••" }
+        return value.watchCurrency(localeIdentifier: store.localeIdentifier, compact: compact)
+    }
+
+    private func inputAmount(_ value: Double) -> String {
+        value.watchCurrency(localeIdentifier: store.localeIdentifier, compact: true)
     }
 
     var body: some View {
@@ -174,7 +179,7 @@ struct ContentView: View {
             VStack(spacing: 10) {
                 HStack(spacing: 6) {
                     step(-5, "minus")
-                    Text(money(amount, compact: true))
+                    Text(inputAmount(amount))
                         .font(.system(size: 30, weight: .heavy, design: .rounded))
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
@@ -220,7 +225,7 @@ struct ContentView: View {
                             Image(systemName: entry.icon).foregroundStyle(accent.highlight).frame(width: 24)
                             Text(entry.title).lineLimit(1)
                             Spacer(minLength: 4)
-                            Text(money(entry.amount, compact: true)).fontWeight(.heavy)
+                            Text(inputAmount(entry.amount)).fontWeight(.heavy)
                         }
                         .font(.system(.body, design: .rounded, weight: .semibold))
                     }
@@ -293,6 +298,27 @@ struct ContentView: View {
                         .accessibilityElement(children: .combine)
                     }
                 }
+                let topCategories = store.topCategories.prefix(3)
+                if !topCategories.isEmpty {
+                    Text("Budget Pace").font(.system(.headline, design: .rounded, weight: .heavy)).padding(.top, 6)
+                    ForEach(topCategories) { cat in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Image(systemName: cat.iconName)
+                                    .foregroundStyle(Color(hex: cat.colorHex) ?? accent.highlight)
+                                Text(cat.name).lineLimit(1)
+                                Spacer(minLength: 4)
+                                Text("\(Int(cat.progress * 100))%")
+                                    .fontWeight(.bold)
+                                    .foregroundStyle(cat.progress >= 0.9 ? owed : .secondary)
+                            }
+                            .font(.system(.caption, design: .rounded, weight: .semibold))
+                            ProgressView(value: cat.progress)
+                                .tint(cat.progress >= 0.9 ? owed : (Color(hex: cat.colorHex) ?? accent.primary))
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
             }
             .padding(.horizontal, 4)
         }
@@ -303,6 +329,32 @@ struct ContentView: View {
     private var cardsPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
+                if store.totalMonthlyBudgetLimit > 0 {
+                    HStack(spacing: 10) {
+                        Gauge(value: store.budgetProgress) {
+                            EmptyView()
+                        } currentValueLabel: {
+                            Text("\(Int(store.budgetProgress * 100))%")
+                                .font(.system(.caption2, design: .rounded, weight: .heavy))
+                        }
+                        .gaugeStyle(.accessoryCircularCapacity)
+                        .tint(store.budgetProgress >= 0.9 ? owed : accent.highlight)
+
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Monthly Plan")
+                                .font(.system(.caption2, design: .rounded, weight: .bold))
+                                .foregroundStyle(.secondary)
+                            Text("\(money(store.remainingBudget, compact: true)) left")
+                                .font(.system(.footnote, design: .rounded, weight: .heavy))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(10)
+                    .background(surface, in: .rect(cornerRadius: 16))
+                }
+
                 Text("Money").font(.system(.headline, design: .rounded, weight: .heavy))
                 moneyLines
                 Text("Cards").font(.system(.headline, design: .rounded, weight: .heavy)).padding(.top, 4)
@@ -326,6 +378,11 @@ struct ContentView: View {
                 }
 
                 accountSwitch
+                Button { store.togglePrivacyMode() } label: {
+                    Label(store.isPrivacyMode ? "Show Amounts" : "Hide Amounts", systemImage: store.isPrivacyMode ? "eye.fill" : "eye.slash.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .font(.system(.footnote, design: .rounded, weight: .bold))
                 Text(store.syncStatus).font(.system(.caption2, design: .rounded)).foregroundStyle(.secondary).padding(.top, 4)
                 Button { store.syncNow() } label: { Label("Sync Now", systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity) }
                     .font(.system(.footnote, design: .rounded, weight: .bold))

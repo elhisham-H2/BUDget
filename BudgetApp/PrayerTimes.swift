@@ -225,6 +225,16 @@ enum PrayerReminders {
         share(saved, BudgetSharedConstants.prayerTimesKey, "PrayerTimesWidget")
         share(holidays, BudgetSharedConstants.holidaysKey, "FaithHolidaysWidget")
         share(shabbats, BudgetSharedConstants.shabbatKey, "ShabbatWidget")
+        if Faith.islamic.isOn {
+            let log = PrayerLog.load()
+            var hijriCal = Calendar(identifier: .islamicUmmAlQura)
+            hijriCal.timeZone = .current
+            let shifted = hijriCal.date(byAdding: .day, value: UserDefaults.standard.integer(forKey: "h2_hijri_shift_v1"), to: now) ?? now
+            let hijri = shifted.formatted(Date.FormatStyle(date: .long, time: .omitted, calendar: hijriCal))
+            SharedBuddy.savePrayerProgress(done: log.done(now), streak: log.streak(now: now), hijri: hijri, day: now)
+        } else {
+            SharedBuddy.clearPrayerProgress()
+        }
     }
 
     static func refresh(language: AppLanguage, now: Date = Date()) async {

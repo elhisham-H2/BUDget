@@ -180,7 +180,7 @@ struct PrayerLogCard: View {
                 .padding(.top, 8)
             } label: { Text(store.l("Sunnah & extra prayers")).font(.headline) }
             .tint(H2Theme.primaryText)
-            Toggle(store.l("Not praying today"), isOn: Binding(get: { log.paused.contains(key) }, set: { if $0 { log.paused.insert(key) } else { log.paused.remove(key) }; log.save() })).font(.subheadline)
+            Toggle(store.l("Not praying today"), isOn: Binding(get: { log.paused.contains(key) }, set: { if $0 { log.paused.insert(key) } else { log.paused.remove(key) }; log.save(); syncWidgetProgress() })).font(.subheadline)
             Button { showsQada = true } label: {
                 HStack {
                     Label(totalOwed > 0 ? "\(store.l("To make up")): \(totalOwed)" : store.l("Qada tracker"), systemImage: "arrow.uturn.backward.circle.fill")
@@ -195,6 +195,7 @@ struct PrayerLogCard: View {
             .buttonStyle(.plain)
             Text(store.l("Only you can see this. It never leaves your device.")).font(.caption).foregroundStyle(.secondary)
         }
+        .onAppear { syncWidgetProgress() }
         .sheet(isPresented: $showsQada) {
             NavigationStack { QadaManagerSheet(log: $log) }.h2Sheet(store)
         }
@@ -248,6 +249,17 @@ struct PrayerLogCard: View {
     private func set(_ prayer: Prayer, _ mark: PrayerLog.Mark?) {
         log.fard[key, default: [:]][prayer.rawValue] = mark
         log.save()
+        syncWidgetProgress()
         if mark?.counts == true { H2Haptic.success() } else { H2Haptic.tap() }
+    }
+
+    private func syncWidgetProgress() {
+        let now = Date()
+        SharedBuddy.savePrayerProgress(
+            done: log.done(now),
+            streak: log.streak(now: now),
+            hijri: PrayerTimesCard.hijri,
+            day: now
+        )
     }
 }

@@ -357,13 +357,14 @@ final class BodyBook: ObservableObject {
         #endif
     }
 
-    /// Only the three vines & steps, & only when the person asked for the widget.
+    /// Only the three vines, steps & water, & only when the person asked for the widget.
     func share(_ data: HealthData, now: Date = Date()) {
         guard data.showsBodyWidget == true, hasLooked else { return }
         var saved: [String: Any] = ["day": Calendar.current.startOfDay(for: now).timeIntervalSince1970]
         for measure in BodyMeasure.vines + [.steps] {
             saved[measure.rawValue] = [today(measure), BodyMath.goal(measure, data.bodyGoals)]
         }
+        saved["water"] = [HealthMath.waterML(data, on: now), max(500, data.waterGoalML ?? HealthMath.defaultWaterGoalML)]
         SharedBuddy.save(body: saved)
     }
 }
@@ -405,7 +406,7 @@ struct BodySection: View {
                         vault.change { $0.showsBodyWidget = isOn }
                         if isOn { book.share(vault.data) } else { SharedBuddy.save(body: nil) }
                     })).font(.headline).tint(store.activeAccent.primary)
-                    Text(store.l("Only move, exercise, stand & steps leave the locked page, and only on this iPhone. Read from Apple Health when you open this. BUDget doesn't save the rest.")).font(.caption).foregroundStyle(.secondary)
+                    Text(store.l("Only move, exercise, stand, steps & water leave the locked page, and only on this iPhone. Read from Apple Health when you open this. BUDget doesn't save the rest.")).font(.caption).foregroundStyle(.secondary)
                     if book.days.isEmpty { Text(store.l("Nothing yet. Check that BUDget is allowed in the Health app, under Sharing.")).font(.caption).foregroundStyle(H2Theme.notice) }
                 }
             }

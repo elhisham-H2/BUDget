@@ -81,6 +81,7 @@ class WidgetWords(private val context: Context) {
         fun money(value: Long) = if (hidden) "••••" else formatMoney(value, profile.s("currency")!!, profile.n("currencyExponent").toInt())
         prefs.edit().putString("day", today).putString("safeLabel", t("safeToday")).putString("safe", money(summary.safeToSpendToday))
             .putString("left", "${money(summary.remaining)} ${t("widgetLeft")}").putString("bills", "${money(summary.unpaidBills)} ${t("widgetBills")}").putString("log", t("widgetLog"))
+            .putString("staleHint", t("widgetRefreshHint")).putString("inWord", t("widgetIn"))
             .putString("prayers", if (own["faith.islamic"].isEmpty()) "" else own["area"]).putString("method", own["prayer.method"]).putBoolean("hanafi", own["prayer.hanafi"].isNotEmpty())
             .putString("names", PRAYERS.joinToString(",") { t(it) }).putString("prayerOff", t("widgetPrayerOff")).apply()
         refresh()
@@ -104,10 +105,11 @@ class SpendWidget : AppWidgetProvider() {
         val saved = WidgetWords(context).prefs
         // Yesterday's number would be wrong today, so it asks to be opened instead.
         val fresh = saved.getString("day", null) == LocalDate.now().toString()
+        val staleHint = saved.getString("staleHint", "Open BUDget to refresh today")
         val views = RemoteViews(context.packageName, R.layout.widget_spend).apply {
             setTextViewText(R.id.label, saved.getString("safeLabel", "BUDget"))
             setTextViewText(R.id.amount, if (fresh) saved.getString("safe", "") else "↻")
-            setTextViewText(R.id.left, if (fresh) saved.getString("left", "") else "")
+            setTextViewText(R.id.left, if (fresh) saved.getString("left", "") else staleHint)
             setTextViewText(R.id.bills, if (fresh) saved.getString("bills", "") else "")
             val buddy = context.resources.getIdentifier("buddy_${context.getSharedPreferences("budget", Context.MODE_PRIVATE).getString("icon", "classic")}", "drawable", context.packageName)
             if (buddy != 0) setImageViewResource(R.id.buddy, buddy)
@@ -129,9 +131,20 @@ class PrayerWidget : AppWidgetProvider() {
             prayerTimes(LocalDate.now().plusDays(day).toString(), spot[0], spot[1], saved.getString("method", "").orEmpty(), saved.getBoolean("hanafi", false)).orEmpty().mapIndexed { index, time -> names.getOrElse(index) { PRAYERS[index] } to time }
         }.filter { it.second > now }
         val clock = DateFormat.getTimeInstance(DateFormat.SHORT)
+        val first = next.firstOrNull()
+        val header = if (first == null) {
+            "BUDget"
+        } else {
+            val totalMinutes = ((first.second - now) / 60_000L).coerceAtLeast(0L)
+            val hours = totalMinutes / 60L
+            val mins = totalMinutes % 60L
+            val countdown = if (hours > 0L) "${hours}h ${mins}m" else "${mins}m"
+            val inWord = saved.getString("inWord", "in") ?: "in"
+            "${first.first} · $inWord $countdown"
+        }
         val views = RemoteViews(context.packageName, R.layout.widget_prayer).apply {
-            setTextViewText(R.id.label, next.firstOrNull()?.first ?: "BUDget")
-            setTextViewText(R.id.amount, next.firstOrNull()?.let { clock.format(Date(it.second)) } ?: "")
+            setTextViewText(R.id.label, header)
+            setTextViewText(R.id.amount, first?.let { clock.format(Date(it.second)) } ?: "")
             setTextViewText(R.id.left, if (next.isEmpty()) saved.getString("prayerOff", "") else next.drop(1).take(3).joinToString("   ") { "${it.first} ${clock.format(Date(it.second))}" })
             setOnClickPendingIntent(R.id.root, open(context, null, 3))
         }

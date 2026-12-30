@@ -8,7 +8,19 @@ struct WeatherEntry: TimelineEntry {
     let hours: [Hour]
     var days: [Day] = []
     var isSetUp = true
+    var placeName: String = ""
+    var timeZoneID: String = TimeZone.current.identifier
     var now: Hour? { hours.first }
+
+    var timeZone: TimeZone {
+        TimeZone(identifier: timeZoneID) ?? .current
+    }
+
+    var calendar: Calendar {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        return cal
+    }
 
     static func days(_ hours: [Hour], calendar: Calendar = .current) -> [Day] {
         Dictionary(grouping: hours) { calendar.startOfDay(for: $0.time) }.compactMap { day, found in
@@ -69,26 +81,38 @@ struct WeatherProvider: TimelineProvider {
         }
     }
 
-    func placeholder(in context: Context) -> WeatherEntry { WeatherEntry(date: Date(), hours: Self.sample(Date()), days: (0..<5).map { .init(date: Calendar.current.startOfDay(for: Date()).addingTimeInterval(Double($0) * 86_400), low: [-2, -4, -1, 0, 2][$0], high: [4, 1, 3, 5, 7][$0], symbol: ["partlycloudy_day", "lightsnow", "cloudy", "fair_day", "clearsky_day"][$0]) }) }
+    func placeholder(in context: Context) -> WeatherEntry {
+        WeatherEntry(
+            date: Date(),
+            hours: Self.sample(Date()),
+            days: (0..<5).map { .init(date: Calendar.current.startOfDay(for: Date()).addingTimeInterval(Double($0) * 86_400), low: [-2, -4, -1, 0, 2][$0], high: [4, 1, 3, 5, 7][$0], symbol: ["partlycloudy_day", "lightsnow", "cloudy", "fair_day", "clearsky_day"][$0]) },
+            placeName: "Toronto"
+        )
+    }
 
     func getSnapshot(in context: Context, completion: @escaping (WeatherEntry) -> Void) { completion(placeholder(in: context)) }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WeatherEntry>) -> Void) {
         nonisolated(unsafe) let done = completion
+        let shared = UserDefaults(suiteName: BudgetSharedConstants.appGroupID)
+        let placeName = shared?.string(forKey: BudgetSharedConstants.widgetPlaceNameKey) ?? ""
+        let tzID = shared?.string(forKey: BudgetSharedConstants.widgetPlaceTimezoneKey) ?? TimeZone.current.identifier
         Task {
             let now = Date()
             guard let hours = await Self.load() else {
-                done(Timeline(entries: [WeatherEntry(date: now, hours: [], isSetUp: false)], policy: .after(now.addingTimeInterval(6 * 3_600))))
+                done(Timeline(entries: [WeatherEntry(date: now, hours: [], isSetUp: false, placeName: placeName, timeZoneID: tzID)], policy: .after(now.addingTimeInterval(6 * 3_600))))
                 return
             }
             guard !hours.isEmpty else {
-                done(Timeline(entries: [WeatherEntry(date: now, hours: [])], policy: .after(now.addingTimeInterval(1_800))))
+                done(Timeline(entries: [WeatherEntry(date: now, hours: [], placeName: placeName, timeZoneID: tzID)], policy: .after(now.addingTimeInterval(1_800))))
                 return
             }
-            let days = WeatherEntry.days(hours)
+            var cal = Calendar(identifier: .gregorian)
+            cal.timeZone = TimeZone(identifier: tzID) ?? .current
+            let days = WeatherEntry.days(hours, calendar: cal)
             // One entry for each hour, then a fresh forecast after three.
             let starts = [now] + hours.map(\.time).filter { $0 > now }.prefix(5)
-            done(Timeline(entries: starts.map { start in WeatherEntry(date: start, hours: Array(hours.filter { $0.time > start.addingTimeInterval(-3_600) }.prefix(8)), days: Array(days.prefix(6))) }, policy: .after(now.addingTimeInterval(3 * 3_600))))
+            done(Timeline(entries: starts.map { start in WeatherEntry(date: start, hours: Array(hours.filter { $0.time > start.addingTimeInterval(-3_600) }.prefix(8)), days: Array(days.prefix(6)), placeName: placeName, timeZoneID: tzID) }, policy: .after(now.addingTimeInterval(3 * 3_600))))
         }
     }
 }
@@ -116,7 +140,27 @@ struct WeatherWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: WeatherEntry
 
-    private func degrees(_ value: Double) -> String { Measurement(value: value, unit: UnitTemperature.celsius).formatted(.measurement(width: .narrow, usage: .weather, numberFormatStyle: .number.precision(.fractionLength(0)))) }
+    private func degrees(_ value: Double) -> String { BudgetSharedBridge.formatTemperature(value) }
+
+    private func hourLabel(_ date: Date) -> String {
+        var style = Date.FormatStyle.dateTime.hour()
+        style.timeZone = entry.timeZone
+        return date.formatted(style)
+    }
+
+    private func dayLabel(_ date: Date) -> String {
+        if entry.calendar.isDate(date, inSameDayAs: entry.date) { return "Today" }
+        var style = Date.FormatStyle.dateTime.weekday(.abbreviated)
+        style.timeZone = entry.timeZone
+        return date.formatted(style)
+    }
+
+    private var localClockSuffix: String? {
+        guard entry.timeZone.secondsFromGMT(for: entry.date) != TimeZone.current.secondsFromGMT(for: entry.date) else { return nil }
+        var style = Date.FormatStyle.dateTime.hour().minute()
+        style.timeZone = entry.timeZone
+        return entry.date.formatted(style)
+    }
 
     var body: some View {
         content.containerBackground(for: .widget) { if family == .systemSmall || family == .systemMedium || family == .systemLarge { WidgetLook.sky } else { Color.clear } }
@@ -141,7 +185,7 @@ struct WeatherWidgetView: View {
                     top(now, feels, range)
                     ForEach(entry.days, id: \.self) { day in
                         HStack(spacing: 10) {
-                            Text(Calendar.current.isDate(day.date, inSameDayAs: entry.date) ? "Today" : day.date.formatted(.dateTime.weekday(.abbreviated))).frame(width: 48, alignment: .leading)
+                            Text(dayLabel(day.date)).frame(width: 48, alignment: .leading)
                             Image(systemName: WeatherEntry.icon(day.symbol)).symbolRenderingMode(.multicolor).frame(width: 24)
                             Text(degrees(day.low)).opacity(0.7).frame(width: 36, alignment: .trailing)
                             GeometryReader { box in
@@ -169,7 +213,7 @@ struct WeatherWidgetView: View {
             Spacer(minLength: 0)
             ForEach(entry.hours.dropFirst().prefix(4), id: \.self) { hour in
                 VStack(spacing: 6) {
-                    Text(hour.time.formatted(.dateTime.hour())).font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.7))
+                    Text(hourLabel(hour.time)).font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.7))
                     Image(systemName: WeatherEntry.icon(hour.symbol)).symbolRenderingMode(.multicolor).font(.system(size: 17)).frame(height: 20)
                     Text(degrees(hour.temperature)).font(.system(size: 15, weight: .heavy, design: .rounded))
                 }
@@ -178,8 +222,18 @@ struct WeatherWidgetView: View {
     }
 
     private func big(_ now: WeatherEntry.Hour, _ feels: String, _ range: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: WeatherEntry.icon(now.symbol)).symbolRenderingMode(.multicolor).font(.system(size: 28))
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 5) {
+                Image(systemName: WeatherEntry.icon(now.symbol)).symbolRenderingMode(.multicolor).font(.system(size: 24))
+                if !entry.placeName.isEmpty {
+                    Text(localClockSuffix.map { "\(entry.placeName) · \($0)" } ?? entry.placeName)
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(.white.opacity(0.14), in: .capsule)
+                }
+            }
             Text(degrees(now.temperature)).font(.system(size: 40, weight: .heavy, design: .rounded)).tracking(-1.5).minimumScaleFactor(0.7)
             if !feels.isEmpty { Text(feels).font(.system(size: 14, weight: .heavy, design: .rounded)) }
             Text(range).font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.75))

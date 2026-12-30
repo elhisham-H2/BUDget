@@ -611,7 +611,7 @@ struct CategoryBudgetWidgetView: View {
                             categoryId: cat.id,
                             categoryHint: cat.name
                         )) {
-                            Text("+CA$\(Int(quickAmt))")
+                            Text(BudgetSharedBridge.formatQuickButton(quickAmt, privacyHidden: hidden))
                                 .font(.system(size: 11, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 12)
@@ -971,7 +971,7 @@ struct SavingsGoalsWidgetView: View {
                         Spacer(minLength: 0)
 
                         Button(intent: BoostSavingsGoalWidgetIntent(goalId: primary.id, goalName: primary.name, amount: 25)) {
-                            Text("+CA$25 Boost")
+                            Text(BudgetSharedBridge.formatQuickButton(25, labelSuffix: "Boost", privacyHidden: hidden))
                                 .font(.system(size: 11, weight: .bold, design: .rounded))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 6)
@@ -989,8 +989,9 @@ struct SavingsGoalsWidgetView: View {
                                 .foregroundStyle(.green)
                             Spacer()
                             Button(intent: BoostSavingsGoalWidgetIntent(goalId: primary.id, goalName: primary.name, amount: 25)) {
-                                Text("+CA$25 \(primary.name)")
+                                Text(BudgetSharedBridge.formatQuickButton(25, labelSuffix: primary.name, privacyHidden: hidden))
                                     .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .lineLimit(1)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
                                     .background(primary.color.opacity(0.18))

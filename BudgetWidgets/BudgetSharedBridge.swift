@@ -20,6 +20,14 @@ enum BudgetSharedConstants {
     static let holidaysKey = "h2_widget_holidays_v1"
     /// The next Shabbats: [["start": Double, "end": Double]].
     static let shabbatKey = "h2_widget_shabbat_v1"
+    /// Shared measurement unit preferences (`MeasurementPrefs` JSON).
+    static let measurementPrefsKey = "h2_measurement_prefs_v1"
+    /// Selected place metadata written by WeatherCenter for widgets.
+    static let widgetPlaceKey = "h2_widget_place_v1"
+    static let widgetPlaceNameKey = "h2_widget_place_name_v1"
+    static let widgetPlaceTimezoneKey = "h2_widget_timezone_v1"
+    /// Daily prayer log summary shared only when Islamic prayer times are enabled.
+    static let prayerProgressKey = "h2_widget_prayer_progress_v1"
 }
 
 // MARK: - Shared Widget Snapshot Models
@@ -452,18 +460,71 @@ enum BudgetSharedBridge {
         }
         if compact && abs(value) >= 1000 {
             let k = value / 1000.0
-            let prefix: String
-            switch code {
-            case "CAD": prefix = "CA$"
-            case "USD": prefix = "$"
-            case "EUR": prefix = "€"
-            case "GBP": prefix = "£"
-            case "OMR": prefix = "﷼"
-            default: prefix = formatter.currencySymbol ?? "\(code) "
-            }
+            let prefix = currencySymbolPrefix(code: code, formatter: formatter)
             return String(format: "\(prefix)%.1fk", k)
         }
         return formatter.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value)
+    }
+
+    private static func currencySymbolPrefix(code: String, formatter: NumberFormatter) -> String {
+        switch code {
+        case "CAD": return "CA$"
+        case "USD": return "$"
+        case "EUR": return "€"
+        case "GBP": return "£"
+        case "OMR": return "﷼"
+        default: return formatter.currencySymbol ?? "\(code) "
+        }
+    }
+
+    static func formatQuickButton(_ value: Double, labelSuffix: String? = nil, privacyHidden: Bool = false) -> String {
+        let base: String
+        if privacyHidden {
+            base = "+••••"
+        } else if abs(value) < 1000 && value.rounded() == value {
+            let locId = activeLocaleIdentifier()
+            let code = activeCurrencyCode()
+            let formatter = NumberFormatter()
+            formatter.numberStyle = .currency
+            formatter.locale = Locale(identifier: locId)
+            if let range = locId.range(of: "@currency=") {
+                let parsedCode = String(locId[range.upperBound...])
+                if !parsedCode.isEmpty { formatter.currencyCode = parsedCode }
+            }
+            base = "+\(currencySymbolPrefix(code: code, formatter: formatter))\(Int(value))"
+        } else {
+            base = "+\(formatCurrency(value, privacyHidden: false, compact: true))"
+        }
+        if let labelSuffix, !labelSuffix.isEmpty {
+            return "\(base) \(labelSuffix)"
+        }
+        return base
+    }
+
+    private static func sharedMeasurementDict() -> [String: Any]? {
+        guard let data = sharedDefaults.data(forKey: BudgetSharedConstants.measurementPrefsKey) else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+
+    static func preferredTemperatureUnit() -> UnitTemperature {
+        switch sharedMeasurementDict()?["temperature"] as? String {
+        case "celsius": return .celsius
+        case "fahrenheit": return .fahrenheit
+        default: return Locale.current.measurementSystem == .us ? .fahrenheit : .celsius
+        }
+    }
+
+    static func formatTemperature(_ celsius: Double) -> String {
+        let converted = Measurement(value: celsius, unit: UnitTemperature.celsius).converted(to: preferredTemperatureUnit()).value
+        return "\(Int(converted.rounded()))°"
+    }
+
+    static func formatWater(_ ml: Double, compact: Bool = false) -> String {
+        if sharedMeasurementDict()?["water"] as? String == "oz" {
+            let oz = Int((ml / 29.5735).rounded())
+            return compact ? "\(oz) oz" : "\(oz) fl oz"
+        }
+        return "\(Int(ml.rounded())) mL"
     }
 }
 

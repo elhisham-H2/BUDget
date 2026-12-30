@@ -258,17 +258,25 @@ struct BodyEntry: TimelineEntry {
     let date: Date
     /// Move, exercise, stand & steps. `nil` until it's turned on in Health.
     var parts: [Part]?
+    /// Optional water intake `[ml, goalML]`.
+    var water: Part? = nil
 }
 
 struct BodyProvider: TimelineProvider {
-    private static let sample = BodyEntry(date: Date(), parts: [.init(value: 320, goal: 400), .init(value: 30, goal: 30), .init(value: 6, goal: 10), .init(value: 6_240, goal: 8_000)])
+    private static let sample = BodyEntry(
+        date: Date(),
+        parts: [.init(value: 320, goal: 400), .init(value: 30, goal: 30), .init(value: 6, goal: 10), .init(value: 6_240, goal: 8_000)],
+        water: .init(value: 1_500, goal: 2_500)
+    )
     static func entry(at now: Date) -> BodyEntry {
         guard let saved = SharedBuddy.body else { return BodyEntry(date: now, parts: nil) }
         let isToday = (saved["day"] as? Double).map { Calendar.current.isDate(Date(timeIntervalSince1970: $0), inSameDayAs: now) } ?? false
+        let waterPair = saved["water"] as? [Double] ?? []
+        let water = waterPair.isEmpty ? nil : BodyEntry.Part(value: isToday ? (waterPair.first ?? 0) : 0, goal: max(500, waterPair.last ?? 2_500))
         return BodyEntry(date: now, parts: ["move", "exercise", "stand", "steps"].map { name in
             let pair = saved[name] as? [Double] ?? []
             return .init(value: isToday ? pair.first ?? 0 : 0, goal: pair.last ?? 1)
-        })
+        }, water: water)
     }
     func placeholder(in context: Context) -> BodyEntry { Self.sample }
     func getSnapshot(in context: Context, completion: @escaping (BodyEntry) -> Void) { completion(context.isPreview ? Self.sample : Self.entry(at: Date())) }
@@ -315,14 +323,33 @@ struct BodyWidgetView: View {
             case .systemMedium:
                 HStack(spacing: 16) {
                     vines(parts)
-                    VStack(alignment: .leading, spacing: 5) {
+                    VStack(alignment: .leading, spacing: entry.water == nil ? 5 : 4) {
                         ForEach(0..<4, id: \.self) { index in
                             HStack(spacing: 6) { Circle().fill(tints[index]).frame(width: 9, height: 9); Text(names[index].0).opacity(0.8); Spacer(minLength: 0); Text([number(parts[index].value), names[index].1].filter { !$0.isEmpty }.joined(separator: " ")).fontWeight(.heavy) }
                         }
+                        if let water = entry.water {
+                            HStack(spacing: 6) {
+                                Circle().fill(Color.cyan).frame(width: 9, height: 9)
+                                Text("Water").opacity(0.8)
+                                Spacer(minLength: 0)
+                                Text(BudgetSharedBridge.formatWater(water.value)).fontWeight(.heavy)
+                            }
+                        }
                     }
-                    .font(.system(size: 14, weight: .bold, design: .rounded)).lineLimit(1).foregroundStyle(.white)
+                    .font(.system(size: entry.water == nil ? 14 : 13, weight: .bold, design: .rounded)).lineLimit(1).foregroundStyle(.white)
                 }
-            default: vines(parts)
+            default:
+                ZStack(alignment: .topTrailing) {
+                    vines(parts)
+                    if let water = entry.water, water.value > 0 {
+                        Label(BudgetSharedBridge.formatWater(water.value, compact: true), systemImage: "drop.fill")
+                            .font(.system(size: 10, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.cyan)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(.black.opacity(0.45), in: .capsule)
+                    }
+                }
             }
         } else {
             Label("Turn on in Health", systemImage: "heart.fill").font(.system(size: isHome ? 16 : 13, weight: .heavy, design: .rounded)).foregroundStyle(isHome ? .white : .primary)

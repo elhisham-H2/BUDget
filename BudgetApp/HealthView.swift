@@ -206,6 +206,7 @@ private struct HydrationCard: View {
                         get: { goalML },
                         set: { newVal in
                             vault.change { $0.waterGoalML = min(6_000, max(500, newVal)) }
+                            BodyBook.shared.share(vault.data)
                         }
                     ),
                     in: 500...6_000,
@@ -235,6 +236,7 @@ private struct HydrationCard: View {
         withAnimation(reducesMotion ? nil : .spring(response: 0.45, dampingFraction: 0.78)) {
             vault.change { HealthMath.addWater(&$0, ml: delta, on: Date()) }
         }
+        BodyBook.shared.share(vault.data)
         H2Haptic.tap()
     }
 }

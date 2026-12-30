@@ -62,7 +62,12 @@ struct DailyPrayerWidgetView: View {
                     }
                     if !prayer.meaning.isEmpty { Text(prayer.meaning).font(.system(size: family == .systemLarge ? 17 : 13, weight: .medium)).minimumScaleFactor(0.6).opacity(0.85) }
                     Spacer(minLength: 0)
-                    if family == .systemLarge { Text(prayer.source).font(.caption2).opacity(0.7) }
+                    if family == .systemLarge || family == .systemMedium {
+                        Text(prayer.source)
+                            .font(.caption2.bold())
+                            .opacity(0.68)
+                            .lineLimit(1)
+                    }
                 }
             } else {
                 Label("Turn on your faith in BUDget", systemImage: "hands.sparkles.fill").font(.caption.bold())

@@ -20,6 +20,8 @@ val WORDS: Map<String, Pair<String, String>> = mapOf(
     "widgetBills" to ("in bills to pay" to "فواتير للدفع"),
     "widgetLog" to ("+ Log" to "+ تسجيل"),
     "widgetPrayerOff" to ("Turn on Islamic & your area in BUDget" to "فعّل القسم الإسلامي ومنطقتك في BUDget"),
+    "widgetRefreshHint" to ("Open BUDget to refresh today" to "افتح BUDget لتحديث اليوم"),
+    "widgetIn" to ("in" to "بعد"),
     "alerts" to ("Log purchases by themselves" to "تسجيل المشتريات تلقائياً"),
     "alertsHint" to ("Reads purchase notifications from Google Wallet and your bank's app. Nothing else is read, and nothing is sent." to "يقرأ إشعارات الشراء من محفظة Google وتطبيق بنكك فقط. لا يُقرأ غيرها ولا يُرسل شيء."),
     "alertsAllow" to ("Allow in Android settings" to "السماح من إعدادات Android"),
