@@ -528,7 +528,7 @@ struct SettingsAndToolsView: View {
                             ecosystemRow(icon: "rectangle.grid.2x2.fill", color: store.activeAccent.inkHighlight, title: "Home & Lock Screen Widgets", detail: "Pin Safe-to-Spend, Bills & Goals on Home Screen or Lock Screen.")
                             if let linkURL = URL(string: "https://linktr.ee/elhisham") {
                                 Link(destination: linkURL) {
-                                    Label("Developed by Hisham (@elhisham)", systemImage: "link.circle.fill")
+                                    Label(store.l("Developed by Hisham (@h2.buddy)"), systemImage: "link.circle.fill")
                                         .foregroundStyle(store.activeAccent.inkHighlight)
                                 }
                             }

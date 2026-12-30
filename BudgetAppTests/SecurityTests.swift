@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import Testing
 @testable import BudgetApp
 
@@ -261,5 +262,58 @@ struct SecurityTests {
         let good = target.restoreAccountBackup(from: packetData, username: "sectester", password: password)
         #expect(good.success)
         #expect(target.isSignedIn)
+    }
+
+    @Test func databaseEncryptsProfilesAndBundlesAtRestWithoutPlaintextMirrors() throws {
+        let database = BudgetDatabase(inMemory: true)
+        let suite = "ca.sheridancollege.BudgetApp.dbtests.\(UUID().uuidString)"
+        defer { cleanup(suite) }
+        let store = AppDataStore(
+            database: database,
+            defaults: UserDefaults(suiteName: suite)!,
+            enableExternalSyncEffects: false,
+            seedDefaultOwnerAccounts: false
+        )
+        _ = store.createFreshAccount(
+            displayName: "Private Owner",
+            username: "hiddenowner",
+            email: "hidden@secret.example",
+            password: password,
+            role: .owner,
+            avatarEmoji: "🔐",
+            currency: .cad,
+            themeAccent: .royalPurple,
+            includeStarterCategories: false
+        )
+        store.addCategory(name: "Secret Rent", limit: 2450, colorHex: "7C3AED", icon: "house.fill", isEssential: true)
+
+        let context = try #require(database.container?.mainContext)
+        let profileRows = try context.fetch(FetchDescriptor<SDUserProfile>())
+        let vaultRows = try context.fetch(FetchDescriptor<SDAccountVault>())
+        let txMirrorRows = try context.fetch(FetchDescriptor<SDTransactionRecord>())
+        let cardMirrorRows = try context.fetch(FetchDescriptor<SDWalletCardRecord>())
+
+        #expect(profileRows.count == 1)
+        #expect(vaultRows.count == 1)
+        #expect(txMirrorRows.isEmpty)
+        #expect(cardMirrorRows.isEmpty)
+
+        let rawProfile = try #require(profileRows.first)
+        #expect(rawProfile.username.isEmpty)
+        #expect(rawProfile.email.isEmpty)
+        #expect(rawProfile.displayName.isEmpty)
+        #expect(rawProfile.payloadData.starts(with: BudgetDatabase.sealedMagic))
+        #expect(String(data: rawProfile.payloadData, encoding: .utf8)?.contains("hidden@secret.example") != true)
+
+        let rawVault = try #require(vaultRows.first)
+        #expect(rawVault.bundleData.starts(with: BudgetDatabase.sealedMagic))
+        #expect(String(data: rawVault.bundleData, encoding: .utf8)?.contains("Secret Rent") != true)
+
+        // Decodes cleanly via database API, and rejects tampered ciphertext.
+        let accountId = try #require(store.activeProfileId)
+        #expect(database.fetchBundle(for: accountId)?.categories.first?.name == "Secret Rent")
+        rawVault.bundleData[rawVault.bundleData.count - 1] ^= 0xFF
+        try context.save()
+        #expect(database.fetchBundle(for: accountId) == nil)
     }
 }

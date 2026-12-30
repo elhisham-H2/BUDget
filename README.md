@@ -217,7 +217,7 @@ npm test
 
 <div align="center">
 
-Made in the GTA 🇨🇦 by **[Hisham El-Shiraida (H²)](https://github.com/elhisham-H2)**, mobile developer & Computer Science student at Sheridan College
+Made in the GTA 🇨🇦 by **[Hisham El-Shiraida (H²)](https://github.com/elhisham-H2)** (`@h2.buddy`), mobile developer & Computer Science student at Sheridan College
 
 [linktr.ee/elhisham](https://linktr.ee/elhisham)
 
