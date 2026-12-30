@@ -33,5 +33,6 @@ jobs:
       - name: Build & test
         run: |
           phone=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]+ \([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}')
-          xcodebuild test -project BudgetApp.xcodeproj -scheme BudgetApp -destination "id=$phone" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO | grep -E 'error:|Test run|✘|failed|TEST' || true
+          set +e +o pipefail
+          xcodebuild test -project BudgetApp.xcodeproj -scheme BudgetApp -destination "id=$phone" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO | grep -E 'error:|Test run|✘|failed|TEST'
           exit ${PIPESTATUS[0]}
