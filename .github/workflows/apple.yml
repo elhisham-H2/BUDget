@@ -1,0 +1,37 @@
+name: Apple
+on:
+  push:
+    paths: ['BudgetApp/**', 'BudgetAppTests/**', 'BudgetTV/**', 'BudgetWatch Watch App/**', 'BudgetWidgets/**', 'BudgetApp.xcodeproj/**', '.github/workflows/apple.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Apple TV
+            args: -target BudgetTV -sdk appletvsimulator
+          - name: Apple Watch
+            args: -scheme "BudgetWatch Watch App" -destination "generic/platform=watchOS Simulator"
+    steps:
+      - uses: actions/checkout@v5
+      - run: xcodebuild build -project BudgetApp.xcodeproj ${{ matrix.args }} -configuration Debug CODE_SIGNING_ALLOWED=NO -quiet
+  phone:
+    name: iPhone & widgets
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build & test
+        run: |
+          phone=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]+ \([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}')
+          xcodebuild test -project BudgetApp.xcodeproj -scheme BudgetApp -destination "id=$phone" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO | grep -E 'error:|Test run|✘|failed|TEST' || true
+          exit ${PIPESTATUS[0]}
