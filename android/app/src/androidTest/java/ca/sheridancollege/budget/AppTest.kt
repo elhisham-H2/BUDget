@@ -53,6 +53,11 @@ class AppTest {
         File(folder, "$name.png").outputStream().use { ui.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
     private fun press(text: String) { waitFor(text); ui.onAllNodesWithText(text).onFirst().performScrollTo().performClick() }
+    /** The tools sit in their own sideways row, so the page has to be scrolled down to them first. */
+    private fun openTool(name: String) {
+        waitFor("Recent"); ui.onAllNodesWithText("Recent").onFirst().performScrollTo()
+        ui.onAllNodesWithText(name).onFirst().performScrollTo().performClick()
+    }
     private fun setUp(name: String) { type("Your name", name); ui.onNodeWithText("Start budgeting").performScrollTo().performClick(); waitFor("Your money") }
     private fun add(title: String, amount: String) {
         // Late at night Buddy says good night first, & the next prompt has the button.
@@ -94,12 +99,12 @@ class AppTest {
         waitFor("From the web")
         picture("2-home")
         for (tool in listOf("Places", "Receipts", "Work & Taxes", "My Car", "Payday Mode", "Can I Afford It?", "Weekly Recap", "Save for a Date", "Free Trials", "Friends & Going Out")) {
-            ui.onAllNodesWithText(tool).onFirst().performScrollTo().performClick()
+            openTool(tool)
             waitFor(tool); picture("2-${tool.filter { it.isLetter() }.lowercase()}")
             ui.onNodeWithContentDescription("Close").performClick()
         }
         // A hangout passes the security rules & keeps its shape on the server.
-        ui.onAllNodesWithText("Friends & Going Out").onFirst().performScrollTo().performClick()
+        openTool("Friends & Going Out")
         waitFor("Plans"); ui.onNodeWithContentDescription("Add hangout").performClick()
         type("What's the plan?", "Bowling"); picture("2-hangout"); tap("Save"); waitFor("Bowling")
         ui.onNodeWithContentDescription("Close").performClick(); waitFor("Synced")
@@ -140,7 +145,7 @@ class AppTest {
         fun settings() { ui.onNodeWithContentDescription("Settings").performClick(); waitFor("Currency: ") }
         assertEquals(0, ui.onAllNodesWithText("Faith").fetchSemanticsNodes().size)
         settings(); press("Christian"); press("Islamic"); press("Jewish"); picture("6-settings"); ui.onNodeWithContentDescription("Close").performClick()
-        press("Faith"); waitFor("Tithes & offerings"); waitFor("Easter"); picture("6-christian")
+        openTool("Faith"); waitFor("Tithes & offerings"); waitFor("Easter"); picture("6-christian")
         ui.runOnUiThread { own["area"] = "43.65,-79.38" }
         press("Islamic"); waitFor("Fajr"); waitFor("Ramadan"); waitFor("55°"); picture("6-islamic")
         press("Jewish"); waitFor("Candle lighting"); waitFor("Passover"); picture("6-jewish")
