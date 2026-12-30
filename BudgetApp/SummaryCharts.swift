@@ -86,7 +86,7 @@ struct MonthChart: View {
     }
 
     private func chart(points: [MonthSpending.Point], today: MonthSpending.Point, end: Double, spot: MonthSpending.Point) -> some View {
-        let colour: Color = plan > 0 && end > plan ? BuddyPlace.money.tint : BuddyPlace.grow.tint
+        let colour: Color = plan > 0 && end > plan ? H2Theme.pop(BuddyPlace.money.tint) : BuddyPlace.grow.tint
         let top: Double = max(plan, end, 1) * 1.16
         let last = days
         return Chart {
@@ -187,7 +187,7 @@ struct WeekChart: View {
                             ZStack(alignment: .bottom) {
                                 Capsule().fill(H2Theme.primaryText.opacity(0.07))
                                 Capsule()
-                                    .fill(isPicked ? BuddyPlace.travel.tint : H2Theme.primaryText.opacity(0.3))
+                                    .fill(isPicked ? H2Theme.pop(BuddyPlace.travel.tint) : H2Theme.primaryText.opacity(0.3))
                                     .frame(height: height(item.amount, of: most))
                             }
                             .frame(height: 170)
@@ -320,14 +320,14 @@ struct BudgetBars: View {
                                 Text(row.category.name).lineLimit(1)
                                 Spacer(minLength: 8)
                                 Text("\(store.money(abs(left))) \(store.l(left < 0 ? "over" : "left"))")
-                                    .foregroundStyle(left < 0 ? BuddyPlace.money.tint : Color.secondary)
+                                    .foregroundStyle(left < 0 ? H2Theme.pop(BuddyPlace.money.tint) : Color.secondary)
                             }
                             .font(.system(.body, design: .rounded, weight: .bold))
                             .foregroundStyle(H2Theme.primaryText)
                             GeometryReader { geometry in
                                 Capsule().fill(H2Theme.primaryText.opacity(0.08))
                                 Capsule()
-                                    .fill(left < 0 ? BuddyPlace.money.tint : row.category.color)
+                                    .fill(left < 0 ? H2Theme.pop(BuddyPlace.money.tint) : row.category.color)
                                     .frame(width: width(row.spent, of: row.category.budgetLimit, in: geometry.size.width))
                             }
                             .frame(height: 22)

@@ -144,7 +144,7 @@ struct CardVaultView: View {
                 bigButton("Unlock with \(NotificationAndSecurityService.biometryDisplayName())", icon: NotificationAndSecurityService.biometrySystemImage()) { Task { await unlock() } }
                     .disabled(isUnlocking)
                 if let error = vault.lastError {
-                    Text(error).font(.subheadline).foregroundStyle(BuddyPlace.money.tint)
+                    Text(error).font(.subheadline).foregroundStyle(H2Theme.pop(BuddyPlace.money.tint))
                 }
             }
             .padding()
@@ -469,7 +469,7 @@ private struct VaultRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            if item.isFavorite { Image(systemName: "star.fill").foregroundStyle(BuddyPlace.travel.tint) }
+            if item.isFavorite { Image(systemName: "star.fill").foregroundStyle(H2Theme.pop(BuddyPlace.travel.tint)) }
         }
         .padding(.horizontal, 18)
         .frame(minHeight: 78)

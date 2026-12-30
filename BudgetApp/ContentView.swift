@@ -339,7 +339,7 @@ struct ContentView: View {
             H2Theme.obsidianBackdrop(accent: store.activeAccent)
 
             VStack(spacing: 18) {
-                BuddySceneView(place: .night, picture: Image(SeasonLook.outfit(.current).buddy), globe: BuddyPlace.night.tint, ground: .clear, hasLightFace: SeasonLook.outfit(.current) == .white)
+                BuddySceneView(place: .night, picture: Image(SeasonLook.outfit(.current).buddy), globe: H2Theme.globe(.night), ground: .clear, hasLightFace: SeasonLook.outfit(.current) == .white)
                     .frame(width: AppPIN.isSet ? 170 : 280)
                 Text(store.l("Locked."))
                     .font(.system(size: AppPIN.isSet ? 40 : 60, weight: .heavy, design: .rounded))

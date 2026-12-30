@@ -29,7 +29,7 @@ export function Settings({ look, lang, theme, setTheme, onLeave, onClose }: { lo
       <div className="wide"><button type="button" disabled={busy} onClick={() => { if (!store.hasPendingWrites() || window.confirm(t('signOutPending'))) void run(store.leave); }}>{t(device ? 'switchMode' : 'signOut')}</button></div>
       <div className="wide danger-zone">
         {!deleting ? <button type="button" className="danger" onClick={() => setDeleting(true)}>{t(device ? 'deleteDevice' : 'deleteAccount')}</button>
-          : <form onSubmit={(e) => { e.preventDefault(); void run(() => store.deleteEverything(password)); }}>
+          : <form onSubmit={(e) => { e.preventDefault(); void run(async () => { await store.deleteEverything(password); prefs.eraseMine(); }); }}>
             <p>{t('deleteWarn')}</p>
             {!device && <div className="field"><label htmlFor="del-pass">{t('password')}</label><input id="del-pass" type="password" dir="ltr" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>}
             <button type="button" onClick={() => setDeleting(false)}>{t('cancel')}</button> <button type="submit" className="danger solid" disabled={busy}>{t('deleteForever')}</button></form>}

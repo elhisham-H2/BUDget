@@ -9,6 +9,11 @@ export const prefs = {
     try { if (v) localStorage.setItem(`budget.${k}`, v); else localStorage.removeItem(`budget.${k}`); } catch { /* Preferences are optional. */ }
     listeners.forEach((f) => f());
   },
+  /** Lists & clients, once the account itself is gone. */
+  eraseMine() {
+    try { Object.keys(localStorage).filter((k) => k.startsWith('budget.mine.')).forEach((k) => localStorage.removeItem(k)); } catch { /* Nothing was saved. */ }
+    listeners.forEach((f) => f());
+  },
   erasePrivate() {
     try { Object.keys(localStorage).filter((k) => k.startsWith('budget.private.')).forEach((k) => localStorage.removeItem(k)); } catch { /* Nothing was saved. */ }
     listeners.forEach((f) => f());

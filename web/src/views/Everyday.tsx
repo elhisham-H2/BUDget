@@ -2,13 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useBudget } from '../context';
 import { books, chapter, MEANINGS, RECITERS, recitation, surah, surahs, translations, type Book, type Surah, type Translation, type Verse } from '../books';
 import type { FaithId } from '../faith';
-import { advice, hoursAt, picture, type Hour } from '../hangout';
 import { usePref } from '../prefs';
-import { Line, Panel } from '../ui';
-import { AreaButton, useArea } from './Faith';
+import { Panel } from '../ui';
 
 /** Loads something & keeps the last answer. A newer request always wins. */
-function useLoad<T>(load: () => Promise<T>, key: string): { data: T | null; failed: boolean } {
+export function useLoad<T>(load: () => Promise<T>, key: string): { data: T | null; failed: boolean } {
   const [state, set] = useState<{ key: string; data: T | null; failed: boolean }>({ key: '', data: null, failed: false });
   const run = useRef(load);
   run.current = load;
@@ -18,24 +16,6 @@ function useLoad<T>(load: () => Promise<T>, key: string): { data: T | null; fail
     return () => { on = false; };
   }, [key]);
   return state.key === key ? state : { data: null, failed: false };
-}
-
-export function Weather() {
-  const { t, profile } = useBudget(), { area, note, find } = useArea();
-  const { data: hours, failed } = useLoad<Hour[]>(() => hoursAt(Math.round(area!.lat * 100), Math.round(area!.lon * 100)), area ? `${area.lat},${area.lon}` : '');
-  const locale = profile.language === 'ar' ? 'ar-u-nu-latn' : 'en-CA';
-  const coming = (hours ?? []).filter((h) => h.time > Date.now() - 36e5), now = coming[0];
-  const days = [...Map.groupBy(coming, (h) => new Date(h.time).toDateString()).values()];
-  return <div className="columns">
-    <Panel title={t('tool_weather')}>
-      {now && <div aria-live="polite"><p className="verdict">{picture({ hour: now, dry: null })} <bdi>{Math.round(now.temperature)}°</bdi></p><p>{t(advice({ hour: now, dry: null }))}</p>
-        <div className="hours">{coming.slice(0, 12).map((h) => <span key={h.time}><small>{new Date(h.time).toLocaleTimeString(locale, { hour: 'numeric' })}</small><b>{picture({ hour: h, dry: null })}</b><bdi>{Math.round(h.temperature)}°</bdi></span>)}</div></div>}
-      {failed && <p role="status">{t('noWeather')}</p>}
-      <p><AreaButton note={note} find={find} again={!!area} /></p><small>MET Norway</small>
-    </Panel>
-    {days.length > 0 && <Panel title={t('thisWeek')}>{days.map((list) => { const temps = list.map((h) => h.temperature), noon = list.reduce((a, b) => (Math.abs(new Date(b.time).getHours() - 13) < Math.abs(new Date(a.time).getHours() - 13) ? b : a));
-      return <Line key={list[0].time} label={`${picture({ hour: noon, dry: null })} ${new Date(list[0].time).toLocaleDateString(locale, { weekday: 'long' })}`} value={`${Math.round(Math.min(...temps))}° / ${Math.round(Math.max(...temps))}°`} />; })}</Panel>}
-  </div>;
 }
 
 const PHRASES: Record<FaithId, [string, number][]> = {

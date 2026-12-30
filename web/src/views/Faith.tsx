@@ -7,6 +7,7 @@ import { parseMoney } from '../money';
 import { prefs, usePref } from '../prefs';
 import { Bar, Line, Panel, Row } from '../ui';
 import { Beads, Reader } from './Everyday';
+import { NextPrayer } from './Life';
 
 const key = (f: FaithId) => `private.faith.${f}`;
 export const useFaiths = () => { const on = [usePref(key('christian')), usePref(key('islamic')), usePref(key('jewish'))]; return FAITHS.filter((_, i) => on[i][0]); };
@@ -113,7 +114,7 @@ export function Faith() {
   return <>
     {on.length > 1 && <div className="chips" role="group" aria-label={t('tool_faith')}>{on.map((f) => <button key={f} type="button" className={f === faith ? 'pill on' : 'pill'} aria-pressed={f === faith} onClick={() => setPicked(f)}>{t(f)}</button>)}</div>}
     <div className="columns" key={faith}>
-      {faith === 'islamic' && <><Prayers /><Zakat /></>}
+      {faith === 'islamic' && <><NextPrayer /><Prayers /><Zakat /></>}
       {faith === 'jewish' && <><Shabbat /><Giving title="maaser" hint="maaserHint" pref="private.giving.jewish" /></>}
       {faith === 'christian' && <Giving title="tithes" hint="titheHint" pref="private.giving.christian" />}
       <Reader faith={faith} /><Beads faith={faith} />

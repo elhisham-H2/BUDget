@@ -1,3 +1,4 @@
+import { MyBusiness, School, Weather } from './Life';
 import { useState } from 'react';
 import { useBudget } from '../context';
 import { live } from '../model';
@@ -7,7 +8,7 @@ import { addDays, daysBetween } from '../dates';
 import { afford, billsBefore, perWeek, recap, splitPay, workYear } from '../tools';
 import { prefs as saved } from '../prefs';
 import { Bar, Line, Panel, Row, Section } from '../ui';
-import { Weather } from './Everyday';
+
 import { Faith, useFaiths } from './Faith';
 import { Friends } from './Friends';
 import { MyCar } from './MyCar';
@@ -126,6 +127,8 @@ function Work() {
 /** The same names, icons & order as every other BUDget app. See section 5A of shared/SPEC.md. */
 const TOOLS = [
   ['weather', '#0284c7', 'M19.35 10.040C18.670 6.590 15.640 4 12 4 9.110 4 6.600 5.640 5.350 8.040 2.340 8.360 0 10.910 0 14c0 3.310 2.690 6 6 6h13c2.760 0 5-2.240 5-5 0-2.640-2.050-4.780-4.650-4.960z', Weather],
+  ['lists', '#10b981', 'M3 5h2v2H3zm4 0h14v2H7zM3 11h2v2H3zm4 0h14v2H7zM3 17h2v2H3zm4 0h14v2H7z', School],
+  ['business', '#db2777', 'M20 4H4v2h16V4zm1 10v-2l-1-5H4l-1 5v2h1v6h10v-6h4v6h2v-6h1zm-9 4H6v-4h6v4z', MyBusiness],
   ['places', '#0f766e', 'M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.500c0-.28-.22-.5-.5-.5zM15 19l-6-2.110V5l6 2.110V19z', Places],
   ['receipts', '#a16207', 'M19.5 3.5 18 2l-1.5 1.5L15 2l-1.5 1.5L12 2l-1.5 1.5L9 2 7.5 3.5 6 2v14H3v3c0 1.66 1.34 3 3 3h12c1.66 0 3-1.34 3-3V2l-1.5 1.5zM19 19c0 .55-.45 1-1 1s-1-.45-1-1v-3H8V5h11v14zM9 7h6v2H9zm7 0h2v2h-2zm-7 3h6v2H9zm7 0h2v2h-2z', Receipts],
   ['work', '#ca8a04', 'M20 6h-4V4c0-1.11-.89-2-2-2h-4c-1.11 0-2 .89-2 2v2H4c-1.11 0-1.99.89-1.99 2L2 19c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-6 0h-4V4h4v2z', Work],

@@ -11,7 +11,7 @@ struct SplashScreenView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             Circle()
-                .fill(BuddyPlace.travel.tint)
+                .fill(H2Theme.globe(.travel))
                 .frame(width: 290, height: 290)
                 .scaleEffect(isUp || reducesMotion ? 1 : 0.01)
                 .overlay(alignment: .bottom) {

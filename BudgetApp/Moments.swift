@@ -468,11 +468,11 @@ struct BuddyMenu: View {
     private struct Tile: Identifiable { var id: String, icon: String, tint: Color, stop: Stop }
     private var tiles: [Tile] {
         [
-            Tile(id: "Money", icon: "dollarsign", tint: BuddyPlace.money.tint, stop: .tab(3)),
+            Tile(id: "Money", icon: "dollarsign", tint: H2Theme.pop(BuddyPlace.money.tint), stop: .tab(3)),
             Tile(id: "Plan", icon: "calendar", tint: BuddyPlace.snow.tint, stop: .tab(1)),
             Tile(id: "Cards & IDs", icon: "creditcard.fill", tint: Color(white: 0.95), stop: .tool(.vault)),
             Tile(id: "Places", icon: "mappin", tint: BuddyPlace.car.tint, stop: .tool(.places)),
-            Tile(id: "Car", icon: "car.fill", tint: BuddyPlace.travel.tint, stop: .tool(.car)),
+            Tile(id: "Car", icon: "car.fill", tint: H2Theme.pop(BuddyPlace.travel.tint), stop: .tool(.car)),
             Tile(id: "Friends", icon: "person.2.fill", tint: BuddyPlace.birthday.tint, stop: .tool(.friends)),
             Tile(id: "Activity", icon: "list.bullet", tint: BuddyPlace.bill.tint, stop: .tab(2)),
             Tile(id: "Invest", icon: "leaf.fill", tint: BuddyPlace.car.tint, stop: .tab(4))

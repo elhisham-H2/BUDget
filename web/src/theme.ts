@@ -35,5 +35,6 @@ export function applyTheme(theme: Theme, accent: Accent, systemDark: boolean) {
   for (const [k, v] of Object.entries(colors)) root.style.setProperty(`--${k}`, v);
   root.style.colorScheme = mode;
   root.dataset.plain = accent.only ?? '';
+  root.dataset.accent = accent.id;
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', colors.bg);
 }

@@ -133,6 +133,8 @@ enum H2Theme {
     static var overBudget: Color { accent.isPlain ? Color(red: 0.96, green: 0.68, blue: 0.38) : Color(red: 0.98, green: 0.6, blue: 0.78) }
     /// A colour of its own in the plain themes. Every other theme uses its own highlight, so nothing clashes.
     static func pop(_ natural: Color) -> Color { accent.isPlain ? natural : accent.highlight }
+    /// The circle behind Buddy.
+    static func globe(_ place: BuddyPlace) -> Color { accent.isPlain ? place.tint : accent.highlight.mix(with: .white, by: 0.3, in: .device) }
     /// Something needs a look. Not an error.
     static var notice: Color { pop(.orange) }
     static let royalPurple = Color(red: 0.486, green: 0.227, blue: 0.929)     // #7C3AED

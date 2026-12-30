@@ -85,7 +85,7 @@ struct AuthPortalView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                    BuddySceneView(place: .talk, picture: Image(SeasonLook.outfit(.current).buddy), globe: BuddyPlace.travel.tint, ground: .clear, hasLightFace: SeasonLook.outfit(.current) == .white)
+                    BuddySceneView(place: .talk, picture: Image(SeasonLook.outfit(.current).buddy), globe: H2Theme.globe(.travel), ground: .clear, hasLightFace: SeasonLook.outfit(.current) == .white)
                         .frame(width: store.profiles.isEmpty ? 330 : 220)
 
                     if !store.profiles.isEmpty {

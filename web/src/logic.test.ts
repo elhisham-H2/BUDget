@@ -17,6 +17,8 @@ import { moneyInput, parseMoney } from './money';
 import { fuelUse, monthlySetAside, per100, readingFits, serviceDue } from './car';
 import { afford, billsBefore, perWeek, recap, splitPay, workYear } from './tools';
 import { growth } from './buddy';
+import { feelsLike, moon } from './hangout';
+import { cleanHandle, courseMark, fill, needed, nextClass, NO_LISTS, readClasses, readItem, type ToDo } from './life';
 
 for (const c of cases.cases) test(`shared case: ${c.name}`, () => expect(summarize(c.data as unknown as CalcData, c.today)).toEqual(c.expected));
 
@@ -226,3 +228,26 @@ it('reads a Bible chapter & picks Jewish translations', () => {
   expect(recitation('ar.sudais', 262)).toBe('https://cdn.islamic.network/quran/audio/192/ar.sudais/262.mp3');
 });
 it('grows Buddy’s plant with the money that is left', () => expect([-1, 100, 600, 1500, 3200].map((left) => growth(left, 1000))).toEqual([0, 1, 2, 3, 4]));
+
+it('reads a pasted timetable & finds the next class in the term', () => {
+  const found = readClasses('MONDAY\n8:00 AM – 9:00 AM • INFO 10001 (P02)\nFirst Course\nRoom: ABC-101 • Prof. A. Person\n11:00 - 1:00 PM PROG 20002\nSecond Course\nTUESDAY\n6:00 PM – 9:00 PM • LITT 30003GD\nThird: A Course');
+  expect(found.map((c) => [c.name, c.code, c.weekday, c.start, c.end])).toEqual([['First Course', 'INFO 10001', 1, 480, 540], ['Second Course', 'PROG 20002', 1, 660, 780], ['Third: A Course', 'LITT 30003GD', 2, 1080, 1260]]);
+  expect(found[0]).toMatchObject({ room: 'ABC-101', teacher: 'A. Person' });
+  const lists = { ...NO_LISTS, classes: found.map((c, i) => ({ ...c, id: `${i}` })), termStart: '2027-01-06', termEnd: '2027-04-16' };
+  expect(nextClass(lists, new Date(2026, 11, 30).getTime())?.at).toBe(new Date(2027, 0, 11, 8).getTime());
+  expect(nextClass({ ...lists, termEnd: '2027-01-07' }, new Date(2027, 0, 7).getTime())).toBeNull();
+});
+it('works out marks, shopping & quick replies', () => {
+  const todo = (mark: string, worth: string): ToDo => ({ id: mark, title: 'T', course: 'C', due: '', worth, mark, done: false, school: true });
+  expect(courseMark([todo('80', '20'), todo('60', '20')], 'C')).toEqual({ mark: 70, graded: 40 });
+  expect(Math.round(needed([todo('80', '20'), todo('60', '20')], 'C', 80)!)).toBe(87);
+  expect(readItem('2 milk 4.50')).toEqual({ name: 'milk', quantity: 2, price: 4.5 });
+  expect(['@some.one', 'https://www.instagram.com/some.one/?hl=en', 'some.one'].map(cleanHandle)).toEqual(['some.one', 'some.one', 'some.one']);
+  expect(fill("Hey {name}! That's {price}.", 'Sam Lee', '$40')).toBe("Hey Sam! That's $40.");
+});
+it('matches the app on feels like & the moon', () => {
+  const hour = { time: 0, rain: 0, symbol: 'cloudy' };
+  expect(Math.round(feelsLike({ ...hour, temperature: -10, wind: 30 }))).toBe(-20);
+  expect(Math.round(feelsLike({ ...hour, temperature: 30, wind: 5, dew: 20 }))).toBe(38);
+  expect(Math.round(moon(Date.UTC(2026, 11, 24, 5)) * 8)).toBe(4);
+});

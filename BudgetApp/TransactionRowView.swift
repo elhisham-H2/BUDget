@@ -55,7 +55,7 @@ struct TransactionRowView: View {
                 HStack(spacing: 6) {
                     Text(caption).lineLimit(1)
                     if transaction.clearingStatus?.localizedCaseInsensitiveContains("Pending") == true {
-                        Text(store.l("Pending")).foregroundStyle(BuddyPlace.money.tint)
+                        Text(store.l("Pending")).foregroundStyle(H2Theme.pop(BuddyPlace.money.tint))
                     }
                 }
                 .font(.system(.subheadline, design: .rounded, weight: .semibold))
