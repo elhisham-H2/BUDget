@@ -220,7 +220,7 @@ struct FinancialCalendarView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("UNPAID BILLS")
                             .font(.system(size: 12, weight: .black, design: .rounded))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(H2Theme.notice)
                         Text("\(store.upcomingUnpaidBills.count) Left")
                             .font(.system(size: 22, weight: .heavy, design: .rounded))
                             .foregroundStyle(H2Theme.primaryText)
@@ -288,7 +288,7 @@ struct FinancialCalendarView: View {
                     ForEach(dueBills) { bill in
                         HStack {
                             Image(systemName: bill.iconName)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(H2Theme.notice)
                             Text("Bill Due: \(bill.name)")
                                 .font(.subheadline.bold())
                                 .foregroundStyle(H2Theme.primaryText)

@@ -1,6 +1,7 @@
 {
   "accents": [
     {"id": "royalPurple", "name": "Royal Purple", "ar": "بنفسجي ملكي", "primary": "7C3AED", "highlight": "C084FC", "deep": "3B137D"},
+    {"id": "blackPurple", "name": "Black & Purple", "ar": "أسود وبنفسجي", "primary": "7C3AED", "highlight": "C084FC", "deep": "3B137D", "only": "dark"},
     {"id": "amethystNeon", "name": "Amethyst Glow", "ar": "جمشت", "primary": "A855F7", "highlight": "E879F9", "deep": "58198B"},
     {"id": "midnightViolet", "name": "Midnight Violet", "ar": "نيلي", "primary": "6366F1", "highlight": "818CF8", "deep": "2B297A"},
     {"id": "emeraldObsidian", "name": "Obsidian Emerald", "ar": "زمردي", "primary": "0B8F66", "highlight": "34D399", "deep": "064E3B"},

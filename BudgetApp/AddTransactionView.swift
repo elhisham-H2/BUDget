@@ -219,7 +219,7 @@ struct AddTransactionView: View {
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 4)
                                         .background(Color.orange.opacity(0.18))
-                                        .foregroundStyle(.orange)
+                                        .foregroundStyle(H2Theme.notice)
                                         .clipShape(Capsule())
                                         .buttonStyle(.plain)
                                     }

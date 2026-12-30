@@ -193,7 +193,7 @@ struct FriendlyRemindersSettings: View {
         if isBlocked {
             Text(store.l("Notifications are off for BUDget in iPhone Settings."))
                 .font(.caption)
-                .foregroundStyle(.orange)
+                .foregroundStyle(H2Theme.notice)
         }
     }
 

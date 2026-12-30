@@ -417,7 +417,7 @@ val WORDS: Map<String, Pair<String, String>> = mapOf(
     "goodEvening" to ("Good Evening" to "مساء الخير"),
     "colour" to ("Colour" to "اللون"),
     "appIcon" to ("App icon" to "أيقونة التطبيق"),
-    "alwaysDark" to ("Plain Black always uses dark mode." to "الأسود السادة يستخدم الوضع الداكن دائماً."),
+    "alwaysDark" to ("This one always uses dark mode." to "الأسود السادة يستخدم الوضع الداكن دائماً."),
     "alwaysLight" to ("Plain White always uses light mode." to "الأبيض السادة يستخدم الوضع الفاتح دائماً."),
     "colours" to ("Colours" to "الألوان"),
     "holidays" to ("Holidays" to "الأعياد والمناسبات"),

@@ -6,6 +6,7 @@ class IconChoice(val id: String, val name: String, val ar: String, val group: St
 
 val ACCENTS = listOf(
     Accent("royalPurple", "Royal Purple", "بنفسجي ملكي", "7C3AED", "C084FC", "3B137D"),
+    Accent("blackPurple", "Black & Purple", "أسود وبنفسجي", "7C3AED", "C084FC", "3B137D", "dark"),
     Accent("amethystNeon", "Amethyst Glow", "جمشت", "A855F7", "E879F9", "58198B"),
     Accent("midnightViolet", "Midnight Violet", "نيلي", "6366F1", "818CF8", "2B297A"),
     Accent("emeraldObsidian", "Obsidian Emerald", "زمردي", "0B8F66", "34D399", "064E3B"),

@@ -10,12 +10,20 @@ enum OwnStart {
         var business: Business?
         /// Minutes after midnight. Turns on the Apple Watch reminders.
         var bedtime: Int?
+        /// A theme by name, set once.
+        var theme: String?
     }
     private static let doneKey = "h2_own_start_done_v1"
 
-    static func fill(_ account: UUID?) {
+    static func fill(_ account: UUID?, _ store: AppDataStore) {
         guard let account, let url = Bundle.main.url(forResource: "own-start", withExtension: "json"),
               let saved = (try? Data(contentsOf: url)).flatMap({ try? JSONDecoder().decode(Saved.self, from: $0) }) else { return }
+        if let theme = saved.theme.flatMap(H2ThemeAccent.init(rawValue:)), !UserDefaults.standard.bool(forKey: "h2_own_theme_done_v1") {
+            UserDefaults.standard.set(true, forKey: "h2_own_theme_done_v1")
+            // Buddy goes back to the colour of the app icon, since the New Year one is gold.
+            UserDefaults.standard.set(false, forKey: SeasonLook.outfitKey)
+            store.updateActiveProfileSettings(themeAccent: theme)
+        }
         if let bedtime = saved.bedtime, UserDefaults.standard.object(forKey: Bedtime.onKey) == nil {
             UserDefaults.standard.set(bedtime, forKey: Bedtime.timeKey)
             UserDefaults.standard.set(true, forKey: Bedtime.onKey)

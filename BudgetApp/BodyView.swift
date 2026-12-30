@@ -17,10 +17,10 @@ enum BodyMeasure: String, Codable, CaseIterable, Identifiable, Sendable {
     var icon: String { switch self { case .move: "flame.fill"; case .exercise: "figure.run"; case .stand: "figure.stand"; case .steps: "shoeprints.fill"; case .distance: "map.fill"; case .flights: "figure.stairs"; case .sleep: "bed.double.fill"; case .mindful: "brain.head.profile" } }
     var tint: Color {
         switch self {
-        case .move: Color(red: 1, green: 0.62, blue: 0.25)
+        case .move: H2Theme.pop(Color(red: 1, green: 0.62, blue: 0.25))
         case .exercise: Color(red: 0.55, green: 0.94, blue: 0.69)
         case .stand: Color(red: 0.66, green: 0.86, blue: 1)
-        case .steps: Color(red: 1, green: 0.79, blue: 0.24)
+        case .steps: H2Theme.pop(Color(red: 1, green: 0.79, blue: 0.24))
         case .distance: Color(red: 0.4, green: 0.85, blue: 0.8)
         case .flights: Color(red: 1, green: 0.56, blue: 0.7)
         case .sleep: Color(red: 0.47, green: 0.47, blue: 1)
@@ -171,7 +171,7 @@ struct BodySection: View {
                         if isOn { book.share(vault.data) } else { SharedBuddy.save(body: nil) }
                     })).font(.headline).tint(store.activeAccent.primary)
                     Text(store.l("Only move, exercise, stand & steps leave the locked page, and only on this iPhone. Read from Apple Health when you open this. BUDget doesn't save the rest.")).font(.caption).foregroundStyle(.secondary)
-                    if book.days.isEmpty { Text(store.l("Nothing yet. Check that BUDget is allowed in the Health app, under Sharing.")).font(.caption).foregroundStyle(.orange) }
+                    if book.days.isEmpty { Text(store.l("Nothing yet. Check that BUDget is allowed in the Health app, under Sharing.")).font(.caption).foregroundStyle(H2Theme.notice) }
                 }
             }
         }

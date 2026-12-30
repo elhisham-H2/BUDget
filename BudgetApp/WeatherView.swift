@@ -94,7 +94,7 @@ struct WeatherView: View {
                             GeometryReader { box in
                                 let width = box.size.width, from = (day.low - low) / (high - low) * width, to = (day.high - low) / (high - low) * width
                                 Capsule().fill(.primary.opacity(0.12))
-                                Capsule().fill(LinearGradient(colors: [.cyan, .orange], startPoint: .leading, endPoint: .trailing)).frame(width: max(8, to - from)).offset(x: min(from, width - 8))
+                                Capsule().fill(LinearGradient(colors: [.cyan, H2Theme.pop(.orange)], startPoint: .leading, endPoint: .trailing)).frame(width: max(8, to - from)).offset(x: min(from, width - 8))
                             }
                             .frame(height: 8)
                             Text(WeatherCenter.degrees(day.high)).frame(width: 42, alignment: .trailing)

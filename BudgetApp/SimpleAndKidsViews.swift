@@ -257,7 +257,7 @@ private struct KidsAmountView: View {
                 TextField(store.l(isNewJar ? "A bike" : "Ice cream"), text: $title).font(.title2).padding().background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 18))
             }
             TextField(store.l(isNewJar ? "How much does it cost?" : "How much?"), text: $amount).h2DecimalKeyboard().font(.title2).padding().background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 18))
-            if !isSaving, value > limit { Text(store.l("That's more than you have left. Ask a grown-up.")).font(.headline).foregroundStyle(.orange) }
+            if !isSaving, value > limit { Text(store.l("That's more than you have left. Ask a grown-up.")).font(.headline).foregroundStyle(H2Theme.notice) }
             Button {
                 onDone(value, title.trimmingCharacters(in: .whitespaces))
                 dismiss()

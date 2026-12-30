@@ -968,7 +968,7 @@ struct VaultItemEditor: View {
                             Image(decorative: cg, scale: 1).interpolation(.none).resizable().scaledToFit()
                                 .frame(maxHeight: 120).padding(8).background(.white)
                         } else if !item.barcodeValue.isEmpty {
-                            Text("That number doesn't fit this kind of code. Check it, or pick another format.").font(.caption).foregroundStyle(.orange)
+                            Text("That number doesn't fit this kind of code. Check it, or pick another format.").font(.caption).foregroundStyle(H2Theme.notice)
                         }
                     }
                     #if canImport(VisionKit) && os(iOS)

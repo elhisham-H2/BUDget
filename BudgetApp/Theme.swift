@@ -27,6 +27,8 @@ extension Color {
 /// The same colours as shared/themes.json. Change that file first.
 enum H2ThemeAccent: String, CaseIterable, Identifiable, Codable, Sendable {
     case royalPurple = "Royal Purple"
+    /// Purple on a truly black background.
+    case blackPurple = "Black & Purple"
     case amethystNeon = "Amethyst Glow"
     case midnightViolet = "Midnight Violet"
     case emeraldObsidian = "Obsidian Emerald"
@@ -48,7 +50,7 @@ enum H2ThemeAccent: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var primary: Color {
         switch self {
-        case .royalPurple: return Color(red: 0.486, green: 0.227, blue: 0.929) // #7C3AED
+        case .royalPurple, .blackPurple: return Color(red: 0.486, green: 0.227, blue: 0.929) // #7C3AED
         case .amethystNeon: return Color(red: 0.659, green: 0.333, blue: 0.969) // #A855F7
         case .midnightViolet: return Color(red: 0.388, green: 0.400, blue: 0.945) // #6366F1
         case .emeraldObsidian: return Color(red: 0.043, green: 0.561, blue: 0.400) // #0B8F66
@@ -65,7 +67,7 @@ enum H2ThemeAccent: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var highlight: Color {
         switch self {
-        case .royalPurple: return Color(red: 0.753, green: 0.518, blue: 0.988) // #C084FC
+        case .royalPurple, .blackPurple: return Color(red: 0.753, green: 0.518, blue: 0.988) // #C084FC
         case .amethystNeon: return Color(red: 0.910, green: 0.475, blue: 0.976) // #E879F9
         case .midnightViolet: return Color(red: 0.506, green: 0.549, blue: 0.973) // #818CF8
         case .emeraldObsidian: return Color(red: 0.204, green: 0.827, blue: 0.600) // #34D399
@@ -82,7 +84,7 @@ enum H2ThemeAccent: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var deepTint: Color {
         switch self {
-        case .royalPurple: return Color(red: 0.231, green: 0.075, blue: 0.490) // #3B137D
+        case .royalPurple, .blackPurple: return Color(red: 0.231, green: 0.075, blue: 0.490) // #3B137D
         case .amethystNeon: return Color(red: 0.345, green: 0.098, blue: 0.545) // #58198B
         case .midnightViolet: return Color(red: 0.169, green: 0.161, blue: 0.478) // #2B297A
         case .emeraldObsidian: return Color(red: 0.024, green: 0.306, blue: 0.231) // #064E3B
@@ -101,8 +103,9 @@ enum H2ThemeAccent: String, CaseIterable, Identifiable, Codable, Sendable {
     var inkHighlight: Color { Color.h2Dynamic(light: deepTint, dark: highlight) }
 
     var isPlain: Bool { self == .plainBlack || self == .plainWhite }
+    var isOnBlack: Bool { self == .plainBlack || self == .blackPurple }
     /// Plain Black is always dark & Plain White is always light.
-    var colorScheme: ColorScheme? { self == .plainBlack ? .dark : self == .plainWhite ? .light : nil }
+    var colorScheme: ColorScheme? { isOnBlack ? .dark : self == .plainWhite ? .light : nil }
     /// The dark background behind the main card.
     var cardColors: [Color] { [deepTint, Color.black.mix(with: deepTint, by: 0.42, in: .device), Color.black.mix(with: deepTint, by: 0.11, in: .device)] }
 }
@@ -113,7 +116,7 @@ enum H2Theme {
 
     /// A tint of `accent` on white, or of its deep tint on black. The same amounts are used on the web & Android.
     private static func tone(light: Double, dark: Double, lift: Double, plainLight: Double, plainDark: Double) -> Color {
-        if accent.isPlain { return .h2Dynamic(light: Color(white: plainLight), dark: Color(white: plainDark)) }
+        if accent.isPlain || accent.isOnBlack { return .h2Dynamic(light: Color(white: plainLight), dark: Color(white: plainDark)) }
         return .h2Dynamic(
             light: Color.white.mix(with: accent.primary, by: light, in: .device),
             dark: Color(white: lift).mix(with: accent.deepTint, by: dark, in: .device)
@@ -127,7 +130,11 @@ enum H2Theme {
     static var trackFill: Color { .h2Dynamic(light: accent.primary.opacity(0.12), dark: Color.white.opacity(0.10)) }
 
     /// Over budget, card debt and unpaid items. Calm on purpose: red is only for deleting and errors.
-    static let overBudget = Color(red: 0.96, green: 0.68, blue: 0.38)
+    static var overBudget: Color { accent.isPlain ? Color(red: 0.96, green: 0.68, blue: 0.38) : Color(red: 0.98, green: 0.6, blue: 0.78) }
+    /// A colour of its own in the plain themes. Every other theme uses its own highlight, so nothing clashes.
+    static func pop(_ natural: Color) -> Color { accent.isPlain ? natural : accent.highlight }
+    /// Something needs a look. Not an error.
+    static var notice: Color { pop(.orange) }
     static let royalPurple = Color(red: 0.486, green: 0.227, blue: 0.929)     // #7C3AED
     static let royalViolet = Color(red: 0.659, green: 0.333, blue: 0.969)     // #A855F7
     static let orchidGlow = Color(red: 0.753, green: 0.518, blue: 0.988)      // #C084FC
@@ -623,7 +630,7 @@ extension H2ThemeAccent {
     /// Hex of `primary`, used to tint surfaces rendered outside the app (Dynamic Island, PDF reports).
     var primaryHex: String {
         switch self {
-        case .royalPurple: return "7C3AED"
+        case .royalPurple, .blackPurple: return "7C3AED"
         case .amethystNeon: return "A855F7"
         case .midnightViolet: return "6366F1"
         case .emeraldObsidian: return "0B8F66"
@@ -641,7 +648,7 @@ extension H2ThemeAccent {
     /// Hex of `highlight`.
     var highlightHex: String {
         switch self {
-        case .royalPurple: return "C084FC"
+        case .royalPurple, .blackPurple: return "C084FC"
         case .amethystNeon: return "E879F9"
         case .midnightViolet: return "818CF8"
         case .emeraldObsidian: return "34D399"

@@ -124,7 +124,7 @@ struct SubscriptionRadarView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Overlapping services", systemImage: "square.on.square")
                     .font(.system(.subheadline, design: .rounded, weight: .bold))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(H2Theme.notice)
                 ForEach(overlaps.keys.sorted(), id: \.self) { family in
                     let subs = overlaps[family] ?? []
                     let total = subs.reduce(0) { $0 + $1.monthlyEquivalent }

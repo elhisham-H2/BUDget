@@ -110,7 +110,7 @@ struct ClassesCard: View {
                 ForEach(lists.week.filter { $0.weekday == day }) { item in Button { editing = item } label: { row(item) }.buttonStyle(.plain) }
             }
             PhotosPicker(selection: $pick, matching: .images) { Label(store.l(isReading ? "Reading…" : "Add from a picture"), systemImage: "photo.on.rectangle").font(.headline).frame(maxWidth: .infinity, minHeight: 44) }.disabled(isReading)
-            if problem { Text(store.l("No classes were found in that picture. Pick one with the days, times & courses in a list.")).font(.caption).foregroundStyle(.orange) }
+            if problem { Text(store.l("No classes were found in that picture. Pick one with the days, times & courses in a list.")).font(.caption).foregroundStyle(H2Theme.notice) }
             if !lists.week.isEmpty { Button { isSetting = true } label: { Label(store.l("Term dates & reminders"), systemImage: "bell.fill").font(.subheadline.bold()).frame(minHeight: 44) }.buttonStyle(.plain) }
         }
         .sheet(item: $editing) { ClassEditor(item: $0).h2Sheet(store) }

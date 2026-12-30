@@ -10,7 +10,7 @@ struct HealthView: View {
 
     var body: some View {
         ToolPage(title: "Health") {
-            if let problem = vault.problem { HalalCard { Label(store.l(problem), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) } }
+            if let problem = vault.problem { HalalCard { Label(store.l(problem), systemImage: "exclamationmark.triangle.fill").foregroundStyle(H2Theme.notice) } }
             if !vault.isOpen {
                 locked
             } else if vault.data.parts.isEmpty || isChoosing {
@@ -473,7 +473,7 @@ private struct MedicineCard: View {
                     }
                 }
             }
-            if isBlocked { Text(store.l("Notifications are off, so reminders won't show. Turn them on in Settings.")).font(.caption).foregroundStyle(.orange) }
+            if isBlocked { Text(store.l("Notifications are off, so reminders won't show. Turn them on in Settings.")).font(.caption).foregroundStyle(H2Theme.notice) }
             Text(store.l("Reminders never name the medicine. Always follow your label, doctor or pharmacist, not this list.")).font(.caption).foregroundStyle(.secondary)
         }
         .sheet(item: $editing) { MedicineEditor(medicine: $0) { Task { isBlocked = !(await vault.remind()) } }.h2Sheet(store) }

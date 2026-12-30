@@ -202,7 +202,7 @@ struct PrayerTimesCard: View {
             let next = PrayerReminders.upcoming().first
             HalalCard {
                 HStack { Text(store.l("Today")).h2Heading(); Spacer(); Text(Self.hijri).font(.subheadline.bold()).foregroundStyle(.secondary) }
-                if let next { Text("\(store.l(next.prayer.title)) \(next.date.formatted(.relative(presentation: .named).locale(store.activeAppLocale)))").font(.system(.title3, design: .rounded, weight: .heavy)).foregroundStyle(.orange) }
+                if let next { Text("\(store.l(next.prayer.title)) \(next.date.formatted(.relative(presentation: .named).locale(store.activeAppLocale)))").font(.system(.title3, design: .rounded, weight: .heavy)).foregroundStyle(H2Theme.notice) }
                 ForEach(Prayer.allCases) { prayer in
                     line(prayer.title, times[prayer], isNext: next?.prayer == prayer && next.map { Calendar.current.isDateInToday($0.date) } ?? false)
                     if prayer == .fajr { line("Sunrise", PrayerMath.daylight(on: Date(), latitude: place.latitude, longitude: place.longitude)?.rise, isExtra: true) }
@@ -225,7 +225,7 @@ struct PrayerTimesCard: View {
     private func line(_ title: String, _ date: Date?, isNext: Bool = false, isExtra: Bool = false) -> some View {
         HStack { Text(store.l(title)); Spacer(); Text(date?.formatted(date: .omitted, time: .shortened) ?? "") }
             .font(.system(isExtra ? .subheadline : .headline, design: .rounded, weight: isExtra ? .medium : .heavy))
-            .foregroundStyle(isNext ? .orange : isExtra ? .secondary : H2Theme.primaryText)
+            .foregroundStyle(isNext ? H2Theme.notice : isExtra ? .secondary : H2Theme.primaryText)
     }
 }
 
@@ -270,7 +270,7 @@ struct PrayerSettingsView: View {
             .listRowBackground(H2Theme.obsidianSurface)
             if isBlocked || locator.isBlocked {
                 Text(store.l(locator.isBlocked ? "Allow location for BUDget in iPhone Settings to work out prayer times." : "Notifications are off for BUDget in iPhone Settings."))
-                    .font(.caption).foregroundStyle(.orange).listRowBackground(H2Theme.obsidianSurface)
+                    .font(.caption).foregroundStyle(H2Theme.notice).listRowBackground(H2Theme.obsidianSurface)
             }
             if PrayerAlarms.isAvailable {
                 Section {
@@ -282,7 +282,7 @@ struct PrayerSettingsView: View {
                         }
                         Toggle(store.l("Ring again 10 minutes later"), isOn: $fajrAgain)
                     }
-                    if alarmsBlocked { Text(store.l("Allow alarms for BUDget in iPhone Settings.")).font(.caption).foregroundStyle(.orange) }
+                    if alarmsBlocked { Text(store.l("Allow alarms for BUDget in iPhone Settings.")).font(.caption).foregroundStyle(H2Theme.notice) }
                 } header: { Text(store.l("Alarms")) } footer: {
                     Text(store.l("Real alarms that ring in silent mode and Focus. They follow the prayer times each day by themselves."))
                 }
@@ -377,7 +377,7 @@ struct FaithDoors: View {
     var body: some View {
         let doors: [(Door, String, String, Color)] = [
             (.read, faith == .islamic ? "Quran" : faith == .jewish ? "Tanakh" : "Bible", "book.fill", .green),
-            (.prayers, faith == .islamic ? "Duas" : "Prayers", "hands.sparkles.fill", .orange),
+            (.prayers, faith == .islamic ? "Duas" : "Prayers", "hands.sparkles.fill", H2Theme.pop(.orange)),
             (.beads, faith == .islamic ? "Tasbih" : "Counter", "circle.hexagongrid.fill", .purple)
         ] + (faith == .christian ? [] : [(.direction, faith == .islamic ? "Qibla" : "Jerusalem", "location.north.line.fill", .cyan)]) + (faith == .christian ? [(.routines, "Reminders", "bell.fill", .pink)] : [])
         VStack(spacing: 12) {

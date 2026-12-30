@@ -3336,7 +3336,7 @@ final class AppDataStore: ObservableObject {
         } else {
             let snapshot = buildWidgetSnapshot()
             BudgetSharedBridge.saveSnapshot(snapshot)
-            BudgetSharedBridge.setAccent(fill: activeAccent.primaryHex, glow: activeAccent.highlightHex)
+            BudgetSharedBridge.setAccent(fill: activeAccent == .blackPurple ? "7C3AEE" : activeAccent.primaryHex, glow: activeAccent.highlightHex)
         }
 
         #if canImport(WidgetKit) && !os(tvOS)

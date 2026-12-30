@@ -32,7 +32,7 @@ const words = {
   netWorth: ['Net worth', 'صافي الثروة'], assets: ['Assets', 'الأصول'], liabilities: ['Owed', 'الالتزامات'], manualAssets: ['Other assets', 'أصول أخرى'], manualAssetsHint: ['Cash or investments you don\'t track above.', 'نقد أو استثمارات غير مسجلة أعلاه.'],
   totalNet: ['Total net balance', 'صافي الرصيد الكلي'], inGreen: ['In the green', 'رصيد موجب'], deficit: ['Deficit', 'عجز'], safeShort: ['Safe today', 'المتاح اليوم'], expenses: ['Expenses', 'المصروفات'], logEntry: ['Log Entry', 'تسجيل معاملة'], thisBudget: ['This budget', 'هذه الميزانية'],
   goodMorning: ['Good Morning', 'صباح الخير'], goodAfternoon: ['Good Afternoon', 'طاب مساؤك'], goodEvening: ['Good Evening', 'مساء الخير'],
-  colour: ['Colour', 'اللون'], appIcon: ['App icon', 'أيقونة التطبيق'], alwaysDark: ['Plain Black always uses dark mode.', 'الأسود السادة يستخدم الوضع الداكن دائماً.'], alwaysLight: ['Plain White always uses light mode.', 'الأبيض السادة يستخدم الوضع الفاتح دائماً.'],
+  colour: ['Colour', 'اللون'], appIcon: ['App icon', 'أيقونة التطبيق'], alwaysDark: ['This one always uses dark mode.', 'الأسود السادة يستخدم الوضع الداكن دائماً.'], alwaysLight: ['Plain White always uses light mode.', 'الأبيض السادة يستخدم الوضع الفاتح دائماً.'],
   colours: ['Colours', 'الألوان'], holidays: ['Holidays', 'الأعياد والمناسبات'],
   iconHint: ['This changes the logo & the browser tab. An app you already installed keeps its Home Screen icon.', 'يغيّر هذا الشعار وعلامة تبويب المتصفح. التطبيق المثبت يحتفظ بأيقونته.'],
   language: ['Language', 'اللغة'], appearance: ['Appearance', 'المظهر'], auto: ['Automatic', 'تلقائي'], light: ['Light', 'فاتح'], dark: ['Dark', 'داكن'],

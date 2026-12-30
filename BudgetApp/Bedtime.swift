@@ -58,7 +58,7 @@ struct BedtimeCard: View {
                 if let usual = book.usualBedtime, abs(usual - bed) >= 15 {
                     Button { bed = usual; H2Haptic.success() } label: { Label("\(store.l("Use my usual bedtime")), \(ClassTime.clock(usual))", systemImage: "sparkles").font(.subheadline.bold()).frame(minHeight: 44) }.buttonStyle(.plain)
                 }
-                if isBlocked { Text(store.l("Notifications are off for BUDget. Turn them on in iPhone Settings.")).font(.caption).foregroundStyle(.orange) }
+                if isBlocked { Text(store.l("Notifications are off for BUDget. Turn them on in iPhone Settings.")).font(.caption).foregroundStyle(H2Theme.notice) }
             }
         }
         .onChange(of: isOn) { update() }

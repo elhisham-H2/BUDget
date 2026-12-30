@@ -146,8 +146,8 @@ struct MomentWorld {
 
     init(place: BuddyPlace, accent: H2ThemeAccent, scheme: ColorScheme, isColourful: Bool) {
         let black = Color.black, dark = scheme == .dark
-        if accent == .plainBlack {
-            (sky, globe, ground, isDark, showsGlobe) = (black, place.tint, Color(white: 0.085), true, true)
+        if accent.isOnBlack {
+            (sky, globe, ground, isDark, showsGlobe) = (black, accent.isPlain ? place.tint : accent.highlight.mix(with: .white, by: 0.3, in: .device), Color(white: 0.085), true, true)
         } else if isColourful {
             let tint = place.tint
             if dark {

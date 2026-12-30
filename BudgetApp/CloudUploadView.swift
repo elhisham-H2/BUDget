@@ -90,13 +90,13 @@ struct CloudUploadView: View {
             if !preview.needsProfile || preview.otherCloudCount > 0 {
                 Text(store.l("This cloud account already has a budget. The two will be combined, so similar items may appear twice."))
                     .font(.footnote)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(H2Theme.notice)
                 if preview.otherCloudCount > 0 {
                     LabeledContent(store.l("In the cloud but not on this device"), value: "\(preview.otherCloudCount)")
                 }
             }
             if preview.differenceCount > 0 {
-                LabeledContent(store.l("Will change here to match the cloud"), value: "\(preview.differenceCount)").foregroundStyle(.orange)
+                LabeledContent(store.l("Will change here to match the cloud"), value: "\(preview.differenceCount)").foregroundStyle(H2Theme.notice)
             }
             Button {
                 backup = store.exportBackupJSON().map { BackupFile(data: $0) }

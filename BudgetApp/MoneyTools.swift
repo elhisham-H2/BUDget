@@ -177,7 +177,7 @@ struct PaydayView: View {
                     Divider()
                     MoneyLine(title: "Yours to spend", amount: split.spending)
                     if split.short > 0 {
-                        Text("\(store.l("Your bills are more than this pay by")) \(store.money(split.short)).").font(.caption).foregroundStyle(.orange)
+                        Text("\(store.l("Your bills are more than this pay by")) \(store.money(split.short)).").font(.caption).foregroundStyle(H2Theme.notice)
                     }
                 }
                 HalalCard {
@@ -404,7 +404,7 @@ struct FreeTrialsView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                if isBlocked { Text(store.l("Notifications are off for BUDget in iPhone Settings.")).font(.caption).foregroundStyle(.orange) }
+                if isBlocked { Text(store.l("Notifications are off for BUDget in iPhone Settings.")).font(.caption).foregroundStyle(H2Theme.notice) }
             }
         }
         .sheet(item: $editing) { TrialEditor(trial: $0) { askToNotify() }.h2Sheet(store) }

@@ -18,7 +18,7 @@ struct CloudSyncStatusView: View {
             }
             if session.wasRefused {
                 Text(store.l("The cloud didn't accept a change, so it may have been undone here. Check your latest edits."))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(H2Theme.notice)
             }
         } header: {
             Text(store.l("Sync"))
@@ -38,14 +38,14 @@ struct CloudSyncStatusView: View {
         case .upToDate:
             Label(store.l("Up to date"), systemImage: "checkmark.icloud.fill").foregroundStyle(.green)
         case .waiting:
-            Label(store.l("Changes waiting to sync"), systemImage: "arrow.triangle.2.circlepath.icloud").foregroundStyle(.orange)
+            Label(store.l("Changes waiting to sync"), systemImage: "arrow.triangle.2.circlepath.icloud").foregroundStyle(H2Theme.notice)
         case .offline:
             Label(store.l("Offline. Changes will sync when you're back online."), systemImage: "icloud.slash").foregroundStyle(.secondary)
         case .stopped(let reason):
-            Label(store.l(reason.message), systemImage: "exclamationmark.icloud.fill").foregroundStyle(.orange)
+            Label(store.l(reason.message), systemImage: "exclamationmark.icloud.fill").foregroundStyle(H2Theme.notice)
         case .confirmDeletions(let count):
             Label(store.l("Sync is paused because a lot was deleted on this device."), systemImage: "exclamationmark.icloud.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(H2Theme.notice)
             LabeledContent(store.l("Deleted items"), value: "\(count)")
             Button(store.l("Bring them back")) { session.resolveDeletions(.undo) }
             Button(store.l("Delete them everywhere"), role: .destructive) { isConfirming = true }

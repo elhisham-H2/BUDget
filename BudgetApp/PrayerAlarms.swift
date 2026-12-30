@@ -136,7 +136,7 @@ struct PrayerLogCard: View {
                 Text(store.l("Prayer log")).h2Heading()
                 Spacer()
                 let streak = log.streak()
-                if streak > 1 { Label("\(streak) \(store.l("days"))", systemImage: "flame.fill").font(.subheadline.bold()).foregroundStyle(.orange) }
+                if streak > 1 { Label("\(streak) \(store.l("days"))", systemImage: "flame.fill").font(.subheadline.bold()).foregroundStyle(H2Theme.notice) }
             }
             week
             ForEach(Prayer.allCases) { prayer in row(prayer) }

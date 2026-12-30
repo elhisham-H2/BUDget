@@ -7,7 +7,7 @@ struct WeatherChart: View {
         case temperature, rain, wind, uv, humidity, clouds, pressure
         var id: String { rawValue }
         var title: String { switch self { case .temperature: "Temperature"; case .rain: "Rain & snow"; case .wind: "Wind"; case .uv: "UV index"; case .humidity: "Humidity"; case .clouds: "Clouds"; case .pressure: "Pressure" } }
-        var tint: Color { switch self { case .temperature: .orange; case .rain: .cyan; case .wind: .mint; case .uv: .yellow; case .humidity: .blue; case .clouds: .gray; case .pressure: .purple } }
+        var tint: Color { switch self { case .temperature: H2Theme.pop(.orange); case .rain: .cyan; case .wind: .mint; case .uv: .yellow; case .humidity: .blue; case .clouds: .gray; case .pressure: .purple } }
         func value(_ hour: HangoutWeather.Hour) -> Double? {
             switch self { case .temperature: hour.temperature; case .rain: hour.rain; case .wind: hour.wind; case .uv: hour.uv; case .humidity: hour.humidity; case .clouds: hour.clouds; case .pressure: hour.pressure.map { $0 / 10 } }
         }

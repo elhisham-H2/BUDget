@@ -290,7 +290,7 @@ struct BodyWidget: Widget {
 struct BodyWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: BodyEntry
-    private let tints = [Color(red: 1, green: 0.62, blue: 0.25), Color(red: 0.55, green: 0.94, blue: 0.69), Color(red: 0.66, green: 0.86, blue: 1), Color(red: 1, green: 0.79, blue: 0.24)]
+    private var tints: [Color] { [WidgetLook.isPlainBlack || WidgetLook.isPlainWhite ? Color(red: 1, green: 0.62, blue: 0.25) : WidgetLook.glow, Color(red: 0.55, green: 0.94, blue: 0.69), Color(red: 0.66, green: 0.86, blue: 1), Color(red: 0.72, green: 0.6, blue: 1)] }
     private let names = [("Move", "kcal"), ("Exercise", "min"), ("Stand", "h"), ("Steps", "")]
     private var isHome: Bool { family == .systemSmall || family == .systemMedium }
     private func number(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0))) }

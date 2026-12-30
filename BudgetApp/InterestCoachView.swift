@@ -72,7 +72,7 @@ struct InterestCoachView: View {
                             Pair("Pay in full by", card.dueDate.formatted(.dateTime.month().day().locale(store.activeAppLocale)))
                         }
                         .bold()
-                        LabeledContent(store.l("Interest in 30 days if you don't"), value: store.money(card.costIfUnpaid)).foregroundStyle(.orange)
+                        LabeledContent(store.l("Interest in 30 days if you don't"), value: store.money(card.costIfUnpaid)).foregroundStyle(H2Theme.notice)
                     }
                 }
                 .font(.caption)
@@ -87,7 +87,7 @@ struct InterestCoachView: View {
                     }
                 }
             if remindersWereRefused {
-                Text(store.l("Turn on notifications for BUDget in the Settings app first.")).font(.caption).foregroundStyle(.orange)
+                Text(store.l("Turn on notifications for BUDget in the Settings app first.")).font(.caption).foregroundStyle(H2Theme.notice)
             }
             Text(store.l("Paying at least the statement balance by the due date usually means no interest on purchases. Paying the full balance shown here covers it."))
                 .font(.caption)
@@ -109,7 +109,7 @@ struct InterestCoachView: View {
                         Label(store.l("Interest-free. Just keep your payments on time."), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     } else {
                         LabeledContent { Text(store.money(debt.costPerMonth)) } label: { Pair("Interest a month", "(\(debt.rate.formatted())%)") }
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(H2Theme.notice)
                         if debt.id == debts.first?.id {
                             Label(store.l("Put extra money here first. It has the highest rate."), systemImage: "arrow.up.circle.fill")
                                 .foregroundStyle(store.activeAccent.inkHighlight)
@@ -164,7 +164,7 @@ struct HalalIncomeCard: View {
             Label(store.l("Halal income check"), systemImage: "checkmark.seal.fill").font(.system(.title3, design: .rounded, weight: .heavy))
             if left > 0 {
                 LabeledContent(store.l("Interest you received this year"), value: store.money(received))
-                LabeledContent(store.l("Still to give away"), value: store.money(left)).bold().foregroundStyle(.orange)
+                LabeledContent(store.l("Still to give away"), value: store.money(left)).bold().foregroundStyle(H2Theme.notice)
                 Button(store.l("I gave it to charity")) { store.growth.interestGivenAway[year] = received }
                     .buttonStyle(.bordered)
                     .tint(store.activeAccent.inkHighlight)

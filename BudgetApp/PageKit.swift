@@ -14,8 +14,8 @@ struct BuddyHero<Extra: View>: View {
     @ViewBuilder var extra: Extra
 
     private var accent: H2ThemeAccent { store.activeAccent }
-    private var sky: Color { accent == .plainBlack ? .black : accent == .plainWhite ? Color(white: 0.12) : accent.heroColor }
-    private var ground: Color { accent == .plainBlack ? Color(white: 0.085) : accent == .plainWhite ? Color(white: 0.2) : accent.primary.mix(with: .black, by: 0.25, in: .device) }
+    private var sky: Color { accent.isOnBlack ? .black : accent == .plainWhite ? Color(white: 0.12) : accent.heroColor }
+    private var ground: Color { accent.isOnBlack ? Color(white: 0.085) : accent == .plainWhite ? Color(white: 0.2) : accent.primary.mix(with: .black, by: 0.25, in: .device) }
     private var globe: Color { accent.isPlain ? place.tint : accent.highlight.mix(with: .white, by: 0.5, in: .device) }
 
     var body: some View {

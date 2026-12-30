@@ -9,7 +9,7 @@ struct ClientRequest: Identifiable, Codable, Equatable, Sendable {
         case new, quoted, doing, done, paid
         var id: String { rawValue }
         var title: String { switch self { case .new: "New"; case .quoted: "Quoted"; case .doing: "In progress"; case .done: "Done, not paid"; case .paid: "Paid" } }
-        var tint: Color { switch self { case .new: BuddyPlace.travel.tint; case .quoted: BuddyPlace.plan.tint; case .doing: BuddyPlace.money.tint; case .done: BuddyPlace.bill.tint; case .paid: BuddyPlace.grow.tint } }
+        var tint: Color { switch self { case .new: H2Theme.pop(BuddyPlace.travel.tint); case .quoted: BuddyPlace.plan.tint; case .doing: BuddyPlace.birthday.tint; case .done: BuddyPlace.bill.tint; case .paid: BuddyPlace.grow.tint } }
         var next: Stage? { switch self { case .new: .quoted; case .quoted: .doing; case .doing: .done; case .done: .paid; case .paid: nil } }
     }
     var id = UUID()

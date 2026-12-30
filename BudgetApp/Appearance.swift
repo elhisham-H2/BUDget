@@ -146,8 +146,8 @@ struct LookSection: View {
                     }
                 }
                 Text(store.l(accent.rawValue)).font(.caption).foregroundStyle(.secondary)
-                if accent.isPlain {
-                    Text(store.l(accent == .plainBlack ? "Plain Black always uses dark mode." : "Plain White always uses light mode."))
+                if accent.colorScheme != nil {
+                    Text(store.l(accent.isOnBlack ? "This one always uses dark mode." : "Plain White always uses light mode."))
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     Toggle(store.l("Colours that follow my day"), isOn: $isColourful)
@@ -192,7 +192,7 @@ struct LookSection: View {
     }
 
     private func fill(_ choice: H2ThemeAccent) -> LinearGradient {
-        let colors: [Color] = choice == .plainBlack ? [.black, .black] : choice == .plainWhite ? [.white, .white] : [choice.highlight, choice.primary]
+        let colors: [Color] = choice == .plainBlack ? [.black, .black] : choice == .plainWhite ? [.white, .white] : choice == .blackPurple ? [.black, choice.primary] : [choice.highlight, choice.primary]
         return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 

@@ -4,7 +4,7 @@ extension H2ThemeAccent {
     /// Links, switches & buttons that don't pick a colour of their own.
     var controls: Color { self == .plainBlack ? Color(white: 0.62) : self == .plainWhite ? Color(white: 0.34) : inkHighlight }
     /// The solid colour behind the big number at the top of every page. White words always sit on it.
-    var heroColor: Color { isPlain ? Color(white: 0.13) : Color.black.mix(with: deepTint, by: 0.82, in: .device) }
+    var heroColor: Color { self == .blackPurple ? Color(white: 0.05) : isPlain ? Color(white: 0.13) : Color.black.mix(with: deepTint, by: 0.82, in: .device) }
 }
 
 /// Buddy, in the colour or holiday outfit of the app icon that's picked.

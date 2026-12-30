@@ -157,17 +157,17 @@ struct PrayerControlView: View {
                 ForEach(PrayerSound.allCases) { sound in
                     Button { pick(sound) } label: {
                         HStack(spacing: 14) {
-                            Image(systemName: sound.icon).font(.system(size: 18, weight: .bold)).foregroundStyle(now == sound ? .black : H2Theme.primaryText).frame(width: 46, height: 46).background(now == sound ? AnyShapeStyle(BuddyPlace.prayer.tint) : AnyShapeStyle(H2Theme.obsidianElevated), in: .circle)
+                            Image(systemName: sound.icon).font(.system(size: 18, weight: .bold)).foregroundStyle(now == sound ? .black : H2Theme.primaryText).frame(width: 46, height: 46).background(now == sound ? AnyShapeStyle(H2Theme.pop(BuddyPlace.prayer.tint)) : AnyShapeStyle(H2Theme.obsidianElevated), in: .circle)
                             VStack(alignment: .leading, spacing: 1) { Text(store.l(sound.title)).font(.system(size: 18, weight: .heavy, design: .rounded)); Text(store.l(sound.note)).font(.subheadline).foregroundStyle(.secondary) }
                             Spacer(minLength: 0)
-                            if now == sound { Image(systemName: "checkmark").font(.headline.bold()).foregroundStyle(BuddyPlace.prayer.tint) }
+                            if now == sound { Image(systemName: "checkmark").font(.headline.bold()).foregroundStyle(H2Theme.pop(BuddyPlace.prayer.tint)) }
                         }
                         .frame(minHeight: 54).contentShape(.rect)
                     }
                     .buttonStyle(.h2Press).accessibilityAddTraits(now == sound ? .isSelected : [])
                 }
                 Button { PrayerSound.set(now, for: Prayer.allCases); save(); H2Haptic.success() } label: { Text(store.l("Use this for all five")).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 8) }.buttonStyle(.bordered)
-                if let problem { Text(store.l(problem)).font(.caption).foregroundStyle(.orange) }
+                if let problem { Text(store.l(problem)).font(.caption).foregroundStyle(H2Theme.notice) }
             }
             HalalCard {
                 Text(store.l("My athan")).h2Heading()
@@ -221,17 +221,17 @@ struct PrayerAlarmToggle: View {
                     Text("\(store.l(prayer.title)) \(store.l("alarm"))").font(.system(size: 18, weight: .heavy, design: .rounded))
                     Text(isOn ? next.map { "\(store.l("Rings")) \($0.addingTimeInterval(prayer == .fajr ? -Double(fajrEarly) * 60 : 0).formatted(date: .omitted, time: .shortened)), \(store.l("and moves with the time each day"))" } ?? "" : store.l("Rings even in silent mode")).font(.subheadline).foregroundStyle(.secondary)
                 }
-            } icon: { Image(systemName: "alarm.fill").foregroundStyle(BuddyPlace.prayer.tint) }
+            } icon: { Image(systemName: "alarm.fill").foregroundStyle(H2Theme.pop(BuddyPlace.prayer.tint)) }
         }
-        .tint(BuddyPlace.prayer.tint).frame(minHeight: 48)
+        .tint(H2Theme.pop(BuddyPlace.prayer.tint)).frame(minHeight: 48)
         if isOn, prayer == .fajr, isCard {
             Picker(store.l("Ring for Fajr"), selection: $fajrEarly) {
                 Text(store.l("At the time")).tag(0)
                 ForEach([10, 15, 30, 45, 60], id: \.self) { Text("\($0) \(store.l("minutes before"))").tag($0) }
             }
-            Toggle(store.l("Ring again 10 minutes later"), isOn: $fajrAgain).tint(BuddyPlace.prayer.tint)
+            Toggle(store.l("Ring again 10 minutes later"), isOn: $fajrAgain).tint(H2Theme.pop(BuddyPlace.prayer.tint))
         }
-        if isBlocked { Text(store.l("Allow alarms for BUDget in iPhone Settings.")).font(.caption).foregroundStyle(.orange) }
+        if isBlocked { Text(store.l("Allow alarms for BUDget in iPhone Settings.")).font(.caption).foregroundStyle(H2Theme.notice) }
     }
 
     private func flip(_ on: Bool) {

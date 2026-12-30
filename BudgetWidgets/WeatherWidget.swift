@@ -147,7 +147,7 @@ struct WeatherWidgetView: View {
                             GeometryReader { box in
                                 let from = (day.low - low) / (high - low) * box.size.width, to = (day.high - low) / (high - low) * box.size.width
                                 Capsule().fill(.white.opacity(0.15))
-                                Capsule().fill(LinearGradient(colors: [.cyan, .orange], startPoint: .leading, endPoint: .trailing)).frame(width: max(8, to - from)).offset(x: min(from, box.size.width - 8))
+                                Capsule().fill(LinearGradient(colors: [.cyan, WidgetLook.isPlainBlack || WidgetLook.isPlainWhite ? .orange : WidgetLook.glow], startPoint: .leading, endPoint: .trailing)).frame(width: max(8, to - from)).offset(x: min(from, box.size.width - 8))
                             }
                             .frame(height: 7)
                             Text(degrees(day.high)).frame(width: 36, alignment: .trailing)

@@ -63,10 +63,12 @@ struct BuddyNow {
 extension WidgetLook {
     private static var hex: String { BudgetSharedBridge.accentHexes().fill.uppercased() }
     static var isPlainBlack: Bool { hex == "52525B" }
+    /// One step away from Royal Purple, so a widget can tell them apart.
+    static var isBlackPurple: Bool { hex == "7C3AEE" }
     static var isPlainWhite: Bool { hex == "27272A" }
     /// Plain Black is truly black. Every other theme uses a deep shade of its own colour.
-    static var sky: Color { isPlainBlack ? .black : isPlainWhite ? Color(white: 0.11) : shade(0.36) }
-    static var ground: Color { isPlainBlack ? Color(white: 0.085) : isPlainWhite ? Color(white: 0.18) : shade(0.6) }
+    static var sky: Color { isPlainBlack || isBlackPurple ? .black : isPlainWhite ? Color(white: 0.11) : shade(0.36) }
+    static var ground: Color { isPlainBlack || isBlackPurple ? Color(white: 0.085) : isPlainWhite ? Color(white: 0.18) : shade(0.6) }
     static func globe(_ place: BuddyPlace) -> Color { isPlainBlack || isPlainWhite ? place.tint : glow.mix(with: .white, by: 0.45) }
 }
 

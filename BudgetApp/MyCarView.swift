@@ -140,7 +140,7 @@ struct MyCarView: View {
             }
             let aside = CarMath.monthlySetAside(log)
             if aside > 0 { row("Put aside each month", store.money(aside)).foregroundStyle(.green) }
-            if isBlocked { Text(store.l("Notifications are off for BUDget in iPhone Settings.")).font(.caption).foregroundStyle(.orange) }
+            if isBlocked { Text(store.l("Notifications are off for BUDget in iPhone Settings.")).font(.caption).foregroundStyle(H2Theme.notice) }
             Text(store.l("The suggested times are common ones. Your owner's manual has the right ones for your car.")).font(.caption).foregroundStyle(.secondary)
         }
     }

@@ -371,7 +371,7 @@ private struct MemoryView: View {
                     TextField(store.l("I get paid on Fridays"), text: $new).font(.headline).onSubmit(add)
                     Button(action: add) { Image(systemName: "plus.circle.fill").font(.system(size: 32)) }.buttonStyle(.h2Press).accessibilityLabel(store.l("Add"))
                 }
-                if problem { Text(store.l("I don't keep numbers like that or passwords. The card vault is the safe place for them.")).font(.caption).foregroundStyle(.orange) }
+                if problem { Text(store.l("I don't keep numbers like that or passwords. The card vault is the safe place for them.")).font(.caption).foregroundStyle(H2Theme.notice) }
                 if memory.saved.facts.isEmpty { Text(store.l("Nothing yet. Say “remember I get paid on Fridays” and I will.")).font(.subheadline).foregroundStyle(.secondary) }
                 ForEach(Array(memory.saved.facts.enumerated()), id: \.element) { index, fact in
                     HStack { Text(fact).font(.headline); Spacer(); Button { withAnimation { memory.forget(index) } } label: { Image(systemName: "trash").frame(width: 44, height: 44) }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel(store.l("Forget")) }

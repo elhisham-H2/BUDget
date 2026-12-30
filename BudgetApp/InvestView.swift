@@ -270,7 +270,7 @@ struct ZakatCard: View {
                 LabeledContent(store.l(zakat.isDue ? "Zakat (2.5%)" : "Below nisab, so nothing is due"), value: store.money(zakat.due))
                     .bold()
             } else {
-                Text(store.l("Open the Gold section once while online to work out nisab.")).foregroundStyle(.orange)
+                Text(store.l("Open the Gold section once while online to work out nisab.")).foregroundStyle(H2Theme.notice)
             }
             Text(store.l("Zakat is due once you've held at least nisab for a lunar year. Scholars differ on retirement accounts, jewellery and silver nisab."))
                 .font(.caption)

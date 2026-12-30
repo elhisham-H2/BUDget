@@ -46,7 +46,7 @@ struct HelpCard: View {
     private func card(icon: String, title: String, note: String, button: String, action: @escaping () -> Void) -> some View {
         HalalCard {
             HStack(alignment: .top, spacing: 14) {
-                Image(systemName: icon).font(.system(size: 22, weight: .bold)).foregroundStyle(.black).frame(width: 54, height: 54).background(BuddyPlace.money.tint, in: .circle)
+                Image(systemName: icon).font(.system(size: 22, weight: .bold)).foregroundStyle(.black).frame(width: 54, height: 54).background(H2Theme.pop(BuddyPlace.money.tint), in: .circle)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.system(size: 20, weight: .heavy, design: .rounded))
                     Text(note).font(.subheadline).foregroundStyle(.secondary)

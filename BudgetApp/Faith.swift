@@ -275,7 +275,7 @@ struct FaithSettingsView: View {
                     Text(store.l("50 minutes after sunset")).tag(50.0)
                     Text(store.l("72 minutes after sunset")).tag(72.0)
                 }
-                if shabbat, locator.isBlocked { Text(store.l("Allow location for BUDget in iPhone Settings to work out the times.")).font(.caption).foregroundStyle(.orange) }
+                if shabbat, locator.isBlocked { Text(store.l("Allow location for BUDget in iPhone Settings to work out the times.")).font(.caption).foregroundStyle(H2Theme.notice) }
             }
             if christian || islamic || jewish {
                 Section {
