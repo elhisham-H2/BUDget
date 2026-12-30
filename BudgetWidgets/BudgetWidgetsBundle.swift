@@ -7,6 +7,8 @@ struct EverydayWidgets: WidgetBundle {
         WeatherWidget()
         DailyPrayerWidget()
         ListsWidget()
+        ClassesWidget()
+        BodyWidget()
         BuddyPlantWidget()
     }
 }

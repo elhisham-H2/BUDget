@@ -71,6 +71,25 @@ enum SharedBuddy {
         WidgetCenter.shared.reloadTimelines(ofKind: "ListsWidget")
         #endif
     }
+    static let classesKey = "h2_widget_classes_v1", bodyKey = "h2_widget_body_v1"
+    static func save(classes: [[String: Any]], from: Date?, until: Date?) {
+        let new: [String: Any] = ["week": classes, "from": from?.timeIntervalSince1970 ?? 0, "until": until?.timeIntervalSince1970 ?? 0]
+        guard !NSDictionary(dictionary: defaults.dictionary(forKey: classesKey) ?? [:]).isEqual(to: new) else { return }
+        defaults.set(new, forKey: classesKey)
+        #if canImport(WidgetKit) && !os(tvOS)
+        WidgetCenter.shared.reloadTimelines(ofKind: "ClassesWidget")
+        #endif
+    }
+    static var classes: [String: Any] { defaults.dictionary(forKey: classesKey) ?? [:] }
+
+    /// Only when someone asks for the widget. `nil` clears it.
+    static func save(body: [String: Any]?) {
+        defaults.set(body, forKey: bodyKey)
+        #if canImport(WidgetKit) && !os(tvOS)
+        WidgetCenter.shared.reloadTimelines(ofKind: "BodyWidget")
+        #endif
+    }
+    static var body: [String: Any]? { defaults.dictionary(forKey: bodyKey) }
     static var lists: [[String: Any]] { defaults.array(forKey: listsKey) as? [[String: Any]] ?? [] }
 
     static func save(event: (title: String, start: Date, leave: Date?)?) {

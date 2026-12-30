@@ -110,6 +110,8 @@ final class BuddyDay: ObservableObject {
             weather = nil
         }
         event = await nextEvent(from: here, now: now)
+        // A class in the next three hours counts too, unless the calendar already has something.
+        if event == nil, let next = ListKeeper.shared.lists.upcoming(after: now, count: 1).first, next.date < now.addingTimeInterval(3 * 3_600) { event = DayFacts.Event(title: next.item.name, start: next.date, latitude: nil, longitude: nil, travel: nil) }
         SharedBuddy.save(event: event.map { next in (next.title, next.start, next.travel.map { next.start.addingTimeInterval(-$0 - 5 * 60) }) })
     }
 
@@ -258,7 +260,10 @@ struct MomentsStage: View {
             Button(action: onWeather) {
                 HStack(spacing: 6) {
                     Image(systemName: outside.icon).symbolRenderingMode(.multicolor).font(.system(size: 17)).symbolEffect(.pulse, options: .repeating.speed(0.4), isActive: !reducesMotion)
-                    RollingText(WeatherCenter.degrees(outside.hour.temperature)).font(.system(.subheadline, design: .rounded, weight: .heavy))
+                    VStack(alignment: .leading, spacing: 0) {
+                        RollingText(WeatherCenter.degrees(outside.hour.temperature)).font(.system(.subheadline, design: .rounded, weight: .heavy))
+                        if abs(outside.hour.feelsLike - outside.hour.temperature) >= 1.5 { Text("\(store.l("Feels")) \(WeatherCenter.degrees(outside.hour.feelsLike))").font(.system(size: 11, weight: .bold, design: .rounded)).opacity(0.75) }
+                    }
                 }
                 .foregroundStyle(world.ink)
                 .padding(.horizontal, 12).frame(minHeight: 40)
@@ -267,7 +272,7 @@ struct MomentsStage: View {
             }
             .buttonStyle(.h2Press)
             .transition(.scale.combined(with: .opacity))
-            .accessibilityLabel("\(store.l("Weather")), \(WeatherCenter.degrees(outside.hour.temperature))")
+            .accessibilityLabel("\(store.l("Weather")), \(WeatherCenter.degrees(outside.hour.temperature)), \(store.l("Feels like")) \(WeatherCenter.degrees(outside.hour.feelsLike))")
         }
     }
 

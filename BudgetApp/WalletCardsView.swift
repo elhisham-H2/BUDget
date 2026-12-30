@@ -115,7 +115,8 @@ struct WalletCardsView: View {
         BuddyHero(
             label: store.l("Your own money"),
             amount: store.money(store.totalCardCashBalances),
-            place: .wallet
+            place: .wallet,
+            mood: store.totalCardCashBalances < 0 ? .worried : nil
         ) {
             HStack(spacing: 12) {
                 HeroAmount(label: store.l("Card debt"), amount: store.money(store.totalCardCreditDebt), tint: store.totalCardCreditDebt > 0 ? H2Theme.overBudget : .white)

@@ -10,6 +10,7 @@ struct BuddyHero<Extra: View>: View {
     var place: BuddyPlace = .money
     /// Shorter, for pages where the list matters most.
     var isShort = false
+    var mood: BuddyMood? = nil
     @ViewBuilder var extra: Extra
 
     private var accent: H2ThemeAccent { store.activeAccent }
@@ -20,9 +21,9 @@ struct BuddyHero<Extra: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .bottomTrailing) {
-                BuddySceneView(place: place, picture: Image(SeasonLook.outfit(icon).buddy), globe: globe, ground: isShort ? .clear : ground, hasLightFace: SeasonLook.outfit(icon) == .white)
+                BuddySceneView(place: place, picture: Image(SeasonLook.outfit(icon).buddy), globe: globe, ground: isShort ? .clear : ground, hasLightFace: SeasonLook.outfit(icon) == .white, mood: mood)
                     .frame(width: isShort ? 150 : 268)
-                    .offset(x: isShort ? 6 : 22, y: isShort ? 14 : 0)
+                    .offset(x: isShort ? 6 : 22, y: isShort ? 2 : 0)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(label)
                         .font(.system(.title3, design: .rounded, weight: .bold))

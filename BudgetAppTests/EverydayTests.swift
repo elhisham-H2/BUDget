@@ -260,6 +260,40 @@ struct EverydayTests {
         #expect(memory.saved.facts.isEmpty)
     }
 
+    @Test func readsATimetable() {
+        let found = ClassReader.read(["Winter Schedule", "MONDAY", "8:00 AM – 9:00 AM • INFO 10001 (P02)", "First Course", "Room: ABC-101 • Prof. A. Person", "11:00 - 1:00 PM PROG 20002", "Second Course", "Room: B2", "TUESDAY", "6:00 PM – 9:00 PM • LITT 30003GD (P01)", "Third: A Course"])
+        #expect(found.map(\.name) == ["First Course", "Second Course", "Third: A Course"])
+        #expect(found.map(\.code) == ["INFO 10001", "PROG 20002", "LITT 30003GD"])
+        #expect(found.map(\.weekday) == [2, 2, 3])
+        #expect(found.map(\.start) == [480, 660, 1_080] && found.map(\.end) == [540, 780, 1_260])
+        #expect(found[0].room == "ABC-101" && found[0].teacher == "A. Person")
+        var lists = EverydayLists()
+        lists.classes = found
+        #expect(lists.upcoming(after: day(2027, 1, 4, 10), count: 2, calendar: toronto).map(\.item.name) == ["Second Course", "Third: A Course"])
+        lists.termEnd = day(2027, 1, 4, 0)
+        #expect(lists.upcoming(after: day(2027, 1, 4, 10), count: 9, calendar: toronto).map(\.item.name) == ["Second Course"])
+        // Lists saved before classes existed still open.
+        #expect((try? JSONDecoder().decode(EverydayLists.self, from: Data(#"{"todos":[],"shopping":[],"expiring":[],"prices":{}}"#.utf8)))?.classes == nil)
+    }
+
+    @Test func goalsStayKind() {
+        let today = toronto.startOfDay(for: day(2026, 12, 30)), back = { (days: Int) in self.toronto.date(byAdding: .day, value: -days, to: today)! }
+        // A slow start today doesn't break the streak.
+        #expect(BodyMath.streak([today: 10, back(1): 30, back(2): 45, back(4): 60], goal: 30, now: day(2026, 12, 30), calendar: toronto) == 2)
+        #expect(BodyMath.streak([today: 30, back(1): 30], goal: 30, now: day(2026, 12, 30), calendar: toronto) == 2)
+        #expect(BodyMath.goal(.move, nil) == 400 && BodyMath.goal(.move, ["move": 90_000]) == 1_500 && BodyMath.goal(.sleep, ["sleep": 2]) == 6)
+        let said = (0...3).flatMap { done in [8, 14, 23].map { BodyMath.cheer(done, hour: $0) } }.joined(separator: " ").lowercased()
+        #expect(!["lazy", "bad", "fail", "burn", "should"].contains { said.contains($0) })
+    }
+
+    @Test func feelsLikeAndTheMoon() {
+        let start = day(2026, 12, 30)
+        #expect(Int(HangoutWeather.Hour(time: start, temperature: -10, wind: 30, rain: 0, symbol: "cloudy").feelsLike.rounded()) == -20)
+        #expect(Int(HangoutWeather.Hour(time: start, temperature: 30, wind: 5, rain: 0, symbol: "cloudy", dewPoint: 20).feelsLike.rounded()) == 38)
+        #expect(HangoutWeather.Hour(time: start, temperature: 15, wind: 40, rain: 0, symbol: "cloudy").feelsLike == 15)
+        #expect(WeatherMath.moonName(WeatherMath.moon(day(2026, 12, 24, 0))) == "Full moon")
+    }
+
     // MARK: Bringing data from other apps
 
     private func read(_ text: String) -> FoundData { DataReader.read(Data(text.utf8), now: day(2026, 12, 30, 0), calendar: toronto) }

@@ -16,7 +16,7 @@ enum HealthPart: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .food: "Food & Meal Prep"
         case .gym: "Gym"
-        case .body: "Sleep & Steps"
+        case .body: "Activity & Sleep"
         case .medicine: "Pills & Medicine"
         case .cycle: "Cycle"
         }
@@ -25,7 +25,7 @@ enum HealthPart: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .food: "Calories from a photo, & what each meal costs"
         case .gym: "Workouts, & what each visit really costs"
-        case .body: "Read from Apple Health"
+        case .body: "Move, steps, heart & sleep, with your own goals"
         case .medicine: "Reminders & how many are left"
         case .cycle: "Every cycle, symptoms, a calendar & what's next"
         }
@@ -111,6 +111,9 @@ struct HealthData: Codable, Equatable, Sendable {
     var cycleNotes: [CycleNote]?
     var hidesFertility: Bool?
     var cycleReminderDays: Int?
+    /// By the name of what it's for. Missing ones use a usual goal.
+    var bodyGoals: [String: Double]?
+    var showsBodyWidget: Bool?
 }
 
 enum HealthMath {
@@ -288,6 +291,7 @@ final class HealthVault: ObservableObject {
     static func erase(_ account: UUID) {
         try? FileManager.default.removeItem(at: url(account))
         PrivateKeychain.delete(keyName(account))
+        SharedBuddy.save(body: nil)
         if shared.account == account { shared.close() }
         Task { await MedicineReminders.clear(account); await CycleReminders.clear(account) }
     }

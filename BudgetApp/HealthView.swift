@@ -20,7 +20,7 @@ struct HealthView: View {
                     switch part {
                     case .food: FoodCard(); MealPrepCard()
                     case .gym: GymCard()
-                    case .body: BodyCard()
+                    case .body: BodySection()
                     case .medicine: MedicineCard()
                     case .cycle: CycleCard()
                     }
@@ -428,35 +428,6 @@ private struct WorkoutEditor: View {
             }
         }
     }
-}
-
-// MARK: - Sleep & steps
-
-private struct BodyCard: View {
-    @EnvironmentObject private var store: AppDataStore
-    @StateObject private var reader = BodyReader()
-
-    var body: some View {
-        HalalCard {
-            Label(store.l("Sleep & Steps"), systemImage: "bed.double.fill").font(.system(.title3, design: .rounded, weight: .heavy))
-            if !reader.isAvailable {
-                Text(store.l("Apple Health isn't available here.")).font(.subheadline).foregroundStyle(.secondary)
-            } else if let reading = reader.reading {
-                HStack {
-                    HealthNumber("Last night", reading.sleep.map(time) ?? "—")
-                    HealthNumber("Usual night", reading.usualSleep.map(time) ?? "—")
-                }
-                HStack {
-                    HealthNumber("Steps today", reading.steps?.formatted(.number.precision(.fractionLength(0))) ?? "—")
-                    HealthNumber("Energy burned", reading.energy.map { "\($0.formatted(.number.precision(.fractionLength(0)))) kcal" } ?? "—")
-                }
-                if reading == BodyReader.Reading() { Text(store.l("Nothing yet. Check that BUDget is allowed in the Health app, under Sharing.")).font(.caption).foregroundStyle(.secondary) }
-                Text(store.l("Read from Apple Health when you open this. BUDget doesn't save it.")).font(.caption).foregroundStyle(.secondary)
-            } else { ProgressView() }
-        }
-        .task { await reader.load() }
-    }
-    private func time(_ seconds: TimeInterval) -> String { Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes], width: .narrow)) }
 }
 
 // MARK: - Medicine

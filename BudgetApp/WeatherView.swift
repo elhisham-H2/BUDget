@@ -62,7 +62,7 @@ struct WeatherView: View {
         ToolPage(title: "Weather") {
             if let now = weather.hours.first {
                 let look = HangoutWeather(hour: now), days = WeatherDay.days(weather.hours)
-                BuddyHero(label: weather.name.isEmpty ? store.l("Right now") : weather.name, amount: WeatherCenter.degrees(now.temperature), note: store.l(look.advice.rawValue), place: place(look.advice))
+                BuddyHero(label: weather.name.isEmpty ? store.l("Right now") : weather.name, amount: WeatherCenter.degrees(now.temperature), note: "\(store.l("Feels like")) \(WeatherCenter.degrees(now.feelsLike))\n\(store.l(look.advice.rawValue))", place: place(look.advice))
                     .padding(.horizontal)
                 HalalCard {
                     Text(store.l("Hour by hour")).h2Heading()
@@ -100,13 +100,8 @@ struct WeatherView: View {
                         .accessibilityElement(children: .combine)
                     }
                 }
-                HalalCard {
-                    HStack { HealthNumber("Wind", "\(Int(now.wind.rounded())) km/h"); HealthNumber("Rain today", "\((days.first?.rain ?? 0).formatted(.number.precision(.fractionLength(1)))) mm") }
-                    if let spot = weather.spot, let sun = PrayerMath.daylight(on: Date(), latitude: spot.latitude, longitude: spot.longitude) {
-                        HStack { HealthNumber("Sunrise", sun.rise.formatted(date: .omitted, time: .shortened)); HealthNumber("Sunset", sun.set.formatted(date: .omitted, time: .shortened)) }
-                    }
-                    Link(store.l("Weather from MET Norway"), destination: HangoutForecast.source).font(.caption).foregroundStyle(.secondary)
-                }
+                WeatherGrid(hours: weather.hours, sun: weather.spot.flatMap { PrayerMath.daylight(on: Date(), latitude: $0.latitude, longitude: $0.longitude) })
+                Link(store.l("Weather from MET Norway"), destination: HangoutForecast.source).font(.caption).foregroundStyle(.secondary)
             } else {
                 HalalCard {
                     if weather.spot == nil {

@@ -32,6 +32,18 @@ struct HangoutWeather: Equatable, Sendable {
         /// Millimetres an hour.
         var rain: Double
         var symbol: String
+        /// Percent, except pressure (hPa), dew point (°C), gusts (km/h) & where the wind comes from (degrees).
+        var humidity: Double?, dewPoint: Double?, pressure: Double?, uv: Double?, clouds: Double?, fog: Double?, gust: Double?, windFrom: Double?, chance: Double?
+
+        /// Wind chill & humidex, the way Environment Canada works them out.
+        var feelsLike: Double {
+            if temperature <= 10, wind >= 5 {
+                let push = pow(wind, 0.16)
+                return min(temperature, 13.12 + 0.6215 * temperature - 11.37 * push + 0.3965 * temperature * push)
+            }
+            if temperature >= 20, let dewPoint { return max(temperature, temperature + 0.5555 * (6.11 * exp(5_417.753 * (1 / 273.16 - 1 / (273.15 + dewPoint))) - 10)) }
+            return temperature
+        }
 
         var isWet: Bool { rain >= 0.3 || ["rain", "sleet", "snow", "thunder"].contains { symbol.contains($0) } }
     }
@@ -75,10 +87,10 @@ struct HangoutWeather: Equatable, Sendable {
             struct Step: Decodable { var time: Date; var data: Values }
             struct Values: Decodable { var instant: Instant; var next_1_hours: Next?; var next_6_hours: Next? }
             struct Instant: Decodable { var details: Details }
-            struct Details: Decodable { var air_temperature: Double?; var wind_speed: Double? }
+            struct Details: Decodable { var air_temperature, wind_speed, relative_humidity, dew_point_temperature, air_pressure_at_sea_level, ultraviolet_index_clear_sky, cloud_area_fraction, fog_area_fraction, wind_speed_of_gust, wind_from_direction: Double? }
             struct Next: Decodable { var summary: Summary; var details: Amount? }
             struct Summary: Decodable { var symbol_code: String }
-            struct Amount: Decodable { var precipitation_amount: Double? }
+            struct Amount: Decodable { var precipitation_amount, probability_of_precipitation: Double? }
             var properties: Properties
         }
         let decoder = JSONDecoder()
@@ -87,7 +99,12 @@ struct HangoutWeather: Equatable, Sendable {
         return reply.properties.timeseries.compactMap { step in
             guard let temperature = step.data.instant.details.air_temperature, let next = step.data.next_1_hours ?? step.data.next_6_hours else { return nil }
             let hours = step.data.next_1_hours == nil ? 6.0 : 1
-            return Hour(time: step.time, temperature: temperature, wind: (step.data.instant.details.wind_speed ?? 0) * 3.6, rain: (next.details?.precipitation_amount ?? 0) / hours, symbol: next.summary.symbol_code)
+            let now = step.data.instant.details
+            var hour = Hour(time: step.time, temperature: temperature, wind: (now.wind_speed ?? 0) * 3.6, rain: (next.details?.precipitation_amount ?? 0) / hours, symbol: next.summary.symbol_code)
+            (hour.humidity, hour.dewPoint, hour.pressure, hour.uv) = (now.relative_humidity, now.dew_point_temperature, now.air_pressure_at_sea_level, now.ultraviolet_index_clear_sky)
+            (hour.clouds, hour.fog, hour.windFrom, hour.gust) = (now.cloud_area_fraction, now.fog_area_fraction, now.wind_from_direction, now.wind_speed_of_gust.map { $0 * 3.6 })
+            hour.chance = next.details?.probability_of_precipitation
+            return hour
         }
     }
 
@@ -120,7 +137,7 @@ final class HangoutForecast {
     func hours(latitude: Double, longitude: Double, now: Date = Date()) async -> [HangoutWeather.Hour] {
         let spot = String(format: "lat=%.2f&lon=%.2f", locale: Locale(identifier: "en_US_POSIX"), latitude, longitude)
         if let (time, hours) = saved[spot], now.timeIntervalSince(time) < 3_600 { return hours }
-        guard let url = URL(string: "https://api.met.no/weatherapi/locationforecast/2.0/compact?\(spot)") else { return [] }
+        guard let url = URL(string: "https://api.met.no/weatherapi/locationforecast/2.0/complete?\(spot)") else { return [] }
         var request = URLRequest(url: url, timeoutInterval: 12)
         // MET Norway asks every app to say who it is & where to reach its developer.
         request.setValue("BUDget/1.0 https://github.com/elhisham-H2/BUDget", forHTTPHeaderField: "User-Agent")

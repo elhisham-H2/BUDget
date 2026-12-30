@@ -143,7 +143,7 @@ struct QiblaFinderView: View {
                 let isFacing = off.map { abs($0) < 4 } ?? false
                 VStack(spacing: 6) {
                     ZStack(alignment: .top) {
-                        if let compass { SceneView(scene: compass.scene, pointOfView: compass.camera, options: []).frame(height: 390) }
+                        if let compass { ClearScene(scene: compass.scene, camera: compass.camera).frame(height: 390) }
                         Image(systemName: "triangle.fill").rotationEffect(.degrees(180)).font(.title2).foregroundStyle(isFacing ? .green : H2Theme.primaryText).padding(.top, 6)
                     }
                     .accessibilityHidden(true)
@@ -166,6 +166,7 @@ struct QiblaFinderView: View {
                         Marker(store.l("You"), systemImage: "location.fill", coordinate: here).tint(.blue)
                         Marker(place == .kaaba ? store.l("Kaaba") : store.l("Jerusalem"), systemImage: "star.fill", coordinate: place.spot).tint(.green)
                     }
+                    .contentMargins(34, for: .automatic)
                     .frame(height: 210).clipShape(.rect(cornerRadius: 24))
                     Text(store.l("Line your street up with the green line if the compass is being difficult.")).font(.caption).foregroundStyle(.secondary)
                 }

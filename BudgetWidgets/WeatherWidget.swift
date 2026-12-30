@@ -2,11 +2,28 @@ import SwiftUI
 import WidgetKit
 
 struct WeatherEntry: TimelineEntry {
-    struct Hour: Hashable { var time: Date, temperature: Double, symbol: String }
+    struct Hour: Hashable { var time: Date, temperature: Double, symbol: String; var feels: Double? }
+    struct Day: Hashable { var date: Date, low: Double, high: Double, symbol: String }
     let date: Date
     let hours: [Hour]
+    var days: [Day] = []
     var isSetUp = true
     var now: Hour? { hours.first }
+
+    static func days(_ hours: [Hour], calendar: Calendar = .current) -> [Day] {
+        Dictionary(grouping: hours) { calendar.startOfDay(for: $0.time) }.compactMap { day, found in
+            guard let low = found.map(\.temperature).min(), let high = found.map(\.temperature).max(), let noon = found.min(by: { abs($0.time.timeIntervalSince(day) - 46_800) < abs($1.time.timeIntervalSince(day) - 46_800) }) else { return nil }
+            return Day(date: day, low: low, high: high, symbol: noon.symbol)
+        }
+        .sorted { $0.date < $1.date }
+    }
+
+    /// The same sums as the Weather page.
+    static func feels(_ temperature: Double, wind: Double, dewPoint: Double?) -> Double {
+        if temperature <= 10, wind >= 5 { let push = pow(wind, 0.16); return min(temperature, 13.12 + 0.6215 * temperature - 11.37 * push + 0.3965 * temperature * push) }
+        if temperature >= 20, let dewPoint { return max(temperature, temperature + 0.5555 * (6.11 * exp(5_417.753 * (1 / 273.16 - 1 / (273.15 + dewPoint))) - 10)) }
+        return temperature
+    }
 
     static func icon(_ symbol: String) -> String {
         let night = symbol.hasSuffix("_night")
@@ -33,25 +50,26 @@ struct WeatherProvider: TimelineProvider {
             struct Step: Decodable { var time: Date; var data: Values }
             struct Values: Decodable { var instant: Instant; var next_1_hours: Next?; var next_6_hours: Next? }
             struct Instant: Decodable { var details: Details }
-            struct Details: Decodable { var air_temperature: Double? }
+            struct Details: Decodable { var air_temperature, wind_speed, dew_point_temperature: Double? }
             struct Next: Decodable { var summary: Summary }
             struct Summary: Decodable { var symbol_code: String }
             var properties: Properties
         }
         guard let place = UserDefaults(suiteName: BudgetSharedConstants.appGroupID)?.array(forKey: "h2_widget_place_v1") as? [Double], place.count == 2,
-              let url = URL(string: "https://api.met.no/weatherapi/locationforecast/2.0/compact?" + String(format: "lat=%.2f&lon=%.2f", locale: Locale(identifier: "en_US_POSIX"), place[0], place[1])) else { return nil }
+              let url = URL(string: "https://api.met.no/weatherapi/locationforecast/2.0/complete?" + String(format: "lat=%.2f&lon=%.2f", locale: Locale(identifier: "en_US_POSIX"), place[0], place[1])) else { return nil }
         var request = URLRequest(url: url, timeoutInterval: 12)
         request.setValue("BUDget/1.0 https://github.com/elhisham-H2/BUDget", forHTTPHeaderField: "User-Agent")
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let (data, _) = try? await URLSession.shared.data(for: request), let reply = try? decoder.decode(Reply.self, from: data) else { return [] }
-        return reply.properties.timeseries.prefix(36).compactMap { step in
-            guard let temperature = step.data.instant.details.air_temperature, let symbol = (step.data.next_1_hours ?? step.data.next_6_hours)?.summary.symbol_code else { return nil }
-            return .init(time: step.time, temperature: temperature, symbol: symbol)
+        return reply.properties.timeseries.compactMap { step in
+            let details = step.data.instant.details
+            guard let temperature = details.air_temperature, let symbol = (step.data.next_1_hours ?? step.data.next_6_hours)?.summary.symbol_code else { return nil }
+            return .init(time: step.time, temperature: temperature, symbol: symbol, feels: WeatherEntry.feels(temperature, wind: (details.wind_speed ?? 0) * 3.6, dewPoint: details.dew_point_temperature))
         }
     }
 
-    func placeholder(in context: Context) -> WeatherEntry { WeatherEntry(date: Date(), hours: Self.sample(Date())) }
+    func placeholder(in context: Context) -> WeatherEntry { WeatherEntry(date: Date(), hours: Self.sample(Date()), days: (0..<5).map { .init(date: Calendar.current.startOfDay(for: Date()).addingTimeInterval(Double($0) * 86_400), low: [-2, -4, -1, 0, 2][$0], high: [4, 1, 3, 5, 7][$0], symbol: ["partlycloudy_day", "lightsnow", "cloudy", "fair_day", "clearsky_day"][$0]) }) }
 
     func getSnapshot(in context: Context, completion: @escaping (WeatherEntry) -> Void) { completion(placeholder(in: context)) }
 
@@ -67,9 +85,10 @@ struct WeatherProvider: TimelineProvider {
                 done(Timeline(entries: [WeatherEntry(date: now, hours: [])], policy: .after(now.addingTimeInterval(1_800))))
                 return
             }
+            let days = WeatherEntry.days(hours)
             // One entry for each hour, then a fresh forecast after three.
             let starts = [now] + hours.map(\.time).filter { $0 > now }.prefix(5)
-            done(Timeline(entries: starts.map { start in WeatherEntry(date: start, hours: Array(hours.filter { $0.time > start.addingTimeInterval(-3_600) }.prefix(8))) }, policy: .after(now.addingTimeInterval(3 * 3_600))))
+            done(Timeline(entries: starts.map { start in WeatherEntry(date: start, hours: Array(hours.filter { $0.time > start.addingTimeInterval(-3_600) }.prefix(8)), days: Array(days.prefix(6))) }, policy: .after(now.addingTimeInterval(3 * 3_600))))
         }
     }
 }
@@ -86,9 +105,9 @@ struct WeatherWidget: Widget {
 
     private var families: [WidgetFamily] {
         #if os(iOS)
-        [.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular, .accessoryInline]
+        [.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular, .accessoryInline]
         #else
-        [.systemSmall, .systemMedium]
+        [.systemSmall, .systemMedium, .systemLarge]
         #endif
     }
 }
@@ -100,12 +119,12 @@ struct WeatherWidgetView: View {
     private func degrees(_ value: Double) -> String { Measurement(value: value, unit: UnitTemperature.celsius).formatted(.measurement(width: .narrow, usage: .weather, numberFormatStyle: .number.precision(.fractionLength(0)))) }
 
     var body: some View {
-        content.containerBackground(for: .widget) { if family == .systemSmall || family == .systemMedium { WidgetLook.sky } else { Color.clear } }
+        content.containerBackground(for: .widget) { if family == .systemSmall || family == .systemMedium || family == .systemLarge { WidgetLook.sky } else { Color.clear } }
     }
 
     @ViewBuilder private var content: some View {
         if let now = entry.now {
-            let range = "↑\(degrees(entry.hours.map(\.temperature).max() ?? 0)) ↓\(degrees(entry.hours.map(\.temperature).min() ?? 0))"
+            let feels = now.feels.map { "Feels \(degrees($0))" } ?? "", range = "↑\(degrees(entry.hours.map(\.temperature).max() ?? 0)) ↓\(degrees(entry.hours.map(\.temperature).min() ?? 0))"
             switch family {
             #if os(iOS)
             case .accessoryInline: Label(degrees(now.temperature), systemImage: WeatherEntry.icon(now.symbol))
@@ -113,32 +132,56 @@ struct WeatherWidgetView: View {
                 ZStack { AccessoryWidgetBackground(); VStack(spacing: 1) { Image(systemName: WeatherEntry.icon(now.symbol)).font(.system(size: 15)); Text(degrees(now.temperature)).font(.system(size: 17, weight: .heavy, design: .rounded)) } }
                     .accessibilityElement(children: .combine)
             case .accessoryRectangular:
-                HStack { Image(systemName: WeatherEntry.icon(now.symbol)).font(.title2); VStack(alignment: .leading) { Text(degrees(now.temperature)).font(.system(size: 20, weight: .heavy, design: .rounded)); Text(range).font(.system(size: 12, weight: .medium, design: .rounded)) }; Spacer(minLength: 0) }
+                HStack { Image(systemName: WeatherEntry.icon(now.symbol)).font(.title2); VStack(alignment: .leading) { Text(degrees(now.temperature)).font(.system(size: 20, weight: .heavy, design: .rounded)); Text(feels.isEmpty ? range : "\(feels)  \(range)").font(.system(size: 12, weight: .medium, design: .rounded)) }; Spacer(minLength: 0) }
             #endif
-            case .systemMedium:
-                HStack(spacing: 14) {
-                    big(now, range)
-                    Spacer(minLength: 0)
-                    ForEach(entry.hours.dropFirst().prefix(4), id: \.self) { hour in
-                        VStack(spacing: 6) {
-                            Text(hour.time.formatted(.dateTime.hour())).font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.7))
-                            Image(systemName: WeatherEntry.icon(hour.symbol)).symbolRenderingMode(.multicolor).font(.system(size: 17)).frame(height: 20)
-                            Text(degrees(hour.temperature)).font(.system(size: 15, weight: .heavy, design: .rounded))
+            case .systemMedium: top(now, feels, range).foregroundStyle(.white)
+            case .systemLarge:
+                let low = entry.days.map(\.low).min() ?? 0, high = max(entry.days.map(\.high).max() ?? 1, low + 1)
+                VStack(spacing: 9) {
+                    top(now, feels, range)
+                    ForEach(entry.days, id: \.self) { day in
+                        HStack(spacing: 10) {
+                            Text(Calendar.current.isDate(day.date, inSameDayAs: entry.date) ? "Today" : day.date.formatted(.dateTime.weekday(.abbreviated))).frame(width: 48, alignment: .leading)
+                            Image(systemName: WeatherEntry.icon(day.symbol)).symbolRenderingMode(.multicolor).frame(width: 24)
+                            Text(degrees(day.low)).opacity(0.7).frame(width: 36, alignment: .trailing)
+                            GeometryReader { box in
+                                let from = (day.low - low) / (high - low) * box.size.width, to = (day.high - low) / (high - low) * box.size.width
+                                Capsule().fill(.white.opacity(0.15))
+                                Capsule().fill(LinearGradient(colors: [.cyan, .orange], startPoint: .leading, endPoint: .trailing)).frame(width: max(8, to - from)).offset(x: min(from, box.size.width - 8))
+                            }
+                            .frame(height: 7)
+                            Text(degrees(day.high)).frame(width: 36, alignment: .trailing)
                         }
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
                     }
                 }
                 .foregroundStyle(.white)
-            default: big(now, range).foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            default: big(now, feels, range).foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         } else {
             Label(entry.isSetUp ? "No forecast" : "Open Weather in BUDget", systemImage: "cloud.sun.fill").font(.caption.bold())
         }
     }
 
-    private func big(_ now: WeatherEntry.Hour, _ range: String) -> some View {
+    private func top(_ now: WeatherEntry.Hour, _ feels: String, _ range: String) -> some View {
+        HStack(spacing: 14) {
+            big(now, feels, range)
+            Spacer(minLength: 0)
+            ForEach(entry.hours.dropFirst().prefix(4), id: \.self) { hour in
+                VStack(spacing: 6) {
+                    Text(hour.time.formatted(.dateTime.hour())).font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.7))
+                    Image(systemName: WeatherEntry.icon(hour.symbol)).symbolRenderingMode(.multicolor).font(.system(size: 17)).frame(height: 20)
+                    Text(degrees(hour.temperature)).font(.system(size: 15, weight: .heavy, design: .rounded))
+                }
+            }
+        }
+    }
+
+    private func big(_ now: WeatherEntry.Hour, _ feels: String, _ range: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Image(systemName: WeatherEntry.icon(now.symbol)).symbolRenderingMode(.multicolor).font(.system(size: 28))
-            Text(degrees(now.temperature)).font(.system(size: 46, weight: .heavy, design: .rounded)).tracking(-1.5).minimumScaleFactor(0.7)
+            Text(degrees(now.temperature)).font(.system(size: 40, weight: .heavy, design: .rounded)).tracking(-1.5).minimumScaleFactor(0.7)
+            if !feels.isEmpty { Text(feels).font(.system(size: 14, weight: .heavy, design: .rounded)) }
             Text(range).font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.75))
         }
         .lineLimit(1)

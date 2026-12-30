@@ -342,7 +342,11 @@ struct BuddySceneView: View {
                     .frame(width: buddy.height * 336 / 576, height: buddy.height)
                     .rotationEffect(.degrees(place == .night ? -5 : 0))
                     .offset(x: buddy.x, y: buddy.y)
-                Canvas { context, _ in for shape in front { shape.draw(in: context) } }
+                Canvas { context, _ in
+                    // The plants reach past the edges, so they're drawn a little smaller.
+                    if place == .grow { context.translateBy(x: 15.6, y: 34); context.scaleBy(x: 0.92, y: 0.92) }
+                    for shape in front { shape.draw(in: context) }
+                }
                     .frame(width: Self.size.width, height: Self.size.height)
             }
             .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)

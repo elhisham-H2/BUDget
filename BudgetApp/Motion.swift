@@ -111,6 +111,8 @@ struct AirAround: View {
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: scenePhase != .active)) { time in
                 Canvas { context, size in draw(context, size, time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000)) }
             }
+            // Nothing drifts over the words at the top.
+            .mask(LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black, location: 0.44)], startPoint: .top, endPoint: .bottom))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
@@ -172,10 +174,10 @@ struct AirAround: View {
             twinkle(22, .white)
             for index in 0..<3 {
                 let way = (time * 0.22 + Double(index) / 3).truncatingRemainder(dividingBy: 1)
-                let spot = CGPoint(x: size.width * 0.66 + way * 52 + sin(way * 7) * 7, y: size.height * (0.4 - way * 0.34))
+                let spot = CGPoint(x: size.width * 0.66 + way * 52 + sin(way * 7) * 7, y: size.height * (0.66 - way * 0.26))
                 context.draw(Text("z").font(.system(size: 18 + way * 26, weight: .heavy, design: .rounded)).foregroundStyle(ink.opacity(sin(way * .pi) * 0.9)), at: spot)
             }
-        case .prayer: twinkle(18, Color(red: 1, green: 0.94, blue: 0.79), below: 0.5)
+        case .prayer: twinkle(18, Color(red: 1, green: 0.94, blue: 0.79), below: 0.8)
         case .money, .wallet, .talk, .plan, .receipt: twinkle(9, place.tint, below: 0.9)
         case .car, .travel, .bill, .slow: break
         }

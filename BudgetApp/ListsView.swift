@@ -50,6 +50,11 @@ struct EverydayLists: Codable, Equatable, Sendable {
     var expiring: [ExpiryItem] = []
     /// The last price paid for each thing, so the next list fills itself in.
     var prices: [String: Double] = [:]
+    /// Optional, so lists saved before this still open.
+    var classes: [ClassTime]?
+    var termStart: Date?, termEnd: Date?
+    /// Minutes before each class. `nil` for no reminder.
+    var classReminder: Int?
 
     var open: [ToDo] { todos.filter { $0.doneAt == nil }.sorted { ($0.due ?? .distantFuture, $0.title) < ($1.due ?? .distantFuture, $1.title) } }
     var cartTotal: Double { shopping.reduce(0) { $0 + ($1.price ?? 0) * Double($1.quantity) } }
@@ -102,10 +107,13 @@ final class ListKeeper: ObservableObject {
         Task { await Self.remind(lists) }
     }
 
-    private func share() { SharedBuddy.save(lists: Self.words(lists)) }
+    private func share() {
+        SharedBuddy.save(lists: Self.words(lists))
+        SharedBuddy.save(classes: lists.week.map { ["name": $0.name, "room": $0.room, "weekday": $0.weekday, "start": $0.start, "end": $0.end] }, from: lists.termStart, until: lists.termEnd)
+    }
 
     /// The next few things for the widget: to-dos first, then what expires within a week, then the shopping list.
-    nonisolated static func words(_ lists: EverydayLists, now: Date = Date(), calendar: Calendar = .current) -> [[String: Any]] {
+    static func words(_ lists: EverydayLists, now: Date = Date(), calendar: Calendar = .current) -> [[String: Any]] {
         var found: [[String: Any]] = lists.open.prefix(4).map { item in ["kind": item.isSchool ? "school" : "todo", "title": item.title, "date": item.due?.timeIntervalSince1970 ?? 0] }
         let week = now.addingTimeInterval(7 * 86_400)
         found += lists.expiring.filter { $0.date > calendar.startOfDay(for: now) && $0.date < week }.sorted { $0.date < $1.date }.prefix(2).map { ["kind": "expiry", "title": $0.name, "date": $0.date.timeIntervalSince1970] }
@@ -120,7 +128,7 @@ final class ListKeeper: ObservableObject {
     }
 
     /// The soonest 20, because an iPhone holds 64 for the whole app.
-    nonisolated static func reminders(_ lists: EverydayLists, now: Date = Date(), calendar: Calendar = .current) -> [(id: String, title: String, body: String, date: Date)] {
+    static func reminders(_ lists: EverydayLists, now: Date = Date(), calendar: Calendar = .current) -> [(id: String, title: String, body: String, date: Date)] {
         let work = lists.open.compactMap { item -> (id: String, title: String, body: String, date: Date)? in
             guard let due = item.due, let before = item.remindBefore else { return nil }
             return ("todo_\(item.id.uuidString)", item.title, item.course, due.addingTimeInterval(-Double(before) * 60))
@@ -131,7 +139,10 @@ final class ListKeeper: ObservableObject {
                 return ("expiry_\(item.id.uuidString)_\(days)", item.name, days == 0 ? "Expires today" : "Expires in \(days) day\(days == 1 ? "" : "s")", date)
             }
         }
-        return Array((work + expiring).filter { $0.date > now }.sorted { $0.date < $1.date }.prefix(20))
+        let classes = lists.classReminder.map { before in
+            lists.upcoming(after: now, count: 14, calendar: calendar).map { next in (id: "class_\(next.item.id.uuidString)", title: next.item.name, body: [ClassTime.clock(next.item.start), next.item.room].filter { !$0.isEmpty }.joined(separator: " · "), date: next.date.addingTimeInterval(-Double(before) * 60)) }
+        } ?? []
+        return Array((work + expiring + classes).filter { $0.date > now }.sorted { $0.date < $1.date }.prefix(20))
     }
 
     static func remind(_ lists: EverydayLists) async {
@@ -216,6 +227,7 @@ struct ListsView: View {
     }
 
     @ViewBuilder private var school: some View {
+        ClassesCard()
         todos(keeper.lists.open.filter(\.isSchool), school: true)
         let courses = Set(keeper.lists.todos.filter(\.isSchool).map(\.course)).subtracting([""]).sorted()
         if !courses.isEmpty {

@@ -159,7 +159,7 @@ struct BeadsView: View {
                 .buttonStyle(.plain)
             default:
                 ZStack(alignment: .trailing) {
-                    if let beads { SceneView(scene: beads.scene, pointOfView: beads.camera, options: []).frame(height: 430).allowsHitTesting(false) }
+                    if let beads { ClearScene(scene: beads.scene, camera: beads.camera).frame(height: 430).allowsHitTesting(false) }
                     Text("\(count)").font(.system(size: 76, weight: .heavy, design: .rounded)).tracking(-3).contentTransition(.numericText()).padding(.trailing, 30)
                 }
                 .frame(maxWidth: .infinity).contentShape(.rect)

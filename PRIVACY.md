@@ -20,7 +20,7 @@ If you turn on iCloud Backup, BUDget saves a copy in the folder you pick. It is 
 
 ## Health
 
-Health is off until you turn on the parts you want. Food, workouts, medicine and cycle dates are encrypted on your device with a key that never leaves it. They open with Face ID and are never synced, backed up, sold or used for ads, and the developer can't see them. Food photos are checked on the device, then forgotten. If you allow it, BUDget reads sleep, steps and energy from Apple Health to show them, and doesn't save them. If you use Bring your data, it copies your cycle days, symptoms and workouts from Apple Health or a file you pick, and your open reminders. Files are read on the device and never uploaded. You can erase it all inside Health.
+Health is off until you turn on the parts you want. Food, workouts, medicine and cycle dates are encrypted on your device with a key that never leaves it. They open with Face ID and are never synced, backed up, sold or used for ads, and the developer can't see them. Food photos are checked on the device, then forgotten. If you allow it, BUDget reads your movement, steps, sleep, heart and breathing readings from Apple Health to show them, and doesn't save them. If you turn on "Show today on my widgets", today's move, exercise, stand and steps are kept on the iPhone for the widget until you turn it off. If you use Bring your data, it copies your cycle days, symptoms and workouts from Apple Health or a file you pick, and your open reminders. Files are read on the device and never uploaded. You can erase it all inside Health.
 
 ## Health, faith & lists
 
