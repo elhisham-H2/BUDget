@@ -57,7 +57,7 @@ struct DailyPrayerWidgetView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(prayer.title).font(.system(size: family == .systemSmall ? 13 : 15, weight: .heavy, design: .rounded)).lineLimit(1)
                     if family != .systemSmall || !isRTL {
-                        Text(prayer.original).font(.system(size: family == .systemLarge ? 27 : 19, weight: .semibold, design: isRTL ? .default : .serif)).multilineTextAlignment(isRTL ? .trailing : .leading)
+                        Text(prayer.original).font(prayer.faith == "islamic" ? .custom("AmiriQuran-Regular", size: family == .systemLarge ? 27 : 20) : .system(size: family == .systemLarge ? 27 : 19, weight: .semibold, design: isRTL ? .default : .serif)).multilineTextAlignment(isRTL ? .trailing : .leading)
                             .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading).minimumScaleFactor(0.5)
                     }
                     if !prayer.meaning.isEmpty { Text(prayer.meaning).font(.system(size: family == .systemLarge ? 17 : 13, weight: .medium)).minimumScaleFactor(0.6).opacity(0.85) }

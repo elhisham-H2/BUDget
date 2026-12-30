@@ -75,6 +75,9 @@ struct EverydayTests {
     @Test func wholeQuran() {
         #expect(QuranSurah.all.count == 114)
         #expect(QuranSurah.all.reduce(0) { $0 + $1.v.count } == 6_236)
+        #expect(UIFont(name: ReaderView.quranFont, size: 20) != nil)
+        // These codes would be drawn as other marks in the Quran font.
+        #expect(!QuranSurah.all.contains { $0.v.contains { $0.unicodeScalars.contains { [0x656, 0x657, 0x65E].contains($0.value) } } })
         #expect(QuranSurah.position(1, 1) == 1)
         #expect(QuranSurah.position(2, 255) == 262)
         #expect(QuranSurah.position(114, 6) == 6_236)

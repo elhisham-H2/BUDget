@@ -46,15 +46,19 @@ export const tooFar = (at: number, now = Date.now()) => at > now + 9.5 * 24 * HO
 
 const saved = new Map<string, { at: number; hours: Promise<Hour[]> }>();
 /** Asks about an area about 1 km wide. No name, plan or account is sent. */
-export async function forecast(latE2: number, lonE2: number, at: number): Promise<Weather | null> {
-  if (at < Date.now() - HOUR || tooFar(at)) return null;
+export function hoursAt(latE2: number, lonE2: number): Promise<Hour[]> {
   const spot = `lat=${(latE2 / 100).toFixed(2)}&lon=${(lonE2 / 100).toFixed(2)}`;
   let found = saved.get(spot);
   if (!found || Date.now() - found.at > HOUR) {
     found = { at: Date.now(), hours: fetch(`https://api.met.no/weatherapi/locationforecast/2.0/compact?${spot}`, { referrerPolicy: 'origin' }).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then(decode) };
+    found.hours.catch(() => saved.delete(spot));
     saved.set(spot, found);
   }
-  try { return weatherAt(at, await found.hours); } catch { saved.delete(spot); return null; }
+  return found.hours;
+}
+export async function forecast(latE2: number, lonE2: number, at: number): Promise<Weather | null> {
+  if (at < Date.now() - HOUR || tooFar(at)) return null;
+  try { return weatherAt(at, await hoursAt(latE2, lonE2)); } catch { return null; }
 }
 
 export interface Place { name: string; where: string; latE2: number; lonE2: number }

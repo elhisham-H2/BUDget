@@ -1,3 +1,4 @@
+import { decodeChapter, forFaith, recitation } from './books';
 import { moments, prayerSoon, soFar } from './moments';
 import { christian, islamic, jewish, prayerTimes, qibla, shabbat, zakat } from './faith';
 import { lockedBackup, open, restore } from './backup';
@@ -213,4 +214,13 @@ describe('moments', () => {
   });
   it('adds up only what was spent, day by day', () => expect(soFar([{ type: 'expense', localDate: '2027-01-01', amountMinor: 5 }, { type: 'income', localDate: '2027-01-02', amountMinor: 9 }, { type: 'expense', localDate: '2027-01-02', amountMinor: 7 }],
     ['2027-01-01', '2027-01-02', '2027-01-03'], '2027-01-02')).toEqual([5, 12]));
+});
+
+it('reads a Bible chapter & picks Jewish translations', () => {
+  const reply = { thisChapterAudioLinks: { hays: 'https://example.com/a.mp3' }, chapter: { content: [{ type: 'heading', content: ['Title'] }, { type: 'verse', number: 1, content: ['First part,', { noteId: 0 }, { text: 'second part.' }] }, { type: 'line_break' }, { type: 'verse', number: 2, content: ['Next.'] }] } };
+  expect(decodeChapter(reply)).toEqual({ audio: 'https://example.com/a.mp3', verses: [{ number: 1, text: 'First part, second part.' }, { number: 2, text: 'Next.' }] });
+  expect(decodeChapter({})).toEqual({ verses: [], audio: undefined });
+  const all = [{ id: 'A', name: 'Test Bible', language: 'eng' }, { id: 'J', name: 'JPS Tanakh', language: 'eng' }, { id: 'H', name: 'Hebrew', language: 'hbo' }];
+  expect(forFaith(all, true).map((x) => x.id)).toEqual(['J', 'H']);
+  expect(recitation('ar.sudais', 262)).toBe('https://cdn.islamic.network/quran/audio/192/ar.sudais/262.mp3');
 });

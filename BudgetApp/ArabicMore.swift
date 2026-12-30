@@ -37,6 +37,18 @@ extension H2L10n {
         "Marks": "العلامات", "I want to finish with": "أريد أن أنهي بـ", "That goal is out of reach now. Aim for your best.": "هذا الهدف لم يعد ممكناً. ابذل أفضل ما لديك.", "You already have it!": "لقد حققته!", "You need": "تحتاج", "on what's left": "فيما تبقى", "This trip": "هذه الرحلة", "on the list": "في القائمة", "2 milk 4.50": "2 حليب 4.50", "Done shopping?": "انتهى التسوق؟", "Done shopping": "انتهى التسوق", "Just clear what's in the cart": "امسح ما في السلة فقط", "In the cart": "في السلة", "Not in the cart": "ليس في السلة",
         "Prices are before tax. BUDget remembers the last price for next time.": "الأسعار قبل الضريبة. يتذكر BUDget آخر سعر للمرة القادمة.", "Food, passports, gift cards, medicine. Add the date and get a reminder in time.": "الطعام والجوازات وبطاقات الهدايا والدواء. أضف التاريخ لتصلك تذكرة في وقتها.", "Expired": "منتهٍ", "What is it?": "ما هو؟", "Course": "المادة", "Due date": "موعد التسليم", "Due": "الموعد", "Never": "أبداً", "1 hour before": "قبل ساعة", "3 days before": "قبل 3 أيام", "1 week before": "قبل أسبوع", "Worth (% of the course)": "النسبة من المادة (%)", "My mark (%)": "علامتي (%)", "School work": "عمل مدرسي", "How many": "الكمية", "Price for one": "سعر الواحدة", "Expires": "ينتهي", "Reminds you this many days before:": "يذكرك قبل هذا العدد من الأيام:", "ID or document": "هوية أو مستند", "Gift card or coupon": "بطاقة هدية أو قسيمة", "Something else": "شيء آخر", "Expires today": "ينتهي اليوم", "Mark as done": "تم", "Not done": "لم يتم",
         "Camera": "الكاميرا", "Crop": "قص", "Crop the card": "قص البطاقة", "Looking for the card…": "جارٍ البحث عن البطاقة…", "Found it. Drag a corner if it's off.": "وجدناها. اسحب زاوية إن لم تكن مضبوطة.", "Drag the corners to the edges of the card.": "اسحب الزوايا إلى أطراف البطاقة.", "Use this": "استخدم هذه", "Keep the whole photo": "احتفظ بالصورة كاملة",
+        "Log my bank card by itself": "تسجيل بطاقة البنك تلقائياً",
+        "In your bank's app, turn on a notification for every card purchase.": "في تطبيق بنكك، شغّل إشعاراً لكل عملية شراء بالبطاقة.",
+        "In the Shortcuts app, make a Notification automation, pick your bank's app and choose Run Immediately.": "في تطبيق الاختصارات، أنشئ أتمتة إشعار واختر تطبيق بنكك ثم تشغيل فوري.",
+        "Add the Log Bank Alert action from BUDget, put the notification's text in Alert, and type the card's name.": "أضف إجراء Log Bank Alert من BUDget، وضع نص الإشعار في Alert، واكتب اسم البطاقة.",
+        "Read, pray & count": "القراءة والصلاة والتسبيح",
+        "Turn on your faith in Settings, then open Faith in Tools.": "فعّل دينك من الإعدادات ثم افتح الإيمان في الأدوات.",
+        "Open the holy book, duas and prayers, beads, qibla or reminders.": "افتح الكتاب أو الأدعية أو السبحة أو القبلة أو التذكيرات.",
+        "For alarms and your mosque's times, open Prayer & Qibla.": "للمنبهات وأوقات مسجدك افتح الصلاة والقبلة.",
+        "Keep my lists & marks": "قوائمي وعلاماتي",
+        "Open School & Lists in Tools.": "افتح المدرسة والقوائم في الأدوات.",
+        "Add to-dos, tests with their weight, a shopping list or things that expire.": "أضف المهام والاختبارات ووزنها وقائمة التسوق وما له تاريخ انتهاء.",
+        "In Shopping, type it like \"2 milk 4.50\". When you're done, log the total in one tap.": "في التسوق اكتب مثل \"2 حليب 4.50\". عند الانتهاء سجّل المجموع بضغطة.",
         "Tell me when Shabbat ends": "أخبرني عند انتهاء السبت", "Candle lighting": "إضاءة الشموع", "minutes before sunset": "دقيقة قبل الغروب", "Three medium stars": "ثلاث نجوم متوسطة", "Three small stars": "ثلاث نجوم صغيرة", "50 minutes after sunset": "50 دقيقة بعد الغروب", "72 minutes after sunset": "72 دقيقة بعد الغروب", "Shabbat has ended. Shavua tov!": "انتهى السبت. أسبوع طيب!"
     ]
 }

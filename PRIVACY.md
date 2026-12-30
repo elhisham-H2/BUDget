@@ -22,6 +22,14 @@ If you turn on iCloud Backup, BUDget saves a copy in the folder you pick. It is 
 
 Health is off until you turn on the parts you want. Food, workouts, medicine and cycle dates are encrypted on your device with a key that never leaves it. They open with Face ID and are never synced, backed up, sold or used for ads, and the developer can't see them. Food photos are checked on the device, then forgotten. If you allow it, BUDget reads sleep, steps and energy from Apple Health to show them, and doesn't save them. You can erase it all inside Health.
 
+## Health, faith & lists
+
+Health details, including your cycle, are encrypted, kept only on your iPhone & never synced or backed up. The prayer log, beads, bookmarks, to-dos, marks & shopping lists stay on the device too. Buddy's answers run on the device, & he only opens your health details after Face ID.
+
+## Bank alerts
+
+On the iPhone, BUDget only gets a bank alert if you make a Shortcuts automation for it. On Android, it's off until you turn it on & allow notification access. It then keeps the store, amount & last four digits from Google Wallet & bank purchase alerts, & ignores every other notification. Nothing is sent anywhere.
+
 ## Location, photos & notifications
 
 Used only if you allow them: to tag where you spent, suggest a card nearby and scan receipts. All of it is handled on your device. You can turn them off in Settings.
@@ -30,7 +38,7 @@ Used only if you allow them: to tag where you spent, suggest a card nearby and s
 
 ## When BUDget uses the internet
 
-It downloads exchange rates & gold prices, which doesn't include any of your information. If you plan a hangout with a place, it asks MET Norway for the weather in that area, rounded to about 1 km, with no name or account. On the iPhone, if you allow your location or pick a place for prayer times, Buddy asks the same service for today's weather. If you also turn on the calendar, he asks Apple Maps how long the trip to your next event takes. Maps and place search use Apple Maps on iPhone. On the website, the words you type for a place go to OpenStreetMap only when you press Find this place. On the website & Android, Use my area asks your browser or phone where you are to work out prayer or Shabbat times. It's rounded to about 1 km, stays on that device & is erased when you sign out. Places opens your map app & doesn't use your location in BUDget. If you add a bank feed link, BUDget contacts that address. Buddy H² uses Apple Intelligence on the device.
+It downloads exchange rates & gold prices, which doesn't include any of your information. The Weather page & widget ask MET Norway for the forecast around you, rounded to about 1 km. When you open a holy book, BUDget downloads that chapter or recitation from alquran.cloud, islamic.network or bible.helloao.org, so those sites can see your internet address & which chapter you opened, but not who you are. If you plan a hangout with a place, it asks MET Norway for the weather in that area, rounded to about 1 km, with no name or account. On the iPhone, if you allow your location or pick a place for prayer times, Buddy asks the same service for today's weather. If you also turn on the calendar, he asks Apple Maps how long the trip to your next event takes. Maps and place search use Apple Maps on iPhone. On the website, the words you type for a place go to OpenStreetMap only when you press Find this place. On the website & Android, Use my area asks your browser or phone where you are to work out prayer or Shabbat times. It's rounded to about 1 km, stays on that device & is erased when you sign out. Places opens your map app & doesn't use your location in BUDget. If you add a bank feed link, BUDget contacts that address. Buddy H² uses Apple Intelligence on the device.
 
 ## Purchases
 

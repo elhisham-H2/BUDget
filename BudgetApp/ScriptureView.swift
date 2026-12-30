@@ -307,7 +307,7 @@ private struct VersionPicker: View {
 
 // MARK: - Reading
 
-private struct ReaderView: View {
+struct ReaderView: View {
     @EnvironmentObject private var store: AppDataStore
     @Environment(\.dismiss) private var dismiss
     let faith: Faith
@@ -325,6 +325,8 @@ private struct ReaderView: View {
     @State private var readers: [String: String] = [:]
     @State private var problem = false
     @StateObject private var player = VersePlayer()
+    /// Made for the Quran, so every small mark sits where it should.
+    static let quranFont = "AmiriQuran-Regular"
     private var isRTL: Bool { surah != nil || translation?.textDirection == "rtl" }
     private var title: String { surah.map { "\($0.n). \($0.t)" } ?? "\(book?.name ?? "") \(chapter)" }
 
@@ -336,7 +338,7 @@ private struct ReaderView: View {
                         if let surah {
                             Text(surah.a).font(.system(size: 44, weight: .heavy)).padding(.top, 8)
                             // At-Tawbah has none, & in Al-Fatihah it's the first verse.
-                            if surah.n != 1, surah.n != 9, let first = QuranSurah.all.first?.v.first { Text(first).font(.system(size: size)) }
+                            if surah.n != 1, surah.n != 9, let first = QuranSurah.all.first?.v.first { Text(first).font(.custom(Self.quranFont, size: size)) }
                         }
                         if problem { Text(store.l("Connect to the internet to open this the first time. After that it's saved.")).font(.subheadline).foregroundStyle(.secondary) }
                         ForEach(verses) { verse in row(verse).id(verse.number) }
@@ -379,7 +381,7 @@ private struct ReaderView: View {
         let saved = Set(marks.split(separator: ",").map(String.init)), isMarked = saved.contains(key(verse.number)), isPlaying = player.current == verse.number
         return VStack(alignment: isRTL ? .trailing : .leading, spacing: 10) {
             Text(isRTL ? "\(verse.text) \(surah == nil ? "" : "﴿\(verse.number.formatted(.number.locale(Locale(identifier: "ar_SA"))))﴾")" : "\(Text("\(verse.number) ").font(.caption.bold()).foregroundStyle(.secondary))\(verse.text)")
-                .font(.system(size: surah == nil ? size * 0.72 : size, design: isRTL ? .default : .serif)).lineSpacing(surah == nil ? 7 : 16)
+                .font(surah == nil ? .system(size: size * 0.72, design: isRTL ? .default : .serif) : .custom(Self.quranFont, size: size)).lineSpacing(surah == nil ? 7 : 16)
                 .multilineTextAlignment(isRTL ? .trailing : .leading).frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
             if let meaning = verse.meaning { Text("\(verse.number). \(meaning)").font(.system(size: max(15, size * 0.58))).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
         }

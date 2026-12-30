@@ -50,6 +50,16 @@ The whole app was redesigned around Buddy.
 
 <sub>Screenshots are from the web app. Every name & amount is made up.</sub>
 
+## New: more than money
+
+People don't need more apps. They need one that knows what matters right now.
+
+- **Weather, school, shopping & expiry dates,** each with reminders.
+- **Faith:** the Quran, Bible & Tanakh, duas & prayers, prayer alarms, a prayer log, a 3D qibla & beads.
+- **Health:** a full cycle tracker, next to food, gym, sleep & medicine. Encrypted & only on your phone.
+- **Plastic cards log themselves** from your bank's purchase alerts, & never twice.
+- **Android:** home screen widgets & purchases from Google Wallet.
+
 ## Make it yours
 
 Black is the default look. There are 12 colours, & **95 app icons** where Buddy dresses up: 40 colours & looks, plus 55 for holidays & big days such as Eid, Christmas, Diwali, Hanukkah, Lunar New Year, Canada Day & your birthday.
@@ -70,7 +80,7 @@ Black is the default look. There are 12 colours, & **95 app icons** where Buddy 
 | ☁️ **Your own backup** | Locked with your password, then saved to iCloud Drive, Google Drive or a file. The website & Android open each other's backups. |
 | 📲 **Everywhere on iPhone** | Widgets, Dynamic Island, Siri, Control Center & Apple Watch. |
 
-**[See every feature →](docs/FEATURES.md)**
+**[See every feature →](docs/FEATURES.md)** · [Credits](docs/CREDITS.md)
 
 ## Platforms
 

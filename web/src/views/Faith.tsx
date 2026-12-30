@@ -6,6 +6,7 @@ import { live } from '../model';
 import { parseMoney } from '../money';
 import { prefs, usePref } from '../prefs';
 import { Bar, Line, Panel, Row } from '../ui';
+import { Beads, Reader } from './Everyday';
 
 const key = (f: FaithId) => `private.faith.${f}`;
 export const useFaiths = () => { const on = [usePref(key('christian')), usePref(key('islamic')), usePref(key('jewish'))]; return FAITHS.filter((_, i) => on[i][0]); };
@@ -20,7 +21,7 @@ export function FaithSettings() {
 }
 
 /** An area about 1 km wide, kept in this browser. */
-function useArea() {
+export function useArea() {
   const [saved, save] = usePref('private.area'), [note, setNote] = useState('');
   const [lat, lon] = saved.split(',').map(Number);
   const find = () => {
@@ -30,7 +31,7 @@ function useArea() {
   };
   return { area: saved ? { lat, lon } : null, note, find };
 }
-function AreaButton({ note, find, again }: { note: string; find: () => void; again?: boolean }) {
+export function AreaButton({ note, find, again }: { note: string; find: () => void; again?: boolean }) {
   const { t } = useBudget();
   return <><button type="button" className="pill" onClick={find}>{t(again ? 'updateArea' : 'useArea')}</button> <small role="status">{note ? t(note) : again ? '' : t('areaHint')}</small></>;
 }
@@ -115,6 +116,7 @@ export function Faith() {
       {faith === 'islamic' && <><Prayers /><Zakat /></>}
       {faith === 'jewish' && <><Shabbat /><Giving title="maaser" hint="maaserHint" pref="private.giving.jewish" /></>}
       {faith === 'christian' && <Giving title="tithes" hint="titheHint" pref="private.giving.christian" />}
+      <Reader faith={faith} /><Beads faith={faith} />
       <Holidays faith={faith} />
       {faith === 'islamic' && <Purify />}
       <div className="stack"><Saving text={`${faith}Saving`} goal={faith === 'islamic' ? 'hajjGoal' : ''} />

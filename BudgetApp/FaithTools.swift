@@ -441,7 +441,7 @@ struct SavedPrayersView: View {
                     }
                     .buttonStyle(.plain)
                     Text(prayer.original)
-                        .font(.system(size: prayer.isRightToLeft ? 27 : 19, weight: .semibold, design: prayer.isRightToLeft ? .default : .serif)).lineSpacing(prayer.isRightToLeft ? 12 : 5)
+                        .font(faith == .islamic ? .custom(ReaderView.quranFont, size: 28) : .system(size: prayer.isRightToLeft ? 27 : 19, weight: .semibold, design: prayer.isRightToLeft ? .default : .serif)).lineSpacing(prayer.isRightToLeft ? 12 : 5)
                         .multilineTextAlignment(prayer.isRightToLeft ? .trailing : .leading).frame(maxWidth: .infinity, alignment: prayer.isRightToLeft ? .trailing : .leading)
                         .environment(\.layoutDirection, .leftToRight).textSelection(.enabled)
                     if !prayer.latin.isEmpty { Text(prayer.latin).font(.subheadline.italic()).foregroundStyle(.secondary) }
