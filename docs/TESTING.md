@@ -6,13 +6,14 @@ How BUDget is checked, what testing caught & what still hasn't been tested. Last
 
 | Where | What ran | Result |
 | :--- | :--- | :--- |
-| **iPhone** | 232 tests on an iPhone Duo simulator, iOS 27.3. The ones that need the local test server for cloud sync last ran against it on December 28 | ✅ 0 failed |
+| **iPhone** | 232 tests on simulators, on the Mac & again on GitHub. The ones that need the local test server for cloud sync last ran against it on December 28 | ✅ 0 failed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/apple.yml)) |
+| **Apple Watch & Apple TV** | A full build on GitHub. The new layouts still need a check on real devices | ✅ Both built |
 | **Web** | 66 tests, a full type check & a production build | ✅ All passed |
 | **Android** | 21 unit tests, lint, a build & 2 full walkthroughs on an emulated phone | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/android.yml)) |
 | **Shared calculations** | 8 tests of the money math all three apps follow | ✅ All passed |
 | **Security rules** | 51 tests of every kind of record against the real Firestore rules: owner only, exact fields & sensible values | ✅ All passed ([every run](https://github.com/elhisham-H2/BUDget/actions/workflows/shared.yml)) |
 
-Android & the shared rules are tested again on GitHub whenever their code changes. The iPhone & web tests are run by hand.
+The iPhone, Android & shared rules are tested again on GitHub whenever their code changes. The web tests are run by hand.
 
 ## Two phones, one account
 
