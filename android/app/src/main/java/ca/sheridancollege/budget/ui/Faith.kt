@@ -71,7 +71,7 @@ private fun findSpot(context: Context, done: (Location?) -> Unit) {
     }.onFailure { done(null) }
 }
 /** An area about 1 km wide, kept on this phone. */
-private fun Budget.area(): Pair<Double, Double>? = model.own["area"].split(',').mapNotNull { it.toDoubleOrNull() }.takeIf { it.size == 2 }?.let { it[0] to it[1] }
+fun Budget.area(): Pair<Double, Double>? = model.own["area"].split(',').mapNotNull { it.toDoubleOrNull() }.takeIf { it.size == 2 }?.let { it[0] to it[1] }
 
 @Composable
 private fun AreaButton(b: Budget) {

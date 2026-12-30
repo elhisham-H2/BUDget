@@ -1,4 +1,4 @@
-import { moments, soFar } from './moments';
+import { moments, prayerSoon, soFar } from './moments';
 import { christian, islamic, jewish, prayerTimes, qibla, shabbat, zakat } from './faith';
 import { lockedBackup, open, restore } from './backup';
 import { visited } from './views/Places';
@@ -202,6 +202,14 @@ describe('moments', () => {
   it('puts the most urgent bill first & always has money', () => {
     expect(moments(12, '2027-01-05', [bill('a'), bill('b'), bill('c')], due, '2027-01-01', false).map((x) => x.id)).toEqual(['bill-b', 'bill-a', 'money']);
     expect(moments(23, '2027-01-05', [bill('b', '2027-01-01')], due, '2027-01-01', true).map((x) => x.id)).toEqual(['night', 'money', 'slow']);
+    expect(moments(12, '2027-01-05', [bill('b')], due, '2027-01-01', false, { name: 'Asr', minutes: 20 }, 'Oil change').map((x) => x.id)).toEqual(['prayer', 'bill-b', 'money', 'car']);
+  });
+  it('mentions a prayer only in the last 45 minutes', () => {
+    const at = [10, 200].map((m) => m * 60_000);
+    expect(prayerSoon(['Fajr', 'Dhuhr'], at, 0)).toEqual({ name: 'Fajr', minutes: 10 });
+    expect(prayerSoon(['Fajr', 'Dhuhr'], at, 20 * 60_000)).toBeNull();
+    expect(prayerSoon(['Fajr', 'Dhuhr'], at, 201 * 60_000)).toBeNull();
+    expect(prayerSoon(['Fajr', 'Dhuhr'], null, 0)).toBeNull();
   });
   it('adds up only what was spent, day by day', () => expect(soFar([{ type: 'expense', localDate: '2027-01-01', amountMinor: 5 }, { type: 'income', localDate: '2027-01-02', amountMinor: 9 }, { type: 'expense', localDate: '2027-01-02', amountMinor: 7 }],
     ['2027-01-01', '2027-01-02', '2027-01-03'], '2027-01-02')).toEqual([5, 12]));

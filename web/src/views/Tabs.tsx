@@ -7,7 +7,10 @@ import { togglePaid } from '../paid';
 import { occurredAt } from '../RecordForm';
 import { Scene, TINT } from '../buddy';
 import { MonthChart, WeekChart, WhereChart } from '../charts';
-import { moments } from '../moments';
+import { serviceDue } from '../car';
+import { PRAYERS, prayerTimes } from '../faith';
+import { moments, prayerSoon } from '../moments';
+import { usePref } from '../prefs';
 import { Bar, Hero, Row, Section } from '../ui';
 import { Gold } from './Gold';
 import { ToolTiles, type ToolId } from './Tools';
@@ -39,7 +42,7 @@ export function Home({ go, openTool }: { go: (tab: string) => void; openTool: (i
   const unpaid = live(data.bills).filter((b) => b.lastPaidCycle !== s.cycle.start).sort((a, b) => s.billDueDates[a.id].localeCompare(s.billDueDates[b.id]));
   const recent = live(data.transactions).sort(newest).slice(0, 5);
   return <>
-    <Stage go={go} />
+    <Stage go={go} openTool={openTool} />
     <div className="columns">
       <section className="panel"><header><h2>{t('comingUp')}</h2><strong><bdi>{money(s.unpaidBills)}</bdi></strong></header>
         {unpaid.length ? <ul className="rows">{unpaid.slice(0, 3).map((b) => <BillRow key={b.id} b={b} />)}</ul> : <p className="muted">{t('allPaid')}</p>}</section>
@@ -55,14 +58,20 @@ export function Home({ go, openTool }: { go: (tab: string) => void; openTool: (i
   </>;
 }
 /** Buddy talks first, one thing at a time. */
-function Stage({ go }: { go: (tab: string) => void }) {
+function Stage({ go, openTool }: { go: (tab: string) => void; openTool: (id: ToolId) => void }) {
   const { t, money, summary: s, data, store, today, edit } = useBudget();
   const [index, setIndex] = useState(0);
-  const list = moments(new Date().getHours(), today, live(data.bills), s.billDueDates, s.cycle.start, s.remaining < 0);
+  const [isIslamic] = usePref('private.faith.islamic'), [area] = usePref('private.area'), [method] = usePref('private.prayer.method', 'northAmerica'), [hanafi] = usePref('private.prayer.hanafi');
+  const [lat, lon] = area.split(',').map(Number);
+  const prayer = isIslamic && area ? prayerSoon(PRAYERS, prayerTimes(today, lat, lon, method, !!hanafi), Date.now()) : null;
+  const service = live(data.carServices).find((x) => serviceDue(x, data, today).status !== 'fine')?.name;
+  const list = moments(new Date().getHours(), today, live(data.bills), s.billDueDates, s.cycle.start, s.remaining < 0, prayer, service);
   const m = list[index % list.length], bill = m.bill, next = () => setIndex((index + 1) % list.length);
   const net = live(data.transactions).reduce((n, x) => n + (x.type === 'income' ? x.amountMinor : x.type === 'expense' ? -x.amountMinor : 0), 0);
   const [title, note, button, act]: [string, string, string, () => void] =
     bill ? [`${bill.name}, ${money(bill.amountMinor - bill.reimbursementMinor)}`, m.days === 0 ? t('dueToday') : `${t('dueIn')} ${m.days} ${t(m.days === 1 ? 'dayWord' : 'daysWord')}`, t('iPaidIt'), () => { if (confirm(`${t('markPaid')}: ${bill.name}?`)) void togglePaid(store, data, 'bills', bill, s.cycle.start, today, occurredAt(today, today)); }]
+    : m.place === 'prayer' ? [`${t(m.name!)}.`, m.days! < 1 ? t('nowWord') : `${t('inWord')} ${m.days} ${t(m.days === 1 ? 'minuteWord' : 'minutesWord')}`, t('showQibla'), () => openTool('faith')]
+    : m.place === 'car' ? [`${m.name}.`, t('carSoon'), t('tool_car'), () => openTool('car')]
     : m.place === 'night' ? [t('goodNight'), t('nothingLeft'), t('sleepWell'), next]
     : m.place === 'slow' ? [t('slowDown'), `${t('overBudgetBy')} ${money(-s.remaining)}`, t('seePlan'), () => go('plan')]
     : [s.safeToSpendToday > 0 ? `${money(s.safeToSpendToday)} ${t('spendNow')}` : money(net), t(s.safeToSpendToday > 0 ? 'todayTitle' : 'totalNet'), t('iSpentIt'), () => edit('transactions')];

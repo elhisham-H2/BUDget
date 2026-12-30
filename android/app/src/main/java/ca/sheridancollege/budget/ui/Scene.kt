@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -22,6 +23,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.PathParser
@@ -36,7 +38,8 @@ val Place.tint: Color get() = when (this) {
     Place.BILL -> Color(0xFFB899FF)
     Place.NIGHT, Place.WALLET -> Color(0xFF7878FF)
     Place.PLAN -> Color(0xFFA8DBFF)
-    Place.GROW -> Color(0xFF8CF0B0)
+    Place.GROW, Place.CAR -> Color(0xFF8CF0B0)
+    Place.PRAYER -> Color(0xFFFF8A4D)
 }
 val Place.mood: Mood get() = when (this) { Place.SLOW -> Mood.WORRIED; Place.NIGHT -> Mood.ASLEEP; Place.GROW -> Mood.HAPPY; else -> Mood.SMILE }
 
@@ -67,11 +70,24 @@ private fun shapes(place: Place): List<Shape> {
                 Color(0xFF5CD18C),
             ),
         )
+        Place.CAR -> listOf(
+            Shape("M56 180H124Q146 180 146 202V430H34V202Q34 180 56 180Z", Color.White),
+            Shape("M64 202H116Q128 202 128 214V256Q128 268 116 268H64Q52 268 52 256V214Q52 202 64 202Z", Color(0xFF1C1C1C)),
+            Shape("M146 240H164Q176 240 176 254V350Q176 366 190 366", pale, 9f), Shape("M24 408H156V434H24Z", pale),
+            Shape("M90 296C72 320 66 332 66 344Q66 368 90 368Q114 368 114 344C114 332 108 320 90 296Z", Place.MONEY.tint),
+        )
         Place.NIGHT -> listOf(Shape("M0 320Q195 270 390 320V460H0Z", Color(0xFF333354)), Shape("M0 320Q195 270 390 320V372Q195 322 0 372Z", Color.White.copy(alpha = .16f)))
         else -> emptyList()
     }
 }
 private val pillow = Shape("M104 180H286Q338 180 338 232V360H52V232Q52 180 104 180Z", Color.White)
+
+/** A mosque at sunset, kept inside the circle. */
+private val mosque = listOf(
+    Shape("M150 460V280H176C176 200 226 170 262 126C298 170 348 200 348 280H374V460ZM258 128V96H266V128ZM86 460V160L108 112L130 160V460ZM76 200H140V216H76Z", Color(0xFF3B144F)),
+    Shape("M236 460V370Q236 334 262 316Q288 334 288 370V460Z", Color(0xFFFFC46B)), Shape("M262 60A20 20 0 1 0 282 80A17 17 0 1 1 262 60Z", Color(0xFFFFF0C9)),
+)
+private val circle = Path().apply { addOval(Rect(35f, 52f, 355f, 372f)) }
 
 private fun DrawScope.draw(shape: Shape) =
     if (shape.width == 0f) drawPath(shape.path, shape.color) else drawPath(shape.path, shape.color, style = Stroke(shape.width, cap = StrokeCap.Round, join = StrokeJoin.Round))
@@ -139,11 +155,13 @@ fun Scene(place: Place, modifier: Modifier = Modifier) {
         val unit = size.width / 390
         withTransform({ scale(unit, unit, Offset.Zero) }) {
             drawCircle(globe, 160f, Offset(195f, 212f))
+            if (place == Place.PRAYER) clipPath(circle) { mosque.forEach { draw(it) } }
             drawOval(look.ground, Offset(-405f, 410f), Size(1200f, 500f))
             if (place == Place.NIGHT) draw(pillow)
             val (at, height) = when (place) {
                 Place.NIGHT -> Offset(98f, 66f) to 330f
-                Place.BILL, Place.PLAN, Place.RECEIPT, Place.WALLET -> Offset(156f, 60f) to 370f
+                Place.PRAYER -> Offset(6f, 236f) to 190f
+                Place.BILL, Place.PLAN, Place.RECEIPT, Place.WALLET, Place.CAR -> Offset(156f, 60f) to 370f
                 else -> Offset(84f, 56f) to 380f
             }
             buddy(picture, at, height, place.mood, light, breath, blink)

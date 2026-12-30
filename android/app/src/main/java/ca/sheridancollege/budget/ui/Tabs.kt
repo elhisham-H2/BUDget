@@ -48,12 +48,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ca.sheridancollege.budget.core.Data
 import ca.sheridancollege.budget.core.Kind
+import ca.sheridancollege.budget.core.PRAYERS
 import ca.sheridancollege.budget.core.Place
 import ca.sheridancollege.budget.core.Rec
 import ca.sheridancollege.budget.core.moments
 import ca.sheridancollege.budget.core.moneyInput
 import ca.sheridancollege.budget.core.parseMoney
 import ca.sheridancollege.budget.core.percentText
+import ca.sheridancollege.budget.core.prayerSoon
+import ca.sheridancollege.budget.core.prayerTimes
+import ca.sheridancollege.budget.core.serviceDue
+import ca.sheridancollege.budget.core.ServiceStatus
 import java.time.LocalTime
 import kotlin.math.abs
 
@@ -108,7 +113,10 @@ private fun Stage(b: Budget, net: Long) {
     val look = LocalLook.current
     var index by rememberSaveable { mutableStateOf(0) }
     var asking by remember { mutableStateOf<Rec?>(null) }
-    val list = moments(LocalTime.now().hour, b.today, b.data.live(Kind.BILLS), s.billDueDates, s.cycle.start, s.remaining < 0)
+    val own = b.model.own
+    val prayer = if ("islamic" in b.faiths) b.area()?.let { (lat, lon) -> prayerSoon(PRAYERS, prayerTimes(b.today, lat, lon, own["prayer.method"], own["prayer.hanafi"].isNotEmpty()), System.currentTimeMillis()) } else null
+    val service = b.data.live(Kind.SERVICES).firstOrNull { serviceDue(it, b.data, b.today).status != ServiceStatus.FINE }?.s("name")
+    val list = moments(LocalTime.now().hour, b.today, b.data.live(Kind.BILLS), s.billDueDates, s.cycle.start, s.remaining < 0, prayer, service)
     val m = list[index % list.size]
     val next = { index = (index + 1) % list.size }
     val safe = s.safeToSpendToday
@@ -123,6 +131,8 @@ private fun Stage(b: Budget, net: Long) {
             note = if (m.days == 0) b.t("dueToday") else "${b.t("dueIn")} ${m.days} ${b.t(if (m.days == 1) "dayWord" else "daysWord")}"
             button = b.t("iPaidIt"); act = { asking = bill }
         }
+        m.place == Place.PRAYER -> { title = "${b.t(m.name)}."; note = if (m.days < 1) b.t("nowWord") else "${b.t("inWord")} ${m.days} ${b.t(if (m.days == 1) "minuteWord" else "minutesWord")}"; button = b.t("showQibla"); act = { b.model.screen = "tool:faith" } }
+        m.place == Place.CAR -> { title = "${m.name}."; note = b.t("carSoon"); button = b.t("tool_car"); act = { b.model.screen = "tool:car" } }
         m.place == Place.NIGHT -> { title = b.t("goodNight"); note = b.t("nothingLeft"); button = b.t("sleepWell"); act = next }
         m.place == Place.SLOW -> { title = b.t("slowDown"); note = "${b.t("overBudgetBy")} ${b.money(-s.remaining)}"; button = b.t("seePlan"); act = { b.model.tab = "plan" } }
         else -> { title = if (safe > 0) "${b.money(safe)} ${b.t("spendNow")}" else b.money(net); note = b.t(if (safe > 0) "todayTitle" else "totalNet"); button = b.t("iSpentIt"); act = { b.edit(Kind.TRANSACTIONS) } }

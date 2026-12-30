@@ -204,6 +204,14 @@ class CoreTest {
         assertNull(zakat(1, 0, null))
         for (k in FAITHS.flatMap { listOf(it, "${it}Hint", "${it}Saving") } + PRAYERS + FAITHS.flatMap { f -> holidaysFor(f, "2027-01-01", false).map { it.name } }) assertTrue(k, k in WORDS)
     }
+    @Test fun buddyMentionsPrayersAndTheCar() {
+        assertEquals(listOf("prayer", "money", "slow", "car"), moments(12, "2027-01-05", emptyList(), emptyMap(), "2027-01-01", true, "Asr" to 20, "Oil change").map { it.id })
+        val at = listOf(600_000L, 12_000_000L)
+        assertEquals("Fajr" to 10, prayerSoon(PRAYERS, at, 0))
+        assertNull(prayerSoon(PRAYERS, at, 1_200_000))
+        assertNull(prayerSoon(PRAYERS, at, 12_060_000))
+        assertNull(prayerSoon(PRAYERS, null, 0))
+    }
     @Test fun storesAreGroupedByName() {
         fun buy(title: String, amount: Long, date: String, type: String = "expense") = Rec(mapOf("title" to title, "amountMinor" to amount, "localDate" to date, "type" to type))
         val list = visited(listOf(buy("Tims", 300, "2026-12-01"), buy("tims ", 500, "2026-12-03"), buy("Pay", 9000, "2026-12-03", "income"), buy("Gas", 4000, "2026-12-04")))

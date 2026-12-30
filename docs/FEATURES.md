@@ -4,8 +4,8 @@ What the iPhone app does today. Android & the web are catching up. See [Platform
 
 ## 🌱 Buddy on Home
 - **One thing at a time** — the most useful prompt comes first, with one button. Swipe for the next.
-- **What he can say** — what's safe to spend, a bill due within 3 days, that spending is ahead of the plan, or good night.
-- **Weather & travel prompts** (iPhone) — take an umbrella, or leave in time for an event. Both are optional & off until you allow location or calendar.
+- **What he can say** — what's safe to spend, a bill due within 3 days, that spending is ahead of the plan, a car service that's due, the next prayer (when the Islamic section is on), or good night. The same on iPhone, Android & the web.
+- **Weather, travel & birthday prompts** (iPhone) — take an umbrella, or leave in time for an event. Both are optional & off until you allow location or calendar.
 - **Fixed rules** — the order is worked out on the device. No budget data leaves it.
 - **Card vault layouts** — stack, one at a time, grid or list.
 
