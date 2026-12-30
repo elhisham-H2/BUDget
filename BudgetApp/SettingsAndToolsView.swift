@@ -100,6 +100,7 @@ struct SettingsAndToolsView: View {
                         .listRowBackground(Color.clear)
 
                     if group == .look {
+                    Section { BringDataButton() }
                     SeasonSection()
                     LookSection(accent: $selectedAccent)
                         .listRowBackground(H2Theme.obsidianSurface)

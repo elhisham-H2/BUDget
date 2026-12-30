@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import type { Place } from './moments';
 import { usePref } from './prefs';
 import { buddy, iconOf } from './theme';
@@ -18,10 +18,25 @@ function Face({ mood, light }: { mood?: 'worried' | 'asleep' | 'happy'; light: b
         {mood === 'worried' ? line('M-84-76L-38-96M84-76L38-96M-26 52Q0 32 26 52', 15) : line('M-36 34Q0 68 36 34', 17)}</>}
   </g>;
 }
+/** How far his plant has grown, from 0 (resting) to 4 (full bloom). The same rule as BuddyGrowth in the app: how long the money that's left would last. */
+export function growth(left: number, monthly: number, savings = 0): number {
+  if (left <= 0) return 0;
+  const months = (left + Math.max(0, savings)) / Math.max(monthly, 1);
+  return months >= 3 ? 4 : months >= 1 ? 3 : months >= 0.35 ? 2 : 1;
+}
+export const Growth = createContext(1);
+function Crown() {
+  const stage = useContext(Growth), top = stage > 3 ? 62 : 112, size = stage > 3 ? 19 : 15;
+  const leaf = (x: number, y: number, l: number, turn: number) => <path key={`${x}${turn}`} transform={`translate(${x} ${y}) rotate(${turn})`} d={`M0 0Q${l * 0.5} ${-l * 0.55} ${l} 0Q${l * 0.5} ${l * 0.3} 0 0`} fill="#5cd18c" />;
+  if (stage < 2) return null;
+  return <g>{stage > 2 && <path d={`M160 212Q${stage > 3 ? 176 : 170} ${(212 + top) / 2} 162 ${top}`} fill="none" stroke="#339e5c" strokeWidth="11" strokeLinecap="round" />}
+    {leaf(158, 206, 74, -156)}{leaf(164, 206, 74, -24)}{stage > 3 && <>{leaf(166, 138, 56, -148)}{leaf(168, 138, 56, -32)}</>}
+    {stage > 2 && <>{Array.from({ length: 6 }, (_, i) => <circle key={i} cx={162 + Math.cos(i * Math.PI / 3) * size} cy={top + Math.sin(i * Math.PI / 3) * size} r={size * 0.86} fill="#ff9ec7" />)}<circle cx="162" cy={top} r={size * 0.7} fill="#ffd959" /></>}</g>;
+}
 export function Buddy({ mood, ...place }: { mood?: 'worried' | 'asleep' | 'happy'; x?: number; y?: number; height?: number; className?: string }) {
   const [icon] = usePref('icon'), id = iconOf(icon).id;
   const height = place.height ?? 576;
-  return <svg x={place.x} y={place.y} width={height * 336 / 576} height={height} viewBox="0 0 336 576" className={place.className ?? 'buddy'} aria-hidden><g className="body"><image href={buddy(id)} width="336" height="576" /><Face mood={mood} light={id === 'white'} /></g></svg>;
+  return <svg x={place.x} y={place.y} width={height * 336 / 576} height={height} viewBox="0 0 336 576" className={place.className ?? 'buddy'} aria-hidden><g className="body"><image href={buddy(id)} width="336" height="576" /><Crown /><Face mood={mood} light={id === 'white'} /></g></svg>;
 }
 
 const paper = 'M34 176H152V432L132 416L113 432L93 416L73 432L54 416L34 432Z';

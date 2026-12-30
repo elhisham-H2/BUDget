@@ -186,6 +186,7 @@ struct ListsView: View {
             CardHeader(school ? "Coming up" : "To-do", systemImage: school ? "graduationcap.fill" : "checklist") { editing = ToDo(isSchool: school) }
             if open.isEmpty { Text(store.l(school ? "Add your tests and assignments, and BUDget reminds you in time." : "Nothing to do. Enjoy it.")).font(.subheadline).foregroundStyle(.secondary) }
             ForEach(open) { row($0) }
+            if !school { BringDataButton() }
         }
         let done = keeper.lists.todos.filter { $0.doneAt != nil && $0.isSchool == school }.sorted { ($0.doneAt ?? .distantPast) > ($1.doneAt ?? .distantPast) }
         if !done.isEmpty { HalalCard { Text(store.l("Done")).h2Heading(); ForEach(done.prefix(12)) { row($0) } } }

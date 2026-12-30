@@ -164,6 +164,7 @@ struct CycleCard: View {
             }
             if records.isEmpty {
                 Text(store.l("Add the first day of your last period to begin. Two dates are enough to guess the next one.")).font(.subheadline).foregroundStyle(.secondary)
+                BringDataButton()
             } else {
                 CycleRing(records: records)
             }
@@ -269,6 +270,7 @@ struct CycleView: View {
             }
             HalalCard {
                 CardHeader("Every cycle", systemImage: "list.bullet") { logging = CycleDay(day: calendar.startOfDay(for: Date())) }
+                BringDataButton()
                 if records.isEmpty { Text(store.l("Tap a day on the calendar to add your first one.")).font(.subheadline).foregroundStyle(.secondary) }
                 ForEach(records) { record in
                     Button { logging = CycleDay(day: record.start) } label: { row(record) }.buttonStyle(.plain)

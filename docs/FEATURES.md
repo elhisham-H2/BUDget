@@ -72,6 +72,10 @@ He also answers questions about the weather, prayer times, your sleep, medicine 
 - **My Car** — gas by the litre, real fuel use, cost for each km, & service reminders by date or km. Gas & services count in Work & Taxes by themselves.
 - **Weather** (iPhone) — now, by the hour & the week, with a Home & Lock Screen widget.
 - **School & Lists** (iPhone) — to-dos, tests with their weight & the mark you still need, a shopping list with prices that logs the total, & reminders before food, IDs, gift cards or medicine expire.
+- **Bring your data** — move over from other apps without retyping. Cycle days, symptoms & workouts come from Apple Health, open to-dos from Reminders, and period, gym, food, to-do & bank files from CSV, JSON or Apple Health's `export.xml`. You see what was found first, and the same file twice changes nothing.
+- **Buddy grows & reacts** — his plant grows with the money you put aside, and he cheers, nods or thinks when you log something. He dresses for the season & the weather outside. All of it can be turned off, and he never says anything unkind about money.
+- **Chats with memory** — several chats, and "remember I get paid on Fridays" is kept until you say forget. Everything stays on the device, and health answers are never kept.
+- **More widgets** — School & Lists and Buddy's Plant, for the Home & Lock Screen.
 - **Health** (iPhone, optional) — calories estimated from a food photo that you can correct, meal prep, gym, sleep from Apple Health & medicine reminders. The **cycle** section has a calendar, every past cycle, averages, symptoms, a summary for a doctor & reminders that never say what they're about. Encrypted, opened with Face ID, kept only on the phone & never synced. Estimates only, not medical advice.
 - **Receipts** — photos with return, warranty & tax dates, & reminders before they run out.
 - **Places** — directions back to places you've been, or gas, food, groceries & fun nearby.

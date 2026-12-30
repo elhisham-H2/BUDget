@@ -20,11 +20,11 @@ If you turn on iCloud Backup, BUDget saves a copy in the folder you pick. It is 
 
 ## Health
 
-Health is off until you turn on the parts you want. Food, workouts, medicine and cycle dates are encrypted on your device with a key that never leaves it. They open with Face ID and are never synced, backed up, sold or used for ads, and the developer can't see them. Food photos are checked on the device, then forgotten. If you allow it, BUDget reads sleep, steps and energy from Apple Health to show them, and doesn't save them. You can erase it all inside Health.
+Health is off until you turn on the parts you want. Food, workouts, medicine and cycle dates are encrypted on your device with a key that never leaves it. They open with Face ID and are never synced, backed up, sold or used for ads, and the developer can't see them. Food photos are checked on the device, then forgotten. If you allow it, BUDget reads sleep, steps and energy from Apple Health to show them, and doesn't save them. If you use Bring your data, it copies your cycle days, symptoms and workouts from Apple Health or a file you pick, and your open reminders. Files are read on the device and never uploaded. You can erase it all inside Health.
 
 ## Health, faith & lists
 
-Health details, including your cycle, are encrypted, kept only on your iPhone & never synced or backed up. The prayer log, beads, bookmarks, to-dos, marks & shopping lists stay on the device too. Buddy's answers run on the device, & he only opens your health details after Face ID.
+Health details, including your cycle, are encrypted, kept only on your iPhone & never synced or backed up. The prayer log, beads, bookmarks, to-dos, marks & shopping lists stay on the device too. Buddy's answers run on the device, & he only opens your health details after Face ID. Chats & what he remembers stay on the device, are never synced, and leave out health answers.
 
 ## Bank alerts
 

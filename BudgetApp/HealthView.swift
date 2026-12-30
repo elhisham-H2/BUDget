@@ -27,6 +27,7 @@ struct HealthView: View {
                 }
                 HalalCard {
                     Button { isChoosing = true } label: { Label(store.l("Choose what to track"), systemImage: "slider.horizontal.3") }
+                    BringDataButton()
                     Button(role: .destructive) { isErasing = true } label: { Label(store.l("Erase my health details"), systemImage: "trash") }
                     Text(store.l("This is for keeping track only. It isn't medical advice. Ask a doctor or pharmacist about your health.")).font(.caption).foregroundStyle(.secondary)
                 }
@@ -84,6 +85,7 @@ private struct HealthPartsCard: View {
                 done()
             } label: { Text(store.l("Save")).frame(maxWidth: .infinity).padding(.vertical, 6) }
                 .buttonStyle(.borderedProminent).tint(store.activeAccent.primary).disabled(parts.isEmpty && vault.data.parts.isEmpty)
+            BringDataButton()
         }
     }
 }

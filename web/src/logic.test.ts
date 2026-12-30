@@ -16,6 +16,7 @@ import type { Bill, Data, Profile, Transaction } from './model';
 import { moneyInput, parseMoney } from './money';
 import { fuelUse, monthlySetAside, per100, readingFits, serviceDue } from './car';
 import { afford, billsBefore, perWeek, recap, splitPay, workYear } from './tools';
+import { growth } from './buddy';
 
 for (const c of cases.cases) test(`shared case: ${c.name}`, () => expect(summarize(c.data as unknown as CalcData, c.today)).toEqual(c.expected));
 
@@ -224,3 +225,4 @@ it('reads a Bible chapter & picks Jewish translations', () => {
   expect(forFaith(all, true).map((x) => x.id)).toEqual(['J', 'H']);
   expect(recitation('ar.sudais', 262)).toBe('https://cdn.islamic.network/quran/audio/192/ar.sudais/262.mp3');
 });
+it('grows Buddy’s plant with the money that is left', () => expect([-1, 100, 600, 1500, 3200].map((left) => growth(left, 1000))).toEqual([0, 1, 2, 3, 4]));

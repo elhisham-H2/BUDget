@@ -5,7 +5,7 @@ import { live, type Bill, type Debt, type Transaction } from '../model';
 import { moneyInput, parseMoney } from '../money';
 import { togglePaid } from '../paid';
 import { occurredAt } from '../RecordForm';
-import { Scene, TINT } from '../buddy';
+import { Growth, growth, Scene, TINT } from '../buddy';
 import { MonthChart, WeekChart, WhereChart } from '../charts';
 import { serviceDue } from '../car';
 import { PRAYERS, prayerTimes } from '../faith';
@@ -77,7 +77,7 @@ function Stage({ go, openTool }: { go: (tab: string) => void; openTool: (id: Too
     : [s.safeToSpendToday > 0 ? `${money(s.safeToSpendToday)} ${t('spendNow')}` : money(net), t(s.safeToSpendToday > 0 ? 'todayTitle' : 'totalNet'), t('iSpentIt'), () => edit('transactions')];
   return <section className="stage" style={{ '--tint': TINT[m.place] } as React.CSSProperties}>
     <div aria-live="polite"><h2><bdi>{title}</bdi></h2><p>{note}</p></div>
-    <button type="button" className="buddy-button" onClick={next} aria-label={t('nextThing')} disabled={list.length < 2}><Scene key={m.id} place={m.place} /></button>
+    <button type="button" className="buddy-button" onClick={next} aria-label={t('nextThing')} disabled={list.length < 2}><Growth.Provider value={growth(net, live(data.categories).reduce((n, c) => n + c.limitMinor, 0), live(data.savingsGoals).reduce((n, g) => n + g.currentMinor, 0))}><Scene key={m.id} place={m.place} /></Growth.Provider></button>
     <footer><button type="button" className="act" onClick={act}>{button}</button>
       {list.length > 1 && <div className="dots">{list.map((x, i) => <button key={x.id} type="button" aria-label={`${i + 1}`} aria-current={x === m || undefined} onClick={() => setIndex(i)} />)}</div>}</footer>
   </section>;

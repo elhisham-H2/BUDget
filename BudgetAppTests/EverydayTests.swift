@@ -259,4 +259,57 @@ struct EverydayTests {
         _ = memory.answer("forget fridays", l: { $0 })
         #expect(memory.saved.facts.isEmpty)
     }
+
+    // MARK: Bringing data from other apps
+
+    private func read(_ text: String) -> FoundData { DataReader.read(Data(text.utf8), now: day(2026, 12, 30), calendar: toronto) }
+
+    @Test func readsPeriodsFromOtherApps() {
+        // First & last days, the way Flo lists them. A guess about the future is never history.
+        let listed = read(#"{"operationalData":{"cycles":[{"period_start_date":"2026-10-02 00:00:00","period_end_date":"2026-10-06 00:00:00"},{"period_start_date":"2026-10-30","period_end_date":"2026-11-03"}],"predictions":[{"period_start_date":"2026-11-27"}]}}"#)
+        #expect(listed.starts == [day(2026, 10, 2), day(2026, 10, 30)])
+        #expect(listed.ends[day(2026, 10, 2)] == day(2026, 10, 6))
+        // One entry for each day, the way Clue lists them.
+        let marked = read(#"[{"date":"2026-10-02","type":"period","value":{"option":"heavy"}},{"date":"2026-10-03","type":"period","value":{"option":"light"}},{"date":"2026-10-05","type":"period","value":{"option":"medium"}},{"date":"2026-10-20","type":"spotting","value":{"option":"red"}},{"date":"2026-10-03","type":"pain","value":[{"option":"cramps"}]}]"#)
+        let found = marked.periods(calendar: toronto)
+        #expect(found.count == 1 && found.first?.start == day(2026, 10, 2) && found.first?.end == day(2026, 10, 5))
+        #expect(marked.flow[day(2026, 10, 2)] == 4 && marked.flow[day(2026, 10, 3)] == 2)
+        #expect(marked.signs[day(2026, 10, 3)] == ["Cramps"])
+        // A spreadsheet with days first.
+        let sheet = read("Date;Menstruation;Symptoms\n25/10/2026;Heavy;\"Headache; cramps\"\n26/10/2026;Light;\n05/11/2026;;\n")
+        #expect(sheet.flow == [day(2026, 10, 25): 4, day(2026, 10, 26): 2])
+        #expect(sheet.signs[day(2026, 10, 25)] == ["Headache", "Cramps"])
+    }
+
+    @Test func bringingTheSameFileTwiceChangesNothing() {
+        var data = HealthData()
+        data.periodStarts = [day(2026, 10, 3)]
+        data.cycleNotes = [CycleNote(day: day(2026, 10, 30), flow: 1, note: "Mine")]
+        let found = read(#"{"periods":[{"start":"2026-10-02","end":"2026-10-06"},{"start":"2026-10-30","end":"2026-11-03"}],"days":[{"date":"2026-10-30","flow":"heavy"},{"date":"2026-10-31","flow":"medium"}]}"#)
+        let first = data.add(found, calendar: toronto)
+        #expect(first.cycles == 1 && first.days == 1)
+        #expect(data.periodStarts.count == 2 && data.parts.contains(.cycle))
+        #expect(data.cycleNotes?.first { $0.day == day(2026, 10, 30) }?.note == "Mine")
+        let again = data, second = data.add(found, calendar: toronto)
+        #expect(second.cycles + second.days == 0 && data == again)
+    }
+
+    @Test func readsWorkoutsFoodAndToDos() {
+        let gym = read("Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps\n2026-12-01 18:00:00,Push,1h 5m,Bench,1,60,10\n2026-12-01 18:00:00,Push,1h 5m,Bench,2,70,8\n2026-12-01 18:00:00,Push,1h 5m,Dips,1,0,12\n")
+        #expect(gym.sessions == [.init(day: day(2026, 12, 1), name: "Push", minutes: 65, exercises: [.init(name: "Bench", sets: 2, reps: 9, weight: 70), .init(name: "Dips", sets: 1, reps: 12, weight: 0)])])
+        let food = read("Date,Meal,Calories,Protein (g)\n2026-12-01,Lunch,640,32\n")
+        #expect(food.foods == [.init(day: day(2026, 12, 1), name: "Lunch", calories: 640, protein: 32)])
+        let tasks = read("TYPE,CONTENT,PRIORITY,DATE\ntask,Call the dentist,1,2027-01-04\nsection,Home,1,\n")
+        #expect(tasks.tasks == [.init(title: "Call the dentist", due: day(2027, 1, 4))])
+        // Bank files go to the statement reader instead.
+        #expect(read("Date,Description,Amount\n2026-12-01,Coffee,-4.50\n").isEmpty)
+    }
+
+    @Test func readsAppleHealthExport() {
+        let xml = #"<HealthData><Record type="HKCategoryTypeIdentifierMenstrualFlow" startDate="2026-10-02 08:00:00 -0400" value="HKCategoryValueMenstrualFlowHeavy"/><Record type="HKCategoryTypeIdentifierMenstrualFlow" startDate="2026-10-09 08:00:00 -0400" value="HKCategoryValueMenstrualFlowNone"/><Record type="HKCategoryTypeIdentifierAbdominalCramps" startDate="2026-10-02 08:00:00 -0400" value="HKCategoryValueSeverityMild"/><Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="31.5" startDate="2026-10-04 08:00:00 -0400"/></HealthData>"#
+        let found = HealthExportReader.read(XMLParser(data: Data(xml.utf8)))
+        #expect(found.flow.values.sorted() == [4])
+        #expect(found.signs.values.first == ["Cramps"])
+        #expect(found.sessions.first?.name == "Running" && found.sessions.first?.minutes == 31)
+    }
 }
