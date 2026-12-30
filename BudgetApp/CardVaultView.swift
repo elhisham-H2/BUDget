@@ -26,6 +26,7 @@ struct CardVaultView: View {
     @State private var searchText = ""
     @State private var isUnlocking = false
     @State private var importingPasses = false
+    @AppStorage(VaultLayout.key) private var layout = VaultLayout.stack
 
     private var filtered: [VaultItem] {
         let query = searchText.trimmingCharacters(in: .whitespaces)
@@ -46,7 +47,7 @@ struct CardVaultView: View {
                     lockedContent
                 }
             }
-            .navigationTitle("Card & ID Vault")
+            .navigationTitle(store.l("Cards & IDs"))
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -137,52 +138,41 @@ struct CardVaultView: View {
     }
 
     private var lockedContent: some View {
-        VStack(spacing: 18) {
-            Image(systemName: NotificationAndSecurityService.biometrySystemImage())
-                .font(.system(size: 54))
-                .foregroundStyle(store.activeAccent.inkHighlight)
-            Text("Your vault is locked")
-                .font(.system(.title3, design: .rounded, weight: .bold))
-                .foregroundStyle(H2Theme.primaryText)
-            Text("Cards, IDs and passport details are encrypted on this iPhone only. They're never synced, backed up, or shared with widgets.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 30)
-            Button {
-                Task { await unlock() }
-            } label: {
-                Label("Unlock with \(NotificationAndSecurityService.biometryDisplayName())", systemImage: "lock.open.fill")
-                    .font(.headline)
-                    .padding(.horizontal, 8)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                BuddyHero(label: store.l("Only you can open it"), amount: store.l("Locked."), note: store.l("Kept on this iPhone. Never synced or shared."), place: .wallet)
+                bigButton("Unlock with \(NotificationAndSecurityService.biometryDisplayName())", icon: NotificationAndSecurityService.biometrySystemImage()) { Task { await unlock() } }
+                    .disabled(isUnlocking)
+                if let error = vault.lastError {
+                    Text(error).font(.subheadline).foregroundStyle(BuddyPlace.money.tint)
+                }
             }
-            .buttonStyle(.glassProminent)
-            .tint(store.activeAccent.primary)
-            .disabled(isUnlocking)
-            if let error = vault.lastError {
-                Text(error).font(.caption).foregroundStyle(.red)
-            }
+            .padding()
         }
+    }
+
+    private func bigButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(store.l(title), systemImage: icon)
+                .font(.system(.title3, design: .rounded, weight: .heavy))
+                .foregroundStyle(H2Theme.obsidianBlack)
+                .frame(maxWidth: .infinity, minHeight: 66)
+                .background(H2Theme.primaryText, in: .capsule)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
     }
 
     /// Everything that needs Face ID, behind one button.
     private var unlockRow: some View {
-        Button { Task { await unlock() } } label: {
-            HStack(spacing: 12) {
-                Image(systemName: NotificationAndSecurityService.biometrySystemImage()).font(.title2)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(store.l("Show my IDs & payment cards")).font(.system(.headline, design: .rounded))
-                    Text(store.l("Your passport, licence & ID also ask for their PIN.")).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Image(systemName: "lock.fill").foregroundStyle(.secondary)
-            }
-            .foregroundStyle(H2Theme.primaryText)
-            .padding(16)
-            .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+        VStack(spacing: 8) {
+            bigButton("Show my IDs & payment cards", icon: NotificationAndSecurityService.biometrySystemImage()) { Task { await unlock() } }
+                .disabled(isUnlocking)
+            Text(store.l("Your passport, licence & ID also ask for their PIN."))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.plain)
-        .disabled(isUnlocking)
     }
 
     private var addHealthCard: some View {
@@ -207,21 +197,22 @@ struct CardVaultView: View {
                 if vault.visibleItems.isEmpty {
                     emptyState
                 } else {
+                    layoutPicker
                     let health = filtered.filter { $0.kind == .healthCard }
                     if !health.isEmpty {
-                        section(title: "FOR EMERGENCIES", items: health)
+                        section(title: "For emergencies", items: health)
                     } else if vault.healthCard == nil, searchText.isEmpty {
                         addHealthCard
                     }
                     if !vault.isUnlocked { unlockRow }
                     let favorites = filtered.filter { $0.isFavorite && $0.kind != .healthCard }
                     if !favorites.isEmpty {
-                        section(title: "FAVOURITES", items: favorites)
+                        section(title: "Favourites", items: favorites)
                     }
                     ForEach(VaultItemKind.allCases) { kind in
                         let items = filtered.filter { $0.kind == kind && !$0.isFavorite && kind != .healthCard }
                         if !items.isEmpty {
-                            section(title: kind.rawValue.uppercased(), items: items)
+                            section(title: kind.rawValue, items: items)
                         }
                     }
                 }
@@ -233,11 +224,31 @@ struct CardVaultView: View {
         .searchable(text: $searchText, prompt: "Search cards & IDs")
     }
 
+    private var layoutPicker: some View {
+        HStack(spacing: 8) {
+            ForEach(VaultLayout.allCases) { choice in
+                let isOn = choice == layout
+                Button { withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) { layout = choice } } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: choice.icon).font(.system(size: 20, weight: .bold))
+                        Text(store.l(choice.title)).font(.system(.footnote, design: .rounded, weight: .heavy))
+                    }
+                    .foregroundStyle(isOn ? H2Theme.obsidianBlack : H2Theme.primaryText)
+                    .frame(maxWidth: .infinity, minHeight: 66)
+                    .background(isOn ? H2Theme.primaryText : H2Theme.obsidianElevated, in: .rect(cornerRadius: 24, style: .continuous))
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+        .sensoryFeedback(.selection, trigger: layout)
+    }
+
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Add your first card")
-                .font(.system(.headline, design: .rounded, weight: .bold))
-                .foregroundStyle(H2Theme.primaryText)
+                .h2Heading()
             Text("Snap a photo, scan its barcode or QR code, and BUDget keeps it ready at the checkout.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -262,12 +273,12 @@ struct CardVaultView: View {
             editingItem = item
         } label: {
             Label(H2L10n.t(title), systemImage: kind.icon)
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(Color(hex: kind.defaultColorHex)?.opacity(0.35) ?? H2Theme.obsidianElevated)
+                .font(.system(.headline, design: .rounded, weight: .heavy))
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+                .padding(.horizontal, 18)
+                .background(Color(hex: kind.defaultColorHex) ?? H2Theme.obsidianElevated, in: .rect(cornerRadius: 28, style: .continuous))
                 .foregroundStyle(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -275,23 +286,15 @@ struct CardVaultView: View {
     private func section(title: String, items: [VaultItem]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(H2L10n.t(title))
-                .font(.system(size: 11, weight: .black, design: .rounded))
-                .foregroundStyle(store.activeAccent.inkHighlight)
-                .kerning(1.1)
-            ForEach(items) { item in
-                Button { viewingItem = item } label: {
-                    VaultCardFace(item: item, compact: true)
-                }
-                .buttonStyle(.plain)
-            }
+                .h2Heading()
+            VaultCards(items: items, layout: layout) { viewingItem = $0 }
         }
     }
 
     private var nearbySection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("NEARBY", systemImage: "location.fill")
-                .font(.system(size: 11, weight: .black, design: .rounded))
-                .foregroundStyle(.green)
+            Text(store.l("You're close by"))
+                .h2Heading()
             ForEach(nearby.suggestions) { suggestion in
                 if let item = vault.visibleItems.first(where: { $0.id == suggestion.itemId }) {
                     Button { viewingItem = item } label: {
@@ -336,6 +339,200 @@ struct CardVaultView: View {
     }
 }
 
+// MARK: - Layouts
+
+/// How the cards are laid out. The same choice is used in the vault & on Home.
+enum VaultLayout: String, CaseIterable, Identifiable {
+    case stack, swipe, grid, list
+    static let key = "h2_vault_layout_v1"
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .stack: return "Stack"
+        case .swipe: return "Swipe"
+        case .grid: return "Grid"
+        case .list: return "List"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .stack: return "square.stack.fill"
+        case .swipe: return "rectangle.split.3x1.fill"
+        case .grid: return "square.grid.2x2.fill"
+        case .list: return "list.bullet"
+        }
+    }
+}
+
+struct VaultCards: View {
+    let items: [VaultItem]
+    let layout: VaultLayout
+    var onOpen: (VaultItem) -> Void
+
+    var body: some View {
+        switch layout {
+        case .stack:
+            // One behind the other, like a real wallet.
+            VStack(spacing: -48) {
+                ForEach(items) { item in card(item) { VaultCardFace(item: item, compact: true) } }
+            }
+        case .swipe:
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(items) { item in
+                        card(item) { VaultCardFace(item: item) }
+                            .containerRelativeFrame(.horizontal) { width, _ in items.count > 1 ? min(width * 0.86, 380) : min(width, 420) }
+                            .scrollTransition { face, phase in
+                                face.scaleEffect(phase.isIdentity ? 1 : 0.92).opacity(phase.isIdentity ? 1 : 0.6)
+                            }
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .scrollClipDisabled()
+        case .grid:
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                ForEach(items) { item in card(item) { VaultTile(item: item) } }
+            }
+        case .list:
+            VStack(spacing: 0) {
+                ForEach(items) { item in
+                    card(item) { VaultRow(item: item) }
+                    if item.id != items.last?.id { Divider().padding(.leading, 86) }
+                }
+            }
+            .padding(.vertical, 6)
+            .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 34, style: .continuous))
+        }
+    }
+
+    private func card(_ item: VaultItem, @ViewBuilder face: () -> some View) -> some View {
+        Button { onOpen(item) } label: { face().contentShape(.rect) }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+    }
+}
+
+private struct VaultTile: View {
+    let item: VaultItem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Image(systemName: item.kind.icon).font(.system(size: 26, weight: .bold))
+                Spacer()
+                if item.isFavorite { Image(systemName: "star.fill").font(.system(size: 15, weight: .bold)) }
+            }
+            Spacer(minLength: 24)
+            Text(item.title.isEmpty ? H2L10n.t(item.kind.rawValue) : item.title)
+                .font(.system(.title3, design: .rounded, weight: .heavy))
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+                .multilineTextAlignment(.leading)
+            Text(item.kind.needsPIN ? H2L10n.t("PIN") : item.maskedNumber)
+                .font(.system(.footnote, design: .rounded, weight: .bold))
+                .opacity(0.85)
+                .lineLimit(1)
+        }
+        .foregroundStyle(.white)
+        .padding(18)
+        .frame(maxWidth: .infinity, minHeight: 148, alignment: .leading)
+        .background(Color(hex: item.colorHex) ?? .gray, in: .rect(cornerRadius: 34, style: .continuous))
+    }
+}
+
+private struct VaultRow: View {
+    let item: VaultItem
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: item.kind.icon)
+                .font(.system(size: 21, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 54, height: 54)
+                .background(Color(hex: item.colorHex) ?? .gray, in: .circle)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title.isEmpty ? H2L10n.t(item.kind.rawValue) : item.title)
+                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                    .foregroundStyle(H2Theme.primaryText)
+                    .lineLimit(1)
+                Text(item.kind.needsPIN ? H2L10n.t("PIN") : item.maskedNumber)
+                    .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if item.isFavorite { Image(systemName: "star.fill").foregroundStyle(BuddyPlace.travel.tint) }
+        }
+        .padding(.horizontal, 18)
+        .frame(minHeight: 78)
+    }
+}
+
+// MARK: - Vault on Home
+
+/// The passes & health card, right on Home. Everything else still waits for Face ID.
+struct HomeVault: View {
+    @EnvironmentObject private var store: AppDataStore
+    @ObservedObject private var vault = SecureVaultStore.shared
+    @AppStorage(VaultLayout.key) private var layout = VaultLayout.stack
+    @State private var shown: VaultItem?
+    @State private var showingVault = false
+
+    /// The health card is always first, so it's easy to find in an emergency.
+    private var cards: [VaultItem] {
+        let health = vault.openItems.filter { $0.kind == .healthCard }
+        let rest = vault.openItems.filter { $0.kind != .healthCard }
+        return Array((health + rest.filter(\.isFavorite) + rest.filter { !$0.isFavorite }).prefix(3))
+    }
+
+    var body: some View {
+        if !store.isKidRestrictedMode {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text(store.l("Cards & IDs")).h2Heading()
+                    Spacer()
+                    Button { showingVault = true } label: {
+                        Label(store.l("Open"), systemImage: NotificationAndSecurityService.biometrySystemImage())
+                            .font(.system(.headline, design: .rounded, weight: .heavy))
+                            .foregroundStyle(H2Theme.primaryText)
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 44)
+                            .background(H2Theme.primaryText.opacity(0.1), in: .capsule)
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if cards.isEmpty {
+                    Button { showingVault = true } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "creditcard.fill").font(.system(size: 26, weight: .bold))
+                            Text(store.l("Keep your cards & IDs here"))
+                                .font(.system(.title3, design: .rounded, weight: .heavy))
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(.white)
+                        .padding(24)
+                        .frame(maxWidth: .infinity, minHeight: 112)
+                        .background(Color(red: 0.26, green: 0.22, blue: 0.79), in: .rect(cornerRadius: 38, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    VaultCards(items: cards, layout: layout) { shown = $0 }
+                }
+            }
+            .padding(.horizontal)
+            .onAppear { vault.loadOpenItems() }
+            .sheet(item: $shown) { VaultItemDetailView(itemId: $0.id).h2Sheet(store) }
+            .sheet(isPresented: $showingVault) { CardVaultView().h2Sheet(store) }
+        }
+    }
+}
+
 // MARK: - Health Card Button
 
 /// One tap to the health card, with no Face ID, so anyone helping can find it. Only shown once a health card is saved.
@@ -352,10 +549,10 @@ struct HealthCardButton: View {
                         Image(systemName: "cross.case.fill")
                             .font(.system(size: 22, weight: .bold))
                             .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
-                            .background(Color(red: 0.86, green: 0.15, blue: 0.2), in: .rect(cornerRadius: 12))
+                            .frame(width: 54, height: 54)
+                            .background(Color(red: 0.86, green: 0.15, blue: 0.2), in: .circle)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(store.l("Health Card")).font(.system(.headline, design: .rounded))
+                            Text(store.l("Health Card")).font(.system(.title3, design: .rounded, weight: .heavy))
                             Text(store.l("For emergencies. Tap to open.")).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -388,49 +585,40 @@ struct VaultCardFace: View {
             if let photo = Image(vaultData: item.frontImageData), !compact {
                 photo.resizable().scaledToFill()
             } else {
-                LinearGradient(colors: [base, base.opacity(0.55), .black.opacity(0.85)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(colors: [base, base.mix(with: .black, by: 0.28)], startPoint: .top, endPoint: .bottom)
             }
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Image(systemName: item.kind.icon)
-                    Text(item.issuer.isEmpty ? item.kind.rawValue : item.issuer)
-                        .lineLimit(1)
-                    Spacer()
-                    if item.isFavorite { Image(systemName: "star.fill").foregroundStyle(.yellow) }
-                    if item.frontImageData != nil { Image(systemName: "photo.fill").opacity(0.8) }
-                    if item.barcodeFormat != .none { Image(systemName: item.barcodeFormat == .qr ? "qrcode" : "barcode").opacity(0.8) }
-                }
-                .font(.system(size: 12, weight: .bold, design: .rounded))
-                Spacer(minLength: compact ? 4 : 18)
-                Text(item.title.isEmpty ? item.kind.rawValue : item.title)
-                    .font(.system(size: compact ? 18 : 22, weight: .heavy, design: .rounded))
-                    .lineLimit(1)
-                HStack {
-                    if item.kind.needsPIN {
-                        Label(H2L10n.t("PIN"), systemImage: "lock.fill").font(.system(size: 13, weight: .semibold, design: .rounded))
-                    } else {
-                        Text(item.maskedNumber)
-                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.title.isEmpty ? item.kind.rawValue : item.title)
+                            .font(.system(compact ? .title2 : .title, design: .rounded, weight: .heavy))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        HStack(spacing: 8) {
+                            if item.kind.needsPIN {
+                                Label(H2L10n.t("PIN"), systemImage: "lock.fill").labelStyle(.titleAndIcon)
+                            } else {
+                                Text(item.maskedNumber)
+                            }
+                            if let status = item.expiryStatus { Text(status.text) }
+                        }
+                        .font(.system(.subheadline, design: .rounded, weight: .bold))
+                        .opacity(0.9)
                     }
-                    Spacer()
-                    if let status = item.expiryStatus {
-                        Text(status.text)
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .padding(.horizontal, 7).padding(.vertical, 3)
-                            .background(.black.opacity(0.35))
-                            .clipShape(Capsule())
-                            .foregroundStyle(status.color == .secondary ? .white.opacity(0.85) : status.color)
-                    }
+                    Spacer(minLength: 0)
+                    if item.isFavorite { Image(systemName: "star.fill") }
+                    Image(systemName: item.barcodeFormat == .none ? item.kind.icon : item.barcodeFormat == .qr ? "qrcode" : "barcode")
                 }
+                .font(.system(size: 26, weight: .bold))
+                Spacer(minLength: 0)
             }
             .foregroundStyle(.white)
-            .padding(16)
+            .padding(22)
         }
-        .frame(height: compact ? 118 : 200)
+        .frame(height: compact ? 132 : 210)
         .frame(maxWidth: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(.white.opacity(0.15)))
-        .shadow(color: base.opacity(0.35), radius: 10, y: 6)
+        .clipShape(RoundedRectangle(cornerRadius: 38, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 38, style: .continuous).stroke(.white.opacity(0.15)))
     }
 }
 
@@ -637,7 +825,7 @@ struct VaultItemDetailView: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label.uppercased())
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
                     .foregroundStyle(.secondary)
                 Text(value)
                     .font(.system(.body, design: .rounded))
@@ -1081,7 +1269,7 @@ struct CreditHealthPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("CREDIT HEALTH", systemImage: "gauge.with.dots.needle.67percent")
-                .font(.system(size: 11, weight: .black, design: .rounded))
+                .font(.system(size: 13, weight: .black, design: .rounded))
                 .foregroundStyle(store.activeAccent.inkHighlight)
 
             if creditCards.isEmpty {
@@ -1104,7 +1292,7 @@ struct CreditHealthPanel: View {
                     VStack(alignment: .trailing) {
                         Text("~\(monthlyInterest.formattedCurrency(privacyHidden: store.isPrivacyMode))/mo")
                             .font(.system(.subheadline, design: .rounded, weight: .bold))
-                        Text("interest if unpaid").font(.caption2).foregroundStyle(.secondary)
+                        Text("interest if unpaid").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 ProgressView(value: min(utilization, 1)).tint(utilization > 0.3 ? .orange : .green)
@@ -1117,7 +1305,7 @@ struct CreditHealthPanel: View {
                         Text("\(card.nickname) ••\(card.last4)").font(.caption.weight(.semibold))
                         Spacer()
                         Text("\(Int((card.utilization * 100).rounded()))% • due day \(card.dueDayOfMonth) • \(String(format: "%.2f", card.apr))% APR")
-                            .font(.caption2).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }

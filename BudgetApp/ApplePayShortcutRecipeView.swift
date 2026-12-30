@@ -48,14 +48,14 @@ struct ApplePayShortcutRecipeView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("LINK TO PASTE IN \"OPEN URLS\"")
-                            .font(.system(size: 10, weight: .black, design: .rounded))
+                            .font(.system(size: 12, weight: .black, design: .rounded))
                             .foregroundStyle(store.activeAccent.inkHighlight)
                         Text(walletPassService.shortcutsBaseURL(for: selectedCard))
                             .font(.system(.caption, design: .monospaced))
                             .foregroundStyle(H2Theme.primaryText)
                             .textSelection(.enabled)
                         Text("Then insert variables so it reads:")
-                            .font(.caption2)
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                         Text(walletPassService.shortcutsURLPreview(for: selectedCard))
                             .font(.system(.caption2, design: .monospaced))

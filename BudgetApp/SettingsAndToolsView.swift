@@ -40,11 +40,13 @@ struct SettingsAndToolsView: View {
     @State private var hasLoadedProfile = false
     @State private var showingPowerTools = false
     @State private var showingCloudAccount = false
+    @State private var group = Group.look
+    private enum Group: String, CaseIterable { case look = "Look", safety = "Safety", you = "You", alerts = "Alerts", data = "Data", help = "Help" }
     @StateObject private var gate = IdentityGate()
 
     static var versionText: String {
         let info = Bundle.main.infoDictionary
-        return "Beta \(info?["CFBundleShortVersionString"] as? String ?? "") (\(info?["CFBundleVersion"] as? String ?? ""))"
+        return "\(info?["CFBundleShortVersionString"] as? String ?? "") · Beta \(info?["CFBundleVersion"] as? String ?? "")"
     }
 
     var body: some View {
@@ -62,6 +64,27 @@ struct SettingsAndToolsView: View {
                     }
 
                     Section {
+                        HStack(alignment: .bottom, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(store.activeProfile?.displayName ?? "BUDget")
+                                    .font(.system(size: 40, weight: .heavy, design: .rounded))
+                                    .tracking(-1.2)
+                                    .lineLimit(2)
+                                    .minimumScaleFactor(0.6)
+                                    .foregroundStyle(H2Theme.primaryText)
+                                Text("BUDget \(Self.versionText)")
+                                    .font(.system(.subheadline, design: .rounded, weight: .bold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.bottom, 14)
+                            Spacer(minLength: 0)
+                            LivingBuddy(picture: Image(AppIconChoice.current.buddy), hasLightFace: AppIconChoice.current == .white).frame(height: 136)
+                        }
+                        .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6))
+                        .listRowBackground(Color.clear)
+                    }
+
+                    Section {
                         Button {
                             showingPowerTools = true
                         } label: {
@@ -69,16 +92,19 @@ struct SettingsAndToolsView: View {
                                 .font(.system(.body, design: .rounded, weight: .bold))
                                 .foregroundStyle(store.activeAccent.inkHighlight)
                         }
-                    } footer: {
-                        Text("Buddy H² agent, subscriptions, rules, splits, night-out budgets, card vault, reports and security.")
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
 
+                    PillPicker(selection: $group, options: Group.allCases.map { ($0, store.l($0.rawValue)) })
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+
+                    if group == .look {
                     LookSection(accent: $selectedAccent)
                         .listRowBackground(H2Theme.obsidianSurface)
 
                     // MARK: - Quick Preferences (Appearance, Language & Workspace)
-                    Section(store.l("Quick Preferences")) {
+                    Section(store.l("Look")) {
                         Picker(store.l("Theme Mode"), selection: $store.appearanceMode) {
                             ForEach(AppAppearanceMode.allCases) { mode in
                                 Label(store.l(mode.rawValue), systemImage: mode.iconName).tag(mode)
@@ -87,7 +113,7 @@ struct SettingsAndToolsView: View {
 
                         if store.appearanceMode == .auto {
                             Text(store.l("Follows iPhone Light/Dark automatically"))
-                                .font(.caption2)
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
 
@@ -127,6 +153,12 @@ struct SettingsAndToolsView: View {
                         }
                         .tint(store.activeAccent.primary)
 
+                    }
+                    .listRowBackground(H2Theme.obsidianSurface)
+                    }
+
+                    if group == .safety {
+                    Section(store.l("Safety")) {
                         Toggle(isOn: $store.isPrivacyMode) {
                             Label(store.l("Privacy Mode (Hide Amounts)"), systemImage: "eye.slash.fill")
                         }
@@ -150,8 +182,11 @@ struct SettingsAndToolsView: View {
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
 
+                    }
+
+                    if group == .you {
                     // MARK: - Active Account & Personalization
-                    Section(store.l("Account & Personalization")) {
+                    Section(store.l("Your account")) {
                         if let profile = store.activeProfile {
                             HStack(spacing: 12) {
                                 Text(profile.avatarEmoji)
@@ -240,7 +275,7 @@ struct SettingsAndToolsView: View {
 
                             if !store.isActiveProfileSynced {
                                 Text("\(selectedCurrency.displayName) • Auto-converts balances & budgets (\(SupportedCurrency.fxRateSourceLabel))")
-                                    .font(.caption2)
+                                    .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -295,7 +330,7 @@ struct SettingsAndToolsView: View {
                             .sheet(isPresented: $showingCloudAccount) {
                                 if let id = store.activeProfile?.id, let account = CloudAccount(profileID: id) {
                                     // Someone already using the cloud can always get in, to leave or delete it.
-                                    Group {
+                                    SwiftUI.Group {
                                         if store.cloudLinks[id] != nil || CloudAccount.hasSession(profileID: id) {
                                             CloudAccountView(account: account)
                                         } else {
@@ -313,9 +348,11 @@ struct SettingsAndToolsView: View {
                         }
                         .listRowBackground(H2Theme.obsidianSurface)
                     }
+                    }
 
+                    if group == .alerts {
                     // MARK: - Alerts, Location & Live Pulse
-                    Section("Alerts, GPS & Live Pulse") {
+                    Section(store.l("Alerts")) {
                         Toggle(isOn: $store.autoLocationTagEnabled) {
                             Label(store.l("Auto-Tag GPS on Purchases"), systemImage: "location.fill")
                         }
@@ -393,9 +430,11 @@ struct SettingsAndToolsView: View {
                         NavigationLink { FaithSettingsView().environmentObject(store) } label: { Label(store.l("Budget with your faith"), systemImage: "hands.sparkles.fill") }
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
+                    }
 
+                    if group == .help {
                     // MARK: - Storage, Backups & About (Collapsible)
-                    Section(store.l("Plans & Help")) {
+                    Section(store.l("Help")) {
                         Button { showingPlans = true } label: { Label(store.l("Plans"), systemImage: "crown.fill") }
                         Button { showingTipsSheet = true } label: { Label(store.l("Tips & How-To"), systemImage: "lightbulb.max.fill") }
                         Button {
@@ -410,8 +449,10 @@ struct SettingsAndToolsView: View {
                         Button { legal = .privacy } label: { Label(store.l("Privacy Policy"), systemImage: "hand.raised.fill") }
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
+                    }
 
-                    Section(store.l("Advanced Tools, Storage & Info")) {
+                    if group == .data {
+                    Section(store.l("Data")) {
                         DisclosureGroup {
                             HStack {
                                 Label("On-Device SQLite Accounts", systemImage: "cylinder.split.1x2.fill")
@@ -421,7 +462,7 @@ struct SettingsAndToolsView: View {
                             }
 
                             Text(syncService.syncStatusText)
-                                .font(.caption2)
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
 
                             Button("Refresh Widgets & Live Activity") {
@@ -494,6 +535,7 @@ struct SettingsAndToolsView: View {
                         }
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
+                    }
 
                     Section {
                         LabeledContent(store.l("Version"), value: Self.versionText)
@@ -502,8 +544,9 @@ struct SettingsAndToolsView: View {
                 }
                 .h2HideScrollBackground()
                 .h2InteractiveKeyboardDismiss()
+                .h2BubbleForm()
             }
-            .navigationTitle(store.l("Command Center"))
+            .navigationTitle(store.l("Settings"))
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

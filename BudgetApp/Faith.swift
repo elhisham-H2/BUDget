@@ -352,7 +352,7 @@ struct FaithView: View {
 
     @ViewBuilder private var jewish: some View {
         HalalCard {
-            Label(store.l("Shabbat"), systemImage: "flame.fill").font(.headline)
+            Label(store.l("Shabbat"), systemImage: "flame.fill").font(.system(.title3, design: .rounded, weight: .heavy))
             if let place = locator.place, let shabbat = FaithDates.shabbat(after: Date(), latitude: place.latitude, longitude: place.longitude) {
                 time("Candle lighting", shabbat.start)
                 time("Shabbat ends", shabbat.end)
@@ -369,7 +369,7 @@ struct FaithView: View {
 
     @ViewBuilder private var nearby: some View {
         if let url = URL(string: "https://maps.apple.com/?q=\(faith.place.search)") {
-            HalalCard { Link(destination: url) { Label(store.l(faith.place.title), systemImage: "map.fill").font(.headline) }.tint(store.activeAccent.inkHighlight) }
+            HalalCard { Link(destination: url) { Label(store.l(faith.place.title), systemImage: "map.fill").font(.system(.title3, design: .rounded, weight: .heavy)) }.tint(store.activeAccent.inkHighlight) }
         }
     }
 
@@ -379,7 +379,7 @@ struct FaithView: View {
 
     private func holidays(_ list: [FaithHoliday]) -> some View {
         HalalCard {
-            Label(store.l("Coming up"), systemImage: "calendar").font(.headline)
+            Label(store.l("Coming up"), systemImage: "calendar").font(.system(.title3, design: .rounded, weight: .heavy))
             ForEach(list) { holiday in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {

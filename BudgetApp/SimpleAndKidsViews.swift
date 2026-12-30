@@ -185,7 +185,7 @@ struct KidsHomeView: View {
                     gate.run(store.l("Leave Kids View"), store: store, profile: parent) {
                         if member != nil { store.exitFamilyMemberView() } else { store.signOut() }
                     }
-                } label: { Label(store.l("For grown-ups"), systemImage: "lock.fill").font(.headline).padding() }
+                } label: { Label(store.l("For grown-ups"), systemImage: "lock.fill").font(.system(.title3, design: .rounded, weight: .heavy)).padding() }
                     .foregroundStyle(.secondary)
             }
             .foregroundStyle(H2Theme.primaryText)

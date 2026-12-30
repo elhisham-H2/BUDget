@@ -37,11 +37,13 @@ struct WalletCardsView: View {
                     cardCarouselSection
                 } trailing: {
                     // Dual Connection Options: Option 1 (Apple Pay) & Option 2 (Direct Bank)
-                    applePayConnectorCard
-                    directBankConnectorCard
-
-                    // Cashback & Utilization Breakdown
-                    cardAnalyticsSection
+                    MoreSection(title: "Connect Apple Pay or a bank") {
+                        VStack(spacing: 14) {
+                            applePayConnectorCard
+                            directBankConnectorCard
+                        }
+                    }
+                    MoreSection(title: "Cashback & card details") { cardAnalyticsSection }
                 }
 
                 Color.clear.frame(height: 80)
@@ -112,7 +114,8 @@ struct WalletCardsView: View {
     private var walletSummaryHeader: some View {
         BuddyHero(
             label: store.l("Your own money"),
-            amount: store.money(store.totalCardCashBalances)
+            amount: store.money(store.totalCardCashBalances),
+            place: .wallet
         ) {
             HStack(spacing: 12) {
                 HeroAmount(label: store.l("Card debt"), amount: store.money(store.totalCardCreditDebt), tint: store.totalCardCreditDebt > 0 ? H2Theme.overBudget : .white)
@@ -124,10 +127,8 @@ struct WalletCardsView: View {
     private var cardCarouselSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("MY CARDS & ACCOUNTS")
-                    .font(.system(size: 11, weight: .black, design: .rounded))
-                    .foregroundStyle(.secondary)
-                    .kerning(1.2)
+                Text(store.l("Your cards"))
+                    .h2Heading()
                 Spacer()
                 Button {
                     showingAddCard = true
@@ -157,110 +158,26 @@ struct WalletCardsView: View {
                 }
                 .buttonStyle(.plain)
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 14) {
-                        ForEach(store.cards) { card in
-                            walletCardGraphic(card)
-                                .onTapGesture {
-                                    cardToEdit = card
-                                }
-                                .contextMenu {
-                                    Button {
-                                        selectedCardForTap = card
-                                        showingApplePayQuickCharge = true
-                                    } label: {
-                                        Label("Quick Charge with Apple Pay", systemImage: "wave.3.right")
-                                    }
-                                    Button {
-                                        cardToEdit = card
-                                    } label: {
-                                        Label("Edit Card", systemImage: "pencil")
-                                    }
-                                    Button(role: .destructive) {
-                                        store.deleteCard(id: card.id)
-                                    } label: {
-                                        Label("Remove Card", systemImage: "trash")
-                                    }
-                                }
-                        }
+                CardStack(cards: store.cards) { cardToEdit = $0 } menu: { card in
+                    Button {
+                        selectedCardForTap = card
+                        showingApplePayQuickCharge = true
+                    } label: {
+                        Label("Quick Charge with Apple Pay", systemImage: "wave.3.right")
                     }
-                    .padding(.vertical, 4)
+                    Button {
+                        cardToEdit = card
+                    } label: {
+                        Label("Edit Card", systemImage: "pencil")
+                    }
+                    Button(role: .destructive) {
+                        store.deleteCard(id: card.id)
+                    } label: {
+                        Label("Remove Card", systemImage: "trash")
+                    }
                 }
             }
         }
-    }
-
-    private func walletCardGraphic(_ card: WalletCard) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(card.nickname)
-                        .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(.white)
-                    Text(card.issuer)
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.75))
-                }
-                Spacer()
-                if card.isApplePayLinked {
-                    Label("Pay", systemImage: "applelogo")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(.white.opacity(0.18))
-                        .foregroundStyle(.white)
-                        .clipShape(Capsule())
-                }
-            }
-
-            Spacer()
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(card.isCredit ? "CURRENT BALANCE" : "AVAILABLE FUNDS")
-                    .font(.system(size: 9, weight: .black, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.72))
-                    .kerning(1.2)
-
-                Text((card.isCredit ? card.currentBalance : card.available).formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                    .font(.system(size: 26, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-
-                if card.isCredit && card.creditLimit > 0 {
-                    ProgressView(value: card.utilization)
-                        .tint(card.utilization > 0.75 ? H2Theme.overBudget : .white)
-                    HStack {
-                        Text("Limit: \(card.creditLimit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
-                        Spacer()
-                        Text(String(format: store.l("%.0f%% used"), card.utilization * 100))
-                    }
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.8))
-                }
-            }
-
-            HStack {
-                Label("•••• \(card.last4)", systemImage: card.network.iconName)
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.9))
-                Spacer()
-                Text(String(format: store.l("%.1f%% Back"), card.cashbackPercent))
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundStyle(.green)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.black.opacity(0.35))
-                    .clipShape(Capsule())
-            }
-        }
-        .padding(18)
-        .frame(width: 280, height: 186)
-        .background(card.gradient)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(H2Theme.borderGradient(accent: store.activeAccent), lineWidth: 1.2)
-        )
-        .shadow(color: store.activeAccent.primary.opacity(0.35), radius: 14, x: 0, y: 8)
     }
 
     private var applePayConnectorCard: some View {
@@ -274,9 +191,8 @@ struct WalletCardsView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Option 1 • Apple Pay Tap Sync")
-                        .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(H2Theme.primaryText)
+                    Text("Apple Pay")
+                        .h2Heading()
                     Text(H2L10n.t(walletPassService.lastStatusMessage))
                         .font(.caption)
                         .foregroundStyle(store.activeAccent.inkHighlight)
@@ -288,7 +204,7 @@ struct WalletCardsView: View {
                     showingApplePayQuickCharge = true
                 } label: {
                     Text("Quick Log")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
                 }
@@ -302,7 +218,7 @@ struct WalletCardsView: View {
                 Label("Card ••••", systemImage: "creditcard.fill")
                 Label("Live GPS Location", systemImage: "location.fill")
             }
-            .font(.system(size: 10, weight: .bold, design: .rounded))
+            .font(.system(size: 12, weight: .bold, design: .rounded))
             .foregroundStyle(store.activeAccent.inkHighlight)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -326,9 +242,8 @@ struct WalletCardsView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Option 2 • Direct Bank Connection")
-                        .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(H2Theme.primaryText)
+                    Text("Your bank")
+                        .h2Heading()
                     Text("\(store.bankConnections.count) connected institution\(store.bankConnections.count == 1 ? "" : "s")")
                         .font(.caption)
                         .foregroundStyle(.cyan)
@@ -340,7 +255,7 @@ struct WalletCardsView: View {
                     showingConnectBank = true
                 } label: {
                     Label("Connect Bank", systemImage: "plus")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                 }
@@ -354,7 +269,7 @@ struct WalletCardsView: View {
                 Label("MCC & Status", systemImage: "tag.fill")
                 Label("Running Balance", systemImage: "chart.line.uptrend.xyaxis")
             }
-            .font(.system(size: 10, weight: .bold, design: .rounded))
+            .font(.system(size: 12, weight: .bold, design: .rounded))
             .foregroundStyle(.cyan)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -385,7 +300,7 @@ struct WalletCardsView: View {
                         showingConnectBank = true
                     } label: {
                         Label("Link a Bank Feed", systemImage: "link.badge.plus")
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .font(.system(size: 14, weight: .bold, design: .rounded))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
                     }
@@ -397,7 +312,7 @@ struct WalletCardsView: View {
                         showingStatementImporter = true
                     } label: {
                         Label("Import CSV / OFX", systemImage: "doc.badge.plus")
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .font(.system(size: 14, weight: .bold, design: .rounded))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
                     }
@@ -421,7 +336,7 @@ struct WalletCardsView: View {
                                         .font(.system(.subheadline, design: .rounded, weight: .bold))
                                         .foregroundStyle(H2Theme.primaryText)
                                     Text("\(bank.accountType.rawValue) • \(bank.provider.rawValue)")
-                                        .font(.system(size: 11))
+                                        .font(.system(size: 13))
                                         .foregroundStyle(.secondary)
                                 }
 
@@ -433,7 +348,7 @@ struct WalletCardsView: View {
                                         .foregroundStyle(bank.accountType.isCreditLiability || bank.currentBalance < 0 ? H2Theme.overBudget : .green)
                                     if let syncedAt = bank.lastSyncedAt {
                                         Text("Synced \(syncedAt.formatted(.relative(presentation: .named)))")
-                                            .font(.system(size: 9))
+                                            .font(.system(size: 12))
                                             .foregroundStyle(.secondary)
                                     }
                                 }
@@ -454,7 +369,7 @@ struct WalletCardsView: View {
                                             .frame(maxWidth: .infinity)
                                     } else {
                                         Label(BankFeedService.isValidFeedURL(bank.endpointURLString) ? "Sync Feed" : "Sync (needs URL)", systemImage: "arrow.triangle.2.circlepath")
-                                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                                            .font(.system(size: 13, weight: .bold, design: .rounded))
                                             .frame(maxWidth: .infinity)
                                     }
                                 }
@@ -467,7 +382,7 @@ struct WalletCardsView: View {
                                     showingStatementImporter = true
                                 } label: {
                                     Label("Import CSV/OFX", systemImage: "doc.text.fill")
-                                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                                        .font(.system(size: 13, weight: .bold, design: .rounded))
                                         .frame(maxWidth: .infinity)
                                 }
                                 .buttonStyle(.bordered)
@@ -477,7 +392,7 @@ struct WalletCardsView: View {
                                     bankDetail = bank
                                 } label: {
                                     Image(systemName: "info.circle")
-                                        .font(.system(size: 11, weight: .bold))
+                                        .font(.system(size: 13, weight: .bold))
                                 }
                                 .buttonStyle(.bordered)
                                 .tint(.cyan)
@@ -486,7 +401,7 @@ struct WalletCardsView: View {
                                     store.deleteBankConnection(id: bank.id)
                                 } label: {
                                     Image(systemName: "trash")
-                                        .font(.system(size: 11, weight: .bold))
+                                        .font(.system(size: 13, weight: .bold))
                                 }
                                 .buttonStyle(.bordered)
                                 .tint(.red.opacity(0.8))
@@ -509,10 +424,8 @@ struct WalletCardsView: View {
 
     private var cardAnalyticsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("CARD UTILIZATION & REWARDS")
-                .font(.system(size: 11, weight: .black, design: .rounded))
-                .foregroundStyle(.secondary)
-                .kerning(1.2)
+            Text("Card utilization & rewards")
+                .h2Heading()
 
             ForEach(store.cards) { card in
                 HStack(spacing: 12) {

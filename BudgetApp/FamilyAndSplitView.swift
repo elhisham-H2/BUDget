@@ -20,8 +20,7 @@ struct FamilyAndSplitView: View {
                             .font(.title)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(activeMember.name) • \(activeMember.role.rawValue)")
-                                .font(.system(.headline, design: .rounded, weight: .bold))
-                                .foregroundStyle(H2Theme.primaryText)
+                                .h2Heading()
                             Text("Remaining Allowance: \(activeMember.remainingAllowance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
                                 .font(.caption)
                                 .foregroundStyle(store.activeAccent.inkHighlight)
@@ -91,10 +90,8 @@ struct FamilyAndSplitView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("FAMILY & SUB-ACCOUNTS")
-                        .font(.system(size: 11, weight: .black, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .kerning(1.2)
+                    Text("Family & sub-accounts")
+                        .h2Heading()
                     Text("Wife / Spouse, Kids Allowance & Roommates")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -104,7 +101,7 @@ struct FamilyAndSplitView: View {
                     showingAddMember = true
                 } label: {
                     Label("Add Member", systemImage: "person.badge.plus")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundStyle(store.activeAccent.inkHighlight)
                 }
                 .buttonStyle(.plain)
@@ -116,8 +113,7 @@ struct FamilyAndSplitView: View {
                         .font(.largeTitle)
                         .foregroundStyle(store.activeAccent.inkHighlight)
                     Text("Invite Family or Add Kids Allowance")
-                        .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(H2Theme.primaryText)
+                        .h2Heading()
                     Text("Give your spouse shared access or create a kid-safe allowance profile with spending caps and bill splitting.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -144,10 +140,9 @@ struct FamilyAndSplitView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 6) {
                                     Text(member.name)
-                                        .font(.system(.headline, design: .rounded, weight: .bold))
-                                        .foregroundStyle(H2Theme.primaryText)
+                                        .h2Heading()
                                     Text(member.role.rawValue.uppercased())
-                                        .font(.system(size: 9, weight: .black, design: .rounded))
+                                        .font(.system(size: 12, weight: .black, design: .rounded))
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
                                         .background(member.color.opacity(0.25))
@@ -203,10 +198,8 @@ struct FamilyAndSplitView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("BILL SPLITS & REIMBURSEMENTS")
-                        .font(.system(size: 11, weight: .black, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .kerning(1.2)
+                    Text("Bill splits & reimbursements")
+                        .h2Heading()
                     Text("Owed to You: \(store.totalOwedToYouFromSplits.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
                         .font(.system(size: 13, weight: .bold, design: .rounded))
                         .foregroundStyle(store.totalOwedToYouFromSplits > 0 ? .green : .secondary)
@@ -216,7 +209,7 @@ struct FamilyAndSplitView: View {
                     showingCreateSplit = true
                 } label: {
                     Label("Split Bill", systemImage: "arrow.triangle.branch")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundStyle(store.activeAccent.inkHighlight)
                 }
                 .buttonStyle(.plain)
@@ -245,8 +238,7 @@ struct FamilyAndSplitView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(split.title)
-                                    .font(.system(.headline, design: .rounded, weight: .bold))
-                                    .foregroundStyle(H2Theme.primaryText)
+                                    .h2Heading()
                                 Text("Total: \(split.totalAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) • Paid by \(split.paidByName)")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
@@ -304,8 +296,7 @@ struct FamilyAndSplitView: View {
                     .foregroundStyle(store.activeAccent.inkHighlight)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Share BUDget With Family")
-                        .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(H2Theme.primaryText)
+                        .h2Heading()
                     Text("Invite family, roommates, or friends to track and split shared bills.")
                         .font(.caption)
                         .foregroundStyle(.secondary)

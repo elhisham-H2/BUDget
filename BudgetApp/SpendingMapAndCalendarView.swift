@@ -75,7 +75,7 @@ struct SpendingMapView: View {
                             } label: {
                                 VStack(spacing: 2) {
                                     Text(tx.amount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                                        .font(.system(size: 10, weight: .black, design: .rounded))
+                                        .font(.system(size: 12, weight: .black, design: .rounded))
                                         .foregroundStyle(.white)
                                         .padding(.horizontal, 7)
                                         .padding(.vertical, 3)
@@ -207,7 +207,7 @@ struct FinancialCalendarView: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("NO-SPEND DAYS")
-                            .font(.system(size: 10, weight: .black, design: .rounded))
+                            .font(.system(size: 12, weight: .black, design: .rounded))
                             .foregroundStyle(store.activeAccent.inkHighlight)
                         Text("\(store.noSpendDaysThisMonth) Days")
                             .font(.system(size: 22, weight: .heavy, design: .rounded))
@@ -219,7 +219,7 @@ struct FinancialCalendarView: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text("UNPAID BILLS")
-                            .font(.system(size: 10, weight: .black, design: .rounded))
+                            .font(.system(size: 12, weight: .black, design: .rounded))
                             .foregroundStyle(.orange)
                         Text("\(store.upcomingUnpaidBills.count) Left")
                             .font(.system(size: 22, weight: .heavy, design: .rounded))
@@ -273,7 +273,7 @@ struct FinancialCalendarView: View {
                 // Selected Day Details
                 VStack(alignment: .leading, spacing: 10) {
                     Text("DAY \(selectedDay) SCHEDULE & ACTIVITY")
-                        .font(.system(size: 11, weight: .black, design: .rounded))
+                        .font(.system(size: 13, weight: .black, design: .rounded))
                         .foregroundStyle(.secondary)
 
                     let dueBills = store.monthlyBills.filter { $0.dayOfMonth == selectedDay }
@@ -302,7 +302,7 @@ struct FinancialCalendarView: View {
                     ForEach(dayTxs) { tx in
                         HStack {
                             Image(systemName: "circle.fill")
-                                .font(.system(size: 6))
+                                .font(.system(size: 12))
                                 .foregroundStyle(store.activeAccent.inkHighlight)
                             Text(tx.title)
                                 .font(.subheadline)

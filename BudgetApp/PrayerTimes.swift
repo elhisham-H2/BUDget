@@ -316,7 +316,7 @@ struct QiblaFinderView: View {
             }
             if !PrayerReminders.upcoming().isEmpty {
                 HalalCard {
-                    Label(store.l("Next prayers"), systemImage: "clock.fill").font(.headline)
+                    Label(store.l("Next prayers"), systemImage: "clock.fill").font(.system(.title3, design: .rounded, weight: .heavy))
                     ForEach(PrayerReminders.upcoming().prefix(5), id: \.date) { item in
                         HStack { Text(store.l(item.prayer.title)); Spacer(); Text(item.date.formatted(date: .omitted, time: .shortened)).bold() }.font(.subheadline)
                     }
@@ -451,7 +451,7 @@ struct HajjPlanView: View {
                 }
             }
             HalalCard {
-                Label(store.l("Cost for each person"), systemImage: "airplane").font(.headline)
+                Label(store.l("Cost for each person"), systemImage: "airplane").font(.system(.title3, design: .rounded, weight: .heavy))
                 AmountRow("Package or hotel", text: $package)
                 AmountRow("Flights", text: $flights)
                 AmountRow("Visa & vaccines", text: $visa)

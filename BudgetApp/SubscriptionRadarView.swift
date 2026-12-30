@@ -99,7 +99,7 @@ struct SubscriptionRadarView: View {
         let dupes = subscriptions.filter(\.hasDuplicateCharge).count
         return VStack(alignment: .leading, spacing: 8) {
             Text("RECURRING SPEND")
-                .font(.system(size: 10, weight: .black, design: .rounded))
+                .font(.system(size: 12, weight: .black, design: .rounded))
                 .foregroundStyle(store.activeAccent.inkHighlight)
             Text("\(monthly.formattedCurrency(privacyHidden: store.isPrivacyMode))/mo")
                 .font(.system(size: 30, weight: .heavy, design: .rounded))
@@ -154,7 +154,7 @@ struct SubscriptionRadarView: View {
                         .font(.system(.subheadline, design: .rounded, weight: .bold))
                         .foregroundStyle(H2Theme.primaryText)
                     Text("\(sub.cadence.rawValue) • \(sub.occurrences)× • last \(sub.lastChargeDate.formatted(date: .abbreviated, time: .omitted))")
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -164,7 +164,7 @@ struct SubscriptionRadarView: View {
                         .foregroundStyle(H2Theme.primaryText)
                     if let next = sub.nextExpectedDate {
                         Text("next ~\(next.formatted(.dateTime.month(.abbreviated).day()))")
-                            .font(.caption2)
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -208,7 +208,7 @@ struct SubscriptionRadarView: View {
 
     private func badge(_ text: String, color: Color, icon: String) -> some View {
         Label(H2L10n.t(text), systemImage: icon)
-            .font(.system(size: 10, weight: .bold, design: .rounded))
+            .font(.system(size: 12, weight: .bold, design: .rounded))
             .lineLimit(1)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,6 +45,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ca.sheridancollege.budget.core.Place
 
 fun hex(color: String?) = Color(0xFF000000 or (color?.toLongOrNull(16) ?: 0x64748B))
 
@@ -73,10 +76,10 @@ fun icon(name: String): ImageVector = ICONS.getValue(name)
 
 @Composable
 fun Panel(title: String?, action: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), RoundedCornerShape(24.dp), MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.padding(16.dp), Arrangement.spacedBy(4.dp)) {
+    Surface(Modifier.fillMaxWidth(), RoundedCornerShape(32.dp), MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(20.dp), Arrangement.spacedBy(4.dp)) {
             if (title != null) Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                 action?.invoke(this)
             }
             content()
@@ -116,20 +119,20 @@ fun Bar(value: Long, max: Long, label: String, color: Color = LocalLook.current.
         color = if (warnOver && value > max) MaterialTheme.colorScheme.error else color, trackColor = MaterialTheme.colorScheme.surfaceVariant,
     )
 }
-/** The top of every page: the one number that matters, & Buddy. */
+/** The top of every page: a few big words, & Buddy busy with whatever the page is about. */
 @Composable
-fun Hero(label: String, amount: String, note: String? = null, big: Boolean = false, content: @Composable ColumnScope.() -> Unit = {}) {
-    val soft = Color.White.copy(alpha = .84f)
-    Column(Modifier.fillMaxWidth().background(LocalLook.current.hero, RoundedCornerShape(28.dp)).padding(20.dp), Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(label, color = soft, fontWeight = FontWeight.Bold)
-                Text(amount, color = Color.White, style = if (big) MaterialTheme.typography.displayLarge else MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold)
-                if (note != null) Text(note, color = soft, fontWeight = FontWeight.SemiBold)
+fun Hero(label: String, amount: String, place: Place, note: String? = null, content: (@Composable ColumnScope.() -> Unit)? = null) {
+    val look = LocalLook.current
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(40.dp)).background(look.hero)) {
+        Box(Modifier.fillMaxWidth().height(380.dp)) {
+            Scene(place, Modifier.align(Alignment.BottomEnd).width(264.dp).offset(x = 14.dp))
+            Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 18.dp)) {
+                Text(label, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(amount, color = Color.White, fontSize = 48.sp, lineHeight = 52.sp, letterSpacing = (-1.6).sp, fontWeight = FontWeight.ExtraBold)
+                if (note != null) Text(note, color = Color.White, fontWeight = FontWeight.Bold)
             }
-            Buddy(if (big) 150 else 96)
         }
-        content()
+        if (content != null) Column(Modifier.fillMaxWidth().background(look.ground).padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = 22.dp), Arrangement.spacedBy(12.dp), content = content)
     }
 }
 /** How much of the budget is used, with a few words under it. */
@@ -137,8 +140,8 @@ fun Hero(label: String, amount: String, note: String? = null, big: Boolean = fal
 fun HeroBar(value: Long, max: Long, label: String, start: String, end: String) {
     val part = if (max > 0) (value.toDouble() / max).coerceIn(0.0, 1.0).toFloat() else 0f
     LinearProgressIndicator(
-        progress = { part }, modifier = Modifier.fillMaxWidth().height(8.dp).semantics { contentDescription = label },
-        color = if (value > max) Color(0xFFF5AD61) else Color(0xFF8DF0B0), trackColor = Color.White.copy(alpha = .16f),
+        progress = { part }, modifier = Modifier.fillMaxWidth().height(14.dp).semantics { contentDescription = label },
+        color = if (value > max) Color(0xFFFF9E40) else Color(0xFF8DF0B0), trackColor = Color.White.copy(alpha = .16f),
     )
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { for (words in listOf(start, end)) Text(words, color = Color.White.copy(alpha = .84f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold) }
 }

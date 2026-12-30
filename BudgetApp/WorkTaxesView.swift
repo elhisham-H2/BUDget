@@ -166,7 +166,7 @@ struct WorkTaxesView: View {
         let n = numbers
         if log.jobs.contains(where: \.isSelfEmployed) || n.gigPay > 0 {
             HalalCard {
-                Label(store.l("Self-employed work"), systemImage: "car.fill").font(.headline)
+                Label(store.l("Self-employed work"), systemImage: "car.fill").font(.system(.title3, design: .rounded, weight: .heavy))
                 line("Earned", n.gigPay)
                 AmountRow("Total km your car drove this year", text: $totalKilometres)
                     .onChange(of: totalKilometres) { _, text in
@@ -195,7 +195,7 @@ struct WorkTaxesView: View {
             }
         }
         HalalCard {
-            Label(store.l("Health costs"), systemImage: "cross.case.fill").font(.headline)
+            Label(store.l("Health costs"), systemImage: "cross.case.fill").font(.system(.title3, design: .rounded, weight: .heavy))
             line("Paid by you", n.health)
             if isCanadian {
                 line("Counts only above", n.healthThreshold)
@@ -204,7 +204,7 @@ struct WorkTaxesView: View {
             }
         }
         HalalCard {
-            Label(store.l("Other"), systemImage: "graduationcap.fill").font(.headline)
+            Label(store.l("Other"), systemImage: "graduationcap.fill").font(.system(.title3, design: .rounded, weight: .heavy))
             line("Tuition", n.tuition)
             line("Student loan interest", n.loanInterest)
             line("Donations with an official receipt", n.donations)

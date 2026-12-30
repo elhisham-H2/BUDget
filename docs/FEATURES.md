@@ -2,6 +2,13 @@
 
 What the iPhone app does today. Android & the web are catching up. See [Platforms](../README.md#platforms).
 
+## 🌱 Buddy on Home
+- **One thing at a time** — the most useful prompt comes first, with one button. Swipe for the next.
+- **What he can say** — what's safe to spend, a bill due within 3 days, that spending is ahead of the plan, or good night.
+- **Weather & travel prompts** (iPhone) — take an umbrella, or leave in time for an event. Both are optional & off until you allow location or calendar.
+- **Fixed rules** — the order is worked out on the device. No budget data leaves it.
+- **Card vault layouts** — stack, one at a time, grid or list.
+
 ## 💰 Budgeting & Planning
 - **Budget Blueprint** — income, fixed bills, debts, reimbursements and savings goals with a live **Safe-to-Spend** pace.
 - **Debt payoff simulator** — compare **Avalanche** vs **Snowball**, including extra payments.

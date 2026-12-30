@@ -26,9 +26,11 @@ Health is off until you turn on the parts you want. Food, workouts, medicine and
 
 Used only if you allow them: to tag where you spent, suggest a card nearby and scan receipts. All of it is handled on your device. You can turn them off in Settings.
 
+**Calendar (iPhone).** If you turn it on, Buddy looks at your next event so he can tell you when to leave. The event's name & time stay on your iPhone, so the widgets can show them too. They never go to BUDget Cloud.
+
 ## When BUDget uses the internet
 
-It downloads exchange rates & gold prices, which doesn't include any of your information. If you plan a hangout with a place, it asks MET Norway for the weather in that area, rounded to about 1 km, with no name or account. Maps and place search use Apple Maps on iPhone. On the website, the words you type for a place go to OpenStreetMap only when you press Find this place. On the website & Android, Use my area asks your browser or phone where you are to work out prayer or Shabbat times. It's rounded to about 1 km, stays on that device & is erased when you sign out. Places opens your map app & doesn't use your location in BUDget. If you add a bank feed link, BUDget contacts that address. Buddy H² uses Apple Intelligence on the device.
+It downloads exchange rates & gold prices, which doesn't include any of your information. If you plan a hangout with a place, it asks MET Norway for the weather in that area, rounded to about 1 km, with no name or account. On the iPhone, if you allow your location or pick a place for prayer times, Buddy asks the same service for today's weather. If you also turn on the calendar, he asks Apple Maps how long the trip to your next event takes. Maps and place search use Apple Maps on iPhone. On the website, the words you type for a place go to OpenStreetMap only when you press Find this place. On the website & Android, Use my area asks your browser or phone where you are to work out prayer or Shabbat times. It's rounded to about 1 km, stays on that device & is erased when you sign out. Places opens your map app & doesn't use your location in BUDget. If you add a bank feed link, BUDget contacts that address. Buddy H² uses Apple Intelligence on the device.
 
 ## Purchases
 

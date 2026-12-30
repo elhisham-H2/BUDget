@@ -156,7 +156,7 @@ struct HangoutWeatherRow: View {
                             Text("\(store.l("Drier at")) \(dry.formatted(date: .omitted, time: .shortened))").font(.caption.bold())
                         }
                     }
-                    Link(store.l("Weather from MET Norway"), destination: HangoutForecast.source).font(.caption2).foregroundStyle(.secondary)
+                    Link(store.l("Weather from MET Norway"), destination: HangoutForecast.source).font(.caption).foregroundStyle(.secondary)
                 }
             } else if latitude == nil {
                 Label(store.l("Pick a place on the map to see the weather."), systemImage: "cloud.sun").font(.caption).foregroundStyle(.secondary)
@@ -193,7 +193,7 @@ struct HangoutSection: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(store.l("Plans").uppercased())
-                    .font(.system(size: 11, weight: .black, design: .rounded))
+                    .font(.system(size: 13, weight: .black, design: .rounded))
                     .foregroundStyle(store.activeAccent.inkHighlight)
                 Spacer()
                 Button { editing = Hangout(title: "", date: Self.nextEvening()) } label: { Label(store.l("Plan a Hangout"), systemImage: "calendar.badge.plus") }

@@ -34,57 +34,24 @@ struct AICoachView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
-                        HStack(spacing: 14) {
-                            BuddyImage(height: 92)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(store.l("Buddy"))
-                                    .font(.system(.title2, design: .rounded, weight: .heavy))
-                                    .foregroundStyle(.white)
-                                Text(store.l("Your financial buddy"))
-                                    .font(.system(.subheadline, design: .rounded, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.85))
-                                Text(FinanceIntelligenceService.availabilityLabel)
-                                    .font(.caption)
-                                    .foregroundStyle(.white.opacity(0.7))
+                        BuddyHero(label: store.l("Hi, it's Buddy."), amount: store.l("Tell me."), note: store.l("Spending, bills, plans, anything."), place: .talk)
+                            .overlay(alignment: .topTrailing) {
+                                Button { Task { await loadReport() } } label: {
+                                    Image(systemName: "arrow.clockwise")
+                                        .font(.headline.bold())
+                                        .foregroundStyle(.white)
+                                        .frame(width: 48, height: 48)
+                                        .background(.white.opacity(0.16), in: .circle)
+                                }
+                                .buttonStyle(.plain)
+                                .padding(16)
+                                .accessibilityLabel(store.l("Refresh"))
+                                .disabled(isGeneratingReport)
                             }
-                            Spacer()
-                            Button {
-                                Task { await loadReport() }
-                            } label: {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.subheadline.bold())
-                                    .foregroundStyle(.white)
-                                    .frame(width: 44, height: 44)
-                                    .background(.white.opacity(0.14), in: .circle)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(store.l("Refresh"))
-                            .disabled(isGeneratingReport)
-                        }
-                        .padding(16)
-                        .background(store.activeAccent.heroColor, in: .rect(cornerRadius: 28, style: .continuous))
-
-                        if isGeneratingReport {
-                            VStack(spacing: 12) {
-                                ProgressView()
-                                    .controlSize(.large)
-                                    .tint(store.activeAccent.inkHighlight)
-                                Text("Analyzing budgets, bills, cards & cashflow…")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(32)
-                            .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
-                        } else if let report {
-                            reportCard(report)
-                        }
 
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("ASK YOUR BUDDY H²")
-                                .font(.system(size: 11, weight: .black, design: .rounded))
-                                .foregroundStyle(store.activeAccent.inkHighlight)
-                                .kerning(1.1)
+                            Text(store.l("Try one of these"))
+                                .h2Heading()
 
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 8) {
@@ -94,7 +61,7 @@ struct AICoachView: View {
                                             Task { await sendQuestion() }
                                         } label: {
                                             Text(H2L10n.t(prompt))
-                                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                                .font(.system(size: 14, weight: .semibold, design: .rounded))
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 8)
                                                 .background(store.activeAccent.primary.opacity(0.22))
@@ -158,11 +125,27 @@ struct AICoachView: View {
                                 .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
                             }
                         }
+
+                        if isGeneratingReport {
+                            VStack(spacing: 12) {
+                                ProgressView()
+                                    .controlSize(.large)
+                                    .tint(store.activeAccent.inkHighlight)
+                                Text("Analyzing budgets, bills, cards & cashflow…")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(32)
+                            .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+                        } else if let report {
+                            reportCard(report)
+                        }
                     }
                     .padding()
                 }
             }
-            .navigationTitle("Buddy H²")
+            .navigationTitle(store.l("Buddy"))
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -196,11 +179,10 @@ struct AICoachView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("BUDGET HEALTH SCORE")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
                         .foregroundStyle(store.activeAccent.inkHighlight)
                     Text(report.headline)
-                        .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(H2Theme.primaryText)
+                        .h2Heading()
                 }
             }
 
@@ -249,7 +231,7 @@ struct AICoachView: View {
     private func bulletSection(title: String, icon: String, color: Color, items: [String]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(H2L10n.t(title))
-                .font(.system(size: 10, weight: .black, design: .rounded))
+                .font(.system(size: 12, weight: .black, design: .rounded))
                 .foregroundStyle(color)
                 .kerning(0.8)
 

@@ -12,170 +12,68 @@ struct TransactionRowView: View {
         store.card(for: transaction.cardId)
     }
 
+    /// Extra details stay behind a long press, so the list is easy to read.
+    private var details: [String] {
+        var list = [transaction.locationName, transaction.notes, transaction.statementDescriptor, transaction.merchantCategoryCode, transaction.institutionName].compactMap { $0 }.filter { !$0.isEmpty }
+        if let balance = transaction.runningAccountBalance { list.append("\(store.l("Balance")): \(store.money(balance))") }
+        return list
+    }
+
+    private var caption: String {
+        let card = linkedCard.map { "••\($0.last4)" } ?? H2L10n.t(transaction.paymentMethod.rawValue)
+        return [category?.name, card].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var amount: String {
+        store.isPrivacyMode ? "••••" : (transaction.type == .income ? "+" : "") + store.money(transaction.amount)
+    }
+
     var body: some View {
+        let colour = category?.color ?? store.activeAccent.primary
         HStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                (category?.color ?? store.activeAccent.primary).opacity(0.85),
-                                category?.color ?? store.activeAccent.deepTint
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 44, height: 44)
-                    .shadow(color: (category?.color ?? store.activeAccent.primary).opacity(0.32), radius: 6, x: 0, y: 3)
-
-                Image(systemName: category?.iconName ?? (transaction.type == .income ? "arrow.down.left" : "cart.fill"))
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
+            Image(systemName: category?.iconName ?? (transaction.type == .income ? "arrow.down.left" : "cart.fill"))
+                .font(.system(size: 21, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 52, height: 52)
+                .background(colour, in: .circle)
+                .overlay(alignment: .bottomTrailing) {
+                    if transaction.isRecurring || transaction.splitId != nil {
+                        Image(systemName: transaction.splitId != nil ? "person.2.fill" : "repeat")
+                            .font(.system(size: 10, weight: .black))
+                            .foregroundStyle(H2Theme.obsidianBlack)
+                            .frame(width: 22, height: 22)
+                            .background(H2Theme.primaryText, in: .circle)
+                            .offset(x: 4, y: 4)
+                    }
+                }
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(transaction.title)
+                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                    .foregroundStyle(H2Theme.primaryText)
+                    .lineLimit(1)
                 HStack(spacing: 6) {
-                    Text(transaction.title)
-                        .font(.system(.body, design: .rounded, weight: .semibold))
-                        .foregroundStyle(H2Theme.primaryText)
-                        .lineLimit(1)
-
-                    if transaction.isRecurring {
-                        Image(systemName: "repeat")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(store.activeAccent.inkHighlight)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(store.activeAccent.primary.opacity(0.22))
-                            .clipShape(Capsule())
-                    }
-
-                    if transaction.splitId != nil {
-                        Image(systemName: "person.2.fill")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.pink)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Color.pink.opacity(0.18))
-                            .clipShape(Capsule())
-                    }
-
-                    if transaction.sourceChannel == .bankFeed || transaction.sourceChannel == .statementImport {
-                        HStack(spacing: 3) {
-                            Image(systemName: "building.columns.fill")
-                                .font(.system(size: 8, weight: .bold))
-                            Text(transaction.institutionName ?? transaction.sourceChannel.shortBadge)
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
-                                .lineLimit(1)
-                        }
-                        .foregroundStyle(.cyan)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.cyan.opacity(0.15))
-                        .clipShape(Capsule())
-                    } else if transaction.sourceChannel == .applePay {
-                        HStack(spacing: 2) {
-                            Image(systemName: "applelogo")
-                                .font(.system(size: 8, weight: .bold))
-                            Text("Pay")
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
-                        }
-                        .foregroundStyle(store.activeAccent.inkHighlight)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(store.activeAccent.primary.opacity(0.2))
-                        .clipShape(Capsule())
+                    Text(caption).lineLimit(1)
+                    if transaction.clearingStatus?.localizedCaseInsensitiveContains("Pending") == true {
+                        Text(store.l("Pending")).foregroundStyle(BuddyPlace.money.tint)
                     }
                 }
-
-                HStack(spacing: 6) {
-                    if let cat = category {
-                        Text(cat.name)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(cat.color)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(cat.color.opacity(0.16))
-                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    }
-
-                    Text(transaction.date.formatted(date: .abbreviated, time: .omitted))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-
-                    if let status = transaction.clearingStatus, !status.isEmpty {
-                        Text(H2L10n.t(status))
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .foregroundStyle(status.localizedCaseInsensitiveContains("Pending") ? .orange : .green)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background((status.localizedCaseInsensitiveContains("Pending") ? Color.orange : Color.green).opacity(0.15))
-                            .clipShape(Capsule())
-                    }
-
-                    if let loc = transaction.locationName, !loc.isEmpty {
-                        Label(loc, systemImage: "location.fill")
-                            .font(.system(size: 11))
-                            .foregroundStyle(store.activeAccent.inkHighlight)
-                            .lineLimit(1)
-                    }
-                }
-
-                if let descriptor = transaction.statementDescriptor, !descriptor.isEmpty {
-                    Text(descriptor)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                if let mcc = transaction.merchantCategoryCode, !mcc.isEmpty {
-                    HStack(spacing: 6) {
-                        Text(mcc)
-                            .font(.system(size: 10, weight: .medium, design: .rounded))
-                            .foregroundStyle(.secondary.opacity(0.9))
-                            .lineLimit(1)
-                        if let bal = transaction.runningAccountBalance {
-                            Text("Bal: \(bal.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
-                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(.cyan.opacity(0.9))
-                        }
-                    }
-                } else if let notes = transaction.notes, !notes.isEmpty {
-                    Text(notes)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .italic()
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer()
-
-            VStack(alignment: .trailing, spacing: 3) {
-                let prefix = transaction.type == .income ? "+" : "-"
-                let formatted = transaction.amount.formattedCurrency(
-                    privacyHidden: store.isPrivacyMode,
-                    localeIdentifier: store.activeLocaleIdentifier
-                )
-                Text(store.isPrivacyMode ? "••••" : "\(prefix)\(formatted)")
-                    .font(.system(.callout, design: .rounded, weight: .bold))
-                    .foregroundStyle(transaction.type == .income ? Color.green : H2Theme.primaryText)
-
-                HStack(spacing: 4) {
-                    Image(systemName: transaction.paymentMethod.iconName)
-                        .font(.system(size: 9))
-                    if let card = linkedCard {
-                        Text("••\(card.last4)")
-                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    } else {
-                        Text(H2L10n.t(transaction.paymentMethod.rawValue))
-                            .font(.system(size: 10, weight: .medium))
-                    }
-                }
+                .font(.system(.subheadline, design: .rounded, weight: .semibold))
                 .foregroundStyle(.secondary)
             }
+            Spacer(minLength: 8)
+            Text(amount)
+                .font(.system(.title3, design: .rounded, weight: .heavy))
+                .foregroundStyle(transaction.type == .income ? Color.green : H2Theme.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 7)
+        .contentShape(.rect)
+        .contextMenu {
+            Text(transaction.date.formatted(date: .complete, time: .shortened))
+            ForEach(details, id: \.self) { Text($0) }
+        }
+        .accessibilityElement(children: .combine)
     }
 }

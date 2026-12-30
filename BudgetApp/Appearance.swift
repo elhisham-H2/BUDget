@@ -129,6 +129,7 @@ struct LookSection: View {
     @EnvironmentObject private var store: AppDataStore
     @Binding var accent: H2ThemeAccent
     @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.classic
+    @AppStorage(MomentWorld.colourfulKey) private var isColourful = false
     @State private var iconFailed = false
     @State private var showingAllIcons = false
 
@@ -136,7 +137,7 @@ struct LookSection: View {
         Section {
             VStack(alignment: .leading, spacing: 10) {
                 Text(store.l("Colour")).font(.system(.subheadline, design: .rounded, weight: .bold))
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 62), spacing: 8)], spacing: 8) {
                     ForEach(H2ThemeAccent.allCases) { choice in
                         Button { accent = choice } label: { swatch(choice) }
                             .buttonStyle(.plain)
@@ -148,6 +149,9 @@ struct LookSection: View {
                 if accent.isPlain {
                     Text(store.l(accent == .plainBlack ? "Plain Black always uses dark mode." : "Plain White always uses light mode."))
                         .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Toggle(store.l("Colours that follow my day"), isOn: $isColourful)
+                        .font(.system(.subheadline, design: .rounded, weight: .semibold))
                 }
             }
             .padding(.vertical, 4)
@@ -175,7 +179,7 @@ struct LookSection: View {
     private func swatch(_ choice: H2ThemeAccent) -> some View {
         Circle()
             .fill(fill(choice))
-            .frame(width: 36, height: 36)
+            .frame(width: 52, height: 52)
             .overlay(Circle().stroke(Color.gray.opacity(0.5), lineWidth: choice.isPlain ? 1 : 0))
             .overlay {
                 if accent == choice {

@@ -465,23 +465,26 @@ final class PrivacyShieldController {
 }
 #endif
 
+/// Buddy naps over your numbers in the App Switcher.
 struct PrivacyShieldView: View {
+    @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.classic
+
     var body: some View {
         ZStack {
-            H2Theme.obsidianBlack.ignoresSafeArea()
-            Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
-            VStack(spacing: 12) {
-                Image(systemName: "lock.shield.fill")
-                    .font(.system(size: 54, weight: .bold))
-                    .foregroundStyle(H2Theme.royalPurple)
-                Text("BUDget")
-                    .font(.system(.title, design: .rounded, weight: .black))
-                    .foregroundStyle(.white)
-                Text("Hidden for your privacy")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.7))
+            Color.black.ignoresSafeArea()
+            VStack(spacing: 6) {
+                BuddySceneView(place: .night, picture: Image(icon.buddy), globe: BuddyPlace.night.tint, ground: Color(white: 0.085), hasLightFace: icon == .white, isAlive: false)
+                    .frame(width: 300)
+                Text(H2L10n.t("Shhh."))
+                    .font(.system(size: 60, weight: .heavy, design: .rounded))
+                    .tracking(-2)
+                Text(H2L10n.t("Your money is hidden."))
+                    .font(.system(.title3, design: .rounded, weight: .bold))
+                    .opacity(0.8)
             }
+            .foregroundStyle(.white)
         }
+        .environment(\.colorScheme, .dark)
     }
 }
 

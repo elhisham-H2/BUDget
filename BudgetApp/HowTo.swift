@@ -66,7 +66,7 @@ struct HowToView: View {
                 .textFieldStyle(.roundedBorder)
                 .padding(.horizontal)
             HalalCard {
-                Label(store.l("How to"), systemImage: "book.fill").font(.headline)
+                Label(store.l("How to"), systemImage: "book.fill").font(.system(.title3, design: .rounded, weight: .heavy))
                 if shown.isEmpty { Text(store.l("Nothing found. Try asking Buddy H².")).font(.subheadline).foregroundStyle(.secondary) }
                 ForEach(shown) { guide in
                     DisclosureGroup(isExpanded: Binding(get: { open == guide.id }, set: { open = $0 ? guide.id : nil })) {
@@ -89,7 +89,7 @@ struct HowToView: View {
             }
             if search.isEmpty {
                 HalalCard {
-                    Label(store.l("Tips"), systemImage: "lightbulb.max.fill").font(.headline)
+                    Label(store.l("Tips"), systemImage: "lightbulb.max.fill").font(.system(.title3, design: .rounded, weight: .heavy))
                     ForEach(HowTo.tips, id: \.1) { icon, text in Label(store.l(text), systemImage: icon).font(.subheadline) }
                 }
             }

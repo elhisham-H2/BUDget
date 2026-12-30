@@ -115,8 +115,7 @@ struct BusinessWorkspaceView: View {
                     .font(.title)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(activeMember.name) • \(store.l(activeMember.role.rawValue))")
-                        .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(H2Theme.primaryText)
+                        .h2Heading()
                     Text("\(activeMember.department) • \(store.l("Spending Cap")): \(activeMember.remainingLimit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
                         .font(.caption)
                         .foregroundStyle(store.activeAccent.inkHighlight)
@@ -140,7 +139,7 @@ struct BusinessWorkspaceView: View {
                         .font(.system(.subheadline, design: .rounded, weight: .bold))
                         .foregroundStyle(H2Theme.primaryText)
                     Text(store.canApproveExpenses ? "Full executive ledger, approvals & VAT control" : "Submit expense claims within your cap")
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -172,7 +171,7 @@ struct BusinessWorkspaceView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(store.l("BUSINESS WORKSPACE").uppercased())
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
                         .foregroundStyle(store.activeAccent.highlight)
                         .kerning(1.2)
                     Text(store.l("Net Profit"))
@@ -248,7 +247,7 @@ struct BusinessWorkspaceView: View {
                     .foregroundStyle(.teal)
                 Spacer()
                 Text(store.l("Employee"))
-                    .font(.system(size: 10, weight: .black, design: .rounded))
+                    .font(.system(size: 12, weight: .black, design: .rounded))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(Color.teal.opacity(0.2))
@@ -300,8 +299,7 @@ struct BusinessWorkspaceView: View {
                 .foregroundStyle(store.activeAccent.inkHighlight)
 
             Text("Launch Company Financial Controls")
-                .font(.system(.headline, design: .rounded, weight: .bold))
-                .foregroundStyle(H2Theme.primaryText)
+                .h2Heading()
 
             Text("Add Boss, Finance Manager, and Employee roles with spend limits, review expense claims, and track client VAT invoices.")
                 .font(.caption)
@@ -336,9 +334,7 @@ struct BusinessWorkspaceView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.l("Approval Queue").uppercased())
-                        .font(.system(size: 11, weight: .black, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .kerning(1.2)
+                        .h2Heading()
                     Text("\(store.pendingExpenseClaimsCount) \(store.l("Pending Claims"))")
                         .font(.caption.bold())
                         .foregroundStyle(store.pendingExpenseClaimsCount > 0 ? .orange : .green)
@@ -348,7 +344,7 @@ struct BusinessWorkspaceView: View {
                     showingSubmitClaim = true
                 } label: {
                     Label(store.l("Submit Claim"), systemImage: "plus.circle.fill")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundStyle(store.activeAccent.inkHighlight)
                 }
                 .buttonStyle(.plain)
@@ -378,8 +374,7 @@ struct BusinessWorkspaceView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 6) {
                                     Text(claim.title)
-                                        .font(.system(.headline, design: .rounded, weight: .bold))
-                                        .foregroundStyle(H2Theme.primaryText)
+                                        .h2Heading()
                                     statusPill(claim.status)
                                 }
                                 Text("\(claim.submitterName) • \(claim.department)\(claim.merchant.isEmpty ? "" : " • \(claim.merchant)")")
@@ -393,7 +388,7 @@ struct BusinessWorkspaceView: View {
                                     .foregroundStyle(H2Theme.primaryText)
                                 if claim.taxAmount > 0 {
                                     Text("Tax: \(claim.taxAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
-                                        .font(.caption2)
+                                        .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                             }
@@ -435,7 +430,7 @@ struct BusinessWorkspaceView: View {
                             }
                         } else if let reviewer = claim.reviewedByName {
                             Text("Reviewed by \(reviewer)")
-                                .font(.caption2)
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -464,7 +459,7 @@ struct BusinessWorkspaceView: View {
             }
         }()
         return Text(store.l(status.rawValue).uppercased())
-            .font(.system(size: 9, weight: .black, design: .rounded))
+            .font(.system(size: 12, weight: .black, design: .rounded))
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
             .background(color.opacity(0.2))
@@ -479,9 +474,7 @@ struct BusinessWorkspaceView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.l("Team Members").uppercased())
-                        .font(.system(size: 11, weight: .black, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .kerning(1.2)
+                        .h2Heading()
                     Text("Boss, Managers & Employee Spend Caps")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -492,7 +485,7 @@ struct BusinessWorkspaceView: View {
                         showingAddMember = true
                     } label: {
                         Label(store.l("Add Team Member"), systemImage: "person.badge.plus")
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .font(.system(size: 14, weight: .bold, design: .rounded))
                             .foregroundStyle(store.activeAccent.inkHighlight)
                     }
                     .buttonStyle(.plain)
@@ -529,10 +522,9 @@ struct BusinessWorkspaceView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 6) {
                                     Text(member.name)
-                                        .font(.system(.headline, design: .rounded, weight: .bold))
-                                        .foregroundStyle(H2Theme.primaryText)
+                                        .h2Heading()
                                     Text(store.l(member.role.rawValue).uppercased())
-                                        .font(.system(size: 9, weight: .black, design: .rounded))
+                                        .font(.system(size: 12, weight: .black, design: .rounded))
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
                                         .background(member.color.opacity(0.22))
@@ -588,9 +580,7 @@ struct BusinessWorkspaceView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.l("Client Invoices").uppercased())
-                        .font(.system(size: 11, weight: .black, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .kerning(1.2)
+                        .h2Heading()
                     Stepper("Default VAT / Tax: \(Int(store.businessTaxRatePercent))%", value: $store.businessTaxRatePercent, in: 0...30, step: 1)
                         .font(.caption.bold())
                         .foregroundStyle(H2Theme.primaryText)
@@ -600,7 +590,7 @@ struct BusinessWorkspaceView: View {
                     showingAddInvoice = true
                 } label: {
                     Label(store.l("New Invoice"), systemImage: "doc.badge.plus")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundStyle(store.activeAccent.inkHighlight)
                 }
                 .buttonStyle(.plain)
@@ -635,8 +625,7 @@ struct BusinessWorkspaceView: View {
                                     invoiceStatusBadge(invoice.status)
                                 }
                                 Text(invoice.clientName)
-                                    .font(.system(.headline, design: .rounded, weight: .bold))
-                                    .foregroundStyle(H2Theme.primaryText)
+                                    .h2Heading()
                                 Text(invoice.projectTitle)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
@@ -647,14 +636,14 @@ struct BusinessWorkspaceView: View {
                                     .font(.system(.callout, design: .rounded, weight: .heavy))
                                     .foregroundStyle(invoice.status == .paid ? .green : H2Theme.primaryText)
                                 Text("Tax \(Int(invoice.taxRatePercent))%: \(invoice.taxAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
-                                    .font(.caption2)
+                                    .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                         }
 
                         HStack {
                             Text("Due \(invoice.dueDate, style: .date)")
-                                .font(.caption2)
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
                             Spacer()
                             if invoice.status != .paid {
@@ -701,7 +690,7 @@ struct BusinessWorkspaceView: View {
             }
         }()
         return Text(status.rawValue.uppercased())
-            .font(.system(size: 9, weight: .black, design: .rounded))
+            .font(.system(size: 12, weight: .black, design: .rounded))
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
             .background(color.opacity(0.2))
@@ -734,7 +723,7 @@ private struct BusinessMetricTile: View {
                 .foregroundStyle(color)
             VStack(alignment: .leading, spacing: 2) {
                 Text(H2L10n.t(title))
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.75))
                     .lineLimit(1)
                 Text(value)

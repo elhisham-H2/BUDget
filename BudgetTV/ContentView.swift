@@ -58,7 +58,7 @@ struct ContentView: View {
 
     private var emptyTVState: some View {
         VStack(spacing: 28) {
-            Image(accent.buddy).resizable().scaledToFit().frame(height: 220).accessibilityHidden(true)
+            LivingBuddy(picture: Image(accent.buddy)).frame(height: 220)
 
             Text("Set up BUDget on your iPhone")
                 .font(.system(size: 46, weight: .heavy, design: .rounded))
@@ -170,15 +170,23 @@ struct ContentView: View {
                 .padding(.top, 10)
             }
             Spacer(minLength: 0)
-            Image(accent.buddy)
-                .resizable()
-                .scaledToFit()
-                .frame(height: 320)
-                .rotationEffect(.degrees(6))
-                .accessibilityHidden(true)
+            BuddySceneView(
+                place: place,
+                picture: Image(accent.buddy),
+                globe: isPlain ? place.tint : accent.highlight.mix(with: .white, by: 0.45),
+                ground: isPlain ? Color(white: 0.09) : accent.primary.opacity(0.5)
+            )
+            .frame(width: 420)
         }
         .padding(48)
-        .background(accent.deepTint, in: .rect(cornerRadius: 48, style: .continuous))
+        .background(isPlain ? Color(white: 0.05) : accent.deepTint, in: .rect(cornerRadius: 48, style: .continuous))
+        .clipShape(.rect(cornerRadius: 48, style: .continuous))
+    }
+
+    private var isPlain: Bool { accent == .plainBlack || accent == .plainWhite }
+    private var place: BuddyPlace {
+        let hour = Calendar.current.component(.hour, from: Date())
+        return hour >= 22 || hour < 4 ? .night : .money
     }
 
     private func heroAmount(_ title: String, _ value: Double) -> some View {

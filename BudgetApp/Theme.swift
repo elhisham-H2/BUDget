@@ -162,7 +162,7 @@ struct H2ObsidianCardModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: max(cornerRadius, 20), style: .continuous))
+            .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: max(cornerRadius, 30), style: .continuous))
     }
 }
 
@@ -205,7 +205,7 @@ extension View {
     @ViewBuilder
     func h2InlineNavigationTitle() -> some View {
         #if os(iOS) || os(visionOS)
-        self.navigationBarTitleDisplayMode(.inline)
+        self.toolbarTitleDisplayMode(.inlineLarge)
         #else
         self
         #endif

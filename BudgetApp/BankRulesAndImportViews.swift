@@ -52,13 +52,13 @@ struct StatementImportPreviewView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(row.transaction.title).font(.system(.subheadline, design: .rounded, weight: .semibold))
                                 if row.originalTitle != row.transaction.title {
-                                    Text("was \"\(row.originalTitle)\"").font(.caption2).foregroundStyle(.secondary)
+                                    Text("was \"\(row.originalTitle)\"").font(.caption).foregroundStyle(.secondary)
                                 }
                                 HStack(spacing: 6) {
                                     Text(row.transaction.date.formatted(date: .abbreviated, time: .omitted))
                                     Text(store.category(for: row.transaction.categoryId)?.name ?? "Uncategorized")
                                 }
-                                .font(.caption2).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(.secondary)
                                 HStack(spacing: 6) {
                                     if row.isDuplicate {
                                         tag("Duplicate", color: .orange)
@@ -105,7 +105,7 @@ struct StatementImportPreviewView: View {
 
     private func tag(_ text: String, color: Color) -> some View {
         Text(H2L10n.t(text))
-            .font(.system(size: 9, weight: .bold, design: .rounded))
+            .font(.system(size: 12, weight: .bold, design: .rounded))
             .padding(.horizontal, 6).padding(.vertical, 2)
             .background(color.opacity(0.18))
             .foregroundStyle(color)
@@ -189,7 +189,7 @@ struct BankAccountDetailView: View {
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(tx.title).font(.subheadline.weight(.semibold))
                                             Text(tx.date.formatted(date: .abbreviated, time: .omitted) + (tx.clearingStatus.map { " • \($0)" } ?? ""))
-                                                .font(.caption2).foregroundStyle(.secondary)
+                                                .font(.caption).foregroundStyle(.secondary)
                                         }
                                         Spacer()
                                         Text((tx.type == .income ? "+" : "-") + tx.amount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: locale))
@@ -307,7 +307,7 @@ struct MerchantRulesView: View {
                                         if rule.splitWithFamily { Text("• split w/ family") }
                                         if !rule.splitFriendIds.isEmpty { Text("• split w/ \(rule.splitFriendIds.count) friend\(rule.splitFriendIds.count == 1 ? "" : "s")") }
                                     }
-                                    .font(.caption2).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 if !rule.isEnabled { Text("Off").font(.caption).foregroundStyle(.secondary) }

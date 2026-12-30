@@ -246,8 +246,7 @@ struct BirthdayCard: View {
             Text(days == 0 ? "🎂" : "🎈").font(.largeTitle)
             VStack(alignment: .leading, spacing: 3) {
                 Text(store.l(days == 0 ? "Happy birthday!" : "Your birthday's coming up"))
-                    .font(.system(.headline, design: .rounded, weight: .bold))
-                    .foregroundStyle(H2Theme.primaryText)
+                    .h2Heading()
                 Text(days == 0 ? store.l("Have a great day. The budget can wait.") : "\(store.l("Days to go:")) \(days)")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

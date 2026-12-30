@@ -65,7 +65,7 @@ struct ContentView: View {
     private var emptyWatchState: some View {
         ScrollView {
             VStack(spacing: 10) {
-                Image(accent.buddy).resizable().scaledToFit().frame(height: 84).accessibilityHidden(true)
+                LivingBuddy(picture: Image(accent.buddy)).frame(height: 84)
                 Text("Open BUDget on your iPhone")
                     .font(.system(.headline, design: .rounded, weight: .bold))
                     .multilineTextAlignment(.center)
@@ -84,68 +84,74 @@ struct ContentView: View {
         return hasCards ? max(0, min(store.safeToSpendToday, store.moneyLeft)) : store.safeToSpendToday
     }
 
+    /// One thing at a time, like on the iPhone.
+    private var now: (place: BuddyPlace, title: String, note: String) {
+        let hour = Calendar.current.component(.hour, from: Date()), day = Calendar.current.component(.day, from: Date())
+        if hour >= 22 || hour < 4 { return (.night, "Good night", "\(money(spendable > 0 ? spendable : store.moneyLeft, compact: true)) left") }
+        if let bill = store.nextBills.first(where: { !$0.isPaidThisMonth && (0...1).contains($0.dayOfMonth - day) }) {
+            return (.bill, bill.name, "\(money(bill.netAmount, compact: true)) \(bill.dayOfMonth == day ? "today" : "tomorrow")")
+        }
+        if spendable > 0 { return (.money, money(spendable, compact: spendable >= 1000), "to spend today") }
+        return (store.budgetProgress >= 1 ? .slow : .money, money(store.moneyLeft, compact: abs(store.moneyLeft) >= 1000), "money left")
+    }
+
+    private var isPlain: Bool { accent == .plainBlack || accent == .plainWhite }
+
     private var todayPage: some View {
-        ScrollView {
-            VStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 4) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(spendable > 0 ? "You can spend" : "Money left")
-                                .font(.system(.footnote, design: .rounded, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.85))
-                            Text(money(spendable > 0 ? spendable : store.moneyLeft))
-                                .font(.system(size: 32, weight: .heavy, design: .rounded))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.5)
-                            if spendable > 0 {
-                                Text("today")
-                                    .font(.system(.footnote, design: .rounded, weight: .bold))
-                                    .foregroundStyle(.white.opacity(0.85))
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                        Spacer(minLength: 0)
-                        Image(accent.buddy).resizable().scaledToFit().frame(height: 66).rotationEffect(.degrees(6)).accessibilityHidden(true)
-                    }
-                    ProgressView(value: store.budgetProgress)
-                        .tint(store.budgetProgress >= 1 ? owed : good)
-                        .accessibilityLabel("Budget used")
-                }
-                .padding(12)
-                .background(accent.deepTint, in: .rect(cornerRadius: 22))
-
-                Button { withAnimation { page = 1 } } label: {
-                    Label("Log Spending", systemImage: "plus")
-                        .font(.system(.headline, design: .rounded, weight: .bold))
-                        .frame(maxWidth: .infinity, minHeight: 28)
-                }
-                .buttonStyle(.borderedProminent)
-
-                VStack(spacing: 0) {
-                    if spendable > 0 { line("Money left", money(store.moneyLeft)) }
-                    if store.activeBundle?.cards.isEmpty == false {
-                        line("After debt", money(store.moneyAfterDebt), tint: store.moneyAfterDebt < 0 ? owed : .white)
-                    }
-                    line("In", money(store.thisMonthIncome), tint: good)
-                    line("Out", money(store.thisMonthExpenses))
-                }
-
-                if store.profiles.count > 1, let profile = store.activeProfile {
-                    Button {
-                        if let i = store.profiles.firstIndex(where: { $0.id == profile.id }) {
-                            store.switchAccount(to: store.profiles[(i + 1) % store.profiles.count].id)
-                        }
-                    } label: {
-                        Label("\(profile.avatarEmoji) \(profile.displayName)", systemImage: "arrow.left.arrow.right")
-                            .font(.system(.footnote, design: .rounded, weight: .bold))
-                            .lineLimit(1)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityHint("Switches to your next account")
-                }
+        let now = now
+        return Button { withAnimation { page = 1 } } label: {
+            VStack(spacing: 0) {
+                Text(now.title)
+                    .font(.system(size: 36, weight: .heavy, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                Text(now.note)
+                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                BuddySceneView(
+                    place: now.place,
+                    picture: Image(accent.buddy),
+                    globe: isPlain ? now.place.tint : accent.highlight.mix(with: .white, by: 0.45),
+                    ground: isPlain ? Color(white: 0.1) : accent.deepTint
+                )
+                .frame(maxHeight: .infinity)
             }
-            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .ignoresSafeArea(edges: .bottom)
+        .accessibilityLabel("\(now.title), \(now.note)")
+        .accessibilityHint("Opens the page to log spending")
+    }
+
+    /// The numbers behind the first page.
+    private var moneyLines: some View {
+        VStack(spacing: 0) {
+            line("Money left", money(store.moneyLeft))
+            if store.activeBundle?.cards.isEmpty == false {
+                line("After debt", money(store.moneyAfterDebt), tint: store.moneyAfterDebt < 0 ? owed : .white)
+            }
+            line("In", money(store.thisMonthIncome), tint: good)
+            line("Out", money(store.thisMonthExpenses))
+        }
+    }
+
+    @ViewBuilder private var accountSwitch: some View {
+        if store.profiles.count > 1, let profile = store.activeProfile {
+            Button {
+                if let i = store.profiles.firstIndex(where: { $0.id == profile.id }) {
+                    store.switchAccount(to: store.profiles[(i + 1) % store.profiles.count].id)
+                }
+            } label: {
+                Label("\(profile.avatarEmoji) \(profile.displayName)", systemImage: "arrow.left.arrow.right")
+                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                    .lineLimit(1)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityHint("Switches to your next account")
         }
     }
 
@@ -296,7 +302,9 @@ struct ContentView: View {
     private var cardsPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Cards").font(.system(.headline, design: .rounded, weight: .heavy))
+                Text("Money").font(.system(.headline, design: .rounded, weight: .heavy))
+                moneyLines
+                Text("Cards").font(.system(.headline, design: .rounded, weight: .heavy)).padding(.top, 4)
                 if store.activeBundle?.cards.isEmpty != false {
                     Text("Add your cards in BUDget on your iPhone.").font(.system(.body, design: .rounded)).foregroundStyle(.secondary)
                 }
@@ -316,6 +324,7 @@ struct ContentView: View {
                     .accessibilityElement(children: .combine)
                 }
 
+                accountSwitch
                 Text(store.syncStatus).font(.system(.caption2, design: .rounded)).foregroundStyle(.secondary).padding(.top, 4)
                 Button { store.syncNow() } label: { Label("Sync Now", systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity) }
                     .font(.system(.footnote, design: .rounded, weight: .bold))

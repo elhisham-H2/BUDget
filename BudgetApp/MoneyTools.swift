@@ -160,14 +160,14 @@ struct PaydayView: View {
     var body: some View {
         ToolPage(title: "Payday Mode") {
             HalalCard {
-                Label(store.l("What came in?"), systemImage: "banknote.fill").font(.headline)
+                Label(store.l("What came in?"), systemImage: "banknote.fill").font(.system(.title3, design: .rounded, weight: .heavy))
                 AmountRow("Your pay", text: $pay)
                 DatePicker(store.l("Next payday"), selection: $next, in: Date()..., displayedComponents: .date).font(.subheadline)
                 Stepper(value: $savings, in: 0...100, step: 5) { Pair("Save", "\(Int(savings))% \(store.l("of what's left"))").font(.subheadline) }
             }
             if amount > 0 {
                 HalalCard {
-                    Label(store.l("Where it goes"), systemImage: "chart.pie.fill").font(.headline)
+                    Label(store.l("Where it goes"), systemImage: "chart.pie.fill").font(.system(.title3, design: .rounded, weight: .heavy))
                     MoneyLine(title: "Bills before next payday", amount: split.bills)
                     ForEach(bills) { bill in
                         HStack { Text(bill.name); Spacer(); Text(store.money(bill.netAmount)) }.font(.caption).foregroundStyle(.secondary)
@@ -227,7 +227,7 @@ struct WeeklyRecapView: View {
                 }
             }
             HalalCard {
-                Label(store.l("One thing to try"), systemImage: "lightbulb.fill").font(.headline)
+                Label(store.l("One thing to try"), systemImage: "lightbulb.fill").font(.system(.title3, design: .rounded, weight: .heavy))
                 Text(tip(recap)).font(.subheadline)
             }
         }

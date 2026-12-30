@@ -2,8 +2,8 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useBudget } from './context';
 import type { T } from './i18n';
 import type { Kind } from './model';
-import { usePref } from './prefs';
-import { buddy, iconOf } from './theme';
+import type { Place } from './moments';
+import { Scene } from './buddy';
 
 export function Dialog({ title, t, onClose, children }: { title: string; t: T; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -16,12 +16,11 @@ export function Dialog({ title, t, onClose, children }: { title: string; t: T; o
     </dialog>
   );
 }
-/** The top of every page: the one number that matters, & Buddy. */
-export function Hero({ label, amount, note, big, children }: { label: string; amount: string; note?: ReactNode; big?: boolean; children?: ReactNode }) {
-  const [icon] = usePref('icon');
-  return <section className={big ? 'hero lead' : 'hero'}>
-    <div className="hero-main"><div><p>{label}</p><h2><bdi>{amount}</bdi></h2>{note && <p>{note}</p>}</div><img src={buddy(iconOf(icon).id)} alt="" /></div>
-    {children}
+/** The top of every page: a few big words, & Buddy busy with whatever the page is about. */
+export function Hero({ label, amount, note, place, children }: { label: string; amount: string; note?: ReactNode; place: Place; children?: ReactNode }) {
+  return <section className="hero">
+    <div className="hero-main"><div><p>{label}</p><h2><bdi>{amount}</bdi></h2>{note && <p>{note}</p>}</div><Scene place={place} /></div>
+    {children && <div className="hero-more">{children}</div>}
   </section>;
 }
 export const Line = ({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) => <p className="line"><span>{label}</span><strong className={tone}><bdi>{value}</bdi></strong></p>;

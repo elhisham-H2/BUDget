@@ -44,7 +44,7 @@ struct HealthView: View {
 
     private var locked: some View {
         HalalCard {
-            Label(store.l("Locked"), systemImage: "lock.fill").font(.headline)
+            Label(store.l("Locked"), systemImage: "lock.fill").font(.system(.title3, design: .rounded, weight: .heavy))
             Text(store.l("Your health details are encrypted & stay on this device. They're never synced, backed up or shared.")).font(.subheadline).foregroundStyle(.secondary)
             Button { Task { await open() } } label: { Text(store.l("Open")).frame(maxWidth: .infinity).padding(.vertical, 6) }
                 .buttonStyle(.borderedProminent).tint(store.activeAccent.primary)
@@ -436,7 +436,7 @@ private struct BodyCard: View {
 
     var body: some View {
         HalalCard {
-            Label(store.l("Sleep & Steps"), systemImage: "bed.double.fill").font(.headline)
+            Label(store.l("Sleep & Steps"), systemImage: "bed.double.fill").font(.system(.title3, design: .rounded, weight: .heavy))
             if !reader.isAvailable {
                 Text(store.l("Apple Health isn't available here.")).font(.subheadline).foregroundStyle(.secondary)
             } else if let reading = reader.reading {
@@ -587,7 +587,7 @@ private struct CycleCard: View {
 
     var body: some View {
         HalalCard {
-            Label(store.l("Cycle"), systemImage: "drop.fill").font(.headline)
+            Label(store.l("Cycle"), systemImage: "drop.fill").font(.system(.title3, design: .rounded, weight: .heavy))
             if let cycle = HealthMath.cycle(vault.data.periodStarts) {
                 HStack {
                     HealthNumber("Next one, about", cycle.next.formatted(.dateTime.month(.abbreviated).day()))

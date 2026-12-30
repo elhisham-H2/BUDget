@@ -1,0 +1,118 @@
+import SwiftUI
+import WidgetKit
+
+/// The one thing that matters at a given time, so a widget can change through the day without the app.
+struct BuddyNow {
+    var place: BuddyPlace
+    var title: String
+    var note: String
+
+    private static var prayers: [(name: String, date: Date)] {
+        let saved = UserDefaults(suiteName: BudgetSharedConstants.appGroupID)?.array(forKey: BudgetSharedConstants.prayerTimesKey) as? [[String: Any]] ?? []
+        return saved.compactMap { item in
+            guard let name = item["name"] as? String, let time = item["time"] as? Double else { return nil }
+            return (name, Date(timeIntervalSince1970: time))
+        }
+    }
+    private static func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+
+    static func at(_ date: Date, _ snap: WidgetBudgetSnapshot, hidden: Bool, calendar: Calendar = .current) -> BuddyNow {
+        if let event = SharedBuddy.event, date < event.start, date >= event.leave.addingTimeInterval(-90 * 60) {
+            guard event.drives else { return BuddyNow(place: .travel, title: event.title, note: clock(event.start)) }
+            return BuddyNow(place: .travel, title: date >= event.leave.addingTimeInterval(-5 * 60) ? "Leave now" : "Leave at \(clock(event.leave))", note: "\(event.title), \(clock(event.start))")
+        }
+        if let prayer = prayers.first(where: { $0.date > date }), prayer.date.timeIntervalSince(date) <= 45 * 60 {
+            return BuddyNow(place: .prayer, title: prayer.name, note: clock(prayer.date))
+        }
+        let hour = calendar.component(.hour, from: date)
+        if hour >= 22 || hour < 4 {
+            return BuddyNow(place: .night, title: "Good night", note: "\(BudgetSharedBridge.formatCurrency(snap.todaySpend, privacyHidden: hidden)) spent today")
+        }
+        if let bill = snap.nextUnpaidBill, (0...1).contains(bill.dayOfMonth - calendar.component(.day, from: date)) {
+            let isToday = bill.dayOfMonth == calendar.component(.day, from: date)
+            return BuddyNow(place: .bill, title: bill.name, note: "\(BudgetSharedBridge.formatCurrency(bill.netAmount, privacyHidden: hidden)) \(isToday ? "today" : "tomorrow")")
+        }
+        if snap.safeToSpendToday > 0 {
+            return BuddyNow(place: .money, title: BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden), note: "to spend today")
+        }
+        return BuddyNow(place: snap.overallProgress >= 1 ? .slow : .money, title: BudgetSharedBridge.formatCurrency(snap.netBalance, privacyHidden: hidden), note: "Money left")
+    }
+
+    /// When the widget should change next.
+    static func changes(from now: Date, calendar: Calendar = .current) -> [Date] {
+        var dates: [Date] = []
+        if let event = SharedBuddy.event { dates += [event.leave.addingTimeInterval(-90 * 60), event.leave.addingTimeInterval(-5 * 60), event.start] }
+        for prayer in prayers.filter({ $0.date > now }).prefix(6) { dates += [prayer.date.addingTimeInterval(-45 * 60), prayer.date] }
+        for hour in [0, 4, 22] { if let date = calendar.nextDate(after: now, matching: DateComponents(hour: hour, minute: 0), matchingPolicy: .nextTime) { dates.append(date) } }
+        return dates.filter { $0 > now && $0 < now.addingTimeInterval(24 * 3_600) }.sorted()
+    }
+}
+
+extension WidgetLook {
+    private static var hex: String { BudgetSharedBridge.accentHexes().fill.uppercased() }
+    static var isPlainBlack: Bool { hex == "52525B" }
+    static var isPlainWhite: Bool { hex == "27272A" }
+    /// Plain Black is truly black. Every other theme uses a deep shade of its own colour.
+    static var sky: Color { isPlainBlack ? .black : isPlainWhite ? Color(white: 0.11) : shade(0.36) }
+    static var ground: Color { isPlainBlack ? Color(white: 0.085) : isPlainWhite ? Color(white: 0.18) : shade(0.6) }
+    static func globe(_ place: BuddyPlace) -> Color { isPlainBlack || isPlainWhite ? place.tint : glow.mix(with: .white, by: 0.45) }
+}
+
+/// Buddy's scene, drawn to the edges of the widget.
+struct BuddyWidgetScene: View {
+    @Environment(\.widgetFamily) private var family
+    let now: BuddyNow
+
+    var body: some View {
+        GeometryReader { geometry in
+            let size = geometry.size
+            // Small & medium keep Buddy in the corner, so the words have room.
+            let width = family == .systemLarge ? size.width * 0.94 : family == .systemMedium ? size.height * 1.02 : size.width * 0.82
+            let height = width * BuddySceneView.size.height / BuddySceneView.size.width
+            ZStack(alignment: .topLeading) {
+                WidgetLook.sky
+                BuddySceneView(place: now.place, picture: SharedBuddy.picture, globe: WidgetLook.globe(now.place), ground: family == .systemLarge ? WidgetLook.ground : .clear, hasLightFace: SharedBuddy.hasLightFace, isAlive: false)
+                    .frame(width: width, height: height)
+                    .offset(
+                        x: family == .systemLarge ? (size.width - width) / 2 : size.width - width * (family == .systemMedium ? 1.04 : 0.88),
+                        y: family == .systemLarge ? size.height - height - 34 : size.height - height * (family == .systemMedium ? 0.98 : 0.9)
+                    )
+                if family == .systemLarge {
+                    WidgetLook.ground.frame(height: 38).offset(y: size.height - 38)
+                }
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+/// The words on top of the scene.
+struct BuddyWidgetWords: View {
+    @Environment(\.widgetFamily) private var family
+    let now: BuddyNow
+    var quickEntries: [WidgetQuickEntry] = []
+    var hidden = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(now.title)
+                .font(.system(size: family == .systemLarge ? 40 : family == .systemMedium ? 32 : 28, weight: .heavy, design: .rounded))
+                .tracking(-0.8)
+                .lineLimit(family == .systemSmall ? 2 : 1)
+                .minimumScaleFactor(0.55)
+            Text(now.note)
+                .font(.system(size: family == .systemLarge ? 17 : 14, weight: .bold, design: .rounded))
+                .opacity(0.9)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+            if family != .systemSmall, !quickEntries.isEmpty {
+                QuickLogRow(entries: quickEntries, hidden: hidden, limit: 2)
+                    .frame(maxWidth: family == .systemMedium ? 190 : .infinity)
+            }
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: family == .systemMedium ? 210 : .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}

@@ -1,10 +1,12 @@
 <div align="center">
 
-<img src="docs/images/banner.jpg" alt="BUDget on a computer & a phone, showing what's safe to spend today" width="100%">
+<img src="docs/images/banner.jpg" alt="BUDget version 3.0 on two phones. Buddy says $240.35 to spend, then shows a phone bill due in 1 day" width="100%">
 
 <br><br>
 
 **A private money assistant that tells you what's safe to spend, not just where your money went.**
+
+**Beta 17 · Version 3.0**
 
 [![Android](https://github.com/elhisham-H2/BUDget/actions/workflows/android.yml/badge.svg)](https://github.com/elhisham-H2/BUDget/actions/workflows/android.yml)
 [![Shared rules](https://github.com/elhisham-H2/BUDget/actions/workflows/shared.yml/badge.svg)](https://github.com/elhisham-H2/BUDget/actions/workflows/shared.yml)
@@ -22,38 +24,37 @@
 
 Most budget apps show you what you already spent. BUDget answers the question you actually have: **"Can I afford this right now?"**
 
-- **Safe to spend today.** One number, after bills, debts & savings.
+- **One thing at a time.** Buddy says what matters now: what's safe to spend, a bill that's due, or that you're going too fast.
+- **Safe to spend today.** One number, with its details a tap away.
 - **Private first.** It works with no account, no ads & no tracking. Syncing is optional.
 - **Made for how people really earn.** Paycheques, shifts, tips & delivery apps, with kilometres & receipts ready for tax time.
 - **For everyone.** English & Arabic, Simple View with big text, & Kids View for under 13.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/images/web-home.png" alt="Home screen with safe to spend, income, bills & recent purchases"></td>
-<td width="50%"><img src="docs/images/web-tools.png" alt="My Car with fuel use, cost for each km & service reminders"></td>
-</tr>
-<tr>
-<td align="center"><sub>Safe to spend, bills & recent activity</sub></td>
-<td align="center"><sub>My Car: fuel use, cost for each km & services</sub></td>
-</tr>
-</table>
+## New in 3.0
+
+The whole app was redesigned around Buddy.
+
+- **Home talks first.** One big sentence, one picture & one button. Swipe for the next prompt.
+- **Charts that answer a question.** *"Am I on track?"* comes with a yes or no before the line.
+- **A new card vault** with four layouts: stack, one at a time, grid & list.
+- **Black by default,** with one bright colour for each kind of thing. The other themes are still there.
 
 <p align="center">
-<img src="docs/images/phone-home.png" alt="Home screen on a phone" width="250">&nbsp;&nbsp;&nbsp;
-<img src="docs/images/phone-plan.png" alt="Plan screen on a phone, with a limit for each category" width="250">
+<img src="docs/images/phone-home.png" alt="Home: $240.35 to spend today" width="205">&nbsp;
+<img src="docs/images/phone-bill.png" alt="A phone bill of $45, due in 1 day" width="205">&nbsp;
+<img src="docs/images/phone-plan.png" alt="Plan: what's left & a chart that says yes, you are on track" width="205">&nbsp;
+<img src="docs/images/phone-wallet.png" alt="Wallet: your own money & a stack of cards" width="205">
 </p>
+
+<p align="center"><img src="docs/images/web-home.png" alt="The same Home on a computer" width="860"></p>
 
 <sub>Screenshots are from the web app. Every name & amount is made up.</sub>
 
 ## Make it yours
 
-12 colours, including **Plain Black** & **Plain White**, with the same look on every platform.
+Black is the default look. There are 12 colours, & **95 app icons** where Buddy dresses up: 40 colours & looks, plus 55 for holidays & big days such as Eid, Christmas, Diwali, Hanukkah, Lunar New Year, Canada Day & your birthday.
 
-<p align="center"><img src="docs/images/themes.jpg" alt="The Home screen in Plain Black, Plain White, Obsidian Emerald & Rose Pink" width="100%"></p>
-
-28 app icons: one for each colour, & one for Ramadan, Eid, Christmas, Easter, Hanukkah, Rosh Hashanah, Diwali, Holi, Vaisakhi, Vesak, Mahavir Jayanti, Nowruz, Lunar New Year, Winter Solstice, Kwanzaa & New Year.
-
-<p align="center"><img src="docs/images/app-icons.png" alt="All 28 app icons" width="720"></p>
+<p align="center"><img src="docs/images/app-icons.png" alt="All 95 app icons" width="100%"></p>
 
 ## Highlights
 
@@ -82,7 +83,7 @@ Most budget apps show you what you already spent. BUDget answers the question yo
 | Work & Taxes, My Car | ✅ | ✅ | ✅ |
 | Plan a hangout with the weather | ✅ | ✅ | ✅ |
 | Live gold prices | ✅ | ✅ | ✅ |
-| 12 colours & 28 icons | ✅ | ✅ | ✅ |
+| 12 colours & 95 icons | ✅ | ✅ | ✅ |
 | Places, faith sections, Simple & Kids View | ✅ | ✅ | ✅ |
 | **Status** | Preparing for TestFlight | [Online](https://budget-connected.web.app) | In testing |
 
@@ -133,11 +134,11 @@ flowchart LR
 
 ## Tested
 
-| | Latest full pass, December 28, 2026 |
+| | Latest full pass |
 | :--- | :--- |
-| 📱 **iPhone** | 212 tests, 0 failed, including two phones syncing one account |
-| 🌐 **Web** | 63 tests passed |
-| 🤖 **Android** | 20 unit tests & 2 walkthroughs on an emulated phone passed |
+| 📱 **iPhone** | 212 tests, 0 failed on December 28, 2026, before the 3.0 redesign. Not repeated on 3.0 yet |
+| 🌐 **Web** | 65 tests passed on 3.0, December 29, 2026 |
+| 🤖 **Android** | 20 unit tests & 2 walkthroughs passed on December 28, 2026, before 3.0 |
 | 🔐 **Shared math & security rules** | 8 & 51 tests passed |
 | ⌚ **Real devices** | Tried on an iPhone Air & Apple Watch Series 10 |
 

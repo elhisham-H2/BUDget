@@ -35,7 +35,7 @@ struct InvestView: View {
 
     private var total: some View {
         VStack(alignment: .leading, spacing: 8) {
-            BuddyHero(label: store.l("Total invested"), amount: store.money(store.growth.total)) {
+            BuddyHero(label: store.l("Total invested"), amount: store.money(store.growth.total), place: .grow) {
                 HStack(spacing: 12) {
                     HeroAmount(label: store.l("Accounts"), amount: store.money(store.growth.accountsTotal))
                     HeroAmount(label: store.l("Gold"), amount: store.money(store.growth.goldValue))
@@ -145,7 +145,7 @@ struct HalalFundsCard: View {
 
     var body: some View {
         HalalCard {
-            Label(store.l("Halal funds to look into"), systemImage: "leaf.fill").font(.headline)
+            Label(store.l("Halal funds to look into"), systemImage: "leaf.fill").font(.system(.title3, design: .rounded, weight: .heavy))
             Text(store.l("The regular S&P 500 includes banks, alcohol and companies with a lot of debt. A Sharia version leaves those out."))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -200,7 +200,7 @@ struct StockScreenCard: View {
                 }
                 .padding(.top, 8)
             } label: {
-                Label(store.l("Check if a stock is halal"), systemImage: "magnifyingglass").font(.headline).foregroundStyle(H2Theme.primaryText)
+                Label(store.l("Check if a stock is halal"), systemImage: "magnifyingglass").font(.system(.title3, design: .rounded, weight: .heavy)).foregroundStyle(H2Theme.primaryText)
             }
         }
     }
@@ -229,7 +229,7 @@ private struct GrowthExampleCard: View {
     var body: some View {
         let result = HalalMath.projection(start: store.growth.accountsTotal, monthly: HalalMath.amount(monthly) ?? 0, years: years, yearlyGrowthPercent: growth)
         HalalCard {
-            Label(store.l("What regular investing could do"), systemImage: "chart.line.uptrend.xyaxis").font(.headline)
+            Label(store.l("What regular investing could do"), systemImage: "chart.line.uptrend.xyaxis").font(.system(.title3, design: .rounded, weight: .heavy))
             AmountRow("Added every month", text: $monthly)
             Stepper(value: $years, in: 1...40) { Pair("Years", "\(years)") }
             Stepper(value: $growth, in: -5...10, step: 1) { Pair("Growth per year", "\(growth.formatted())%") }
@@ -255,7 +255,7 @@ struct ZakatCard: View {
         let assets = max(0, store.totalCardCashBalances) + store.totalSavingsAccumulated + store.growth.goldValue
             + (includesInvestments ? store.growth.accountsTotal : 0) + (HalalMath.amount(otherAssets) ?? 0)
         HalalCard {
-            Label(store.l("Zakat estimate"), systemImage: "heart.circle.fill").font(.headline)
+            Label(store.l("Zakat estimate"), systemImage: "heart.circle.fill").font(.system(.title3, design: .rounded, weight: .heavy))
             LabeledContent(store.l("Cash on debit cards"), value: store.money(max(0, store.totalCardCashBalances)))
             LabeledContent(store.l("Savings Goals"), value: store.money(store.totalSavingsAccumulated))
             LabeledContent(store.l("Gold"), value: store.money(store.growth.goldValue))
@@ -287,7 +287,7 @@ struct PurificationCard: View {
 
     var body: some View {
         HalalCard {
-            Label(store.l("Purify dividends"), systemImage: "drop.fill").font(.headline)
+            Label(store.l("Purify dividends"), systemImage: "drop.fill").font(.system(.title3, design: .rounded, weight: .heavy))
             AmountRow("Dividends you received", text: $dividends)
             AmountRow("Non-halal share (%)", text: $percent)
             LabeledContent(store.l("Give to charity"), value: store.money(HalalMath.purification(dividends: HalalMath.amount(dividends) ?? 0, impurePercent: HalalMath.amount(percent) ?? 0)))
@@ -453,8 +453,8 @@ struct HalalCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 12) { content }
             .foregroundStyle(H2Theme.primaryText)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding()
-            .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+            .padding(22)
+            .h2ObsidianCard(cornerRadius: 36, accent: store.activeAccent)
             .padding(.horizontal)
     }
 }
@@ -471,7 +471,7 @@ struct CardHeader: View {
 
     var body: some View {
         HStack {
-            Label(store.l(title), systemImage: systemImage).font(.headline)
+            Text(store.l(title)).h2Heading()
             Spacer()
             Button(action: add) { Label(store.l("Add"), systemImage: "plus.circle.fill").font(.subheadline.bold()) }
                 .buttonStyle(.plain)
@@ -580,6 +580,7 @@ enum GoldPriceField {
 extension View {
     func h2Sheet(_ store: AppDataStore) -> some View {
         environmentObject(store)
+            .h2Look(store)
             .preferredColorScheme(store.preferredColorScheme)
             .environment(\.locale, store.activeAppLocale)
             .environment(\.layoutDirection, store.activeLayoutDirection)

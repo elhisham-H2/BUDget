@@ -10,12 +10,7 @@ struct WalletAndBudgetsHubView: View {
                 H2Theme.obsidianBackdrop(accent: store.activeAccent)
 
                 VStack(spacing: 0) {
-                    Picker("Wallet or Budgets", selection: $selectedSection) {
-                        Text("Wallet & Cards (\(store.cards.count))").tag(0)
-                        Text("Budgets (\(store.categories.count))").tag(1)
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal)
+                    PillPicker(selection: $selectedSection, options: [(0, store.l("Cards")), (1, store.l("Budgets"))])
                     .padding(.vertical, 8)
 
                     if selectedSection == 0 {
@@ -25,7 +20,7 @@ struct WalletAndBudgetsHubView: View {
                     }
                 }
             }
-            .navigationTitle(selectedSection == 0 ? "Wallet, Apple Pay & Banks" : "Categories & Budgets")
+            .navigationTitle(store.l(selectedSection == 0 ? "Wallet" : "Budgets"))
             .h2InlineNavigationTitle()
             .toolbar {
                 #if os(iOS)
@@ -106,7 +101,7 @@ struct CategoriesBudgetView: View {
 
                         VStack(alignment: .trailing, spacing: 2) {
                             Text("Spent So Far")
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.secondary)
                             Text(store.totalExpense.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                                 .font(.system(size: 18, weight: .bold, design: .rounded))
@@ -138,11 +133,11 @@ struct CategoriesBudgetView: View {
                     HStack {
                         let remaining = max(0, store.totalBudgetLimit - store.totalExpense)
                         Text(store.totalExpense > store.totalBudgetLimit ? "Exceeded overall monthly budget" : "\(remaining.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) remaining across categories")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(store.totalExpense > store.totalBudgetLimit ? H2Theme.overBudget : Color.secondary)
                         Spacer()
                         Text(String(format: "%.0f%%", store.overallBudgetProgress * 100))
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .font(.system(size: 14, weight: .bold, design: .rounded))
                             .foregroundStyle(store.overallBudgetProgress >= 1.0 ? H2Theme.overBudget : store.activeAccent.inkHighlight)
                     }
 
@@ -151,11 +146,11 @@ struct CategoriesBudgetView: View {
                     if store.totalBudgetLimit > 0 {
                         HStack(spacing: 12) {
                             Label("Needs: \(essentialLimit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))", systemImage: "shield.lefthalf.filled")
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
                                 .foregroundStyle(store.activeAccent.inkHighlight)
                             Spacer()
                             Label("Lifestyle: \(discretionaryLimit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))", systemImage: "sparkles")
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.pink)
                         }
                         .padding(.top, 2)
@@ -269,7 +264,7 @@ struct CategoryBudgetCard: View {
                             .foregroundStyle(H2Theme.primaryText)
                         if category.isEssential {
                             Text("NEED")
-                                .font(.system(size: 9, weight: .heavy, design: .rounded))
+                                .font(.system(size: 12, weight: .heavy, design: .rounded))
                                 .foregroundStyle(store.activeAccent.inkHighlight)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
@@ -279,7 +274,7 @@ struct CategoryBudgetCard: View {
                     }
 
                     Text("Limit: \(category.budgetLimit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
-                        .font(.system(size: 12))
+                        .font(.system(size: 14))
                         .foregroundStyle(.secondary)
                 }
 
@@ -296,7 +291,7 @@ struct CategoryBudgetCard: View {
                         .foregroundStyle(isOverBudget ? H2Theme.overBudget : H2Theme.primaryText)
 
                     Text(String(format: "%.0f%%", category.budgetLimit > 0 ? (spent / category.budgetLimit) * 100 : 0))
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
                         .foregroundStyle(statusColor)
                     }
                 }
@@ -319,22 +314,22 @@ struct CategoryBudgetCard: View {
                 if isOverBudget {
                     HStack(spacing: 4) {
                         Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 11))
+                            .font(.system(size: 13))
                         Text("Over budget by \((spent - category.budgetLimit).formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
                     }
                     .foregroundStyle(H2Theme.overBudget)
                 } else {
                     let remaining = category.budgetLimit - spent
                     Text("\(remaining.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) remaining")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer()
 
                 Image(systemName: "pencil")
-                    .font(.system(size: 11))
+                    .font(.system(size: 13))
                     .foregroundStyle(.secondary.opacity(0.6))
             }
         }

@@ -36,7 +36,7 @@ struct MyCarView: View {
         let spent = costs.reduce(0) { $0 + $1.amount }
         let driven = CarMath.kilometres(log, in: year)
         HalalCard {
-            Label(String(year), systemImage: "speedometer").font(.headline)
+            Label(String(year), systemImage: "speedometer").font(.system(.title3, design: .rounded, weight: .heavy))
             HStack {
                 LabeledAmount("Gas", costs.filter { $0.kind == .gas }.reduce(0) { $0 + $1.amount })
                 LabeledAmount("Everything", spent)

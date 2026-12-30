@@ -120,13 +120,7 @@ struct TransactionsLedgerView: View {
 
                 VStack(spacing: 0) {
                     // Surface Switcher: Ledger | Spending Map | Financial Calendar
-                    Picker("View Mode", selection: $activeSurface) {
-                        Text("Ledger").tag(0)
-                        Text("Spending Map").tag(1)
-                        Text("Calendar").tag(2)
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal)
+                    PillPicker(selection: $activeSurface, options: [(0, store.l("Activity")), (1, store.l("Map")), (2, store.l("Calendar"))])
                     .padding(.vertical, 8)
 
                     if activeSurface == 1 {
@@ -140,7 +134,7 @@ struct TransactionsLedgerView: View {
                     }
                 }
             }
-            .navigationTitle("Ledger & Map")
+            .navigationTitle(store.l("Activity"))
             .h2InlineNavigationTitle()
             .toolbar {
                 #if os(iOS)
@@ -187,141 +181,59 @@ struct TransactionsLedgerView: View {
         }
     }
 
-    @ViewBuilder
-    private var ledgerContent: some View {
-        VStack(spacing: 0) {
+    private var isFiltered: Bool { selectedFilterCategory != nil || selectedTimeFilter != .all }
+
+    private var filterMenu: some View {
+        Menu {
+            Picker("Timeframe", selection: $selectedTimeFilter) {
+                ForEach(LedgerTimeFilter.allCases) { Text(H2L10n.t($0.rawValue)).tag($0) }
+            }
+            Picker("Sort By", selection: $selectedSort) {
+                ForEach(LedgerSortOption.allCases) { Text(H2L10n.t($0.rawValue)).tag($0) }
+            }
+            Picker(store.l("Category"), selection: $selectedFilterCategory) {
+                Text(store.l("All Categories")).tag(UUID?.none)
+                ForEach(store.categories) { Label($0.name, systemImage: $0.iconName).tag(UUID?.some($0.id)) }
+            }
+            .pickerStyle(.menu)
+        } label: {
+            Image(systemName: "line.3.horizontal.decrease")
+                .font(.system(size: 18, weight: .heavy))
+                .foregroundStyle(isFiltered ? H2Theme.obsidianBlack : H2Theme.primaryText)
+                .frame(width: 46, height: 46)
+                .background(isFiltered ? H2Theme.primaryText : H2Theme.obsidianElevated, in: .circle)
+        }
+        .accessibilityLabel(store.l("Filter"))
+    }
+
+    private var ledgerHeader: some View {
+        VStack(spacing: 14) {
             BuddyHero(
                 label: store.l("Spent this month"),
                 amount: store.money(store.totalExpense),
                 note: "\(store.money(store.totalIncome)) \(store.l("came in"))",
-                buddyHeight: 76
+                place: .receipt,
+                isShort: true
             )
             .padding(.horizontal)
-            .padding(.bottom, 10)
-
-            // Filters Toolbar
-            VStack(spacing: 10) {
-                HStack(spacing: 10) {
-                    Picker("Type", selection: $selectedTypeFilter) {
-                        ForEach(typeFilters, id: \.self) { type in
-                            Text(H2L10n.t(type)).tag(type)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-
-                    Menu {
-                        Section("Timeframe") {
-                            ForEach(LedgerTimeFilter.allCases) { time in
-                                Button {
-                                    selectedTimeFilter = time
-                                } label: {
-                                    if selectedTimeFilter == time {
-                                        Label(H2L10n.t(time.rawValue), systemImage: "checkmark")
-                                    } else {
-                                        Text(H2L10n.t(time.rawValue))
-                                    }
-                                }
-                            }
-                        }
-                        Section("Sort By") {
-                            ForEach(LedgerSortOption.allCases) { sort in
-                                Button {
-                                    selectedSort = sort
-                                } label: {
-                                    if selectedSort == sort {
-                                        Label(H2L10n.t(sort.rawValue), systemImage: "checkmark")
-                                    } else {
-                                        Text(H2L10n.t(sort.rawValue))
-                                    }
-                                }
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "line.3.horizontal.decrease.circle")
-                            Text(H2L10n.t(selectedTimeFilter.rawValue))
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        }
-                        .foregroundStyle(store.activeAccent.inkHighlight)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(H2Theme.obsidianSurface)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                }
-                .padding(.horizontal)
-
-                // Category Filter Pills
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        Button {
-                            selectedFilterCategory = nil
-                        } label: {
-                            Text("All Categories")
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .background(selectedFilterCategory == nil ? store.activeAccent.primary : H2Theme.obsidianSurface)
-                                .foregroundStyle(selectedFilterCategory == nil ? .white : H2Theme.primaryText)
-                                .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-
-                        ForEach(store.categories) { cat in
-                            let isSelected = selectedFilterCategory == cat.id
-                            Button {
-                                selectedFilterCategory = isSelected ? nil : cat.id
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: cat.iconName)
-                                        .font(.system(size: 11))
-                                    Text(cat.name)
-                                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .background(isSelected ? cat.color : H2Theme.obsidianSurface)
-                                .foregroundStyle(isSelected ? .white : H2Theme.primaryText)
-                                .clipShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal)
-                }
-
-                // Filtered Summary Banner
-                HStack {
-                    Text("\(filteredTransactions.count) transactions")
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
-
-                    Spacer()
-
-                    HStack(spacing: 4) {
-                        Text("Net:")
-                            .font(.system(size: 12, weight: .medium, design: .rounded))
-                            .foregroundStyle(.secondary)
-                        let formattedNet = filteredTotal.formattedCurrency(
-                            privacyHidden: store.isPrivacyMode,
-                            localeIdentifier: store.activeLocaleIdentifier
-                        )
-                        let displayNet = store.isPrivacyMode
-                            ? "••••"
-                            : (filteredTotal >= 0 ? "+\(formattedNet)" : formattedNet)
-                        Text(displayNet)
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundStyle(filteredTotal >= 0 ? Color.green : H2Theme.primaryText)
-                    }
-                }
-                .padding(.horizontal)
-                .padding(.vertical, 4)
+            HStack(spacing: 0) {
+                PillPicker(selection: $selectedTypeFilter, options: typeFilters.map { ($0, H2L10n.t($0)) })
+                filterMenu.padding(.trailing, 16)
             }
-            .padding(.top, 4)
+            if isFiltered || !searchText.isEmpty {
+                Text("\(filteredTransactions.count) · \(store.money(filteredTotal))")
+                    .font(.system(.headline, design: .rounded, weight: .heavy))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.bottom, 8)
+    }
 
-            Divider().overlay(H2Theme.subtleStroke)
-
+    @ViewBuilder
+    private var ledgerContent: some View {
+        VStack(spacing: 0) {
             if store.transactions.isEmpty {
+                ledgerHeader
                 VStack(spacing: 16) {
                     Spacer()
                     ZStack {
@@ -360,6 +272,7 @@ struct TransactionsLedgerView: View {
                     Spacer()
                 }
             } else if filteredTransactions.isEmpty {
+                ledgerHeader
                 VStack(spacing: 14) {
                     Spacer()
                     Image(systemName: "magnifyingglass")
@@ -367,8 +280,7 @@ struct TransactionsLedgerView: View {
                         .foregroundStyle(.secondary)
 
                     Text("No Matching Transactions")
-                        .font(.system(.headline, design: .rounded))
-                        .foregroundStyle(H2Theme.primaryText)
+                        .h2Heading()
 
                     Text("Try changing your search term or resetting your active filters.")
                         .font(.caption)
@@ -388,8 +300,12 @@ struct TransactionsLedgerView: View {
                 }
             } else {
                 List {
+                    Section { ledgerHeader }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                     ForEach(groupedTransactions, id: \.key) { group in
-                        Section(header: Text(group.key).font(.system(.caption, design: .rounded, weight: .bold)).foregroundStyle(store.activeAccent.inkHighlight)) {
+                        Section(header: Text(group.key).h2Heading().textCase(nil)) {
                             ForEach(group.items) { tx in
                                 TransactionRowView(transaction: tx)
                                     .listRowBackground(H2Theme.obsidianSurface)
@@ -418,9 +334,10 @@ struct TransactionsLedgerView: View {
                 }
                 #if os(iOS)
                 .listStyle(.insetGrouped)
+                .contentMargins(.top, 0, for: .scrollContent)
                 #endif
                 .h2HideScrollBackground()
-                .searchable(text: $searchText, prompt: "Search merchant, card, location, notes")
+                .searchable(text: $searchText, prompt: store.l("Search"))
             }
         }
     }

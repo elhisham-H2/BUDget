@@ -1,3 +1,4 @@
+import { moments, soFar } from './moments';
 import { christian, islamic, jewish, prayerTimes, qibla, shabbat, zakat } from './faith';
 import { lockedBackup, open, restore } from './backup';
 import { visited } from './views/Places';
@@ -194,4 +195,14 @@ describe('places', () => {
     const list = visited([buy('Tims', 300, '2026-12-01'), buy('tims ', 500, '2026-12-03'), buy('Pay', 9000, '2026-12-03', 'income'), buy('Gas', 4000, '2026-12-04')]);
     expect(list.map((p) => [p.name, p.visits, p.average])).toEqual([['tims', 2, 400], ['Gas', 1, 4000]]);
   });
+});
+
+describe('moments', () => {
+  const bill = (id: string, lastPaidCycle: string | null = null) => ({ id, lastPaidCycle } as Bill), due = { a: '2027-01-06', b: '2027-01-05', c: '2027-01-20' };
+  it('puts the most urgent bill first & always has money', () => {
+    expect(moments(12, '2027-01-05', [bill('a'), bill('b'), bill('c')], due, '2027-01-01', false).map((x) => x.id)).toEqual(['bill-b', 'bill-a', 'money']);
+    expect(moments(23, '2027-01-05', [bill('b', '2027-01-01')], due, '2027-01-01', true).map((x) => x.id)).toEqual(['night', 'money', 'slow']);
+  });
+  it('adds up only what was spent, day by day', () => expect(soFar([{ type: 'expense', localDate: '2027-01-01', amountMinor: 5 }, { type: 'income', localDate: '2027-01-02', amountMinor: 9 }, { type: 'expense', localDate: '2027-01-02', amountMinor: 7 }],
+    ['2027-01-01', '2027-01-02', '2027-01-03'], '2027-01-02')).toEqual([5, 12]));
 });

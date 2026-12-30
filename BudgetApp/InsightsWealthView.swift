@@ -35,7 +35,7 @@ struct InsightsWealthView: View {
 
     private var planCard: some View {
         HalalCard {
-            Label(H2L10n.t(Plan.gold.title), systemImage: Plan.gold.icon).font(.headline)
+            Label(H2L10n.t(Plan.gold.title), systemImage: Plan.gold.icon).font(.system(.title3, design: .rounded, weight: .heavy))
             Text(store.l("Investing is part of this plan. Everything you've already saved stays yours.")).font(.subheadline)
             Button(store.l("See Plans")) { showingPlans = true }.buttonStyle(.borderedProminent).tint(store.activeAccent.primary)
         }
@@ -49,11 +49,7 @@ struct InsightsWealthView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
-                        Picker(store.l("Section"), selection: $section) {
-                            ForEach(WealthSection.allCases) { Text(store.l($0.title)).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                        .padding(.horizontal)
+                        PillPicker(selection: $section, options: WealthSection.allCases.map { ($0, store.l($0.title)) })
 
                         switch section {
                         case .invest: if plans.allows(.invest) { InvestView().id(store.activeProfileId) } else { planCard }
@@ -131,73 +127,46 @@ struct InsightsWealthView: View {
 
     private var analyticsSection: some View {
         VStack(spacing: 16) {
-            // Net Worth Master Card
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(store.l("TOTAL NET WORTH"))
-                            .font(.system(size: 10, weight: .black, design: .rounded))
-                            .foregroundStyle(store.activeAccent.inkHighlight)
-                            .kerning(1.2)
-                        Text(store.netWorth.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                            .font(.system(size: 30, weight: .heavy, design: .rounded))
-                            .foregroundStyle(store.netWorth >= 0 ? H2Theme.primaryText : H2Theme.overBudget)
-                    }
-                    Spacer()
-
-                    Button {
-                        store.recordNetWorthSnapshot()
-                    } label: {
-                        Label(store.l("Snapshot"), systemImage: "camera.aperture")
-                            .font(.caption.bold())
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(store.activeAccent.primary)
+            VStack(spacing: 16) {
+                MonthChart()
+                WeekChart()
+                WhereItWentChart()
+                BudgetBars()
+                NetWorthChart()
+                MoreSection(title: "See the numbers") {
+                    VStack(spacing: 14) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(store.l("SUBSCRIPTIONS"), systemImage: "repeat.circle.fill")
+                        .font(.system(size: 12, weight: .black, design: .rounded))
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                    Text(store.annualizedSubscriptionCost.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
+                        .font(.system(size: 20, weight: .heavy, design: .rounded))
+                        .foregroundStyle(H2Theme.primaryText)
+                    Text(String(format: store.l("%@/mo annualized"), store.monthlySubscriptionTotal.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+                .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
 
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(store.l("ASSETS"))
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.secondary)
-                        Text(store.totalAssets.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.green)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                    .background(H2Theme.obsidianElevated)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(store.l("LIABILITIES"))
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.secondary)
-                        Text(store.totalLiabilities.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.red)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                    .background(H2Theme.obsidianElevated)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(store.l("NO-SPEND"))
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.secondary)
-                        Text(String(format: store.l("%ld days"), store.noSpendDaysThisMonth))
-                            .font(.subheadline.bold())
-                            .foregroundStyle(store.activeAccent.inkHighlight)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                    .background(H2Theme.obsidianElevated)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(store.l("SAVINGS RATE"), systemImage: "leaf.fill")
+                        .font(.system(size: 12, weight: .black, design: .rounded))
+                        .foregroundStyle(.green)
+                    Text(String(format: "%.1f%%", store.savingsRate))
+                        .font(.system(size: 20, weight: .heavy, design: .rounded))
+                        .foregroundStyle(H2Theme.primaryText)
+                    Text(store.l("Live income retained"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+                .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+            }
+                        VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     TextField(store.l("Other assets not listed under Invest"), text: $manualAssetsText)
                         .h2DecimalKeyboard()
@@ -215,145 +184,18 @@ struct InsightsWealthView: View {
                     .buttonStyle(.bordered)
                     .tint(store.activeAccent.inkHighlight)
                 }
-            }
-            .padding()
-            .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent, glow: 0.22)
-            .padding(.horizontal)
-
-            HStack(spacing: 12) {
-                metricTile(
-                    title: store.l("SAFE TODAY"),
-                    value: store.safeToSpendToday.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier),
-                    subtitle: String(format: store.l("%ld days left"), store.daysRemainingInMonth),
-                    color: .green,
-                    icon: "gauge.with.dots.needle.33percent"
-                )
-                metricTile(
-                    title: store.l("MONTH FORECAST"),
-                    value: store.projectedMonthEndSpend.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier),
-                    subtitle: store.l(store.projectedMonthEndSpend <= store.totalBudgetLimit ? "On track" : "Above limit"),
-                    color: store.projectedMonthEndSpend <= store.totalBudgetLimit ? store.activeAccent.inkHighlight : .orange,
-                    icon: "chart.line.uptrend.xyaxis"
-                )
-            }
-            .padding(.horizontal)
-
-            // 7-Day Spending Velocity Chart
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text(store.l("7-Day Spending Velocity"))
-                        .font(.system(.headline, design: .rounded))
-                        .foregroundStyle(H2Theme.primaryText)
-                    Spacer()
-                    Text("\(store.l("Today:")) \(store.todaySpend.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
-                        .font(.caption.bold())
-                        .foregroundStyle(store.activeAccent.inkHighlight)
-                }
-
-                let series = store.last7DaysSpendSeries
-                Chart {
-                    ForEach(series) { pt in
-                        BarMark(
-                            x: .value(store.l("Day"), pt.dayLabel + "(\(pt.dayOffset))"),
-                            y: .value(store.l("Spent"), pt.amount)
-                        )
-                        .foregroundStyle(pt.dayOffset == 0 ? store.activeAccent.inkHighlight : store.activeAccent.primary.opacity(0.65))
-                        .cornerRadius(6)
-                    }
-
-                    if store.safeToSpendToday > 0 {
-                        RuleMark(y: .value(store.l("Daily Pace"), store.safeToSpendToday))
-                            .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                            .foregroundStyle(.green)
-                            .annotation(position: .top, alignment: .trailing) {
-                                Text("\(store.l("Pace")) \(store.safeToSpendToday.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(.green)
-                            }
-                    }
-                }
-                .chartXAxis {
-                    AxisMarks { value in
-                        AxisValueLabel {
-                            if let str = value.as(String.self), let first = str.first {
-                                Text(String(first))
-                                    .font(.caption2.bold())
-                            }
                         }
+                        .padding(18)
+                        .h2ObsidianCard(accent: store.activeAccent)
                     }
                 }
-                .frame(height: 170)
-            }
-            .padding()
-            .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
-            .padding(.horizontal)
-
-            // Budget vs Actual Category Comparison
-            VStack(alignment: .leading, spacing: 12) {
-                Text(store.l("Budget vs Actual by Category"))
-                    .font(.system(.headline, design: .rounded))
-                    .foregroundStyle(H2Theme.primaryText)
-
-                Chart(store.categories) { cat in
-                    let spent = store.spentForCategory(id: cat.id)
-                    BarMark(
-                        x: .value(store.l("Limit"), cat.budgetLimit),
-                        y: .value(store.l("Category"), cat.name)
-                    )
-                    .foregroundStyle(H2Theme.trackFill)
-                    .cornerRadius(4)
-
-                    BarMark(
-                        x: .value(store.l("Spent"), spent),
-                        y: .value(store.l("Category"), cat.name)
-                    )
-                    .foregroundStyle(spent > cat.budgetLimit ? H2Theme.overBudget : cat.color)
-                    .cornerRadius(4)
-                }
-                .frame(height: CGFloat(max(140, store.categories.count * 44)))
-            }
-            .padding()
-            .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
-            .padding(.horizontal)
-
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(store.l("SUBSCRIPTIONS"), systemImage: "repeat.circle.fill")
-                        .font(.system(size: 10, weight: .black, design: .rounded))
-                        .foregroundStyle(store.activeAccent.inkHighlight)
-                    Text(store.annualizedSubscriptionCost.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                        .font(.system(size: 20, weight: .heavy, design: .rounded))
-                        .foregroundStyle(H2Theme.primaryText)
-                    Text(String(format: store.l("%@/mo annualized"), store.monthlySubscriptionTotal.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
-                .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(store.l("SAVINGS RATE"), systemImage: "leaf.fill")
-                        .font(.system(size: 10, weight: .black, design: .rounded))
-                        .foregroundStyle(.green)
-                    Text(String(format: "%.1f%%", store.savingsRate))
-                        .font(.system(size: 20, weight: .heavy, design: .rounded))
-                        .foregroundStyle(H2Theme.primaryText)
-                    Text(store.l("Live income retained"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
-                .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
             }
             .padding(.horizontal)
 
             if !store.topMerchants().isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(store.l("Top Merchants"))
-                        .font(.system(.headline, design: .rounded))
-                        .foregroundStyle(H2Theme.primaryText)
+                        .h2Heading()
 
                     ForEach(store.topMerchants(), id: \.name) { merchant in
                         HStack {
@@ -388,7 +230,7 @@ struct InsightsWealthView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(store.l("TOTAL DEBT BALANCE"))
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
                             .foregroundStyle(.secondary)
                         Text(store.totalDebtBalance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                             .font(.system(size: 28, weight: .heavy, design: .rounded))
@@ -397,7 +239,7 @@ struct InsightsWealthView: View {
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(store.l("PAYOFF ETA"))
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
                             .foregroundStyle(.secondary)
                         Text(sim.monthsToPayoff == 0 ? store.l("Debt Free!") : String(format: store.l("%ld months"), sim.monthsToPayoff))
                             .font(.system(size: 20, weight: .heavy, design: .rounded))
@@ -429,7 +271,7 @@ struct InsightsWealthView: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(store.l("MONTHS SAVED"))
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(.secondary)
                         Text(String(format: store.l("%ld mo"), sim.monthsSaved))
                             .font(.headline.bold())
@@ -442,7 +284,7 @@ struct InsightsWealthView: View {
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(store.l("INTEREST SAVED"))
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(.secondary)
                         Text(sim.interestSaved.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                             .font(.headline.bold())
@@ -460,8 +302,7 @@ struct InsightsWealthView: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 Text(store.l("Payoff Trajectory"))
-                    .font(.system(.headline, design: .rounded))
-                    .foregroundStyle(H2Theme.primaryText)
+                    .h2Heading()
 
                 Chart(sim.trajectory) { point in
                     AreaMark(
@@ -477,7 +318,7 @@ struct InsightsWealthView: View {
                         y: .value(store.l("Remaining Debt"), point.remainingDebt)
                     )
                     .foregroundStyle(store.activeAccent.inkHighlight)
-                    .lineStyle(StrokeStyle(lineWidth: 2.5))
+                    .lineStyle(StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
                 }
                 .chartXAxisLabel(store.l("Months from today"))
                 .frame(height: 190)
@@ -494,8 +335,7 @@ struct InsightsWealthView: View {
         VStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 12) {
                 Label(store.l("Can I Afford This?"), systemImage: "wand.and.stars")
-                    .font(.system(.headline, design: .rounded))
-                    .foregroundStyle(H2Theme.primaryText)
+                    .h2Heading()
 
                 HStack(spacing: 10) {
                     TextField(store.l("Enter amount (e.g. 125)"), text: $affordabilityInput)
@@ -541,8 +381,7 @@ struct InsightsWealthView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text(store.l("Savings Goals"))
-                        .font(.system(.headline, design: .rounded))
-                        .foregroundStyle(H2Theme.primaryText)
+                        .h2Heading()
                     Spacer()
                     Button {
                         showingAddGoalSheet = true
@@ -643,29 +482,6 @@ struct InsightsWealthView: View {
         ].filter { idea in !store.savingsGoals.contains { $0.name == idea.name } }
     }
 
-    private func metricTile(title: String, value: String, subtitle: String, color: Color, icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(H2L10n.t(title))
-                    .font(.system(size: 10, weight: .black, design: .rounded))
-                    .foregroundStyle(color)
-                Spacer()
-                Image(systemName: icon)
-                    .foregroundStyle(color)
-            }
-            Text(value)
-                .font(.system(size: 22, weight: .heavy, design: .rounded))
-                .foregroundStyle(H2Theme.primaryText)
-                .minimumScaleFactor(0.75)
-                .lineLimit(1)
-            Text(H2L10n.t(subtitle))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
-    }
 }
 
 struct AddEditGoalSheet: View {

@@ -61,14 +61,12 @@ struct AddTransactionView: View {
                                 HStack(spacing: 6) {
                                     Image(systemName: "sparkles")
                                         .foregroundStyle(store.activeAccent.inkHighlight)
-                                    Text("SMART ENTRY & RECEIPT OCR")
-                                        .font(.system(size: 11, weight: .black, design: .rounded))
-                                        .foregroundStyle(store.activeAccent.inkHighlight)
-                                        .kerning(0.9)
+                                    Text("Smart entry & receipt ocr")
+                                        .h2Heading()
                                     Spacer()
                                     PhotosPicker(selection: $selectedReceiptItem, matching: .images) {
                                         Label(isScanningReceipt ? "Scanning…" : "Scan Receipt", systemImage: "doc.text.viewfinder")
-                                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                                            .font(.system(size: 13, weight: .bold, design: .rounded))
                                     }
                                     .buttonStyle(.glass)
                                     .tint(store.activeAccent.inkHighlight)
@@ -90,7 +88,7 @@ struct AddTransactionView: View {
                                             ProgressView()
                                         } else {
                                             Text("Auto-Fill")
-                                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                                .font(.system(size: 14, weight: .bold, design: .rounded))
                                         }
                                     }
                                     .buttonStyle(.glassProminent)
@@ -142,7 +140,7 @@ struct AddTransactionView: View {
                         // MARK: - Hero Amount Display & Quick Presets
                         VStack(spacing: 12) {
                             Text("ENTER AMOUNT")
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .font(.system(size: 13, weight: .bold, design: .rounded))
                                 .foregroundStyle(.secondary)
                                 .kerning(1.2)
 
@@ -245,7 +243,7 @@ struct AddTransactionView: View {
                                             }
                                         } label: {
                                             Text(item)
-                                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                                .font(.system(size: 14, weight: .medium, design: .rounded))
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 6)
                                                 .background(title == item ? store.activeAccent.primary.opacity(0.3) : H2Theme.obsidianElevated)
@@ -298,7 +296,7 @@ struct AddTransactionView: View {
                                                 }
 
                                                 Text(cat.name)
-                                                    .font(.system(size: 11, weight: isSelected ? .bold : .medium, design: .rounded))
+                                                    .font(.system(size: 13, weight: isSelected ? .bold : .medium, design: .rounded))
                                                     .foregroundStyle(isSelected ? H2Theme.primaryText : .secondary)
                                                     .lineLimit(1)
                                                     .frame(maxWidth: 80)
@@ -334,7 +332,7 @@ struct AddTransactionView: View {
                                             selectedPaymentMethod = method
                                         } label: {
                                             Label(H2L10n.t(method.rawValue), systemImage: method.iconName)
-                                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                                .font(.system(size: 14, weight: .semibold, design: .rounded))
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 8)
                                                 .background(selected ? store.activeAccent.primary : H2Theme.obsidianSurface)
@@ -354,7 +352,7 @@ struct AddTransactionView: View {
                                             selectedCardId = nil
                                         } label: {
                                             Text("No Card Linked")
-                                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                                .font(.system(size: 13, weight: .semibold, design: .rounded))
                                                 .padding(.horizontal, 10)
                                                 .padding(.vertical, 6)
                                                 .background(selectedCardId == nil ? store.activeAccent.inkHighlight.opacity(0.28) : H2Theme.obsidianElevated)
@@ -376,7 +374,7 @@ struct AddTransactionView: View {
                                                 }
                                             } label: {
                                                 Label("\(card.nickname) ••\(card.last4)", systemImage: card.network.iconName)
-                                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                                                    .font(.system(size: 13, weight: .bold, design: .rounded))
                                                     .padding(.horizontal, 10)
                                                     .padding(.vertical, 6)
                                                     .background(isSelected ? store.activeAccent.primary : H2Theme.obsidianElevated)

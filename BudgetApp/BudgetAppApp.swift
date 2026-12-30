@@ -16,6 +16,9 @@ struct BudgetAppApp: App {
 
     init() {
         BudgetAppShortcuts.updateAppShortcutParameters()
+        #if os(iOS)
+        BigTitles.use()
+        #endif
         // iOS opens BUDget in the background when you arrive somewhere, before any screen is shown.
         NearbyCardService.shared.resume()
     }
@@ -23,7 +26,6 @@ struct BudgetAppApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .tint(H2Theme.royalPurple)
                 .task {
                     await SupportedCurrency.refreshLiveRates()
                 }

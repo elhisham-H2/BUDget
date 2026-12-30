@@ -62,11 +62,10 @@ struct FriendsAndOutingsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("\(outing.emoji) \(outing.title)")
-                        .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(H2Theme.primaryText)
+                        .h2Heading()
                     Spacer()
                     Label("LIVE", systemImage: "dot.radiowaves.left.and.right")
-                        .font(.system(size: 10, weight: .black, design: .rounded))
+                        .font(.system(size: 12, weight: .black, design: .rounded))
                         .foregroundStyle(.green)
                 }
                 Text(remaining >= 0 ? "\(remaining.formattedCurrency(privacyHidden: store.isPrivacyMode)) left" : "\((-remaining).formattedCurrency(privacyHidden: store.isPrivacyMode)) over")
@@ -109,8 +108,7 @@ struct FriendsAndOutingsView: View {
                     Text("🎉").font(.largeTitle)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Going out?")
-                            .font(.system(.headline, design: .rounded, weight: .bold))
-                            .foregroundStyle(H2Theme.primaryText)
+                            .h2Heading()
                         Text("Set a budget for tonight and watch it live as you spend. Safe today: \(store.safeToSpendToday.formattedCurrency(privacyHidden: store.isPrivacyMode)).")
                             .font(.caption).foregroundStyle(.secondary)
                             .multilineTextAlignment(.leading)
@@ -146,7 +144,7 @@ struct FriendsAndOutingsView: View {
     private var friendsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("FRIENDS")
-                .font(.system(size: 11, weight: .black, design: .rounded))
+                .font(.system(size: 13, weight: .black, design: .rounded))
                 .foregroundStyle(store.activeAccent.inkHighlight)
             if store.friends.isEmpty {
                 Text("Add friends with their e-Transfer email or phone so you can split bills and request money in one tap.")
@@ -163,7 +161,7 @@ struct FriendsAndOutingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(friend.name).font(.system(.subheadline, design: .rounded, weight: .bold)).foregroundStyle(H2Theme.primaryText)
                         Text(friend.eTransferHandle.isEmpty ? "No e-Transfer contact" : friend.eTransferHandle)
-                            .font(.caption2).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if owed > 0 {
@@ -171,14 +169,14 @@ struct FriendsAndOutingsView: View {
                             requestMenu(friend: friend, amount: owed, reason: "our recent splits")
                         } label: {
                             VStack(alignment: .trailing, spacing: 1) {
-                                Text("owes you").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
+                                Text("owes you").font(.system(size: 12, weight: .bold)).foregroundStyle(.secondary)
                                 Text(owed.formattedCurrency(privacyHidden: store.isPrivacyMode))
                                     .font(.system(.subheadline, design: .rounded, weight: .heavy))
                                     .foregroundStyle(.green)
                             }
                         }
                     } else {
-                        Text("settled").font(.caption2).foregroundStyle(.secondary)
+                        Text("settled").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .padding(12)
@@ -197,7 +195,7 @@ struct FriendsAndOutingsView: View {
         VStack(alignment: .leading, spacing: 10) {
             if !store.friendSplits.isEmpty {
                 Text("SPLITS")
-                    .font(.system(size: 11, weight: .black, design: .rounded))
+                    .font(.system(size: 13, weight: .black, design: .rounded))
                     .foregroundStyle(store.activeAccent.inkHighlight)
             }
             ForEach(store.friendSplits) { split in
@@ -207,7 +205,7 @@ struct FriendsAndOutingsView: View {
                         Spacer()
                         Text(split.totalAmount.formattedCurrency(privacyHidden: store.isPrivacyMode)).font(.subheadline.monospacedDigit())
                     }
-                    if let notes = split.notes { Text(notes).font(.caption2).foregroundStyle(.secondary) }
+                    if let notes = split.notes { Text(notes).font(.caption).foregroundStyle(.secondary) }
                     ForEach(split.shares) { share in
                         HStack {
                             Button {
@@ -230,7 +228,7 @@ struct FriendsAndOutingsView: View {
                         }
                     }
                     if let copiedMessage {
-                        Text(copiedMessage).font(.caption2).foregroundStyle(.green)
+                        Text(copiedMessage).font(.caption).foregroundStyle(.green)
                     }
                 }
                 .padding(12)
@@ -270,7 +268,7 @@ struct FriendsAndOutingsView: View {
     private var eTransferSettings: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("INTERAC e-TRANSFER", systemImage: "arrow.left.arrow.right.circle.fill")
-                .font(.system(size: 11, weight: .black, design: .rounded))
+                .font(.system(size: 13, weight: .black, design: .rounded))
                 .foregroundStyle(store.activeAccent.inkHighlight)
             TextField("Your e-Transfer email or phone (shown in requests)", text: $myHandle)
                 .textContentType(.emailAddress)
@@ -292,7 +290,7 @@ struct FriendsAndOutingsView: View {
             .buttonStyle(.borderedProminent)
             .tint(store.activeAccent.primary)
             Text("Interac doesn't offer a public payment link, so BUDget prepares the request message (amount, reason and your e-Transfer contact) and opens your bank. Money only moves inside your bank's app.")
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.secondary)
 
             Divider()
             Text("Log e-Transfers by themselves")

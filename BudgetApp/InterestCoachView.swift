@@ -27,7 +27,7 @@ struct InterestCoachView: View {
         let owed = cards.reduce(0) { $0 + max(0, $1.balance) }
         let cash = max(0, store.totalCardCashBalances)
         return HalalCard {
-            Label(store.l("Interest-free coach"), systemImage: "shield.checkered").font(.headline)
+            Label(store.l("Interest-free coach"), systemImage: "shield.checkered").font(.system(.title3, design: .rounded, weight: .heavy))
             if let days = InterestCoach.interestFreeDays(store.transactions) {
                 Text("\(days)").font(.system(size: 34, weight: .heavy, design: .rounded)).foregroundStyle(.green)
                 Text(store.l("days without a recorded interest charge")).font(.subheadline).foregroundStyle(.secondary)
@@ -54,7 +54,7 @@ struct InterestCoachView: View {
 
     private var cardList: some View {
         HalalCard {
-            Label(store.l("Credit cards"), systemImage: "creditcard.fill").font(.headline)
+            Label(store.l("Credit cards"), systemImage: "creditcard.fill").font(.system(.title3, design: .rounded, weight: .heavy))
             ForEach(cards) { card in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
@@ -97,7 +97,7 @@ struct InterestCoachView: View {
 
     private var debtList: some View {
         HalalCard {
-            Label(store.l("Loans and lines of credit"), systemImage: "building.columns.fill").font(.headline)
+            Label(store.l("Loans and lines of credit"), systemImage: "building.columns.fill").font(.system(.title3, design: .rounded, weight: .heavy))
             ForEach(debts) { debt in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
@@ -130,7 +130,7 @@ struct InterestCoachView: View {
 
     private var rules: some View {
         HalalCard {
-            Label(store.l("Ways to avoid interest"), systemImage: "list.bullet.clipboard.fill").font(.headline)
+            Label(store.l("Ways to avoid interest"), systemImage: "list.bullet.clipboard.fill").font(.system(.title3, design: .rounded, weight: .heavy))
             ForEach([
                 "Turn on automatic payment of the full statement balance, not the minimum.",
                 "Treat your credit card like a debit card: only spend cash you already have.",
@@ -161,7 +161,7 @@ struct HalalIncomeCard: View {
         let received = InterestCoach.interest(.income, in: store.transactions, year: year)
         let left = max(0, received - (store.growth.interestGivenAway[year] ?? 0))
         HalalCard {
-            Label(store.l("Halal income check"), systemImage: "checkmark.seal.fill").font(.headline)
+            Label(store.l("Halal income check"), systemImage: "checkmark.seal.fill").font(.system(.title3, design: .rounded, weight: .heavy))
             if left > 0 {
                 LabeledContent(store.l("Interest you received this year"), value: store.money(received))
                 LabeledContent(store.l("Still to give away"), value: store.money(left)).bold().foregroundStyle(.orange)

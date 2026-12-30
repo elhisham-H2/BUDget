@@ -11,6 +11,7 @@ struct ContentView: View {
     @StateObject private var store = AppDataStore()
 
     @State private var selectedTab = 0
+    @AppStorage(AppIconChoice.key) private var buddyIcon = AppIconChoice.classic
     @State private var showSplashScreen = true
     @AppStorage(SimpleHomeView.enabledKey) private var usesSimpleView = false
     @AppStorage(WelcomeGuide.pendingKey) private var isGuidePending = false
@@ -62,6 +63,7 @@ struct ContentView: View {
                     .zIndex(100)
             }
         }
+        .h2Look(store)
         .preferredColorScheme(store.preferredColorScheme)
         .environment(\.locale, store.activeAppLocale)
         .environment(\.layoutDirection, store.activeLayoutDirection)
@@ -133,6 +135,7 @@ struct ContentView: View {
         }
         .modifier(QuickActionPresenter(store: store, selectedTab: $selectedTab, isReady: isReadyForQuickAction))
         .task { PlanStore.shared.start() }
+        .task(id: buddyIcon) { SharedBuddy.save(buddyIcon.buddy, hasLightFace: buddyIcon == .white) }
         .task(id: "\(store.activeProfileId?.uuidString ?? "")\(scenePhase == .active)") {
             guard scenePhase == .active else { return }
             await MoneyTools.refreshTrialAlerts(for: store)
@@ -319,18 +322,12 @@ struct ContentView: View {
         ZStack {
             H2Theme.obsidianBackdrop(accent: store.activeAccent)
 
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .opacity(0.6)
-                .ignoresSafeArea()
-
             VStack(spacing: 18) {
-                Image(systemName: "lock.shield.fill")
-                    .font(.system(size: 54))
-                    .foregroundStyle(store.activeAccent.inkHighlight)
-
-                Text("BUDget Locked")
-                    .font(.system(.title2, design: .rounded, weight: .bold))
+                BuddySceneView(place: .night, picture: Image(AppIconChoice.current.buddy), globe: BuddyPlace.night.tint, ground: .clear, hasLightFace: AppIconChoice.current == .white)
+                    .frame(width: AppPIN.isSet ? 170 : 280)
+                Text(store.l("Locked."))
+                    .font(.system(size: AppPIN.isSet ? 40 : 60, weight: .heavy, design: .rounded))
+                    .tracking(-1.6)
                     .foregroundStyle(H2Theme.primaryText)
 
                 if AppPIN.isSet {
@@ -343,8 +340,8 @@ struct ContentView: View {
                     )
                     .environmentObject(store)
                 } else {
-                    Text("Authenticate with Face ID / Touch ID to unlock BUDget & Buddy H².")
-                        .font(.subheadline)
+                    Text(store.l("Only you can open it"))
+                        .font(.system(.title3, design: .rounded, weight: .bold))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 32)
@@ -495,8 +492,7 @@ struct IncomingApplePaySheet: View {
                                 .foregroundStyle(store.activeAccent.inkHighlight)
 
                             Text("Apple Pay Transaction Detected")
-                                .font(.system(.headline, design: .rounded, weight: .bold))
-                                .foregroundStyle(H2Theme.primaryText)
+                                .h2Heading()
 
                             Text(amount.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier))
                                 .font(.system(size: 34, weight: .heavy, design: .rounded))

@@ -5,6 +5,9 @@ import { live, type Bill, type Debt, type Transaction } from '../model';
 import { moneyInput, parseMoney } from '../money';
 import { togglePaid } from '../paid';
 import { occurredAt } from '../RecordForm';
+import { Scene, TINT } from '../buddy';
+import { MonthChart, WeekChart, WhereChart } from '../charts';
+import { moments } from '../moments';
 import { Bar, Hero, Row, Section } from '../ui';
 import { Gold } from './Gold';
 import { ToolTiles, type ToolId } from './Tools';
@@ -30,16 +33,13 @@ function BillRow({ b }: { b: Bill }) {
 }
 
 export function Home({ go, openTool }: { go: (tab: string) => void; openTool: (id: ToolId) => void }) {
-  const { t, money, summary: s, data, edit } = useBudget();
+  const { t, money, summary: s, data } = useBudget();
   const total = (type: string) => live(data.transactions).reduce((n, x) => n + (x.type === type ? x.amountMinor : 0), 0);
   const income = total('income'), spent = total('expense');
   const unpaid = live(data.bills).filter((b) => b.lastPaidCycle !== s.cycle.start).sort((a, b) => s.billDueDates[a.id].localeCompare(s.billDueDates[b.id]));
   const recent = live(data.transactions).sort(newest).slice(0, 5);
   return <>
-    <Hero big label={t(s.safeToSpendToday > 0 ? 'youCanSpend' : 'totalNet')} amount={money(s.safeToSpendToday > 0 ? s.safeToSpendToday : income - spent)} note={s.safeToSpendToday > 0 ? t('todayLower') : undefined}>
-      {s.budget > 0 ? <div><Bar value={s.expense} max={s.budget} label={t('spent')} /><p className="hero-foot"><span><bdi>{money(Math.abs(s.remaining))}</bdi> {t(s.remaining < 0 ? 'over' : 'left')}</span><span>{s.cycle.daysLeft} {t('daysToGo')}</span></p></div> : <p>{t('setLimits')}</p>}
-    </Hero>
-    <button type="button" className="primary log" onClick={() => edit('transactions')}>{t('logEntry')}</button>
+    <Stage go={go} />
     <div className="columns">
       <section className="panel"><header><h2>{t('comingUp')}</h2><strong><bdi>{money(s.unpaidBills)}</bdi></strong></header>
         {unpaid.length ? <ul className="rows">{unpaid.slice(0, 3).map((b) => <BillRow key={b.id} b={b} />)}</ul> : <p className="muted">{t('allPaid')}</p>}</section>
@@ -50,16 +50,37 @@ export function Home({ go, openTool }: { go: (tab: string) => void; openTool: (i
       <section className="panel"><header><h2>{t('recent')}</h2><button type="button" className="quiet" onClick={() => go('activity')}>{t('seeAll')}</button></header>
         {recent.length ? <ul className="rows">{recent.map((x) => <TransactionRow key={x.id} x={x} />)}</ul> : <p className="muted">{t('empty')}</p>}</section>
     </div>
+    <h2 className="heading">{t('whatNeed')}</h2>
     <ToolTiles open={openTool} />
   </>;
+}
+/** Buddy talks first, one thing at a time. */
+function Stage({ go }: { go: (tab: string) => void }) {
+  const { t, money, summary: s, data, store, today, edit } = useBudget();
+  const [index, setIndex] = useState(0);
+  const list = moments(new Date().getHours(), today, live(data.bills), s.billDueDates, s.cycle.start, s.remaining < 0);
+  const m = list[index % list.length], bill = m.bill, next = () => setIndex((index + 1) % list.length);
+  const net = live(data.transactions).reduce((n, x) => n + (x.type === 'income' ? x.amountMinor : x.type === 'expense' ? -x.amountMinor : 0), 0);
+  const [title, note, button, act]: [string, string, string, () => void] =
+    bill ? [`${bill.name}, ${money(bill.amountMinor - bill.reimbursementMinor)}`, m.days === 0 ? t('dueToday') : `${t('dueIn')} ${m.days} ${t(m.days === 1 ? 'dayWord' : 'daysWord')}`, t('iPaidIt'), () => { if (confirm(`${t('markPaid')}: ${bill.name}?`)) void togglePaid(store, data, 'bills', bill, s.cycle.start, today, occurredAt(today, today)); }]
+    : m.place === 'night' ? [t('goodNight'), t('nothingLeft'), t('sleepWell'), next]
+    : m.place === 'slow' ? [t('slowDown'), `${t('overBudgetBy')} ${money(-s.remaining)}`, t('seePlan'), () => go('plan')]
+    : [s.safeToSpendToday > 0 ? `${money(s.safeToSpendToday)} ${t('spendNow')}` : money(net), t(s.safeToSpendToday > 0 ? 'todayTitle' : 'totalNet'), t('iSpentIt'), () => edit('transactions')];
+  return <section className="stage" style={{ '--tint': TINT[m.place] } as React.CSSProperties}>
+    <div aria-live="polite"><h2><bdi>{title}</bdi></h2><p>{note}</p></div>
+    <button type="button" className="buddy-button" onClick={next} aria-label={t('nextThing')} disabled={list.length < 2}><Scene key={m.id} place={m.place} /></button>
+    <footer><button type="button" className="act" onClick={act}>{button}</button>
+      {list.length > 1 && <div className="dots">{list.map((x, i) => <button key={x.id} type="button" aria-label={`${i + 1}`} aria-current={x === m || undefined} onClick={() => setIndex(i)} />)}</div>}</footer>
+  </section>;
 }
 const MoneyRow = ({ label, value, tone, open }: { label: string; value: string; tone?: string; open: () => void }) => <Row onOpen={open} title={label} end={<strong className={tone}>{value}</strong>} />;
 
 export function Plan() {
   const { t, money, summary: s, data, edit } = useBudget();
   const categories = live(data.categories), bills = live(data.bills), sources = live(data.incomeSources), debts = live(data.debts);
-  return <><Hero label={t(s.remaining < 0 ? 'overBudgetBy' : 'leftInPlan')} amount={money(Math.abs(s.remaining))} note={<><bdi>{money(s.expense)}</bdi> {t('of')} <bdi>{money(s.budget)}</bdi></>}>
+  return <><Hero place={s.remaining < 0 ? 'slow' : 'plan'} label={t(s.remaining < 0 ? 'overBudgetBy' : 'leftInPlan')} amount={money(Math.abs(s.remaining))} note={<><bdi>{money(s.expense)}</bdi> {t('of')} <bdi>{money(s.budget)}</bdi></>}>
       <div><Bar value={s.expense} max={s.budget} label={t('spent')} /><p className="hero-foot"><span /><span>{s.cycle.daysLeft} {t('daysToGo')}</span></p></div></Hero>
+  <div className="columns"><MonthChart /><WeekChart /><WhereChart /></div>
   <div className="columns">
     <Section kind="categories" title={t('categories')} count={categories.length}>
       {categories.map((c) => { const spent = s.spentByCategory[c.id] ?? 0, left = c.limitMinor - spent; return (
@@ -78,7 +99,7 @@ export function Activity() {
   const [query, setQuery] = useState(''), [type, setType] = useState('all'), [count, setCount] = useState(50), [importing, setImporting] = useState(false);
   const every = live(data.transactions);
   const found = every.filter((x) => (type === 'all' || x.type === type) && `${x.title} ${x.notes ?? ''} ${data.categories.find((c) => c.id === x.categoryId)?.name ?? ''}`.toLowerCase().includes(query.trim().toLowerCase())).sort(newest);
-  return <><Hero label={t('spentThisBudget')} amount={money(s.expense)} note={<><bdi>{money(s.income)}</bdi> {t('cameIn')}</>} />
+  return <><Hero place="receipt" label={t('spentThisBudget')} amount={money(s.expense)} note={<><bdi>{money(s.income)}</bdi> {t('cameIn')}</>} />
   <section className="panel">
     <header><h2>{t('transactions')}</h2><span><button type="button" className="quiet" onClick={() => setImporting(true)}>{t('import')}</button><button type="button" className="quiet" onClick={() => edit('transactions')}>+ {t('add')}</button></span></header>
     <div className="filters"><input type="search" aria-label={t('search')} placeholder={t('search')} value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -89,16 +110,16 @@ export function Activity() {
   </section></>;
 }
 
+const CARD_COLORS = ['#4338ca', '#0f766e', '#be185d', '#b45309', '#1d4ed8', '#6d28d9'];
 export function Wallet() {
   const { t, money, summary: s, data, edit } = useBudget();
   const cards = live(data.cards);
   const sum = (credit: boolean) => cards.reduce((n, c) => n + (c.isCredit === credit ? s.cardBalances[c.id] : 0), 0);
   return <>
-    <Hero label={t('ownMoney')} amount={money(sum(false))}><div className="hero-pair"><p><small>{t('cardDebt')}</small><strong><bdi>{money(sum(true))}</bdi></strong></p><p><small>{t('cashbackEarned')}</small><strong><bdi>{money(s.cashback)}</bdi></strong></p></div></Hero>
-    <Section kind="cards" title={t('cards')} count={cards.length}>
-      {cards.map((c) => { const b = s.cardBalances[c.id]; return <Row key={c.id} onOpen={() => edit('cards', c)} title={c.nickname} color={c.isCredit ? 'DB2777' : '16A34A'} sub={[c.issuer, c.last4 && `••${c.last4}`].filter(Boolean).join(' ')} end={money(b)} endSub={t(c.isCredit ? 'owed' : 'balance')}>
-        {c.isCredit && c.limitMinor > 0 && <Bar value={Math.max(0, b)} max={c.limitMinor} label={`${c.nickname}: ${t('creditLimit')}`} />}</Row>; })}
-    </Section>
+    <Hero place="wallet" label={t('ownMoney')} amount={money(sum(false))}><div className="hero-pair"><p><small>{t('cardDebt')}</small><strong><bdi>{money(sum(true))}</bdi></strong></p><p><small>{t('cashbackEarned')}</small><strong><bdi>{money(s.cashback)}</bdi></strong></p></div></Hero>
+    <section><header className="stack-head"><h2 className="heading">{t('cards')}</h2><button type="button" className="quiet" onClick={() => edit('cards')} aria-label={`${t('add')} ${t('one_cards')}`}>+ {t('add')}</button></header>
+      {cards.length ? <ul className="card-stack">{cards.map((c, i) => <li key={c.id}><button type="button" onClick={() => edit('cards', c)} style={{ background: CARD_COLORS[i % CARD_COLORS.length] }}>
+        <span><strong>{c.nickname}</strong><small>{[c.isCredit && t('youOwe'), c.last4 && `••${c.last4}`].filter(Boolean).join(' ')}</small></span><bdi>{money(s.cardBalances[c.id])}</bdi></button></li>)}</ul> : <p className="muted">{t('empty')}</p>}</section>
   </>;
 }
 
@@ -108,7 +129,7 @@ export function Wealth() {
   const [assets, setAssets] = useState(moneyInput(profile.manualAssetsMinor, profile.currencyExponent));
   const parsed = parseMoney(assets || '0', profile.currencyExponent);
   return <>
-    <Hero label={t('netWorth')} amount={money(s.netWorth)}><div className="hero-pair"><p><small>{t('assets')}</small><strong><bdi>{money(s.assets)}</bdi></strong></p><p><small>{t('liabilities')}</small><strong><bdi>{money(s.liabilities)}</bdi></strong></p></div></Hero>
+    <Hero place="grow" label={t('netWorth')} amount={money(s.netWorth)}><div className="hero-pair"><p><small>{t('assets')}</small><strong><bdi>{money(s.assets)}</bdi></strong></p><p><small>{t('liabilities')}</small><strong><bdi>{money(s.liabilities)}</bdi></strong></p></div></Hero>
     <div className="columns">
       <Section kind="savingsGoals" title={t('savingsGoals')} count={goals.length}>
         {goals.map((g) => <Row key={g.id} onOpen={() => edit('savingsGoals', g)} title={g.name} color={g.color} sub={g.deadline && day(g.deadline)} end={money(g.currentMinor)} endSub={<>{t('of')} <bdi>{money(g.targetMinor)}</bdi></>}>

@@ -39,7 +39,7 @@ struct AuthPortalView: View {
                             }
                         } label: {
                             Label(store.appLanguage == .english ? "العربية" : "English", systemImage: "globe")
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
                                 .background(H2Theme.obsidianSurface)
@@ -61,7 +61,7 @@ struct AuthPortalView: View {
                             }
                         } label: {
                             Label(store.l(store.appearanceMode.rawValue), systemImage: store.appearanceMode.iconName)
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
                                 .background(H2Theme.obsidianSurface)
@@ -71,58 +71,27 @@ struct AuthPortalView: View {
                         }
                     }
 
-                    // Brand Hero with Black & Royal Purple Glass H² Logo
-                    VStack(spacing: 14) {
-                        Image(AppIconChoice.current.logo)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .frame(width: 112, height: 112)
-                            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                                    .stroke(H2Theme.borderGradient(), lineWidth: 1.5)
-                            )
-                            .shadow(color: H2Theme.royalPurple.opacity(0.55), radius: 26, x: 0, y: 10)
-
-                        Text("BUDget")
-                            .font(.system(size: 34, weight: .heavy, design: .rounded))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [H2Theme.primaryText, store.activeAccent.inkHighlight],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-
-                        Text("POWERED BY H² • YOUR FINANCIAL BUDDY")
-                            .font(.system(size: 11, weight: .black, design: .rounded))
-                            .foregroundStyle(store.activeAccent.inkHighlight)
-                            .kerning(1.8)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(store.l(store.profiles.isEmpty ? "Hi, I'm Buddy." : "Welcome back."))
+                            .font(.system(size: 58, weight: .heavy, design: .rounded))
+                            .tracking(-2)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.6)
+                            .foregroundStyle(H2Theme.primaryText)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(store.l("I look after your money & your day."))
+                            .font(.system(.title3, design: .rounded, weight: .bold))
+                            .foregroundStyle(.secondary)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                    // Existing Accounts Vaults or Clean Welcome State
-                    if store.profiles.isEmpty {
-                        VStack(spacing: 10) {
-                            Image(systemName: "wallet.bifold.fill")
-                                .font(.system(size: 30))
-                                .foregroundStyle(store.activeAccent.inkHighlight)
+                    BuddySceneView(place: .talk, picture: Image(AppIconChoice.current.buddy), globe: BuddyPlace.travel.tint, ground: .clear, hasLightFace: AppIconChoice.current == .white)
+                        .frame(width: store.profiles.isEmpty ? 330 : 220)
 
-                            Text(store.l("Welcome to BUDget"))
-                                .font(.system(.title3, design: .rounded, weight: .bold))
-                                .foregroundStyle(H2Theme.primaryText)
-
-                            Text(store.l("Create a private account to track budgets, bills, cards, and goals. All financial data stays stored locally on your device."))
-                                .font(.system(size: 13, design: .rounded))
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(18)
-                        .h2ObsidianCard(cornerRadius: 20, glow: 0.22)
-                    } else {
+                    if !store.profiles.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text(store.l("SAVED PROFILES"))
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                            Text(store.l("Your accounts"))
+                                .font(.system(size: 13, weight: .bold, design: .rounded))
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 4)
 
@@ -143,13 +112,12 @@ struct AuthPortalView: View {
                                         VStack(alignment: .leading, spacing: 5) {
                                             HStack(spacing: 6) {
                                                 Text(profile.displayName)
-                                                    .font(.system(.headline, design: .rounded, weight: .bold))
-                                                    .foregroundStyle(H2Theme.primaryText)
+                                                    .h2Heading()
                                                     .lineLimit(1)
                                                     .minimumScaleFactor(0.75)
 
                                                 Text(store.l(profile.role.rawValue).uppercased())
-                                                    .font(.system(size: 9, weight: .black, design: .rounded))
+                                                    .font(.system(size: 12, weight: .black, design: .rounded))
                                                     .lineLimit(1)
                                                     .fixedSize(horizontal: true, vertical: false)
                                                     .padding(.horizontal, 7)
@@ -163,9 +131,9 @@ struct AuthPortalView: View {
                                                 let workspaceColor = Color(hex: profile.workspaceMode.badgeColorHex) ?? profile.themeAccent.primary
                                                 HStack(spacing: 4) {
                                                     Image(systemName: profile.workspaceMode.iconName)
-                                                        .font(.system(size: 9, weight: .bold))
+                                                        .font(.system(size: 12, weight: .bold))
                                                     Text(store.l(profile.workspaceMode.rawValue).uppercased())
-                                                        .font(.system(size: 9, weight: .black, design: .rounded))
+                                                        .font(.system(size: 12, weight: .black, design: .rounded))
                                                         .lineLimit(1)
                                                 }
                                                 .fixedSize(horizontal: true, vertical: false)
@@ -176,7 +144,7 @@ struct AuthPortalView: View {
                                                 .clipShape(Capsule())
 
                                                 Text("@\(profile.username) • \(profile.currency.rawValue) Vault")
-                                                    .font(.system(size: 12, design: .rounded))
+                                                    .font(.system(size: 14, design: .rounded))
                                                     .foregroundStyle(.secondary)
                                                     .lineLimit(1)
                                                     .minimumScaleFactor(0.75)
@@ -324,51 +292,30 @@ struct AuthPortalView: View {
                             .disabled(isAuthenticatingBiometrics)
                         }
 
-                        Button {
-                            showingExistingAccountLogin = true
-                        } label: {
-                            Label(store.l("Sign In to Existing Account"), systemImage: "person.crop.circle.badge.checkmark")
-                                .font(.system(.subheadline, design: .rounded, weight: .bold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 13)
+                        Button { showingCreateAccount = true } label: {
+                            Text(store.l(store.profiles.isEmpty ? "Get started" : "Create Fresh Account"))
+                                .font(.system(.title3, design: .rounded, weight: .heavy))
+                                .foregroundStyle(H2Theme.obsidianBlack)
+                                .frame(maxWidth: .infinity, minHeight: 66)
+                                .background(H2Theme.primaryText, in: .capsule)
+                                .contentShape(.capsule)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button { showingExistingAccountLogin = true } label: {
+                            Text(store.l("I have an account"))
+                                .font(.system(.title3, design: .rounded, weight: .heavy))
                                 .foregroundStyle(H2Theme.primaryText)
-                                .background(H2Theme.obsidianSurface)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                        .stroke(store.activeAccent.inkHighlight.opacity(0.65), lineWidth: 1.2)
-                                )
-                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-
-                        Button {
-                            showingCreateAccount = true
-                        } label: {
-                            Label(
-                                store.profiles.isEmpty ? store.l("Create Account") : store.l("Create Fresh Account"),
-                                systemImage: "person.badge.plus"
-                            )
-                            .font(.system(.headline, design: .rounded, weight: .bold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .foregroundStyle(.white)
-                            .background(H2Theme.accentGradient())
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .shadow(color: H2Theme.royalPurple.opacity(0.45), radius: 14, x: 0, y: 6)
+                                .frame(maxWidth: .infinity, minHeight: 60)
+                                .background(H2Theme.primaryText.opacity(0.1), in: .capsule)
+                                .contentShape(.capsule)
                         }
                         .buttonStyle(.plain)
                     }
 
-                    // Local Storage & Widgets Status Pill
-                    HStack(spacing: 8) {
-                        Image(systemName: "internaldrive.fill")
-                            .foregroundStyle(H2Theme.orchidGlow)
-                        Text(store.l("On-Device SQLite Storage • Widgets & Live Activities"))
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.top, 4)
+                    Text(store.l("Everything stays on your device."))
+                        .font(.system(.footnote, design: .rounded, weight: .semibold))
+                        .foregroundStyle(.secondary)
 
                     Spacer(minLength: 30)
                 }
@@ -378,6 +325,9 @@ struct AuthPortalView: View {
             }
             .h2InteractiveKeyboardDismiss()
         }
+        #if DEBUG && targetEnvironment(simulator)
+        .onAppear { SimulatorSample.fill(store) }
+        #endif
         .preferredColorScheme(store.preferredColorScheme)
         .environment(\.locale, store.activeAppLocale)
         .environment(\.layoutDirection, store.activeLayoutDirection)
@@ -850,6 +800,7 @@ struct CreateFreshAccountSheet: View {
 
     @State private var connectsToCurrent = true
     @State private var hasAgreed = false
+    @State private var showsMore = false
     @State private var isUnder13 = true
     @AppStorage(SimpleHomeView.enabledKey) private var usesSimpleView = false
 
@@ -900,12 +851,26 @@ struct CreateFreshAccountSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Profile Identity") {
-                    TextField("Full Name", text: $displayName)
-                    TextField("Username", text: $username)
-                        .h2EmailKeyboard()
-                    TextField("Email (optional)", text: $email)
-                        .h2EmailKeyboard()
+                Section {
+                    HStack(alignment: .bottom) {
+                        Text(store.l("What's your name?"))
+                            .font(.system(size: 42, weight: .heavy, design: .rounded))
+                            .tracking(-1.4)
+                            .foregroundStyle(H2Theme.primaryText)
+                        Spacer(minLength: 0)
+                        LivingBuddy(picture: Image(AppIconChoice.current.buddy), mood: .happy, hasLightFace: AppIconChoice.current == .white).frame(height: 128)
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                    TextField(store.l("Your name"), text: $displayName)
+                        .font(.system(.title2, design: .rounded, weight: .heavy))
+                        .padding(.vertical, 8)
+                    if showsMore {
+                        TextField("Username", text: $username)
+                            .h2EmailKeyboard()
+                        TextField("Email (optional)", text: $email)
+                            .h2EmailKeyboard()
+                    }
                     if isUsernameTaken {
                         Text(store.l("That username is taken. Choose another one."))
                             .font(.footnote)
@@ -922,6 +887,11 @@ struct CreateFreshAccountSheet: View {
                     }
                 }
 
+                AgreementSection(hasAgreed: $hasAgreed)
+
+                Section { Toggle(store.l("Show more choices"), isOn: $showsMore.animation()).tint(accent.primary) } footer: { Text(store.l("Password, photo, currency, colours & account type. You can change these later.")) }
+
+                if showsMore {
                 Section {
                     ContactFields(contact: $contact)
                 } header: {
@@ -1041,19 +1011,18 @@ struct CreateFreshAccountSheet: View {
                     Toggle("Include Clean Starter Categories", isOn: $includeStarterCategories)
                         .tint(accent.primary)
                 }
-
-                AgreementSection(hasAgreed: $hasAgreed)
+                }
             }
             .h2HideScrollBackground()
             .background(H2Theme.obsidianBackdrop(accent: accent))
-            .navigationTitle(store.l("Create Fresh Account"))
+            .navigationTitle("")
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(store.l("Cancel")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Create & Enter") {
+                    Button(store.l("Done")) {
                         let connected = connectsToCurrent ? currentAccount?.id : nil
                         let isFirst = store.profiles.isEmpty
                         let account = store.createFreshAccount(

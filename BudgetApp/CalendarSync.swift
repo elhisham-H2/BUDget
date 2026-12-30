@@ -98,6 +98,7 @@ struct CalendarSettingsView: View {
     @EnvironmentObject private var store: AppDataStore
     @AppStorage(CalendarSync.enabledKey) private var isOn = false
     @AppStorage(CalendarSync.amountsKey) private var showsAmounts = false
+    @AppStorage(BuddyDay.calendarKey) private var seesDay = false
     @State private var status = ""
 
     var body: some View {
@@ -107,9 +108,22 @@ struct CalendarSettingsView: View {
                 if isOn { Toggle(store.l("Show amounts"), isOn: $showsAmounts) }
                 if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
             } footer: {
-                Text(store.l("Bills, savings goals, free trials, returns and warranties go in a separate calendar called BUDget. It never reads or changes your other events. If your calendar syncs with iCloud or Google, these dates will too."))
+                Text(store.l("Bills, savings goals, free trials, returns and warranties go in a separate calendar called BUDget. It never changes your other events. If your calendar syncs with iCloud or Google, these dates will too."))
             }
             .listRowBackground(H2Theme.obsidianSurface)
+
+            Section {
+                Toggle(store.l("Let Buddy see my day"), isOn: $seesDay)
+            } footer: {
+                Text(store.l("Buddy looks at your next event to tell you when to leave. It stays on this device and nothing is changed."))
+            }
+            .listRowBackground(H2Theme.obsidianSurface)
+        }
+        .onChange(of: seesDay) { _, isOn in
+            Task {
+                if isOn, await BuddyDay.shared.allowCalendar() == false { seesDay = false; status = store.l("Allow full calendar access for BUDget in iPhone Settings.") }
+                await BuddyDay.shared.refresh()
+            }
         }
         .tint(store.activeAccent.primary)
         .h2HideScrollBackground()

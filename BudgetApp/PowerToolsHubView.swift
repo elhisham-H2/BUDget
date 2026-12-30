@@ -186,10 +186,8 @@ struct PowerToolsStrip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(store.l("Tools").uppercased())
-                .font(.system(size: 11, weight: .bold, design: .rounded))
-                .foregroundStyle(store.activeAccent.inkHighlight)
-                .kerning(1.2)
+            Text(store.l("Tools"))
+                .h2Heading()
                 .padding(.horizontal, Self.edgeInset)
             if let outing = store.liveOuting {
                 Button { activeTool = .friends } label: {
@@ -236,28 +234,25 @@ struct PowerToolTile: View {
     @EnvironmentObject var store: AppDataStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             Image(systemName: tool.icon)
-                .font(.system(size: compact ? 17 : 20, weight: .bold))
+                .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(tool.tint)
-                .frame(width: compact ? 34 : 40, height: compact ? 34 : 40)
-                .background(tool.tint.opacity(0.18))
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            Spacer(minLength: 20)
             Text(H2L10n.t(tool.title))
-                .font(.system(size: compact ? 13 : 14, weight: .bold, design: .rounded))
+                .font(.system(.title3, design: .rounded, weight: .heavy))
                 .foregroundStyle(H2Theme.primaryText)
-                .lineLimit(1)
-            Text(H2L10n.t(tool.subtitle))
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .lineLimit(2, reservesSpace: true)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
                 .multilineTextAlignment(.leading)
         }
-        // Every tile reserves two subtitle lines, so they're all the same height.
-        .frame(width: compact ? 140 : nil, alignment: .topLeading)
+        .frame(minHeight: 100, alignment: .leading)
+        .frame(width: compact ? 124 : nil, alignment: .leading)
         .frame(maxWidth: compact ? nil : .infinity, alignment: .leading)
-        .padding(12)
-        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+        .padding(18)
+        .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 32, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(H2L10n.t(tool.subtitle))
     }
 }
 

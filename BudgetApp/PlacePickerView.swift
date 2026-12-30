@@ -226,7 +226,7 @@ struct PlacePickerField: View {
                         .lineLimit(1)
                     if place.coordinate != nil {
                         Text("Pinned on map")
-                            .font(.caption2)
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }

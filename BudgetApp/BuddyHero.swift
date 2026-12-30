@@ -1,6 +1,8 @@
 import SwiftUI
 
 extension H2ThemeAccent {
+    /// Links, switches & buttons that don't pick a colour of their own.
+    var controls: Color { self == .plainBlack ? Color(white: 0.62) : self == .plainWhite ? Color(white: 0.34) : inkHighlight }
     /// The solid colour behind the big number at the top of every page. White words always sit on it.
     var heroColor: Color { isPlain ? Color(white: 0.13) : Color.black.mix(with: deepTint, by: 0.82, in: .device) }
 }
@@ -9,48 +11,12 @@ extension H2ThemeAccent {
 struct BuddyImage: View {
     @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.classic
     var height: CGFloat = 104
+    var mood: BuddyMood = .smile
 
     var body: some View {
-        Image(icon.buddy)
-            .resizable()
-            .scaledToFit()
+        LivingBuddy(picture: Image(icon.buddy), mood: mood, hasLightFace: icon == .white)
             .frame(height: height)
             .rotationEffect(.degrees(6))
-            .accessibilityHidden(true)
-    }
-}
-
-/// The one number that matters on a page, with Buddy beside it.
-struct BuddyNumber: View {
-    let label: String
-    let amount: String
-    var note: String? = nil
-    var noteTint: Color = .white.opacity(0.8)
-    var size: CGFloat = 40
-    var buddyHeight: CGFloat = 108
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(label)
-                    .font(.system(.subheadline, design: .rounded, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.85))
-                Text(amount)
-                    .font(.system(size: size, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                if let note {
-                    Text(note)
-                        .font(.system(.subheadline, design: .rounded, weight: .semibold))
-                        .foregroundStyle(noteTint)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-            BuddyImage(height: buddyHeight)
-        }
     }
 }
 
@@ -80,34 +46,6 @@ struct BuddyProgress: View {
             .font(.system(.footnote, design: .rounded, weight: .bold))
             .foregroundStyle(.white.opacity(0.85))
         }
-    }
-}
-
-/// The same top on Plan, Activity, Wallet, Invest & Buddy.
-struct BuddyHero<Extra: View>: View {
-    @EnvironmentObject private var store: AppDataStore
-    let label: String
-    let amount: String
-    var note: String? = nil
-    var noteTint: Color = .white.opacity(0.8)
-    var buddyHeight: CGFloat = 92
-    @ViewBuilder var extra: Extra
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            BuddyNumber(label: label, amount: amount, note: note, noteTint: noteTint, size: 36, buddyHeight: buddyHeight)
-            extra
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 16)
-        .background(store.activeAccent.heroColor, in: .rect(cornerRadius: 28, style: .continuous))
-        .environment(\.colorScheme, .dark)
-    }
-}
-
-extension BuddyHero where Extra == EmptyView {
-    init(label: String, amount: String, note: String? = nil, noteTint: Color = .white.opacity(0.8), buddyHeight: CGFloat = 92) {
-        self.init(label: label, amount: amount, note: note, noteTint: noteTint, buddyHeight: buddyHeight) { EmptyView() }
     }
 }
 

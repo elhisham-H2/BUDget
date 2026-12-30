@@ -84,7 +84,11 @@ struct OverviewTimelineProvider: AppIntentTimelineProvider {
             isPrivacyMode: BudgetSharedBridge.isPrivacyModeEnabled() || configuration.hideAmounts
         )
         let refresh = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date().addingTimeInterval(1800)
-        return Timeline(entries: [entry], policy: .after(refresh))
+        // The same numbers, shown again whenever something else starts to matter more.
+        let later = BuddyNow.changes(from: entry.date).map {
+            BudgetOverviewEntry(date: $0, configuration: configuration, snapshot: entry.snapshot, isPrivacyMode: entry.isPrivacyMode)
+        }
+        return Timeline(entries: [entry] + later, policy: .after(refresh))
     }
 }
 
@@ -156,8 +160,8 @@ struct NetBalanceOverviewWidget: Widget {
         ) { entry in
             NetBalanceOverviewWidgetView(entry: entry)
         }
-        .configurationDisplayName("BUDget • H² Pulse")
-        .description("Live Net Balance, Safe-to-Spend pace, 7-day sparkline, and one-tap quick logging.")
+        .configurationDisplayName("Buddy")
+        .description("The one thing that matters right now, all day long.")
         .supportedFamilies(supportedFamilies)
     }
 
@@ -188,6 +192,7 @@ struct NetBalanceOverviewWidgetView: View {
 
     private var snap: WidgetBudgetSnapshot { entry.snapshot }
     private var hidden: Bool { entry.isPrivacyMode }
+    private var now: BuddyNow { BuddyNow.at(entry.date, snap, hidden: hidden) }
     private var isAccessoryFamily: Bool {
         #if os(iOS)
         return family == .accessoryCircular || family == .accessoryRectangular || family == .accessoryInline
@@ -232,8 +237,10 @@ struct NetBalanceOverviewWidgetView: View {
         .containerBackground(for: .widget) {
             if isAccessoryFamily {
                 Color.clear
+            } else if snap.hasActiveData, [.systemSmall, .systemMedium, .systemLarge].contains(family) {
+                BuddyWidgetScene(now: now)
             } else {
-                WidgetLook.shade(0.36)
+                WidgetLook.sky
             }
         }
     }
@@ -259,66 +266,7 @@ struct NetBalanceOverviewWidgetView: View {
                         .foregroundStyle(.white.opacity(0.65))
                 }
             } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("H² PULSE")
-                            .font(.system(size: 10, weight: .black, design: .rounded))
-                            .foregroundStyle(WidgetLook.glow)
-                            .kerning(1.0)
-                        Spacer()
-                        Gauge(value: snap.overallProgress) {
-                            EmptyView()
-                        } currentValueLabel: {
-                            Text("\(Int(snap.overallProgress * 100))%")
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
-                        }
-                        .gaugeStyle(.accessoryCircularCapacity)
-                        .tint(snap.overallProgress >= 0.9 ? .red : WidgetLook.glow)
-                        .scaleEffect(0.72)
-                        .frame(width: 28, height: 28)
-                    }
-
-                    Spacer(minLength: 0)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.configuration.displayFocus == .cashflowHealth ? "PLAN SAVINGS" : "SAFE TODAY")
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.65))
-
-                        let heroValue = entry.configuration.displayFocus == .cashflowHealth
-                            ? snap.planProjectedSavings
-                            : snap.safeToSpendToday
-                        Text(BudgetSharedBridge.formatCurrency(heroValue, privacyHidden: hidden))
-                            .font(.system(size: 22, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white)
-                            .minimumScaleFactor(0.7)
-                            .lineLimit(1)
-                    }
-
-                    HStack(spacing: 6) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Spent")
-                                .font(.system(size: 9, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.6))
-                            Text(BudgetSharedBridge.formatCurrency(snap.totalExpense, privacyHidden: hidden, compact: true))
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .foregroundStyle(.orange)
-                        }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 1) {
-                            Text("Net")
-                                .font(.system(size: 9, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.6))
-                            Text(BudgetSharedBridge.formatCurrency(snap.netBalance, privacyHidden: hidden, compact: true))
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .foregroundStyle(snap.netBalance >= 0 ? .green : .red)
-                        }
-                    }
-                    .padding(8)
-                    .background(Color.white.opacity(0.10))
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
+                BuddyWidgetWords(now: now, quickEntries: snap.quickEntries ?? [], hidden: hidden)
             }
         }
     }
@@ -347,97 +295,7 @@ struct NetBalanceOverviewWidgetView: View {
                     Spacer(minLength: 0)
                 }
             } else {
-                HStack(spacing: 14) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 6) {
-                            Text("H² FINANCE")
-                                .font(.system(size: 10, weight: .black, design: .rounded))
-                                .foregroundStyle(WidgetLook.glow)
-                                .kerning(1.0)
-                            Spacer()
-                        }
-
-                        Text(BudgetSharedBridge.formatCurrency(snap.netBalance, privacyHidden: hidden))
-                            .font(.system(size: 24, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white)
-                            .minimumScaleFactor(0.75)
-                            .lineLimit(1)
-
-                        HStack(spacing: 6) {
-                            Image(systemName: "gauge.with.dots.needle.33percent")
-                                .font(.system(size: 11))
-                                .foregroundStyle(.green)
-                            Text("Safe today: \(BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden))")
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                .foregroundStyle(.white.opacity(0.85))
-                                .lineLimit(1)
-                        }
-
-                        Spacer(minLength: 0)
-
-                        QuickLogRow(entries: snap.quickEntries ?? [], hidden: hidden, limit: 2)
-                    }
-
-                    // Right side: 7-day Sparkline or Top Categories
-                    VStack(alignment: .leading, spacing: 6) {
-                        if entry.configuration.displayFocus == .cashflowHealth {
-                            Text("TOP BUDGETS")
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white.opacity(0.65))
-                            ForEach(snap.categories.prefix(3)) { cat in
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack {
-                                        Text(cat.name)
-                                            .font(.system(size: 10, weight: .semibold))
-                                            .foregroundStyle(.white)
-                                            .lineLimit(1)
-                                        Spacer()
-                                        Text("\(Int(cat.rawPercentage))%")
-                                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                                            .foregroundStyle(cat.progress >= 0.9 ? .red : .cyan)
-                                    }
-                                    ProgressView(value: cat.progress)
-                                        .tint(cat.progress >= 0.9 ? .red : cat.color)
-                                }
-                            }
-                        } else {
-                            HStack {
-                                Text("7-DAY PACE")
-                                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.white.opacity(0.65))
-                                Spacer()
-                                Text("Today \(BudgetSharedBridge.formatCurrency(snap.todaySpend, privacyHidden: hidden, compact: true))")
-                                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                                    .foregroundStyle(WidgetLook.glow)
-                            }
-
-                            Chart(snap.dailySpendSeries) { point in
-                                BarMark(
-                                    x: .value("Day", point.dayLabel + "\(point.dayOffset)"),
-                                    y: .value("Spend", point.amount)
-                                )
-                                .foregroundStyle(point.dayOffset == 0 ? WidgetLook.glow : WidgetLook.fill.opacity(0.75))
-                                .cornerRadius(4)
-                            }
-                            .chartXAxis {
-                                AxisMarks { value in
-                                    AxisValueLabel {
-                                        if let raw = value.as(String.self), let first = raw.first {
-                                            Text(String(first))
-                                                .font(.system(size: 8, weight: .bold))
-                                                .foregroundStyle(.white.opacity(0.7))
-                                        }
-                                    }
-                                }
-                            }
-                            .chartYAxis(.hidden)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(10)
-                    .background(Color.white.opacity(0.08))
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
+                BuddyWidgetWords(now: now, quickEntries: snap.quickEntries ?? [], hidden: hidden)
             }
         }
     }
@@ -462,90 +320,7 @@ struct NetBalanceOverviewWidgetView: View {
                 }
                 .frame(maxWidth: .infinity)
             } else {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("H² COMMAND CENTER")
-                                .font(.system(size: 10, weight: .black, design: .rounded))
-                                .foregroundStyle(WidgetLook.glow)
-                                .kerning(1.1)
-
-                            Text(BudgetSharedBridge.formatCurrency(snap.netBalance, privacyHidden: hidden))
-                                .font(.system(size: 28, weight: .heavy, design: .rounded))
-                                .foregroundStyle(.white)
-
-                            Text("Safe today: \(BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden)) • \(snap.daysRemainingInMonth)d left")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.75))
-                        }
-                        Spacer()
-
-                        VStack(alignment: .trailing, spacing: 4) {
-                            Text("Budget Used")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.65))
-                            Text("\(Int(snap.overallProgress * 100))%")
-                                .font(.system(size: 20, weight: .heavy, design: .rounded))
-                                .foregroundStyle(snap.overallProgress >= 0.9 ? .red : .green)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.white.opacity(0.10))
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-
-                    // Category bars
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text("CATEGORY HEALTH")
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.6))
-
-                        ForEach(snap.categories.prefix(4)) { cat in
-                            VStack(spacing: 3) {
-                                HStack {
-                                    Label(cat.name, systemImage: cat.iconName)
-                                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                        .foregroundStyle(.white)
-                                        .lineLimit(1)
-                                    Spacer()
-                                    Text("\(BudgetSharedBridge.formatCurrency(cat.spent, privacyHidden: hidden)) / \(BudgetSharedBridge.formatCurrency(cat.budgetLimit, privacyHidden: hidden, compact: true))")
-                                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                                        .foregroundStyle(.white.opacity(0.85))
-                                }
-                                ProgressView(value: cat.progress)
-                                    .tint(cat.progress >= 0.9 ? .red : cat.color)
-                            }
-                        }
-                    }
-                    .padding(12)
-                    .background(Color.white.opacity(0.08))
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-                    // Next Bill + Quick Buttons
-                    HStack(spacing: 8) {
-                        if let nextBill = snap.nextUnpaidBill {
-                            HStack(spacing: 6) {
-                                Image(systemName: nextBill.iconName)
-                                    .foregroundStyle(.cyan)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text("Next: \(nextBill.name)")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .foregroundStyle(.white)
-                                        .lineLimit(1)
-                                    Text("Day \(nextBill.dayOfMonth) • \(BudgetSharedBridge.formatCurrency(nextBill.netAmount, privacyHidden: hidden))")
-                                        .font(.system(size: 9))
-                                        .foregroundStyle(.white.opacity(0.7))
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .padding(8)
-                            .background(Color.white.opacity(0.08))
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
-
-                        QuickLogRow(entries: snap.quickEntries ?? [], hidden: hidden, limit: 2)
-                    }
-                }
+                BuddyWidgetWords(now: now, quickEntries: snap.quickEntries ?? [], hidden: hidden)
             }
         }
     }
@@ -583,13 +358,14 @@ struct NetBalanceOverviewWidgetView: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Image(systemName: "chart.pie.fill")
-                        Text("H² SAFE TODAY")
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                    }
-                    Text(BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden))
-                        .font(.system(size: 17, weight: .heavy, design: .rounded))
+                    Text(now.title)
+                        .font(.system(size: 19, weight: .heavy, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .widgetAccentable()
+                    Text(now.note)
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .lineLimit(1)
                     if let bill = snap.nextUnpaidBill {
                         Text("Next: \(bill.name) (Day \(bill.dayOfMonth))")
                             .font(.system(size: 10))
@@ -700,7 +476,7 @@ struct CategoryBudgetWidgetView: View {
             if isAccessory {
                 Color.clear
             } else {
-                WidgetLook.shade(0.36)
+                WidgetLook.sky
             }
         }
     }
@@ -959,7 +735,7 @@ struct UpcomingBillsWidgetView: View {
             if isAccessory {
                 Color.clear
             } else {
-                WidgetLook.shade(0.36)
+                WidgetLook.sky
             }
         }
     }
@@ -1162,7 +938,7 @@ struct SavingsGoalsWidgetView: View {
             if isAccessory {
                 Color.clear
             } else {
-                WidgetLook.shade(0.36)
+                WidgetLook.sky
             }
         }
     }

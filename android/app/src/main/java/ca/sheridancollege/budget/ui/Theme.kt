@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
@@ -34,7 +33,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -72,7 +70,10 @@ class Look(accent: Accent, val dark: Boolean) {
     val line = if (dark) Color.White.copy(alpha = if (plain) .14f else .08f) else primary.copy(alpha = .14f)
     val words = if (dark) highlight else deep
     /** The solid colour behind the big number on every page. White words always sit on it. */
-    val hero = if (plain) grey(.13f) else mix(Color.Black, deep, .82f)
+    val hero = if (plain) grey(if (dark) 0f else .12f) else mix(Color.Black, deep, .82f)
+    /** The circle behind Buddy & the hill he stands on. */
+    val globe = mix(highlight, Color.White, .5f)
+    val ground = if (plain) grey(if (dark) .085f else .2f) else mix(primary, Color.Black, .28f)
     val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
         primary = words, onPrimary = if (dark) mix(Color.Black, deep, .6f) else Color.White, background = back, onBackground = text, surface = back, onSurface = text,
         surfaceVariant = raised, onSurfaceVariant = muted, surfaceContainer = panel, surfaceContainerHigh = raised, surfaceContainerHighest = raised, surfaceContainerLow = panel,
@@ -307,9 +308,8 @@ private val BUDDIES = mapOf(
 fun logo(icon: String) = LOGOS[icon] ?: R.drawable.logo_classic
 @Composable
 fun Logo(icon: String, size: Int, modifier: Modifier = Modifier) = Image(painterResource(logo(icon)), null, modifier.size(size.dp).clip(RoundedCornerShape((size * .26f).dp)))
-/** Buddy on his own, in the colour or holiday outfit of the picked icon. */
-@Composable
-fun Buddy(height: Int) = Image(painterResource(BUDDIES[LocalIcon.current] ?: R.drawable.buddy_classic), null, Modifier.height(height.dp).rotate(6f))
+/** Buddy without his face, in the colour or holiday outfit of the picked icon. Scene.kt draws the face. */
+fun buddyPicture(icon: String) = BUDDIES[icon] ?: R.drawable.buddy_classic
 
 @Composable
 fun LookPicker(model: AppModel) {

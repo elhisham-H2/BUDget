@@ -90,7 +90,7 @@ struct PrayerTimesWidgetView: View {
             .widgetURL(URL(string: "budgetapp://tab/dashboard"))
             .containerBackground(for: .widget) {
                 if family == .systemSmall {
-                    WidgetLook.shade(0.36)
+                    WidgetLook.sky
                 } else {
                     Color.clear
                 }

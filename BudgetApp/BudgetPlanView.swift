@@ -37,18 +37,10 @@ struct BudgetPlanView: View {
 
                 VStack(spacing: 0) {
                     if showsFamily || showsBusiness {
-                        Picker(store.l("Workspace"), selection: $topHubMode) {
-                            Text(store.l("Blueprint")).tag(0)
-                            if showsFamily {
-                                Text(store.familyMembers.isEmpty ? store.l("Family") : "\(store.l("Family")) (\(store.familyMembers.count))").tag(1)
-                            }
-                            if showsBusiness {
-                                Text(store.pendingExpenseClaimsCount == 0 ? store.l("Business") : "\(store.l("Business")) (\(store.pendingExpenseClaimsCount))").tag(2)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .padding(.horizontal)
-                        .padding(.vertical, 8)
+                        PillPicker(selection: $topHubMode, options: [(0, store.l("My plan"))]
+                            + (showsFamily ? [(1, store.l("Family"))] : [])
+                            + (showsBusiness ? [(2, store.l("Business"))] : []))
+                            .padding(.vertical, 8)
                     }
 
                     if topHubMode == 2 {
@@ -196,79 +188,27 @@ struct BudgetPlanView: View {
                 BuddyHero(
                     label: store.l(left >= 0 ? "Left in your plan" : "Over your budget by"),
                     amount: store.money(abs(left)),
-                    note: "\(store.money(store.totalExpense)) / \(store.money(store.totalBudgetLimit))"
+                    note: "\(store.money(store.totalExpense)) / \(store.money(store.totalBudgetLimit))",
+                    place: left >= 0 ? .plan : .slow
                 ) {
                     BuddyProgress(
                         progress: store.overallBudgetProgress,
                         leading: "\(store.l("Projected Net Savings")): \(store.money(store.planProjectedSavings))",
                         trailing: "\(store.daysRemainingInMonth) \(store.l("days to go"))"
                     )
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
-                        PlanMetricCell(title: "Income", amount: store.planTotalIncome.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: .green, icon: "arrow.down.left.circle.fill")
-                        PlanMetricCell(title: "Reimbursements", amount: store.planTotalReimbursements.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: .teal, icon: "arrow.triangle.2.circlepath.circle.fill")
-                        PlanMetricCell(title: "Fixed & Bills", amount: store.planFixedBills.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: .orange, icon: "house.fill")
-                        if !store.isKidRestrictedMode {
-                            PlanMetricCell(title: "Debt Payments", amount: store.planTotalDebt.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: .red, icon: "creditcard.fill")
-                        }
-                        PlanMetricCell(title: "Miscellaneous", amount: store.planMiscBudget.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: store.activeAccent.highlight, icon: "cart.fill")
-                        PlanMetricCell(title: "Splits Owed", amount: store.totalOwedToYouFromSplits.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: .pink, icon: "person.2.fill")
-                    }
                 }
                 .padding(.horizontal)
 
-                PowerToolsStrip()
+                PillPicker(selection: $selectedSegment, options: store.isKidRestrictedMode
+                    ? [(0, store.l("Bills")), (3, store.l("Paid back"))]
+                    : [(0, store.l("Bills")), (1, store.l("Debt")), (2, store.l("Income")), (3, store.l("Paid back"))])
 
-                // Apple Pay Integration Banner
-                Button {
-                    showingApplePayGuide = true
-                } label: {
-                    HStack(spacing: 12) {
-                        ZStack {
-                            Circle()
-                                .fill(store.activeAccent.primary.opacity(0.24))
-                                .frame(width: 44, height: 44)
-                            Image(systemName: "applelogo")
-                                .font(.system(size: 20))
-                                .foregroundStyle(H2Theme.primaryText)
-                        }
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Apple Pay Auto-Log")
-                                .font(.system(.subheadline, design: .rounded, weight: .bold))
-                                .foregroundStyle(H2Theme.primaryText)
-                            Text("Set up automatic card & GPS logging when tapping Apple Pay")
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(14)
-                    .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal)
-
-                Picker("Section", selection: $selectedSegment) {
-                    Text("Bills (\(store.monthlyBills.count))").tag(0)
-                    if !store.isKidRestrictedMode {
-                        Text("Debt (\(store.debts.count))").tag(1)
-                        Text("Income (\(store.incomeSources.count))").tag(2)
-                    }
-                    Text("Reimburse").tag(3)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
 
                 if selectedSegment == 0 {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("Monthly Bills & Subscriptions")
-                                .font(.system(.headline, design: .rounded))
-                                .foregroundStyle(H2Theme.primaryText)
+                                .h2Heading()
                             Spacer()
                             Button {
                                 showingAddBillSheet = true
@@ -309,8 +249,7 @@ struct BudgetPlanView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("Debt Monthly Payments")
-                                .font(.system(.headline, design: .rounded))
-                                .foregroundStyle(H2Theme.primaryText)
+                                .h2Heading()
                             Spacer()
                             Button {
                                 showingAddDebtSheet = true
@@ -324,7 +263,7 @@ struct BudgetPlanView: View {
 
                         Text("Monthly: \(store.planTotalDebt.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) • Total Balance: \(store.totalDebtBalance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
                             .font(.caption)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.secondary)
 
                         ForEach(store.debts) { debt in
                             DebtRow(debt: debt)
@@ -351,8 +290,7 @@ struct BudgetPlanView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("Monthly Income Sources")
-                                .font(.system(.headline, design: .rounded))
-                                .foregroundStyle(H2Theme.primaryText)
+                                .h2Heading()
                             Spacer()
                             Button {
                                 showingAddIncomeSheet = true
@@ -381,7 +319,7 @@ struct BudgetPlanView: View {
                                         .font(.system(.body, design: .rounded, weight: .semibold))
                                         .foregroundStyle(H2Theme.primaryText)
                                     Text(inc.notes ?? "Monthly Guaranteed")
-                                        .font(.caption2)
+                                        .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
@@ -414,8 +352,7 @@ struct BudgetPlanView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("Monthly Reimbursements")
-                                .font(.system(.headline, design: .rounded))
-                                .foregroundStyle(H2Theme.primaryText)
+                                .h2Heading()
                             Spacer()
                             Text("Total: \(store.planTotalReimbursements.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
                                 .font(.system(.caption, design: .rounded, weight: .bold))
@@ -435,7 +372,7 @@ struct BudgetPlanView: View {
                                         .font(.system(.body, design: .rounded, weight: .semibold))
                                         .foregroundStyle(H2Theme.primaryText)
                                     Text("Due \(bill.dayOfMonth)\(daySuffix(for: bill.dayOfMonth)) of month")
-                                        .font(.caption2)
+                                        .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
@@ -444,7 +381,7 @@ struct BudgetPlanView: View {
                                         .font(.system(.callout, design: .rounded, weight: .bold))
                                         .foregroundStyle(.teal)
                                     Text("Bill: \(bill.amount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
-                                        .font(.caption2)
+                                        .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                             }
@@ -454,8 +391,23 @@ struct BudgetPlanView: View {
                     }
                     .padding(.horizontal)
                 }
+
+                MoreSection(title: "See the numbers") {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
+                        PlanMetricCell(title: "Income", amount: store.planTotalIncome.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: .green, icon: "arrow.down.left.circle.fill")
+                        PlanMetricCell(title: "Reimbursements", amount: store.planTotalReimbursements.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: .teal, icon: "arrow.triangle.2.circlepath.circle.fill")
+                        PlanMetricCell(title: "Fixed & Bills", amount: store.planFixedBills.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: .orange, icon: "house.fill")
+                        if !store.isKidRestrictedMode {
+                            PlanMetricCell(title: "Debt Payments", amount: store.planTotalDebt.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: .red, icon: "creditcard.fill")
+                        }
+                        PlanMetricCell(title: "Miscellaneous", amount: store.planMiscBudget.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: store.activeAccent.highlight, icon: "cart.fill")
+                        PlanMetricCell(title: "Splits Owed", amount: store.totalOwedToYouFromSplits.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier), color: .pink, icon: "person.2.fill")
+                    }
+                    .padding(18)
+                    .h2ObsidianCard(accent: store.activeAccent)
+                }
+                .padding(.horizontal)
             }
-            .padding(.top)
             .padding(.bottom, 90)
         }
     }
@@ -484,11 +436,11 @@ struct PlanMetricCell: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(H2L10n.t(title))
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.72))
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.secondary)
                 Text(amount)
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .font(.system(size: 18, weight: .heavy, design: .rounded))
+                    .foregroundStyle(H2Theme.primaryText)
             }
             Spacer()
         }
@@ -513,40 +465,31 @@ struct MonthlyBillRow: View {
         HStack(spacing: 12) {
             VStack(spacing: 1) {
                 Text("\(bill.dayOfMonth)")
-                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .font(.system(size: 22, weight: .heavy, design: .rounded))
                 Text(suffix)
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
                     .textCase(.uppercase)
             }
             .foregroundStyle(.white)
-            .frame(width: 42, height: 42)
+            .frame(width: 54, height: 54)
             .background(bill.color)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(bill.name)
-                        .font(.system(.body, design: .rounded, weight: .bold))
+                        .font(.system(.title3, design: .rounded, weight: .heavy))
+                        .lineLimit(1)
                         .foregroundStyle(H2Theme.primaryText)
-
-                    if bill.group == "Shelter" {
-                        Text("Shelter")
-                            .font(.system(size: 9, weight: .bold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(store.activeAccent.primary.opacity(0.24))
-                            .foregroundStyle(store.activeAccent.inkHighlight)
-                            .clipShape(Capsule())
-                    }
                 }
 
                 if bill.reimbursement > 0 {
                     Text("Reimb: \(bill.reimbursement.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) (Net: \(bill.netAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)))")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.teal)
                 } else {
                     Text(H2L10n.t(bill.group))
-                        .font(.system(size: 11))
+                        .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -555,7 +498,7 @@ struct MonthlyBillRow: View {
 
             VStack(alignment: .trailing, spacing: 4) {
                 Text(bill.amount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                    .font(.system(.callout, design: .rounded, weight: .bold))
+                    .font(.system(.title3, design: .rounded, weight: .heavy))
                     .foregroundStyle(H2Theme.primaryText)
 
                 Button {
@@ -564,11 +507,11 @@ struct MonthlyBillRow: View {
                     HStack(spacing: 4) {
                         Image(systemName: bill.isPaidThisMonth ? "checkmark.circle.fill" : "circle")
                         Text(bill.isPaidThisMonth ? store.l("Paid") : store.l("Mark Paid"))
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .font(.system(.subheadline, design: .rounded, weight: .heavy))
                     }
-                    .foregroundStyle(bill.isPaidThisMonth ? .green : .secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .foregroundStyle(bill.isPaidThisMonth ? Color.green : H2Theme.primaryText)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
                     .background(bill.isPaidThisMonth ? Color.green.opacity(0.16) : H2Theme.obsidianElevated)
                     .clipShape(Capsule())
                 }
@@ -587,17 +530,18 @@ struct DebtRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "creditcard.fill")
-                .foregroundStyle(.red)
-                .frame(width: 40, height: 40)
-                .background(Color.red.opacity(0.16))
+                .foregroundStyle(BuddyPlace.bill.tint)
+                .frame(width: 54, height: 54)
+                .background(BuddyPlace.bill.tint.opacity(0.2))
                 .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(debt.name)
-                    .font(.system(.body, design: .rounded, weight: .bold))
+                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                        .lineLimit(1)
                     .foregroundStyle(H2Theme.primaryText)
                 Text("Bal: \(debt.totalBalance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) • \(String(format: "%.1f", debt.interestRateAPR))% APR")
-                    .font(.caption2)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
@@ -605,18 +549,18 @@ struct DebtRow: View {
 
             VStack(alignment: .trailing, spacing: 4) {
                 Text(debt.monthlyPayment.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                    .font(.system(.callout, design: .rounded, weight: .bold))
-                    .foregroundStyle(.red)
+                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                    .foregroundStyle(H2Theme.primaryText)
 
                 Button {
                     store.toggleDebtPaid(debt)
                 } label: {
                     Text(debt.isPaidThisMonth ? "\(store.l("Paid")) ✓" : store.l("Mark Paid"))
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background((debt.isPaidThisMonth ? Color.green : H2Theme.overBudget).opacity(0.16))
-                        .foregroundStyle(debt.isPaidThisMonth ? .green : H2Theme.overBudget)
+                        .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(debt.isPaidThisMonth ? Color.green.opacity(0.16) : H2Theme.primaryText.opacity(0.09))
+                        .foregroundStyle(debt.isPaidThisMonth ? Color.green : H2Theme.primaryText)
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -889,7 +833,7 @@ struct ApplePayShortcutsGuideView: View {
 
                         VStack(alignment: .leading, spacing: 16) {
                             Text("SETUP")
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
                                 .foregroundStyle(store.activeAccent.inkHighlight)
 
                             ApplePayShortcutRecipeView(showsSteps: true)
@@ -931,7 +875,7 @@ struct StepRow: View {
                     .font(.system(.subheadline, design: .rounded, weight: .bold))
                     .foregroundStyle(H2Theme.primaryText)
                 Text(H2L10n.t(description))
-                    .font(.system(size: 12))
+                    .font(.system(size: 14))
                     .foregroundStyle(.secondary)
             }
         }
