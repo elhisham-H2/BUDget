@@ -30,7 +30,6 @@ struct InsightsWealthView: View {
     @State private var showingAddGoalSheet = false
     @State private var suggestedGoal: SavingsGoal? = nil
     @State private var goalToEdit: SavingsGoal? = nil
-    @State private var showingAICoach = false
     @State private var manualAssetsText = ""
 
     private var planCard: some View {
@@ -83,26 +82,13 @@ struct InsightsWealthView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     H2LogoSettingsButton(size: 30)
                 }
+                ToolbarItem(placement: .topBarLeading) { AskBuddyButton() }
                 #else
                 ToolbarItem(placement: .navigation) {
                     H2LogoSettingsButton(size: 28)
                 }
+                ToolbarItem(placement: .navigation) { AskBuddyButton() }
                 #endif
-
-                ToolbarItem(placement: .automatic) {
-                    Button {
-                        showingAICoach = true
-                    } label: {
-                        Label(store.l("AI Coach"), systemImage: "sparkles")
-                            .foregroundStyle(store.activeAccent.inkHighlight)
-                    }
-                }
-            }
-            .sheet(isPresented: $showingAICoach) {
-                PlanGate(feature: .coach) { AICoachView() }
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
             }
             .sheet(isPresented: $showingAddGoalSheet) {
                 AddEditGoalSheet()

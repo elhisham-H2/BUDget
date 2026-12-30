@@ -207,6 +207,7 @@ struct AICoachView: View {
             }
             .h2Sheet(store)
         }
+        .environment(\.offersBuddy, false)
     }
 
     private var welcome: some View {

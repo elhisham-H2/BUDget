@@ -326,6 +326,7 @@ struct MerchantRulesView: View {
             .navigationTitle("Merchant Rules")
             .h2InlineNavigationTitle()
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) { AskBuddyButton() }
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Button { editingRule = MerchantRule(matchText: "") } label: { Image(systemName: "plus.circle.fill") }

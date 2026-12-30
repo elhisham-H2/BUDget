@@ -116,6 +116,7 @@ enum MoneyTools {
 struct ToolPage<Content: View>: View {
     @EnvironmentObject private var store: AppDataStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.offersBuddy) private var offersBuddy
     let title: String
     @ViewBuilder var content: Content
 
@@ -127,7 +128,10 @@ struct ToolPage<Content: View>: View {
             }
             .navigationTitle(store.l(title))
             .h2InlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(store.l("Done")) { dismiss() } } }
+            .toolbar {
+                if offersBuddy, !store.showsKidsView { ToolbarItem(placement: .cancellationAction) { AskBuddyButton() } }
+                ToolbarItem(placement: .confirmationAction) { Button(store.l("Done")) { dismiss() } }
+            }
         }
     }
 }

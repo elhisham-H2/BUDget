@@ -37,6 +37,7 @@ struct SubscriptionRadarView: View {
             .navigationTitle("Subscription Radar")
             .h2InlineNavigationTitle()
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) { AskBuddyButton() }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }

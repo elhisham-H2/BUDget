@@ -333,11 +333,24 @@ struct MomentsStage: View {
     }
 
     private func topRow(_ world: MomentWorld) -> some View {
-        HStack(spacing: 12) {
-            H2LogoSettingsButton(size: 38, showBadge: false, action: onSettings)
-                .guideTarget(.settings)
-            weatherBadge(world)
-            Spacer()
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                H2LogoSettingsButton(size: 38, showBadge: false, action: onSettings)
+                    .guideTarget(.settings)
+                AskBuddyButton(ink: world.ink)
+                weatherBadge(world)
+                Spacer(minLength: 0)
+                faithButton(world)
+                Button { withAnimation { store.isPrivacyMode.toggle() } } label: {
+                    Image(systemName: store.isPrivacyMode ? "eye.slash.fill" : "eye.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(world.ink)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(store.l(store.isPrivacyMode ? "Show amounts" : "Hide amounts"))
+            }
             HStack(spacing: 6) {
                 ForEach(moments) { item in
                     Capsule().fill(world.ink.opacity(item.id == moments[index].id ? 1 : 0.28)).frame(width: item.id == moments[index].id ? 18 : 6, height: 6)
@@ -345,17 +358,6 @@ struct MomentsStage: View {
             }
             .opacity(moments.count > 1 ? 1 : 0)
             .accessibilityHidden(true)
-            Spacer()
-            faithButton(world)
-            Button { withAnimation { store.isPrivacyMode.toggle() } } label: {
-                Image(systemName: store.isPrivacyMode ? "eye.slash.fill" : "eye.fill")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(world.ink)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.circle)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(store.l(store.isPrivacyMode ? "Show amounts" : "Hide amounts"))
         }
         .padding(.horizontal, 22)
         .padding(.top, 4)

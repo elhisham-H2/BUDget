@@ -46,6 +46,7 @@ struct WorkTaxesView: View {
             .navigationTitle(store.l("Work & Taxes"))
             .h2InlineNavigationTitle()
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) { AskBuddyButton() }
                 ToolbarItem(placement: .cancellationAction) {
                     Picker(store.l("Year"), selection: $year) {
                         ForEach(years, id: \.self) { Text(verbatim: "\($0)").tag($0) }

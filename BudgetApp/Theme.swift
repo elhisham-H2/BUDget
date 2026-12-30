@@ -315,6 +315,35 @@ struct H2LogoSettingsButton: View {
     }
 }
 
+// MARK: - Buddy's chat, one tap away on every page
+
+extension EnvironmentValues {
+    /// Off inside Buddy's own pages, so the chat never opens on top of itself.
+    @Entry var offersBuddy = true
+}
+
+/// Sits at the top left of every page & opens Buddy's chat.
+struct AskBuddyButton: View {
+    @EnvironmentObject private var store: AppDataStore
+    /// Set on Home, where there's no navigation bar to draw a background.
+    var ink: Color?
+    @State private var isOpen = false
+
+    var body: some View {
+        Button { H2Haptic.tap(); isOpen = true } label: {
+            if let ink {
+                Image(systemName: "sparkles").font(.system(size: 17, weight: .bold)).foregroundStyle(ink)
+                    .frame(width: 40, height: 40).background(ink.opacity(0.12), in: .circle).frame(width: 44, height: 44).contentShape(.circle)
+            } else {
+                Image(systemName: "sparkles").foregroundStyle(store.activeAccent.inkHighlight)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(store.l("Ask Buddy H²"))
+        .sheet(isPresented: $isOpen) { PlanGate(feature: .coach) { AICoachView() }.h2Sheet(store) }
+    }
+}
+
 // MARK: - Universal Currency Quick-Bar & Searchable World Picker
 
 struct H2PinnedCurrencyBar: View {

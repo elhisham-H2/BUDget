@@ -36,6 +36,7 @@ struct FriendsAndOutingsView: View {
             .navigationTitle("Friends & Going Out")
             .h2InlineNavigationTitle()
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) { AskBuddyButton() }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             .sheet(isPresented: $showingNewSplit) {

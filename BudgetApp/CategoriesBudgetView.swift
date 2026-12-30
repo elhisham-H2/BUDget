@@ -27,10 +27,12 @@ struct WalletAndBudgetsHubView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     H2LogoSettingsButton(size: 30)
                 }
+                ToolbarItem(placement: .topBarLeading) { AskBuddyButton() }
                 #else
                 ToolbarItem(placement: .navigation) {
                     H2LogoSettingsButton(size: 28)
                 }
+                ToolbarItem(placement: .navigation) { AskBuddyButton() }
                 #endif
             }
         }

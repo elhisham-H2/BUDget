@@ -305,7 +305,7 @@ struct MonthlyReportView: View {
             }
             .navigationTitle("Monthly Report")
             .h2InlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { AskBuddyButton() }; ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .onChange(of: month) { _, _ in pdfURL = nil }
         }
         .preferredColorScheme(store.preferredColorScheme)
@@ -362,7 +362,7 @@ struct SecurityCenterView: View {
             }
             .navigationTitle("Security Center")
             .h2InlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { AskBuddyButton() }; ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .sheet(isPresented: $showingTwoFactorSetup) {
                 TwoFactorSetupSheet { codes in revealedCodes = RevealedRecoveryCodes(codes: codes) }
                     .environmentObject(store)
