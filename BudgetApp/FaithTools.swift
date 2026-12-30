@@ -379,12 +379,14 @@ struct FaithDoors: View {
             (.read, faith == .islamic ? "Quran" : faith == .jewish ? "Tanakh" : "Bible", "book.fill", .green),
             (.prayers, faith == .islamic ? "Duas" : "Prayers", "hands.sparkles.fill", .orange),
             (.beads, faith == .islamic ? "Tasbih" : "Counter", "circle.hexagongrid.fill", .purple)
-        ] + (faith == .christian ? [] : [(.direction, faith == .islamic ? "Qibla" : "Jerusalem", "location.north.line.fill", .cyan)]) + [(.routines, "Reminders", "bell.fill", .pink)]
+        ] + (faith == .christian ? [] : [(.direction, faith == .islamic ? "Qibla" : "Jerusalem", "location.north.line.fill", .cyan)]) + (faith == .christian ? [(.routines, "Reminders", "bell.fill", .pink)] : [])
+        VStack(spacing: 12) {
+        if faith == .islamic { NextPrayerCard { open = .routines } }
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
             ForEach(doors, id: \.0) { door in
                 Button { open = door.0 } label: {
                     VStack(alignment: .leading, spacing: 18) {
-                        Image(systemName: door.2).font(.system(size: 28, weight: .bold)).foregroundStyle(door.3)
+                        Image(systemName: door.2).font(.system(size: 28, weight: .bold)).foregroundStyle(door.3).frame(height: 34)
                         Text(store.l(door.1)).font(.system(.title3, design: .rounded, weight: .heavy)).foregroundStyle(H2Theme.primaryText).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading).padding(18)
@@ -394,6 +396,11 @@ struct FaithDoors: View {
             }
         }
         .padding(.horizontal)
+        // An even grid, so the fifth one gets a row of its own.
+        if faith == .jewish {
+            Button { open = .routines } label: { HStack(spacing: 14) { Image(systemName: "bell.fill").font(.system(size: 24, weight: .bold)).foregroundStyle(.pink); Text(store.l("Reminders")).font(.system(.title3, design: .rounded, weight: .heavy)).foregroundStyle(H2Theme.primaryText); Spacer() }.padding(18).background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 32, style: .continuous)) }.buttonStyle(.h2Press).padding(.horizontal)
+        }
+        }
         .sheet(item: $open) { door in
             Group {
                 switch door {

@@ -3,6 +3,7 @@ import SwiftUI
 import BackgroundTasks
 #endif
 #if canImport(AlarmKit) && os(iOS)
+import ActivityKit
 import AlarmKit
 #endif
 
@@ -66,7 +67,7 @@ enum PrayerAlarms {
             let stop = AlarmButton(text: LocalizedStringResource(stringLiteral: H2L10n.t("Stop", language: language)), textColor: .white, systemImageName: "stop.fill")
             let alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: "\(H2L10n.t("Time for", language: language)) \(name)"), stopButton: stop)
             let attributes = AlarmAttributes<PrayerAlarmInfo>(presentation: AlarmPresentation(alert: alert), metadata: PrayerAlarmInfo(name: item.name), tintColor: .orange)
-            if (try? await AlarmManager.shared.schedule(id: id, configuration: .alarm(schedule: .fixed(item.date), attributes: attributes))) != nil { saved.append(id.uuidString) }
+            if (try? await AlarmManager.shared.schedule(id: id, configuration: .alarm(schedule: .fixed(item.date), attributes: attributes, sound: Athan.isReady ? .named(Athan.shortName) : .default))) != nil { saved.append(id.uuidString) }
         }
         defaults.set(saved, forKey: savedKey)
         #endif

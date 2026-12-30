@@ -292,6 +292,14 @@ struct EverydayTests {
         #expect(Bedtime.usual([day(2026, 12, 1, 23)], calendar: toronto) == nil)
     }
 
+    @Test func eachPrayerKeepsItsOwnSound() {
+        let picked: [Prayer: PrayerSound] = [.fajr: .fullAthan, .asr: .silent]
+        #expect(PrayerSound.write(picked) == "asr:silent,fajr:fullAthan" && PrayerSound.read("asr:silent,fajr:fullAthan,oops") == picked)
+        #expect(PrayerSound.read(nil).isEmpty)
+        let start = day(2026, 12, 30, 6), end = day(2026, 12, 30, 12)
+        #expect(NextPrayerCard.part(last: start, next: end, now: day(2026, 12, 30, 9)) == 0.5 && NextPrayerCard.part(last: start, next: end, now: day(2026, 12, 30, 13)) == 1)
+    }
+
     @Test func goalsStayKind() {
         let today = toronto.startOfDay(for: day(2026, 12, 30)), back = { (days: Int) in self.toronto.date(byAdding: .day, value: -days, to: today)! }
         // A slow start today doesn't break the streak.

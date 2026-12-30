@@ -286,12 +286,15 @@ final class NearbyCardService: NSObject, ObservableObject, UNUserNotificationCen
     ) {
         let info = response.notification.request.content.userInfo
         let opensBuddy = info["opensBuddy"] as? Bool == true
+        let playsAthan = info["athan"] as? Bool == true
         let vaultItem = (info["vaultItemId"] as? String).flatMap(UUID.init(uuidString:))
         nonisolated(unsafe) let finish = completionHandler
         Task { @MainActor in
             if opensBuddy {
                 // Waits for Face ID or the PIN, like the Home Screen shortcuts.
                 QuickActionCenter.shared.pending = .coach
+            } else if playsAthan {
+                Athan.shared.play()
             } else if let vaultItem {
                 self.onOpenVaultItem?(vaultItem)
             }
