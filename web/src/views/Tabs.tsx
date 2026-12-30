@@ -122,12 +122,13 @@ export function Activity() {
 const CARD_COLORS = ['#4338ca', '#0f766e', '#be185d', '#b45309', '#1d4ed8', '#6d28d9'];
 export function Wallet() {
   const { t, money, summary: s, data, edit } = useBudget();
-  const cards = live(data.cards);
+  const cards = live(data.cards), [layout, setLayout] = usePref('cardLayout', 'stack');
   const sum = (credit: boolean) => cards.reduce((n, c) => n + (c.isCredit === credit ? s.cardBalances[c.id] : 0), 0);
   return <>
     <Hero place="wallet" label={t('ownMoney')} amount={money(sum(false))}><div className="hero-pair"><p><small>{t('cardDebt')}</small><strong><bdi>{money(sum(true))}</bdi></strong></p><p><small>{t('cashbackEarned')}</small><strong><bdi>{money(s.cashback)}</bdi></strong></p></div></Hero>
     <section><header className="stack-head"><h2 className="heading">{t('cards')}</h2><button type="button" className="quiet" onClick={() => edit('cards')} aria-label={`${t('add')} ${t('one_cards')}`}>+ {t('add')}</button></header>
-      {cards.length ? <ul className="card-stack">{cards.map((c, i) => <li key={c.id}><button type="button" onClick={() => edit('cards', c)} style={{ background: CARD_COLORS[i % CARD_COLORS.length] }}>
+      {cards.length > 1 && <div className="looks" role="group" aria-label={t('cardLook')}>{['stack', 'swipe', 'grid', 'list'].map((x) => <button key={x} type="button" aria-pressed={layout === x} onClick={() => setLayout(x)}>{t(`look_${x}`)}</button>)}</div>}
+      {cards.length ? <ul className={`card-stack ${layout}`}>{cards.map((c, i) => <li key={c.id}><button type="button" onClick={() => edit('cards', c)} style={{ background: CARD_COLORS[i % CARD_COLORS.length] }}>
         <span><strong>{c.nickname}</strong><small>{[c.isCredit && t('youOwe'), c.last4 && `••${c.last4}`].filter(Boolean).join(' ')}</small></span><bdi>{money(s.cardBalances[c.id])}</bdi></button></li>)}</ul> : <p className="muted">{t('empty')}</p>}</section>
   </>;
 }

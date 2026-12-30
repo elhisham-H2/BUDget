@@ -1,5 +1,16 @@
 package ca.sheridancollege.budget.ui
 
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -256,20 +267,45 @@ private fun CardStack(b: Budget) {
         Quiet("+ ${b.t("add")}", "${b.t("add")} ${b.t("one_cards")}") { b.edit(Kind.CARDS) }
     }
     if (cards.isEmpty()) Muted(b.t("empty"))
-    Column(verticalArrangement = Arrangement.spacedBy((-38).dp)) {
-        cards.forEachIndexed { i, c ->
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = if (i == cards.lastIndex) 104.dp else 136.dp).clip(RoundedCornerShape(38.dp)).background(cardColors[i % cardColors.size]).clickable { b.edit(Kind.CARDS, c) }.padding(22.dp),
-                Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(c.s("nickname").orEmpty(), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                    Text(listOfNotNull(if (c.b("isCredit")) b.t("youOwe") else null, c.s("last4")?.let { "••$it" }).joinToString(" "), color = Color.White, fontWeight = FontWeight.Bold)
-                }
-                Text(b.money(b.summary.cardBalances.getValue(c.id)), color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+    val layout = b.model.own["cardLayout"].ifEmpty { "stack" }
+    if (cards.size > 1) Row(Modifier.fillMaxWidth().clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainer).padding(4.dp).semantics { contentDescription = b.t("cardLook") }) {
+        for (x in listOf("stack", "swipe", "grid", "list")) {
+            val on = x == layout
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape).background(if (on) Color.White else Color.Transparent).selectable(on, role = Role.RadioButton) { b.model.own["cardLayout"] = x }, Alignment.Center) {
+                Text(b.t("look_$x"), color = if (on) Color(0xFF0F0D17) else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             }
         }
     }
+    when (layout) {
+        "swipe" -> {
+            val state = rememberLazyListState()
+            LazyRow(state = state, flingBehavior = rememberSnapFlingBehavior(state), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                itemsIndexed(cards, key = { _, c -> c.id }) { i, c -> CardFace(b, c, i, Modifier.fillParentMaxWidth(if (cards.size > 1) .88f else 1f).heightIn(min = 220.dp)) }
+            }
+        }
+        "grid" -> cards.withIndex().chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
+                pair.forEach { (i, c) -> CardFace(b, c, i, Modifier.weight(1f).fillMaxHeight().heightIn(min = 150.dp), tall = true) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        "list" -> cards.forEachIndexed { i, c -> CardFace(b, c, i, Modifier.fillMaxWidth().heightIn(min = 72.dp), corner = 24.dp) }
+        else -> Column(verticalArrangement = Arrangement.spacedBy((-38).dp)) {
+            cards.forEachIndexed { i, c -> CardFace(b, c, i, Modifier.fillMaxWidth().heightIn(min = if (i == cards.lastIndex) 104.dp else 136.dp)) }
+        }
+    }
+}
+/** One card. `tall` puts the amount under the name. */
+@Composable
+private fun CardFace(b: Budget, c: Rec, index: Int, modifier: Modifier, tall: Boolean = false, corner: Dp = 38.dp) {
+    val face = modifier.clip(RoundedCornerShape(corner)).background(cardColors[index % cardColors.size]).clickable { b.edit(Kind.CARDS, c) }.padding(horizontal = 22.dp, vertical = if (corner < 30.dp) 14.dp else 22.dp)
+    val name: @Composable () -> Unit = {
+        Text(c.s("nickname").orEmpty(), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, maxLines = if (tall) 2 else 1)
+        Text(listOfNotNull(if (c.b("isCredit")) b.t("youOwe") else null, c.s("last4")?.let { "••$it" }).joinToString(" "), color = Color.White, fontWeight = FontWeight.Bold)
+    }
+    val amount: @Composable () -> Unit = { Text(b.money(b.summary.cardBalances.getValue(c.id)), color = Color.White, fontSize = if (tall) 22.sp else 28.sp, fontWeight = FontWeight.ExtraBold) }
+    if (tall) Column(face, Arrangement.SpaceBetween) { Column { name() }; amount() }
+    else Row(face, Arrangement.spacedBy(12.dp)) { Column(Modifier.weight(1f)) { name() }; amount() }
 }
 @Composable
 fun Cards(b: Budget) {
