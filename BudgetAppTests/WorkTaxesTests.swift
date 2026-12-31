@@ -118,7 +118,7 @@ struct AssistantTests {
         #expect(MoneyTools.alertDate(for: trial, now: day(2027, 1, 1), calendar: calendar) == day(2027, 1, 8, 10))
         #expect(MoneyTools.alertDate(for: trial, now: day(2027, 1, 9, 9), calendar: calendar) == day(2027, 1, 9, 18))
         let receipt = KeptReceipt(store: "Shop", returnBy: day(2027, 1, 20), warrantyUntil: day(2028, 1, 1))
-        #expect(ReceiptAlerts.alerts(for: [receipt], now: day(2027, 1, 1), calendar: calendar).map(\.date) == [day(2027, 1, 17, 10), day(2027, 12, 18, 10)])
+        #expect(ReceiptAlerts.alerts(for: [receipt], now: day(2027, 1, 1), calendar: calendar).map(\.date) == [day(2027, 1, 17, 10), day(2027, 1, 18, 10), day(2027, 12, 18, 10)])
     }
 
     @Test func taxReceiptsStayInStep() {

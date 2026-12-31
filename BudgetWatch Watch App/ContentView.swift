@@ -28,6 +28,11 @@ struct ContentView: View {
     @State private var selectedCardIndex = 0
     @State private var logged: String?
     @State private var logCount = 0
+    @State private var watchPasses: [WatchPassCardPayload] = []
+    @State private var selectedWatchPass: WatchPassCardPayload?
+    @State private var presetCrownIndex: Double = 0
+    @State private var tasbihCount: Int = 0
+    @State private var clockSnap: WidgetClockSnapshot?
 
     private var accent: H2ThemeAccent { store.activeAccent }
     /// The boxes take their colour from the theme picked on the iPhone.
@@ -54,6 +59,7 @@ struct ContentView: View {
                     logPage.tag(1)
                     billsPage.tag(2)
                     cardsPage.tag(3)
+                    timerTasbihPage.tag(4)
                 }
                 .tabViewStyle(.verticalPage)
             }
@@ -61,10 +67,36 @@ struct ContentView: View {
         .background(Color.black.ignoresSafeArea())
         .tint(accent.primary)
         .sensoryFeedback(.success, trigger: logCount)
-        .onAppear { store.syncNow() }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { store.appOpened() }
+        .onAppear {
+            store.syncNow()
+            refreshBridgeState()
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                store.appOpened()
+                refreshBridgeState()
+            }
+        }
+        .onOpenURL { url in
+            guard url.scheme == "budgetapp" else { return }
+            let target = url.lastPathComponent.lowercased()
+            switch target {
+            case "log": page = 1
+            case "bills": page = 2
+            case "cards": page = 3
+            case "timer", "tasbih": page = 4
+            default: page = 0
+            }
+        }
+        .sheet(item: $selectedWatchPass) { pass in
+            WatchBarcodeSheet(pass: pass)
+        }
+    }
+
+    private func refreshBridgeState() {
+        watchPasses = WatchPassBridge.load()
+        clockSnap = ClockSharedBridge.load()
+        tasbihCount = BudgetSharedBridge.loadSnapshot().tasbihCount ?? 0
     }
 
     private var emptyWatchState: some View {
@@ -230,10 +262,85 @@ struct ContentView: View {
                         .font(.system(.body, design: .rounded, weight: .semibold))
                     }
                 }
+
+                let presets = crownPresets
+                let activeIdx = min(max(Int(presetCrownIndex.rounded()), 0), max(0, presets.count - 1))
+                if !presets.isEmpty {
+                    let chosen = presets[activeIdx]
+                    VStack(spacing: 6) {
+                        HStack {
+                            Text("Crown Preset")
+                                .font(.system(.caption2, design: .rounded, weight: .bold))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text("\(activeIdx + 1)/\(presets.count)")
+                                .font(.system(.caption2, design: .rounded, weight: .bold))
+                                .foregroundStyle(accent.highlight)
+                        }
+                        HStack(spacing: 6) {
+                            Button {
+                                presetCrownIndex = Double(max(0, activeIdx - 1))
+                            } label: {
+                                Image(systemName: "chevron.left.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                log(title: chosen.title, amount: chosen.amount, type: .expense, categoryName: chosen.categoryName)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: chosen.icon)
+                                        .foregroundStyle(accent.highlight)
+                                    Text("\(chosen.title) \(inputAmount(chosen.amount))")
+                                        .lineLimit(1)
+                                }
+                                .font(.system(.footnote, design: .rounded, weight: .heavy))
+                                .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent)
+
+                            Button {
+                                presetCrownIndex = Double(min(presets.count - 1, activeIdx + 1))
+                            } label: {
+                                Image(systemName: "chevron.right.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(8)
+                    .background(surface, in: .rect(cornerRadius: 14))
+                    .focusable(true)
+                    .digitalCrownRotation(
+                        $presetCrownIndex,
+                        from: 0,
+                        through: Double(max(0, presets.count - 1)),
+                        by: 1,
+                        sensitivity: .medium,
+                        isContinuous: false,
+                        isHapticFeedbackEnabled: true
+                    )
+                }
             }
             .font(.system(.headline, design: .rounded, weight: .bold))
             .padding(.horizontal, 4)
         }
+    }
+
+    private var crownPresets: [WidgetQuickEntry] {
+        if !store.quickEntries.isEmpty {
+            return store.quickEntries.map {
+                WidgetQuickEntry(title: $0.title, amount: $0.amount, categoryName: $0.categoryName, icon: $0.icon)
+            }
+        }
+        return [
+            WidgetQuickEntry(title: "Coffee", amount: 5, categoryName: "Food & Groceries", icon: "cup.and.saucer.fill"),
+            WidgetQuickEntry(title: "Lunch", amount: 15, categoryName: "Food & Groceries", icon: "fork.knife"),
+            WidgetQuickEntry(title: "Transit", amount: 4, categoryName: "Transportation", icon: "tram.fill"),
+            WidgetQuickEntry(title: "Groceries", amount: 45, categoryName: "Food & Groceries", icon: "cart.fill"),
+            WidgetQuickEntry(title: "Gas", amount: 55, categoryName: "Transportation", icon: "fuelpump.fill")
+        ]
     }
 
     private func step(_ change: Double, _ icon: String) -> some View {
@@ -357,6 +464,39 @@ struct ContentView: View {
 
                 Text("Money").font(.system(.headline, design: .rounded, weight: .heavy))
                 moneyLines
+
+                if !watchPasses.isEmpty {
+                    Text("Quick Passes").font(.system(.headline, design: .rounded, weight: .heavy)).padding(.top, 4)
+                    ForEach(watchPasses) { pass in
+                        Button {
+                            selectedWatchPass = pass
+                        } label: {
+                            HStack(spacing: 8) {
+                                Circle()
+                                    .fill(Color(hex: pass.colorHex) ?? accent.primary)
+                                    .frame(width: 12, height: 12)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(pass.label)
+                                        .font(.system(.footnote, design: .rounded, weight: .bold))
+                                        .lineLimit(1)
+                                    if !pass.issuer.isEmpty {
+                                        Text(pass.issuer)
+                                            .font(.system(.caption2, design: .rounded))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                Spacer(minLength: 4)
+                                Image(systemName: "barcode.viewfinder")
+                                    .foregroundStyle(accent.highlight)
+                            }
+                            .padding(10)
+                            .background(surface, in: .rect(cornerRadius: 14))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
                 Text("Cards").font(.system(.headline, design: .rounded, weight: .heavy)).padding(.top, 4)
                 if store.activeBundle?.cards.isEmpty != false {
                     Text("Add your cards in BUDget on your iPhone.").font(.system(.body, design: .rounded)).foregroundStyle(.secondary)
@@ -384,10 +524,145 @@ struct ContentView: View {
                 }
                 .font(.system(.footnote, design: .rounded, weight: .bold))
                 Text(store.syncStatus).font(.system(.caption2, design: .rounded)).foregroundStyle(.secondary).padding(.top, 4)
-                Button { store.syncNow() } label: { Label("Sync Now", systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity) }
+                Button {
+                    store.syncNow()
+                    refreshBridgeState()
+                } label: { Label("Sync Now", systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity) }
                     .font(.system(.footnote, design: .rounded, weight: .bold))
             }
             .padding(.horizontal, 4)
+        }
+    }
+
+    // MARK: - Timer & Tasbih
+
+    private var timerTasbihPage: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Timer")
+                        .font(.system(.headline, design: .rounded, weight: .heavy))
+
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        if let t = clockSnap?.activeTimer, t.isRunning, let end = t.endDate, end > ctx.date {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(t.label)
+                                    .font(.system(.caption2, design: .rounded, weight: .bold))
+                                    .foregroundStyle(accent.highlight)
+                                Text(timerInterval: ctx.date...end, countsDown: true)
+                                    .font(.system(.title2, design: .rounded, weight: .heavy))
+                                    .monospacedDigit()
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                            .background(surface, in: .rect(cornerRadius: 14))
+                        } else {
+                            Text("Quick Start Timer")
+                                .font(.system(.caption, design: .rounded))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    HStack(spacing: 6) {
+                        watchTimerPresetButton("5m", seconds: 300)
+                        watchTimerPresetButton("15m", seconds: 900)
+                        watchTimerPresetButton("25m", seconds: 1500)
+                    }
+                }
+
+                Divider().padding(.vertical, 2)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Tasbih")
+                            .font(.system(.headline, design: .rounded, weight: .heavy))
+                        Spacer()
+                        Text("\(tasbihCount)")
+                            .font(.system(.title3, design: .rounded, weight: .heavy))
+                            .monospacedDigit()
+                            .foregroundStyle(accent.highlight)
+                    }
+
+                    Button {
+                        BudgetSharedBridge.incrementWidgetTasbih()
+                        tasbihCount = BudgetSharedBridge.loadSnapshot().tasbihCount ?? (tasbihCount + 1)
+                        logCount += 1
+                    } label: {
+                        Label("Count Dhikr (+1)", systemImage: "hands.and.sparkles.fill")
+                            .font(.system(.footnote, design: .rounded, weight: .heavy))
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .padding(10)
+                .background(surface, in: .rect(cornerRadius: 16))
+            }
+            .padding(.horizontal, 4)
+        }
+    }
+
+    private func watchTimerPresetButton(_ title: String, seconds: TimeInterval) -> some View {
+        Button {
+            ClockSharedBridge.startTimerFromWidget(label: "Watch \(title)", seconds: seconds)
+            BudgetSharedBridge.enqueueAction(WidgetPendingAction(kind: .startQuickTimer, title: "Watch \(title)", amount: seconds))
+            clockSnap = ClockSharedBridge.load()
+            logCount += 1
+        } label: {
+            Text(title)
+                .font(.system(.footnote, design: .rounded, weight: .heavy))
+                .frame(maxWidth: .infinity, minHeight: 30)
+        }
+        .buttonStyle(.bordered)
+    }
+}
+
+private struct WatchBarcodeSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let pass: WatchPassCardPayload
+
+    var body: some View {
+        let modules = WatchBarcodeGenerator.modules(for: pass.number, formatRaw: pass.formatRaw)
+        ScrollView {
+            VStack(spacing: 10) {
+                Text(pass.label)
+                    .font(.system(.headline, design: .rounded, weight: .heavy))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+
+                if let modules, !modules.isEmpty {
+                    Canvas { context, size in
+                        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.white))
+                        let quiet = 4
+                        let totalModules = modules.count + quiet * 2
+                        let barWidth = size.width / CGFloat(max(1, totalModules))
+                        let barHeight = max(24, size.height - 12)
+                        for (idx, isBar) in modules.enumerated() where isBar {
+                            let x = CGFloat(idx + quiet) * barWidth
+                            context.fill(
+                                Path(CGRect(x: x, y: 6, width: max(1, barWidth), height: barHeight)),
+                                with: .color(.black)
+                            )
+                        }
+                    }
+                    .frame(height: 68)
+                    .clipShape(.rect(cornerRadius: 8))
+                }
+
+                Text(pass.number)
+                    .font(.system(.footnote, design: .monospaced, weight: .bold))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white)
+
+                if let exp = pass.expiresAt {
+                    Text("Exp \(exp.formatted(date: .abbreviated, time: .omitted))")
+                        .font(.system(.caption2, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
+
+                Button("Done") { dismiss() }
+                    .buttonStyle(.borderedProminent)
+            }
+            .padding()
         }
     }
 }

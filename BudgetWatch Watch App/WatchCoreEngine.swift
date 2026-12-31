@@ -5,6 +5,7 @@ import CryptoKit
 import SwiftData
 import WatchConnectivity
 import WatchKit
+import WidgetKit
 
 // MARK: - Obsidian Black & Royal Purple Theme
 
@@ -78,6 +79,40 @@ enum H2ThemeAccent: String, CaseIterable, Identifiable, Codable, Sendable {
         case .gold: return Color(red: 0.329, green: 0.227, blue: 0.024) // #543A06
         case .plainBlack: return Color(red: 0.153, green: 0.153, blue: 0.165) // #27272A
         case .plainWhite: return Color(red: 0.094, green: 0.094, blue: 0.106) // #18181B
+        }
+    }
+
+    var fillHex: String {
+        switch self {
+        case .royalPurple: return "7C3AED"
+        case .amethystNeon: return "A855F7"
+        case .midnightViolet: return "6366F1"
+        case .emeraldObsidian: return "0B8F66"
+        case .teal: return "0F857B"
+        case .ocean: return "0B74C4"
+        case .rose: return "DB2777"
+        case .ruby: return "D42B2B"
+        case .sunset: return "C2500C"
+        case .gold: return "9A6B08"
+        case .plainBlack: return "52525B"
+        case .plainWhite: return "27272A"
+        }
+    }
+
+    var glowHex: String {
+        switch self {
+        case .royalPurple: return "C084FC"
+        case .amethystNeon: return "E879F9"
+        case .midnightViolet: return "818CF8"
+        case .emeraldObsidian: return "34D399"
+        case .teal: return "2DD4BF"
+        case .ocean: return "38BDF8"
+        case .rose: return "F472B6"
+        case .ruby: return "F87171"
+        case .sunset: return "FB923C"
+        case .gold: return "FACC15"
+        case .plainBlack: return "E4E4E7"
+        case .plainWhite: return "D4D4D8"
         }
     }
 }
@@ -689,6 +724,8 @@ final class WatchFinanceStore: NSObject, ObservableObject {
 
     func togglePrivacyMode() {
         isPrivacyMode.toggle()
+        BudgetSharedBridge.setPrivacyModeEnabled(isPrivacyMode)
+        WidgetCenter.shared.reloadAllTimelines()
         WKInterfaceDevice.current().play(.click)
     }
 
@@ -703,6 +740,7 @@ final class WatchFinanceStore: NSObject, ObservableObject {
 
     func switchAccount(to id: UUID) {
         activeAccountId = id
+        syncWatchWidgetSnapshot()
         broadcastSyncPacket()
     }
 
@@ -930,6 +968,157 @@ final class WatchFinanceStore: NSObject, ObservableObject {
             }
             try? ctx.save()
         }
+        syncWatchWidgetSnapshot()
+    }
+
+    private func syncWatchWidgetSnapshot() {
+        let profile = activeProfile
+        BudgetSharedBridge.setActiveCurrency(
+            code: profile?.currency.rawValue ?? "CAD",
+            localeIdentifier: localeIdentifier
+        )
+        BudgetSharedBridge.setAccent(
+            fill: activeAccent.fillHex,
+            glow: activeAccent.glowHex
+        )
+        BudgetSharedBridge.setPrivacyModeEnabled(isPrivacyMode)
+
+        guard let bundle = activeBundle else {
+            WidgetCenter.shared.reloadAllTimelines()
+            return
+        }
+
+        let cal = Calendar.current
+        let now = Date()
+        let monthExpenses = bundle.transactions.filter {
+            $0.type == .expense && cal.isDate($0.date, equalTo: now, toGranularity: .month)
+        }
+        let todaySpend = bundle.transactions
+            .filter { $0.type == .expense && cal.isDateInToday($0.date) }
+            .reduce(0) { $0 + $1.amount }
+        let daysInMonth = cal.range(of: .day, in: .month, for: now)?.count ?? 30
+        let currentDay = cal.component(.day, from: now)
+        let daysRemaining = max(1, daysInMonth - currentDay + 1)
+
+        let catSnapshots = bundle.categories.map { cat in
+            let spent = monthExpenses.filter { $0.categoryId == cat.id }.reduce(0) { $0 + $1.amount }
+            return WidgetCategorySnapshot(
+                id: cat.id,
+                name: cat.name,
+                budgetLimit: cat.budgetLimit,
+                spent: spent,
+                colorHex: cat.colorHex,
+                iconName: cat.iconName
+            )
+        }
+
+        let billSnapshots = bundle.monthlyBills.map { bill in
+            WidgetBillSnapshot(
+                id: bill.id,
+                name: bill.name,
+                amount: bill.amount,
+                reimbursement: bill.reimbursement,
+                dayOfMonth: bill.dayOfMonth,
+                group: bill.group,
+                isPaidThisMonth: bill.isPaidThisMonth,
+                iconName: bill.iconName,
+                colorHex: bill.colorHex
+            )
+        }
+
+        let goalSnapshots = bundle.savingsGoals.map { goal in
+            WidgetGoalSnapshot(
+                id: goal.id,
+                name: goal.name,
+                currentAmount: goal.currentAmount,
+                targetAmount: goal.targetAmount,
+                iconName: goal.iconName,
+                colorHex: goal.colorHex
+            )
+        }
+
+        let catLookup = Dictionary(uniqueKeysWithValues: bundle.categories.map { ($0.id, $0) })
+        let txSnapshots = bundle.transactions.sorted { $0.date > $1.date }.prefix(6).map { tx in
+            let cat = catLookup[tx.categoryId]
+            return WidgetTransactionSnapshot(
+                id: tx.id,
+                title: tx.title,
+                amount: tx.amount,
+                isIncome: tx.type == .income,
+                categoryName: cat?.name ?? "General",
+                categoryColorHex: cat?.colorHex ?? activeAccent.fillHex,
+                categoryIcon: cat?.iconName ?? (tx.type == .income ? "arrow.down.left.circle.fill" : "cart.fill"),
+                date: tx.date
+            )
+        }
+
+        let planIncome = bundle.incomeSources.reduce(0) { $0 + $1.amount }
+        let planBills = bundle.monthlyBills.reduce(0) { $0 + $1.netAmount }
+        let planDebt = bundle.debts.reduce(0) { $0 + $1.monthlyPayment }
+        let activeDebts = bundle.debts.filter { $0.totalBalance > 0 }.sorted { $0.totalBalance > $1.totalBalance }
+        let totalLoansDebt = activeDebts.reduce(0) { $0 + $1.totalBalance }
+
+        let debitCards = bundle.cards.filter { !$0.isCredit }
+        let creditCards = bundle.cards.filter(\.isCredit)
+        let accountsCash = debitCards.reduce(0) { $0 + max(0, $1.currentBalance) } + max(0, bundle.manualAssetsBalance)
+        let creditCardDebt = creditCards.reduce(0) { $0 + max(0, $1.currentBalance) }
+        let allDebt = totalLoansDebt + creditCardDebt
+        let cardSpendable = bundle.cards.reduce(0) { $0 + $1.available }
+        let sortedAccounts = bundle.cards.sorted { $0.currentBalance > $1.currentBalance }
+        let accountSummaries = sortedAccounts.prefix(4).map { card in
+            WidgetAccountBalanceSummary(
+                id: card.id,
+                name: card.nickname,
+                balance: card.currentBalance,
+                isCredit: card.isCredit,
+                colorHex: card.colorStartHex,
+                last4: card.last4
+            )
+        }
+        let koho = bundle.cards.first { $0.nickname.localizedCaseInsensitiveContains("KOHO") || $0.issuer.localizedCaseInsensitiveContains("KOHO") }
+        let quick = quickEntries.prefix(4).map {
+            WidgetQuickEntry(title: $0.title, amount: $0.amount, categoryName: $0.categoryName, icon: $0.icon)
+        }
+
+        let snapshot = WidgetBudgetSnapshot(
+            netBalance: netBalance,
+            totalIncome: thisMonthIncome,
+            totalExpense: thisMonthExpenses,
+            totalBudgetLimit: totalMonthlyBudgetLimit,
+            planTotalIncome: planIncome,
+            planFixedBills: planBills,
+            planTotalDebt: planDebt,
+            planProjectedSavings: planIncome - planBills - planDebt,
+            todaySpend: todaySpend,
+            safeToSpendToday: safeToSpendToday,
+            projectedMonthEndSpend: (thisMonthExpenses / Double(max(1, currentDay))) * Double(daysInMonth),
+            daysRemainingInMonth: daysRemaining,
+            categories: catSnapshots,
+            upcomingBills: billSnapshots,
+            savingsGoals: goalSnapshots,
+            recentTransactions: txSnapshots,
+            dailySpendSeries: [],
+            lastUpdated: now,
+            quickEntries: quick.isEmpty ? nil : quick,
+            kohoSpendable: koho?.available ?? (bundle.cards.isEmpty ? nil : cardSpendable),
+            kohoCoverRemaining: koho?.overdraftLimit.map { max(0, $0 + min(0, koho?.currentBalance ?? 0)) },
+            kohoCoverLimit: koho?.overdraftLimit,
+            totalDebtRemaining: totalLoansDebt,
+            activeDebtCount: activeDebts.count,
+            topDebtName: activeDebts.first?.name,
+            topDebtBalance: activeDebts.first?.totalBalance,
+            topDebtAPR: activeDebts.first?.interestRateAPR,
+            totalAccountsCash: accountsCash,
+            totalCardCashAvailable: cardSpendable,
+            totalCreditCardDebt: creditCardDebt,
+            totalAllDebt: allDebt,
+            accountCount: bundle.cards.count,
+            topAccountName: sortedAccounts.first?.nickname,
+            topAccountBalance: sortedAccounts.first?.currentBalance,
+            accountSummaries: accountSummaries
+        )
+        BudgetSharedBridge.saveSnapshot(snapshot)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func broadcastSyncPacket() {
@@ -970,6 +1159,7 @@ final class WatchFinanceStore: NSObject, ObservableObject {
         activeAccountId = nil
         outbox = []
         saveOutbox()
+        BudgetSharedBridge.clearSnapshot()
         persistLocally()
     }
 

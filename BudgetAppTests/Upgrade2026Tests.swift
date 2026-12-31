@@ -264,6 +264,91 @@ struct Upgrade2026Tests {
         #expect(abs(store.friendNetBalance(for: friend.id) - 60.0) < 0.001)
     }
 
+    @Test func editFriendLoanAndDeletePaymentUpdatesBalances() throws {
+        let (store, suite) = makeStore()
+        defer { cleanup(suite) }
+
+        let friend = FriendContact(name: "Zaid", emoji: "🙋", eTransferHandle: "zaid@example.com")
+        store.addFriend(friend)
+
+        let entry = try #require(store.addFriendLoan(friendId: friend.id, title: "Hotel split", amount: 200, youLent: true))
+        store.recordFriendLoanPayback(friendId: friend.id, entryId: entry.id, amount: 50, viaETransfer: true, logTransaction: false)
+        let afterPay = try #require(store.friends.first(where: { $0.id == friend.id })?.loanEntries.first(where: { $0.id == entry.id }))
+        let paymentId = try #require(afterPay.payments.first?.id)
+        #expect(abs(afterPay.remainingAmount - 150.0) < 0.001)
+
+        // Delete accidental payment
+        store.deleteFriendLoanPayment(friendId: friend.id, entryId: entry.id, paymentId: paymentId)
+        let afterDeletePayment = try #require(store.friends.first(where: { $0.id == friend.id })?.loanEntries.first(where: { $0.id == entry.id }))
+        #expect(afterDeletePayment.payments.isEmpty)
+        #expect(abs(afterDeletePayment.paidAmount - 0) < 0.001)
+
+        // Edit loan details, direction, paidAmount, and notes
+        let due = Date(timeIntervalSince1970: 1_800_000_000)
+        store.updateFriendLoan(
+            friendId: friend.id,
+            entryId: entry.id,
+            title: "Updated Trip Loan",
+            amount: 250,
+            youLent: false,
+            paidAmount: 75,
+            dueDate: due,
+            notes: "Split weekend cabin"
+        )
+        let edited = try #require(store.friends.first(where: { $0.id == friend.id })?.loanEntries.first(where: { $0.id == entry.id }))
+        #expect(edited.title == "Updated Trip Loan")
+        #expect(abs(edited.amount - 250) < 0.001)
+        #expect(edited.youLent == false)
+        #expect(abs(edited.paidAmount - 75) < 0.001)
+        #expect(abs(edited.remainingAmount - 175) < 0.001)
+        #expect(edited.dueDate == due)
+        #expect(edited.notes == "Split weekend cabin")
+        #expect(abs(store.friendNetBalance(for: friend.id) - (-175.0)) < 0.001)
+    }
+
+    @Test func editLineOfCreditAndBankConnectionPersistsChanges() throws {
+        let (store, suite) = makeStore()
+        defer { cleanup(suite) }
+
+        var loc = DebtItem(
+            name: "Scotia LOC",
+            monthlyPayment: 100,
+            totalBalance: 1000,
+            interestRateAPR: 8.5,
+            kind: .lineOfCredit,
+            creditLimit: 5000,
+            dueDayOfMonth: 10
+        )
+        store.addDebt(loc)
+
+        loc.name = "Scotia Unsecured LOC"
+        loc.totalBalance = 1400
+        loc.creditLimit = 7500
+        loc.monthlyPayment = 150
+        loc.interestRateAPR = 7.95
+        loc.dueDayOfMonth = 22
+        loc.notes = "Prime + 2.5%"
+        store.updateDebt(loc)
+
+        let updatedLoc = try #require(store.debts.first(where: { $0.id == loc.id }))
+        #expect(updatedLoc.name == "Scotia Unsecured LOC")
+        #expect(abs(updatedLoc.totalBalance - 1400) < 0.001)
+        #expect(abs(updatedLoc.creditLimit - 7500) < 0.001)
+        #expect(abs(updatedLoc.availableCredit - 6100) < 0.001)
+        #expect(updatedLoc.dueDayOfMonth == 22)
+        #expect(updatedLoc.notes == "Prime + 2.5%")
+
+        #expect(BankAccountType.lineOfCredit.isCreditLiability == true)
+        var bank = BankConnection(institutionName: "RBC", accountNickname: "Royal Line", accountType: .lineOfCredit, accountMask: "9911", currentBalance: 600)
+        store.addBankConnection(bank)
+        bank.accountNickname = "RBC Personal LOC"
+        bank.currentBalance = 450
+        store.updateBankConnection(bank)
+        let updatedBank = try #require(store.bankConnections.first(where: { $0.id == bank.id }))
+        #expect(updatedBank.accountNickname == "RBC Personal LOC")
+        #expect(abs(updatedBank.currentBalance - 450) < 0.001)
+    }
+
     // MARK: - 4. Plans Regional Tax Math
 
     @Test(arguments: [
@@ -556,5 +641,669 @@ struct Upgrade2026Tests {
         let ended = !CycleMath.quickToggleToday(data: &toggleData, now: today, calendar: cal)
         #expect(ended == true)
         #expect(toggleData.periodEnds?[today] == today)
+    }
+
+    // MARK: - 8. Super App Upgrades: CSV + TOTP, Calculator Pro, Planner, Notes, VPN Lab & Bridges
+
+    @Test func passwordCSVHandlesChromeBitwardenMultilineQuotesAndCustomTOTP() throws {
+        // Chrome / Bitwarden / Apple CSV mix with quoted multiline notes & 8-digit TOTP
+        let multiCSV = """
+        name,url,username,password,note,totp
+        "Scotiabank","https://www.scotiabank.com","hisham@example.com","Bank!Strong2026","Line 1
+        Line 2, still notes","otpauth://totp/Scotiabank:hisham@example.com?secret=GEZDGNBVGY3TQOJQ&digits=8&period=60"
+        "2FA Only Key","","ops@example.com","","Backup Hardware","JBSWY3DPEHPK3PXP"
+        """
+        let entries = PasswordVaultStore.parseCSV(multiCSV)
+        #expect(entries.count == 2)
+
+        let bank = entries[0]
+        #expect(bank.title == "Scotiabank")
+        #expect(bank.category == .banking)
+        #expect(bank.notes.contains("Line 1\nLine 2, still notes"))
+        #expect(bank.totpSecret == "GEZDGNBVGY3TQOJQ")
+        #expect(bank.effectiveTOTPDigits == 8)
+        #expect(abs(bank.effectiveTOTPPeriod - 60) < 0.001)
+        let bankCode = try #require(bank.liveTOTPCode(at: Date(timeIntervalSince1970: 119)))
+        #expect(bankCode.count == 8)
+
+        let totpOnly = entries[1]
+        #expect(totpOnly.itemKind == .totp)
+        #expect(totpOnly.totpSecret == "JBSWY3DPEHPK3PXP")
+        let code6 = try #require(TOTP.code(secret: totpOnly.totpSecret, digits: 6, period: 30, at: Date(timeIntervalSince1970: 59)))
+        #expect(code6.count == 6)
+
+        // Vault PIN lock test when unset in test host
+        let pinSuite = "ca.sheridancollege.BudgetApp.vaultpin.\(UUID().uuidString)"
+        let pinDefaults = UserDefaults(suiteName: pinSuite)!
+        defer { UserDefaults().removePersistentDomain(forName: pinSuite) }
+        if !PINLock.vault.isSet {
+            defer { PINLock.vault.remove(defaults: pinDefaults) }
+            #expect(PINLock.vault.set("1234", mode: .pin, pinLength: 4, defaults: pinDefaults) == false)
+            #expect(PINLock.vault.set("849201", mode: .pin, pinLength: 6, defaults: pinDefaults) == true)
+            #expect(PINLock.vault.check("000000", defaults: pinDefaults) != .success)
+            #expect(PINLock.vault.check("849201", defaults: pinDefaults) == .success)
+        }
+    }
+
+    @Test func calculatorEngineEvaluatesPEMDASTrigFactorialBitWidthsAndFinance() throws {
+        // PEMDAS & implicit multiplication
+        let pemdas = try #require(CalculatorEngine.evaluate("2 + 3 * (4^2 - 6) / 5"))
+        #expect(abs(pemdas - 8.0) < 0.0001)
+        let implicit = try #require(CalculatorEngine.evaluate("2pi", angleUnit: .rad))
+        #expect(abs(implicit - (2.0 * .pi)) < 0.0001)
+
+        // Trig in DEG / RAD / GRAD
+        let sinDeg = try #require(CalculatorEngine.evaluate("sin(30)", angleUnit: .deg))
+        #expect(abs(sinDeg - 0.5) < 0.0001)
+        let sinGrad = try #require(CalculatorEngine.evaluate("sin(100)", angleUnit: .grad))
+        #expect(abs(sinGrad - 1.0) < 0.0001)
+        let cosRad = try #require(CalculatorEngine.evaluate("cos(pi)", angleUnit: .rad))
+        #expect(abs(cosRad - (-1.0)) < 0.0001)
+
+        // Factorial & postfix percent
+        let fact = try #require(CalculatorEngine.evaluate("5!"))
+        #expect(abs(fact - 120.0) < 0.0001)
+        let pct = try #require(CalculatorEngine.evaluate("200 * 15%"))
+        #expect(abs(pct - 30.0) < 0.0001)
+
+        // Programmer bit widths & two's complement
+        #expect(CalculatorBitWidth.w8.formatSigned(0xFF) == -1)
+        #expect(CalculatorBitWidth.w8.formatSigned(0x7F) == 127)
+        #expect(CalculatorBitWidth.w16.formatSigned(0xFFFF) == -1)
+
+        // Loan EMI & Compound Future Value
+        let emi = CalculatorEngine.loanMonthlyPayment(principal: 12_000, annualRatePercent: 6.0, months: 36)
+        #expect(abs(emi - 365.06) < 0.1)
+        let zeroRateEMI = CalculatorEngine.loanMonthlyPayment(principal: 1_200, annualRatePercent: 0, months: 12)
+        #expect(abs(zeroRateEMI - 100.0) < 0.001)
+
+        let fv = CalculatorEngine.compoundFutureValue(principal: 1_000, monthlyContribution: 100, annualRatePercent: 0, years: 2)
+        #expect(abs(fv - 3_400.0) < 0.001)
+        let fvInterest = CalculatorEngine.compoundFutureValue(principal: 10_000, monthlyContribution: 0, annualRatePercent: 12, years: 1, compoundsPerYear: 1)
+        #expect(abs(fvInterest - 11_200.0) < 0.1)
+    }
+
+    @Test func plannerNaturalParserAndRecurrenceCalculateAccurately() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: -5 * 3600) ?? .current
+        let ref = try #require(cal.date(from: DateComponents(year: 2026, month: 5, day: 4, hour: 10, minute: 0))) // Monday
+
+        let parsed = PlannerNaturalParser.parse("Pay hydro bill tomorrow 2:30pm $84.50 !urgent #bills", referenceDate: ref, calendar: cal)
+        #expect(parsed.title == "Pay hydro bill")
+        #expect(parsed.priority == .urgent)
+        #expect(parsed.kind == .bill)
+        #expect(parsed.tags == ["bills"])
+        #expect(abs((parsed.linkedAmount ?? 0) - 84.50) < 0.001)
+
+        let due = try #require(parsed.dueDate)
+        #expect(cal.component(.day, from: due) == 5)
+        #expect(cal.component(.hour, from: due) == 14)
+        #expect(cal.component(.minute, from: due) == 30)
+
+        let nextWeek = try #require(PlannerRecurrence.weekly.nextDate(after: due, calendar: cal))
+        #expect(cal.component(.day, from: nextWeek) == 12)
+        #expect(PlannerRecurrence.none.nextDate(after: due, calendar: cal) == nil)
+    }
+
+    @Test func noteEntryExtractsHashtagsTogglesChecklistsAndEvaluatesInlineMath() {
+        let rawBody = """
+        # Budget Planning #Taxes
+        - [ ] Export T4 slips #taxes
+        - [x] Verify savings goal
+        = 420 * 1.13
+        """
+        var note = NoteEntry(title: "Tax Prep", body: rawBody, folder: .financeTaxes)
+        #expect(note.extractedTags == ["Taxes"])
+        #expect(note.checklistItems.count == 2)
+        #expect(abs(note.checklistCompletion - 0.5) < 0.001)
+
+        note.toggleChecklistLine(at: 1)
+        #expect(abs(note.checklistCompletion - 1.0) < 0.001)
+
+        let evaluated = NoteEntry.evaluateInlineExpressions(in: note.body)
+        #expect(evaluated.contains("= 420 * 1.13 → 474.6"))
+        // Re-running should not duplicate arrow
+        #expect(NoteEntry.evaluateInlineExpressions(in: evaluated) == evaluated)
+    }
+
+    @Test func vpnPresetsAndConfigPreviewGenerateWireGuardAndIKEv2Profiles() {
+        let manager = VPNShieldManager.shared
+        let savedConfig = manager.config
+        defer { manager.config = savedConfig }
+
+        manager.applyPreset(.maximumPrivacy)
+        #expect(manager.config.dnsProvider == .quad9)
+        #expect(manager.config.killSwitchEnabled == true)
+        #expect(manager.config.cipherSuite == .chacha20Poly1305)
+        #expect(manager.config.mtu == 1280)
+
+        manager.config.vpnProtocol = .wireguardProfile
+        manager.config.vpnRegion = .zurich
+        let wgPreview = manager.generatedConfigPreview()
+        #expect(wgPreview.contains("[Interface]"))
+        #expect(wgPreview.contains("MTU = 1280"))
+        #expect(wgPreview.contains("ch-zrh.vpn.budget.local:51820"))
+
+        manager.config.vpnProtocol = .ikev2
+        let ikePreview = manager.generatedConfigPreview()
+        #expect(ikePreview.contains("IKEv2 / IPsec"))
+        #expect(ikePreview.contains("IPv6 Leak Guard: ON"))
+    }
+
+    @Test func widgetSnapshotResolvesAllAccountCashDebtAndAppGroupBridgesRoundTrip() throws {
+        var snapshot = WidgetBudgetSnapshot.empty
+        snapshot.netBalance = 450
+        snapshot.planTotalDebt = 120
+        snapshot.friendsYouOwe = 30
+        // Fallback resolution when new fields absent
+        #expect(abs(snapshot.resolvedAccountsCash - 450) < 0.001)
+        #expect(abs(snapshot.resolvedAllDebt - 150) < 0.001)
+
+        snapshot.totalAccountsCash = 3240.50
+        snapshot.totalAllDebt = 1890.25
+        snapshot.accountSummaries = [
+            WidgetAccountBalanceSummary(id: UUID(), name: "Chequing", balance: 2500, isCredit: false, colorHex: "10B981", last4: "1234"),
+            WidgetAccountBalanceSummary(id: UUID(), name: "Visa", balance: 450, isCredit: true, colorHex: "F97316", last4: "5678")
+        ]
+        #expect(abs(snapshot.resolvedAccountsCash - 3240.50) < 0.001)
+        #expect(abs(snapshot.resolvedAllDebt - 1890.25) < 0.001)
+
+        let encoded = try JSONEncoder().encode(snapshot)
+        let decoded = try JSONDecoder().decode(WidgetBudgetSnapshot.self, from: encoded)
+        #expect(decoded.accountSummaries?.count == 2)
+        #expect(decoded.accountSummaries?[1].isCredit == true)
+    }
+
+    // MARK: - 6. All 11 Feature Upgrades Verification
+
+    @Test func netWorthCoastFIAndSinkingFundAndTravelMathCalculateAccurately() throws {
+        let coast = NetWorthMath.coastFI(
+            currentInvested: 150_000,
+            annualExpenses: 48_000,
+            expectedNominalReturnPercent: 7.0,
+            inflationPercent: 2.5,
+            safeWithdrawalRatePercent: 4.0,
+            yearsToRetirement: 25
+        )
+        #expect(abs(coast.fiTargetNumber - 1_200_000) < 0.01)
+        #expect(coast.coastFINumberToday > 0 && coast.coastFINumberToday < coast.fiTargetNumber)
+        #expect(coast.projectedAtRetirement > 150_000)
+
+        let now = Date()
+        let due = try #require(Calendar.current.date(byAdding: .day, value: 56, to: now))
+        let fund = SinkingFund(name: "Car Insurance", targetAmount: 1200, savedAmount: 200, dueDate: due, payFrequency: .biweekly)
+        #expect(abs(fund.remainingAmount - 1000) < 0.001)
+        let paychecks = fund.paychecksRemaining(from: now)
+        #expect(paychecks >= 4 && paychecks <= 5)
+        #expect(abs(fund.perPaycheckReserve(from: now) * Double(paychecks) - 1000) < 0.01)
+
+        let split = TravelFXMath.splitTipAndTaxTotal(subtotal: 100, taxPercent: 5, tipPercent: 15)
+        #expect(abs(split.tax - 5.0) < 0.001)
+        #expect(abs(split.tip - 15.0) < 0.001)
+        #expect(abs(split.total - 120.0) < 0.001)
+    }
+
+    @Test func pdfStatementParserAndReceiptLineParserAnd48hAlertsWorkAccurately() throws {
+        let conn = BankConnection(institutionName: "RBC", accountNickname: "Chequing", accountType: .checking, accountMask: "1234", currentBalance: 500)
+        let cat = BudgetCategory(name: "Food & Groceries", budgetLimit: 500, colorHex: "34C759", iconName: "fork.knife")
+        let sampleStatement = """
+        Statement Period: Jan 1, 2026 - Jan 31, 2026
+        2026-01-12 WHOLE FOODS MARKET -$64.25
+        2026-01-15 PAYROLL DEPOSIT $1,850.00 CR
+        Closing Balance: $2,285.75
+        """
+        let batch = BankFeedService.parsePDFStatementText(sampleStatement, connection: conn, categories: [cat]) { _ in cat }
+        #expect(batch.reportedBalance == 2285.75)
+        #expect(batch.transactions.count == 2)
+        let matchedExpense = batch.transactions.first { $0.type == .expense }
+        let matchedIncome = batch.transactions.first { $0.type == .income }
+        #expect(abs((matchedExpense?.amount ?? 0) - 64.25) < 0.01)
+        #expect(abs((matchedIncome?.amount ?? 0) - 1850.00) < 0.01)
+
+        let receiptText = """
+        COSTCO WHOLESALE
+        ROTISSERIE CHICKEN 7.99
+        OLIVE OIL 22.50
+        SUBTOTAL 30.49
+        TAX 3.96
+        TOTAL 34.45
+        30 DAY RETURN POLICY
+        """
+        let parsed = ReceiptLineParser.parseLines(from: receiptText)
+        #expect(parsed.storeGuess == "Costco Wholesale")
+        #expect(parsed.items.count == 2)
+        #expect(abs((parsed.totalGuess ?? 0) - 34.45) < 0.01)
+        #expect(parsed.returnByGuess != nil)
+
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        let now = try #require(cal.date(from: DateComponents(year: 2026, month: 6, day: 1, hour: 9, minute: 0)))
+        let returnBy = try #require(cal.date(from: DateComponents(year: 2026, month: 6, day: 10, hour: 12, minute: 0)))
+        let receipt = KeptReceipt(store: "Best Buy", item: "USB-C Hub", date: now, amount: 55, returnBy: returnBy)
+        let alerts = ReceiptAlerts.alerts(for: [receipt], now: now, calendar: cal)
+        #expect(alerts.contains(where: { $0.id.hasPrefix("final_return_") }))
+        let urgencyDate = try #require(cal.date(from: DateComponents(year: 2026, month: 6, day: 8, hour: 15, minute: 0)))
+        let urgency = try #require(ReceiptAlerts.returnUrgencyBadge(for: receipt, now: urgencyDate, calendar: cal))
+        #expect(urgency.isUrgent == true)
+    }
+
+    @Test func hibpKAnonymityParserDocLockerSpotlightAndWatchBarcodesWork() throws {
+        // Known SHA-1 of "password": 5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8
+        let hash = HIBPBreachChecker.sha1Hex("password")
+        #expect(hash == "5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8")
+        let fakeResponse = """
+        003D68EB55068C33ACE09247EE4C639306B:3
+        1E4C9B93F3F0682250B6CF8331B7EE68FD8:987654
+        0123456789ABCDEF0123456789ABCDEF012:12
+        """
+        #expect(HIBPBreachChecker.parseRangeResponse(fakeResponse, fullSHA1Hex: hash) == 987654)
+        #expect(HIBPBreachChecker.parseRangeResponse(fakeResponse, fullSHA1Hex: "5BAA6AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA") == 0)
+
+        // ShareExtensionBridge isolated defaults round-trip
+        let suiteName = "h2.share.test.\(UUID().uuidString)"
+        let shareDefaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
+        let added = ShareExtensionBridge.enqueue(kind: .textNote, title: "Flight Receipt", text: "$240 Air Canada", defaultsOverride: shareDefaults)
+        #expect(ShareExtensionBridge.loadAll(defaultsOverride: shareDefaults).count == 1)
+        ShareExtensionBridge.remove(id: added.id, defaultsOverride: shareDefaults)
+        #expect(ShareExtensionBridge.loadAll(defaultsOverride: shareDefaults).isEmpty)
+
+        // CoreSpotlight builds strictly non-sensitive items
+        let specs = SpotlightIndexer.buildNonSensitiveItems(
+            billTitles: ["Home Internet"],
+            subscriptionNames: ["iCloud+"],
+            unlockedNotes: [(UUID(), "Packing Checklist")],
+            placeNames: ["Toronto", "toronto"],
+            taskTitles: ["Pay rent"]
+        )
+        #expect(specs.count == 5)
+        #expect(SpotlightIndexer.resolvedURL(from: specs.first?.uniqueIdentifier)?.absoluteString == "budgetapp://tab/budgets")
+
+        // Watch offline barcode generator produces valid Code 128B and EAN-13 modules
+        let c128 = try #require(WatchBarcodeGenerator.modules(for: "CARD-4490", formatRaw: "Code 128"))
+        #expect(c128.count > 40)
+        let ean13 = try #require(WatchBarcodeGenerator.modules(for: "036000291452", formatRaw: "EAN / UPC"))
+        #expect(ean13.count == 95)
+
+        // Encrypted document locker round-trip with cleanup
+        let dummyPDF = Data("%PDF-1.4\n%Sample Encrypted Check\n".utf8)
+        let doc = try EncryptedDocLocker.shared.saveDocument(
+            title: "Unit Test Policy",
+            category: .contract,
+            pdfData: dummyPDF,
+            extractedText: "Coverage Policy Number 88421"
+        )
+        defer { EncryptedDocLocker.shared.delete(id: doc.id) }
+        #expect(EncryptedDocLocker.shared.search("88421").contains(where: { $0.id == doc.id }))
+        #expect(EncryptedDocLocker.shared.decryptedPDFData(for: doc.id) == dummyPDF)
+    }
+
+    @Test func liveActivityPrivacyStateShowHideAndLegacyDecodingRoundTrip() throws {
+        let (store, suite) = makeStore()
+        defer { cleanup(suite) }
+
+        // 1. Live Activity ContentState mirrors isPrivacyMode across Hide (true) and Show (false) transitions.
+        #expect(store.isPrivacyMode == false)
+        #expect(store.makeLiveActivityState().isPrivacyMode == false)
+
+        store.isPrivacyMode = true
+        #expect(store.makeLiveActivityState().isPrivacyMode == true)
+
+        store.isPrivacyMode = false
+        #expect(store.makeLiveActivityState().isPrivacyMode == false)
+
+        // 2. Explicit Hide/Show LiveActivityPrivacyToggleIntent parameter initialization stays symmetric.
+        let hideIntent = LiveActivityPrivacyToggleIntent(isHidden: true)
+        let showIntent = LiveActivityPrivacyToggleIntent(isHidden: false)
+        #expect(hideIntent.targetHidden == true)
+        #expect(showIntent.targetHidden == false)
+
+        // 3. ContentState encodes/decodes isPrivacyMode and remains backwards-compatible if omitted.
+        let encoded = try JSONEncoder().encode(store.makeLiveActivityState())
+        let decoded = try JSONDecoder().decode(BudgetCycleAttributes.ContentState.self, from: encoded)
+        #expect(decoded.isPrivacyMode == false)
+
+        let legacyJSON = """
+        {"safeToSpendToday":25.0,"todaySpend":10.0,"totalSpent":100.0,"totalBudgetLimit":500.0,"netBalance":400.0,"updatedAt":0}
+        """.data(using: .utf8)!
+        let legacyDecoded = try JSONDecoder().decode(BudgetCycleAttributes.ContentState.self, from: legacyJSON)
+        #expect(legacyDecoded.isPrivacyMode == nil)
+    }
+
+    // MARK: - 12. Buddy ($) & Bud (¢) Sidekick Advisor, Bounce-Back & Localization
+
+    @Test func buddyAndBudOverBudgetComfortsAndPlansBounceBack() {
+        let brief = BuddyAndBudAdvisor.analyze(
+            totalBudgetLimit: 1000,
+            totalExpense: 1240,
+            safeToSpendToday: 0,
+            daysRemainingInMonth: 10,
+            totalIncome: 1500,
+            savingsTotal: 200,
+            todaySpend: 45,
+            topOverCategoryName: "Dining",
+            topOverCategoryAmount: 95
+        )
+        #expect(brief.isOverBudget == true)
+        #expect(brief.canTreatYourself == false)
+        #expect(brief.budMood == .comfort)
+        #expect(brief.buddyMood == .worried)
+        #expect(brief.treatIdeas.isEmpty)
+        #expect(brief.planSteps.contains(where: { $0.id == "cat" && $0.title.contains("Dining") }))
+        if case .overBudget(let overBy, let dailyRecoveryTarget, _, let quietDays) = brief.situation {
+            #expect(abs(overBy - 240) < 0.01)
+            #expect(dailyRecoveryTarget >= 5)
+            #expect(quietDays >= 1)
+        } else {
+            Issue.record("Expected overBudget situation")
+        }
+
+        let simLow = BuddyAndBudAdvisor.simulateBounceBack(overBy: 240, daysRemaining: 10, quietDays: 1, dailyTrim: 5)
+        let simHigh = BuddyAndBudAdvisor.simulateBounceBack(overBy: 240, daysRemaining: 10, quietDays: 4, dailyTrim: 20)
+        #expect(simHigh.projectedRecovery > simLow.projectedRecovery)
+        #expect(simHigh.remainingGap <= simLow.remainingGap)
+        #expect((0.0...1.0).contains(simLow.recoveryProgress))
+        #expect((0.0...1.0).contains(simHigh.recoveryProgress))
+    }
+
+    @Test func buddyAndBudUnderBudgetSuggestsSafeTreatsAndCoachResponds() async {
+        let brief = BuddyAndBudAdvisor.analyze(
+            totalBudgetLimit: 1000,
+            totalExpense: 420,
+            safeToSpendToday: 42,
+            daysRemainingInMonth: 14,
+            totalIncome: 1800,
+            savingsTotal: 500,
+            todaySpend: 0
+        )
+        #expect(brief.canTreatYourself == true)
+        #expect(brief.budMood == .hype)
+        #expect(brief.buddyMood == .happy)
+        #expect(!brief.treatIdeas.isEmpty)
+        if case .treatYourself(_, let safeTreatCap, _, let featured) = brief.situation {
+            #expect(safeTreatCap > 0)
+            #expect(featured.estimatedCost <= safeTreatCap)
+            #expect(brief.treatIdeas.allSatisfy { $0.estimatedCost <= safeTreatCap })
+        } else {
+            Issue.record("Expected treatYourself situation")
+        }
+
+        let steady = BuddyAndBudAdvisor.analyze(
+            totalBudgetLimit: 1000,
+            totalExpense: 950,
+            safeToSpendToday: 4,
+            daysRemainingInMonth: 12,
+            totalIncome: 1000,
+            savingsTotal: 0,
+            todaySpend: 0
+        )
+        if case .steady = steady.situation {
+            #expect(steady.budMood == .cheer)
+        } else {
+            Issue.record("Expected steady situation")
+        }
+
+        #expect(H2L10n.t("Buddy & Bud", language: .arabic) == "بادي وبَد")
+        #expect(H2L10n.t("Treat Yourself", language: .arabic) == "كافئ نفسك")
+
+        let (store, suite) = makeStore()
+        defer { cleanup(suite) }
+        let treatTurn = await CoachActionEngine.respond(to: "Can I treat myself today?", store: store)
+        #expect(treatTurn.reply.answer.contains("¢"))
+        let cheerTurn = await CoachActionEngine.respond(to: "Cheer me up & help plan ahead", store: store)
+        #expect(cheerTurn.reply.answer.contains("$"))
+    }
+
+    // MARK: - 13. Configurable Widgets, Lock Screen Formatters & @h2.buddy Feedback
+
+    @Test func configurableWidgetSharedBridgeHelpersAndWeatherPlacesWork() throws {
+        let suiteName = "h2.widgetbridge.test.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
+
+        // 1. Saved weather places decode, deduplicate, and merge with curated defaults
+        let customPlaces = [
+            WidgetWeatherPlaceSummary(
+                id: "muscat-home",
+                name: "Muscat",
+                subtitle: "Oman",
+                latitude: 23.5880,
+                longitude: 58.3829,
+                timeZoneIdentifier: "Asia/Muscat",
+                nickname: "Home"
+            ),
+            WidgetWeatherPlaceSummary(
+                id: "toronto-dup",
+                name: "Toronto",
+                subtitle: "Canada",
+                latitude: 43.6532,
+                longitude: -79.3832,
+                timeZoneIdentifier: "America/Toronto"
+            )
+        ]
+        defaults.set(try JSONEncoder().encode(customPlaces), forKey: BudgetSharedConstants.savedWeatherPlacesKey)
+        let mergedPlaces = BudgetSharedBridge.savedWeatherPlaces(defaultsOverride: defaults)
+        #expect(mergedPlaces.first?.displayName == "Home")
+        #expect(mergedPlaces.filter { $0.name == "Toronto" }.count == 1)
+        #expect(mergedPlaces.contains { $0.id == "preset-makkah" })
+
+        // 2. Current widget weather place reads coordinates, name & timezone cleanly
+        defaults.set([43.6532, -79.3832], forKey: BudgetSharedConstants.widgetPlaceKey)
+        defaults.set("Downtown Toronto", forKey: BudgetSharedConstants.widgetPlaceNameKey)
+        defaults.set("America/Toronto", forKey: BudgetSharedConstants.widgetPlaceTimezoneKey)
+        let currentPlace = try #require(BudgetSharedBridge.currentWidgetWeatherPlace(defaultsOverride: defaults))
+        #expect(currentPlace.id == "__current__")
+        #expect(currentPlace.name == "Downtown Toronto")
+        #expect(currentPlace.resolvedTimeZoneIdentifier == "America/Toronto")
+
+        // 3. Curated clock cities & formatters
+        let clockCities = BudgetSharedBridge.curatedClockCities(defaultsOverride: defaults)
+        #expect(clockCities.contains { $0.name == "Toronto" && $0.identifier == "America/Toronto" })
+        #expect(clockCities.contains { $0.name == "Makkah" })
+
+        #expect(BudgetSharedBridge.formatTemperature(0, unitOverride: "celsius") == "0°")
+        #expect(BudgetSharedBridge.formatTemperature(0, unitOverride: "fahrenheit") == "32°")
+        #expect(BudgetSharedBridge.formatTemperature(25, unitOverride: "fahrenheit") == "77°")
+
+        #expect(BudgetSharedBridge.ordinalDay(1) == "1st")
+        #expect(BudgetSharedBridge.ordinalDay(2) == "2nd")
+        #expect(BudgetSharedBridge.ordinalDay(3) == "3rd")
+        #expect(BudgetSharedBridge.ordinalDay(4) == "4th")
+        #expect(BudgetSharedBridge.ordinalDay(11) == "11th")
+        #expect(BudgetSharedBridge.ordinalDay(12) == "12th")
+        #expect(BudgetSharedBridge.ordinalDay(13) == "13th")
+        #expect(BudgetSharedBridge.ordinalDay(21) == "21st")
+        #expect(BudgetSharedBridge.ordinalDay(22) == "22nd")
+
+        #expect(BudgetSharedBridge.shortCityCode("New York") == "NYC")
+        #expect(BudgetSharedBridge.shortCityCode("Toronto") == "TOR")
+        #expect(BudgetSharedBridge.shortCityCode("Makkah") == "MAK")
+        #expect(BudgetSharedBridge.shortCityCode("Muscat") == "MCT")
+        #expect(BudgetSharedBridge.shortCityCode("Montreal") == "MON")
+
+        #expect(BudgetSharedBridge.formatLockScreenCurrency(42, privacyHidden: true) == "••••")
+        #expect(!BudgetSharedBridge.formatLockScreenCurrency(1450, privacyHidden: false).isEmpty)
+    }
+
+    @Test func feedbackSupportAndH2BuddyDMAndArabicTranslationsWork() {
+        #expect(AskH2.handle == "h2.buddy")
+        #expect(BusinessData.message(AskH2.handle)?.absoluteString == "https://ig.me/m/h2.buddy")
+        #expect(H2FeedbackSupport.instagramHandle == "h2.buddy")
+        #expect(H2FeedbackSupport.instagramDMURL.absoluteString == "https://ig.me/m/h2.buddy")
+        #expect(H2FeedbackSupport.instagramProfileURL.absoluteString == "https://www.instagram.com/h2.buddy/")
+
+        let diagnostics = H2FeedbackSupport.nonSensitiveDiagnostics(languageCode: "English", currencyCode: "CAD")
+        #expect(diagnostics.contains("Lang: English"))
+        #expect(diagnostics.contains("Currency: CAD"))
+        #expect(!diagnostics.localizedCaseInsensitiveContains("balance"))
+        #expect(!diagnostics.localizedCaseInsensitiveContains("transaction"))
+
+        let composed = H2FeedbackSupport.compose(
+            category: .widgets,
+            message: "Love the Lock Screen widgets!",
+            includeDiagnostics: true,
+            diagnostics: diagnostics
+        )
+        #expect(composed.contains("BUDget Feedback — Widgets & Watch"))
+        #expect(composed.contains("Love the Lock Screen widgets!"))
+        #expect(composed.contains("No financial data"))
+
+        let withoutDiag = H2FeedbackSupport.compose(
+            category: .idea,
+            message: "Add custom icons",
+            includeDiagnostics: false,
+            diagnostics: diagnostics
+        )
+        #expect(!withoutDiag.contains("Device Info"))
+
+        let localizedKeys = [
+            "Feature Idea",
+            "Bug Report",
+            "Widgets & Watch",
+            "Just Saying Hi",
+            "Feedback & @h2.buddy",
+            "Message @h2.buddy",
+            "Open Instagram DM",
+            "Copy Note & Open @h2.buddy DM",
+            "Send Feedback & @h2.buddy",
+            "DM @h2.buddy on Instagram",
+            "Send Feedback (@h2.buddy)"
+        ]
+        for key in localizedKeys {
+            #expect(H2L10n.t(key, language: .arabic) != key, "Missing Arabic localization for \(key)")
+        }
+    }
+
+    // MARK: - 14. Typo-Tolerant Spot Search & Business/Family/Kids Workspace Upgrades
+
+    @Test func smartPlaceSearchHandlesTyposAliasesAndCustomSpots() {
+        // Adjacent character swap ("Costoc" vs "Costco") counts as distance 1 via Damerau-Levenshtein
+        #expect(SmartPlaceSearchEngine.editDistance("costoc", "costco") == 1)
+        #expect(SmartPlaceSearchEngine.normalize("Tim Horton's!") == "tim horton s")
+
+        let timsPlan = SmartPlaceSearchEngine.suggestionPlan(for: "Tim Hortns")
+        #expect(timsPlan.correctedLabel == "Tim Hortons")
+        #expect(timsPlan.expandedQueries.first == "Tim Hortons")
+
+        let sbuxPlan = SmartPlaceSearchEngine.suggestionPlan(for: "Starbuks")
+        #expect(sbuxPlan.correctedLabel == "Starbucks")
+
+        let mcdPlan = SmartPlaceSearchEngine.suggestionPlan(for: "macdonlds")
+        #expect(mcdPlan.correctedLabel == "McDonald's")
+
+        let costcoPlan = SmartPlaceSearchEngine.suggestionPlan(for: "Costoc")
+        #expect(costcoPlan.correctedLabel == "Costco")
+
+        let masjidPlan = SmartPlaceSearchEngine.suggestionPlan(for: "masjd")
+        #expect(masjidPlan.correctedLabel == "Mosque")
+
+        let customPlan = SmartPlaceSearchEngine.suggestionPlan(
+            for: "al nor bakry",
+            customSpotNames: ["Al Noor Bakery", "Corner Grill"]
+        )
+        #expect(customPlan.correctedLabel == "Al Noor Bakery")
+        #expect(SmartPlaceSearchEngine.fuzzyScore(query: "sbux", candidate: "Starbucks", aliases: ["sbux"]) >= 0.9)
+    }
+
+    @Test func businessFamilyAndKidsWorkspaceEnhancementsWork() {
+        let (store, suite) = makeStore()
+        defer { cleanup(suite) }
+
+        // 1. Business workspace: department breakdown, bulk approval, invoice status & spend reset
+        store.setWorkspaceMode(.business)
+        store.seedSampleBusinessData()
+        #expect(store.pendingExpenseClaimsCount == 2)
+        #expect(!store.businessDepartmentSpendSummary.isEmpty)
+
+        store.approveAllPendingClaims(reviewerName: "Boss")
+        #expect(store.pendingExpenseClaimsCount == 0)
+        #expect(store.expenseClaims.allSatisfy { $0.status == .approved && $0.reviewedByName == "Boss" })
+
+        if let invoice = store.businessInvoices.first {
+            store.setInvoiceStatus(id: invoice.id, status: .paid)
+            #expect(store.businessInvoices.first(where: { $0.id == invoice.id })?.status == .paid)
+        }
+        #expect(store.businessProfitMarginPercent > 0)
+
+        store.resetBusinessTeamMonthlySpend()
+        #expect(store.businessTeamBurnTotal == 0)
+
+        // 2. Family workspace: household budget totals, settle all shares & monthly reset
+        store.setWorkspaceMode(.family)
+        let m1 = FamilyMember(name: "Amina", role: .spouse, monthlyAllowance: 300, spentThisMonth: 50)
+        let m2 = FamilyMember(name: "Zayd", role: .kid, monthlyAllowance: 200, spentThisMonth: 25)
+        store.addFamilyMember(m1)
+        store.addFamilyMember(m2)
+        #expect(abs(store.totalFamilyAllowanceBudget - 500) < 0.001)
+        #expect(abs(store.totalFamilySpentThisMonth - 75) < 0.001)
+
+        let split = SharedBillSplit(
+            title: "Family Dinner",
+            totalAmount: 90,
+            paidByName: "You",
+            shares: [
+                BillSplitShare(memberName: "Amina", shareAmount: 30, isPaid: false),
+                BillSplitShare(memberName: "Omar", shareAmount: 30, isPaid: false)
+            ]
+        )
+        store.createBillSplit(split, logExpenseTransaction: false)
+        #expect(abs(store.totalOwedToYouFromSplits - 60) < 0.001)
+        store.settleAllShares(splitId: split.id)
+        #expect(store.totalOwedToYouFromSplits == 0)
+        #expect(store.billSplits.first?.shares.allSatisfy(\.isPaid) == true)
+
+        store.resetFamilyMonthlySpend()
+        #expect(store.totalFamilySpentThisMonth == 0)
+
+        // 3. Kids mode boundaries & Arabic translations
+        let kidId = UUID()
+        #expect(KidsHomeView.isUnder13(kidId, defaults: .standard) == true)
+        KidsHomeView.setUnder13(false, for: [kidId], defaults: .standard)
+        #expect(KidsHomeView.isUnder13(kidId, defaults: .standard) == false)
+        KidsHomeView.setUnder13(true, for: [kidId], defaults: .standard)
+        #expect(KidsHomeView.isUnder13(kidId, defaults: .standard) == true)
+
+        #expect(H2L10n.t("Search This Area", language: .arabic) != "Search This Area")
+        #expect(H2L10n.t("My Savings Jars", language: .arabic) != "My Savings Jars")
+        #expect(H2L10n.t("Approve All", language: .arabic) != "Approve All")
+        #expect(H2L10n.t("Settle All", language: .arabic) != "Settle All")
+    }
+
+    @Test func widgetSnapshotIncludesCardsAndUnlinkedBankConnectionsWithoutDuplication() throws {
+        let (store, suite) = makeStore()
+        defer { cleanup(suite) }
+
+        let koho = WalletCard(nickname: "KOHO Spendable", issuer: "KOHO", last4: "4421", isCredit: false, currentBalance: 320)
+        let visa = WalletCard(nickname: "Scotia Visa", issuer: "Scotiabank", last4: "5170", isCredit: true, creditLimit: 2000, currentBalance: 410)
+        store.addCard(koho)
+        store.addCard(visa)
+
+        // Linked bank connection points to existing card -> should not duplicate in widget account summaries
+        let linkedBank = BankConnection(
+            institutionName: "Scotiabank",
+            accountNickname: "Scotia Visa Feed",
+            accountType: .credit,
+            accountMask: "5170",
+            currentBalance: 410,
+            linkedCardId: visa.id
+        )
+        // Unlinked bank connection -> should appear in widget account summaries
+        let standaloneChequing = BankConnection(
+            institutionName: "Scotiabank",
+            accountNickname: "Main Chequing",
+            accountType: .checking,
+            accountMask: "3883",
+            currentBalance: 1488.14,
+            linkedCardId: nil
+        )
+        store.addBankConnection(linkedBank)
+        store.addBankConnection(standaloneChequing)
+
+        let snap = store.buildWidgetSnapshot()
+        let summaries = try #require(snap.accountSummaries)
+        #expect(summaries.contains(where: { $0.id == koho.id && $0.name == "KOHO Spendable" }))
+        #expect(summaries.contains(where: { $0.id == visa.id && $0.isCredit == true }))
+        #expect(summaries.contains(where: { $0.id == standaloneChequing.id && $0.name == "Main Chequing" && $0.last4 == "3883" }))
+        #expect(!summaries.contains(where: { $0.id == linkedBank.id }))
     }
 }
