@@ -1,9 +1,21 @@
 import SwiftUI
 
 struct BusinessWorkspaceView: View {
+    private enum ClaimFilter: String, CaseIterable, Identifiable {
+        case all = "All", pending = "Pending", approved = "Approved", rejected = "Rejected"
+        var id: String { rawValue }
+    }
+
+    private enum InvoiceFilter: String, CaseIterable, Identifiable {
+        case all = "All", unpaid = "Due", paid = "Paid", overdue = "Overdue"
+        var id: String { rawValue }
+    }
+
     @EnvironmentObject var store: AppDataStore
 
     @State private var activeSection = 0 // 0 = Claims & Approvals, 1 = Team & Access, 2 = Invoices & VAT
+    @State private var claimFilter: ClaimFilter = .all
+    @State private var invoiceFilter: InvoiceFilter = .all
     @State private var showingSubmitClaim = false
     @State private var showingAddMember = false
     @State private var memberToEdit: BusinessTeamMember? = nil
@@ -53,34 +65,22 @@ struct BusinessWorkspaceView: View {
             .padding(.horizontal, 16)
             .padding(.top, 8)
         }
-        .sheet(isPresented: $showingSubmitClaim) {
-            SubmitExpenseClaimSheet()
-                .environmentObject(store)
-                .preferredColorScheme(store.preferredColorScheme)
-                .environment(\.locale, store.activeAppLocale)
-                .environment(\.layoutDirection, store.activeLayoutDirection)
-        }
-        .sheet(isPresented: $showingAddMember) {
-            AddEditBusinessMemberSheet()
-                .environmentObject(store)
-                .preferredColorScheme(store.preferredColorScheme)
-                .environment(\.locale, store.activeAppLocale)
-                .environment(\.layoutDirection, store.activeLayoutDirection)
-        }
-        .sheet(item: $memberToEdit) { member in
-            AddEditBusinessMemberSheet(memberToEdit: member)
-                .environmentObject(store)
-                .preferredColorScheme(store.preferredColorScheme)
-                .environment(\.locale, store.activeAppLocale)
-                .environment(\.layoutDirection, store.activeLayoutDirection)
-        }
-        .sheet(isPresented: $showingAddInvoice) {
-            AddBusinessInvoiceSheet()
-                .environmentObject(store)
-                .preferredColorScheme(store.preferredColorScheme)
-                .environment(\.locale, store.activeAppLocale)
-                .environment(\.layoutDirection, store.activeLayoutDirection)
-        }
+            .sheet(isPresented: $showingSubmitClaim) {
+                SubmitExpenseClaimSheet()
+                    .h2Sheet(store)
+            }
+            .sheet(isPresented: $showingAddMember) {
+                AddEditBusinessMemberSheet()
+                    .h2Sheet(store)
+            }
+            .sheet(item: $memberToEdit) { member in
+                AddEditBusinessMemberSheet(memberToEdit: member)
+                    .h2Sheet(store)
+            }
+            .sheet(isPresented: $showingAddInvoice) {
+                AddBusinessInvoiceSheet()
+                    .h2Sheet(store)
+            }
         .alert("Enter \(pinPromptMember?.name ?? "")'s PIN", isPresented: Binding(
             get: { pinPromptMember != nil },
             set: { if !$0 { pinPromptMember = nil; pinInput = ""; pinError = false } }
@@ -167,8 +167,10 @@ struct BusinessWorkspaceView: View {
     }
 
     private var executiveOverviewCard: some View {
-        VStack(spacing: 14) {
-            HStack {
+        let margin = store.businessProfitMarginPercent
+        let afterTaxProfit = store.netBalance - store.businessTaxCollectedReserve
+        return VStack(spacing: 14) {
+            HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(store.l("BUSINESS WORKSPACE").uppercased())
                         .font(.system(size: 13, weight: .bold, design: .rounded))
@@ -177,6 +179,11 @@ struct BusinessWorkspaceView: View {
                     Text(store.l("Net Profit"))
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.9))
+                    if store.totalIncome > 0 {
+                        Text("\(store.l("Margin")): \(String(format: "%.0f%%", margin)) • \(store.l("After Tax Reserve")): \(afterTaxProfit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
+                            .font(.caption.bold())
+                            .foregroundStyle(.white.opacity(0.75))
+                    }
                 }
                 Spacer()
                 Text(store.netBalance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
@@ -216,6 +223,60 @@ struct BusinessWorkspaceView: View {
                     icon: "percent"
                 )
             }
+
+            if !store.businessDepartmentSpendSummary.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(store.businessDepartmentSpendSummary, id: \.department) { dept in
+                            HStack(spacing: 5) {
+                                Text(dept.department)
+                                    .font(.caption2.bold())
+                                Text(dept.spent.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
+                                    .font(.caption2.weight(.heavy))
+                                    .foregroundStyle(.white)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.black.opacity(0.28), in: Capsule())
+                            .foregroundStyle(.white.opacity(0.85))
+                        }
+                    }
+                }
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    showingSubmitClaim = true
+                } label: {
+                    Label(store.l("Submit Claim"), systemImage: "plus.circle.fill")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color.white.opacity(0.2))
+
+                Button {
+                    showingAddInvoice = true
+                } label: {
+                    Label(store.l("New Invoice"), systemImage: "doc.badge.plus")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color.white.opacity(0.2))
+
+                ShareLink(item: businessExecutiveSummaryText) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                }
+                .buttonStyle(.bordered)
+                .tint(.white.opacity(0.85))
+                .accessibilityLabel(store.l("Export Summary"))
+            }
         }
         .padding(18)
         .background(
@@ -231,6 +292,14 @@ struct BusinessWorkspaceView: View {
                 .stroke(H2Theme.borderGradient(accent: store.activeAccent), lineWidth: 1.2)
         )
         .shadow(color: store.activeAccent.primary.opacity(0.28), radius: 14, x: 0, y: 7)
+    }
+
+    private var businessExecutiveSummaryText: String {
+        let rev = store.totalIncome.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier)
+        let net = store.netBalance.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier)
+        let receivables = store.businessOutstandingReceivables.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier)
+        let tax = store.businessTaxCollectedReserve.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier)
+        return "BUDget Business Brief\nRevenue: \(rev)\nNet Profit: \(net)\nOutstanding Receivables: \(receivables)\nTax Reserve (\(Int(store.businessTaxRatePercent))%): \(tax)\nPending Claims: \(store.pendingExpenseClaimsCount)"
     }
 
     private var employeeCapOverviewCard: some View {
@@ -330,7 +399,16 @@ struct BusinessWorkspaceView: View {
     // MARK: - Section 0: Expense Claims & Approval Queue
 
     private var claimsAndApprovalSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let filteredClaims: [BusinessExpenseClaim] = {
+            switch claimFilter {
+            case .all: return store.expenseClaims
+            case .pending: return store.expenseClaims.filter { $0.status == .pending }
+            case .approved: return store.expenseClaims.filter { $0.status == .approved }
+            case .rejected: return store.expenseClaims.filter { $0.status == .rejected }
+            }
+        }()
+
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.l("Approval Queue").uppercased())
@@ -340,6 +418,19 @@ struct BusinessWorkspaceView: View {
                         .foregroundStyle(store.pendingExpenseClaimsCount > 0 ? .orange : .green)
                 }
                 Spacer()
+                if store.canApproveExpenses && store.pendingExpenseClaimsCount > 1 {
+                    Button {
+                        withAnimation { store.approveAllPendingClaims() }
+                        H2Haptic.success()
+                    } label: {
+                        Text(store.l("Approve All"))
+                            .font(.caption.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.green)
+                }
                 Button {
                     showingSubmitClaim = true
                 } label: {
@@ -350,16 +441,37 @@ struct BusinessWorkspaceView: View {
                 .buttonStyle(.plain)
             }
 
-            if store.expenseClaims.isEmpty {
+            if !store.expenseClaims.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(ClaimFilter.allCases) { filter in
+                            let selected = claimFilter == filter
+                            Button {
+                                claimFilter = filter
+                            } label: {
+                                Text(store.l(filter.rawValue))
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 5)
+                                    .background(selected ? store.activeAccent.primary : H2Theme.obsidianSurface, in: Capsule())
+                                    .foregroundStyle(selected ? .white : .secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            if filteredClaims.isEmpty {
                 HStack(spacing: 12) {
                     Image(systemName: "checkmark.seal.fill")
                         .font(.title2)
                         .foregroundStyle(store.activeAccent.inkHighlight)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("No Expense Claims Yet")
+                        Text(store.expenseClaims.isEmpty ? "No Expense Claims Yet" : "No Matching Claims")
                             .font(.subheadline.bold())
                             .foregroundStyle(H2Theme.primaryText)
-                        Text("Employees can submit receipts for Boss or Finance Manager approval.")
+                        Text(store.expenseClaims.isEmpty ? "Employees can submit receipts for Boss or Finance Manager approval." : "Switch filter pills above to inspect other claims.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -368,7 +480,7 @@ struct BusinessWorkspaceView: View {
                 .padding(16)
                 .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
             } else {
-                ForEach(store.expenseClaims) { claim in
+                ForEach(filteredClaims) { claim in
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 3) {
@@ -480,7 +592,24 @@ struct BusinessWorkspaceView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                if !store.isEmployeeRestrictedMode {
+                if !store.isEmployeeRestrictedMode && !store.businessMembers.isEmpty {
+                    Menu {
+                        Button {
+                            showingAddMember = true
+                        } label: {
+                            Label(store.l("Add Team Member"), systemImage: "person.badge.plus")
+                        }
+                        Button {
+                            withAnimation { store.resetBusinessTeamMonthlySpend() }
+                        } label: {
+                            Label(store.l("Reset Monthly Team Spend"), systemImage: "arrow.counterclockwise")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.title3)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                    }
+                } else if !store.isEmployeeRestrictedMode {
                     Button {
                         showingAddMember = true
                     } label: {
@@ -576,7 +705,16 @@ struct BusinessWorkspaceView: View {
     // MARK: - Section 2: Client Invoices & VAT / Tax Reserve
 
     private var invoicesAndTaxSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let filteredInvoices: [BusinessInvoice] = {
+            switch invoiceFilter {
+            case .all: return store.businessInvoices
+            case .unpaid: return store.businessInvoices.filter { $0.status == .draft || $0.status == .sent || $0.status == .overdue }
+            case .paid: return store.businessInvoices.filter { $0.status == .paid }
+            case .overdue: return store.businessInvoices.filter { $0.status == .overdue }
+            }
+        }()
+
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.l("Client Invoices").uppercased())
@@ -596,16 +734,37 @@ struct BusinessWorkspaceView: View {
                 .buttonStyle(.plain)
             }
 
-            if store.businessInvoices.isEmpty {
+            if !store.businessInvoices.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(InvoiceFilter.allCases) { filter in
+                            let selected = invoiceFilter == filter
+                            Button {
+                                invoiceFilter = filter
+                            } label: {
+                                Text(store.l(filter.rawValue))
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 5)
+                                    .background(selected ? store.activeAccent.primary : H2Theme.obsidianSurface, in: Capsule())
+                                    .foregroundStyle(selected ? .white : .secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            if filteredInvoices.isEmpty {
                 HStack(spacing: 12) {
                     Image(systemName: "doc.richtext.fill")
                         .font(.title2)
                         .foregroundStyle(store.activeAccent.inkHighlight)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("No Client Invoices Yet")
+                        Text(store.businessInvoices.isEmpty ? "No Client Invoices Yet" : "No Matching Invoices")
                             .font(.subheadline.bold())
                             .foregroundStyle(H2Theme.primaryText)
-                        Text("Create client invoices with automatic VAT / HST reserve calculation.")
+                        Text(store.businessInvoices.isEmpty ? "Create client invoices with automatic VAT / HST reserve calculation." : "Try a different filter tab above.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -614,7 +773,7 @@ struct BusinessWorkspaceView: View {
                 .padding(16)
                 .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
             } else {
-                ForEach(store.businessInvoices) { invoice in
+                ForEach(filteredInvoices) { invoice in
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 3) {
@@ -669,6 +828,15 @@ struct BusinessWorkspaceView: View {
                     .padding(14)
                     .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent, glow: 0.12)
                     .contextMenu {
+                        ForEach(BusinessInvoiceStatus.allCases) { st in
+                            if st != invoice.status {
+                                Button {
+                                    store.setInvoiceStatus(id: invoice.id, status: st)
+                                } label: {
+                                    Label("Mark \(st.rawValue)", systemImage: st == .paid ? "checkmark.circle" : "doc.text")
+                                }
+                            }
+                        }
                         Button(role: .destructive) {
                             store.deleteBusinessInvoice(id: invoice.id)
                         } label: {
@@ -755,6 +923,29 @@ struct SubmitExpenseClaimSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Quick Claim Templates") {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach([
+                                ("☕ Client Lunch", "Travel & Client Meetings", "45"),
+                                ("✈️ Transit / Fuel", "Operations", "60"),
+                                ("💻 Software / Cloud", "Engineering", "29"),
+                                ("📦 Office Supplies", "Operations", "35")
+                            ], id: \.0) { preset in
+                                Button(preset.0) {
+                                    title = String(preset.0.dropFirst(2))
+                                    department = preset.1
+                                    if amountText.isEmpty { amountText = preset.2 }
+                                }
+                                .buttonStyle(.bordered)
+                                .font(.caption.bold())
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
                 Section("Expense Claim Details") {
                     TextField("Expense Title (e.g. Server Hosting, Client Travel)", text: $title)
                     TextField("Merchant / Vendor", text: $merchant)

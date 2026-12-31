@@ -11,6 +11,8 @@ struct AddTransactionView: View {
     var isPresentedAsSheet: Bool = false
     /// What a new entry starts as. Ignored when editing.
     var initialType: TransactionType = .expense
+    /// Pre-selected spot when logging directly from the interactive Map / Places screen.
+    var initialPlace: PlaceSelection? = nil
 
     @State private var smartPromptText = ""
     @State private var isParsingSmartInput = false
@@ -76,6 +78,10 @@ struct AddTransactionView: View {
                                     Text(store.l("Quick type or scan a receipt"))
                                         .h2Heading()
                                     Spacer()
+                                    VoiceMicButton(destination: .transaction) { spoken in
+                                        smartPromptText = spoken
+                                        Task { await runSmartParse() }
+                                    }
                                     Menu {
                                         #if os(iOS)
                                         if PaperScanner.isAvailable {
@@ -517,9 +523,7 @@ struct AddTransactionView: View {
             }
             .sheet(isPresented: $showingAddCategorySheet) {
                 AddCategorySheet()
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
+                    .h2Sheet(store)
             }
             .interactiveDismissDisabled(hasUnsaved)
             #if os(iOS)
@@ -586,7 +590,15 @@ struct AddTransactionView: View {
                     if selectedCardId == nil {
                         selectedCardId = store.cards.first(where: { $0.isApplePayLinked })?.id ?? store.cards.first?.id
                     }
-                    if store.autoLocationTagEnabled && LocationService.shared.isAuthorized && place.isEmpty {
+                    if let initialPlace, !initialPlace.isEmpty, place.isEmpty {
+                        place = initialPlace
+                        if title.isEmpty, !initialPlace.trimmedName.isEmpty {
+                            title = initialPlace.trimmedName
+                            if let suggested = store.suggestedCategory(forTitle: title) {
+                                selectedCategoryId = suggested.id
+                            }
+                        }
+                    } else if store.autoLocationTagEnabled && LocationService.shared.isAuthorized && place.isEmpty {
                         Task { await autoTagCurrentPlace() }
                     }
                 }

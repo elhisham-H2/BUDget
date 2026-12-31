@@ -170,15 +170,11 @@ struct TransactionsLedgerView: View {
             }
             .sheet(isPresented: $showingAddSheet) {
                 AddTransactionView(selectedTab: .constant(2), isPresentedAsSheet: true)
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
+                    .h2Sheet(store)
             }
             .sheet(item: $transactionToEdit) { tx in
                 AddTransactionView(selectedTab: .constant(2), transactionToEdit: tx, isPresentedAsSheet: true)
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
+                    .h2Sheet(store)
             }
             .onAppear(perform: buildCSV)
             .onChange(of: store.transactions) { _, _ in buildCSV() }

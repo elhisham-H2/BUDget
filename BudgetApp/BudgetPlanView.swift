@@ -5,6 +5,13 @@ import UIKit
 import AppKit
 #endif
 
+private struct EditableFriendLoanTarget: Identifiable {
+    var id: UUID { entry.id }
+    let friendId: UUID
+    let friendName: String
+    let entry: FriendLoanEntry
+}
+
 struct BudgetPlanView: View {
     @EnvironmentObject var store: AppDataStore
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
@@ -18,6 +25,7 @@ struct BudgetPlanView: View {
 
     @State private var showingAddDebtSheet = false
     @State private var debtToEdit: DebtItem? = nil
+    @State private var friendLoanToEdit: EditableFriendLoanTarget? = nil
 
     @State private var showingAddIncomeSheet = false
     @State private var incomeToEdit: IncomeSource? = nil
@@ -154,45 +162,39 @@ struct BudgetPlanView: View {
             .modifier(PlanImporter(isPresented: $showingPlanImport))
             .sheet(isPresented: $showingApplePayGuide) {
                 ApplePayShortcutsGuideView()
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
+                    .h2Sheet(store)
             }
             .sheet(isPresented: $showingAddBillSheet) {
                 AddEditBillSheet()
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
+                    .h2Sheet(store)
             }
             .sheet(item: $billToEdit) { bill in
                 AddEditBillSheet(billToEdit: bill)
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
+                    .h2Sheet(store)
             }
             .sheet(isPresented: $showingAddDebtSheet) {
                 AddEditDebtSheet()
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
+                    .h2Sheet(store)
             }
             .sheet(item: $debtToEdit) { debt in
                 AddEditDebtSheet(debtToEdit: debt)
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
+                    .h2Sheet(store)
+            }
+            .sheet(item: $friendLoanToEdit) { target in
+                EditFriendLoanSheet(
+                    friendId: target.friendId,
+                    friendName: target.friendName,
+                    entry: target.entry
+                )
+                .h2Sheet(store)
             }
             .sheet(isPresented: $showingAddIncomeSheet) {
                 AddEditIncomeSheet()
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
+                    .h2Sheet(store)
             }
             .sheet(item: $incomeToEdit) { inc in
                 AddEditIncomeSheet(incomeToEdit: inc)
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
+                    .h2Sheet(store)
             }
             .onAppear {
                 if store.isBusinessWorkspace || store.isEmployeeRestrictedMode {
@@ -223,6 +225,11 @@ struct BudgetPlanView: View {
                     )
                 }
                 .padding(.horizontal)
+
+                if !store.isKidRestrictedMode && !store.isEmployeeRestrictedMode {
+                    BuddyBudCompactBanner()
+                        .padding(.horizontal)
+                }
 
                 PillPicker(selection: $selectedSegment, options: store.isKidRestrictedMode
                     ? [(0, store.l("Bills")), (3, store.l("Paid back"))]
@@ -290,8 +297,28 @@ struct BudgetPlanView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
 
-                        ForEach(store.debts) { debt in
-                            DebtRow(debt: debt)
+                        if store.debts.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("No lines of credit or loan accounts added yet.")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                Button {
+                                    showingAddDebtSheet = true
+                                } label: {
+                                    Label("Add Loan or Line of Credit", systemImage: "plus.circle.fill")
+                                        .font(.subheadline.bold())
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(store.activeAccent.primary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding()
+                            .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+                        } else {
+                            ForEach(store.debts) { debt in
+                                DebtRow(debt: debt) {
+                                    debtToEdit = debt
+                                }
                                 .contentShape(Rectangle())
                                 .onTapGesture {
                                     debtToEdit = debt
@@ -308,6 +335,58 @@ struct BudgetPlanView: View {
                                         Label("Delete Debt", systemImage: "trash")
                                     }
                                 }
+                            }
+                        }
+
+                        let friendLoanItems: [(friend: FriendContact, entry: FriendLoanEntry)] = store.friends.flatMap { friend in
+                            friend.loanEntries.map { (friend: friend, entry: $0) }
+                        }
+                        if !friendLoanItems.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(store.l("Loans with Friends"))
+                                    .h2Heading()
+                                    .padding(.top, 6)
+
+                                ForEach(friendLoanItems, id: \.entry.id) { item in
+                                    Button {
+                                        friendLoanToEdit = EditableFriendLoanTarget(
+                                            friendId: item.friend.id,
+                                            friendName: item.friend.name,
+                                            entry: item.entry
+                                        )
+                                    } label: {
+                                        HStack(spacing: 12) {
+                                            Text(item.friend.emoji)
+                                                .font(.title3)
+                                                .frame(width: 42, height: 42)
+                                                .background((Color(hex: item.friend.colorHex) ?? .pink).opacity(0.22))
+                                                .clipShape(Circle())
+
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(item.entry.title)
+                                                    .font(.system(.subheadline, design: .rounded, weight: .bold))
+                                                    .foregroundStyle(H2Theme.primaryText)
+                                                Text("\(item.friend.name) • \(store.l(item.entry.youLent ? "They owe you" : "You owe them"))")
+                                                    .font(.caption.weight(.semibold))
+                                                    .foregroundStyle(item.entry.youLent ? .green : .orange)
+                                            }
+                                            Spacer()
+                                            VStack(alignment: .trailing, spacing: 2) {
+                                                Text(item.entry.remainingAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
+                                                    .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                                                    .monospacedDigit()
+                                                    .foregroundStyle(item.entry.isSettled ? Color.secondary : (item.entry.youLent ? Color.green : Color.orange))
+                                                Label(store.l("Edit"), systemImage: "pencil")
+                                                    .font(.caption2.bold())
+                                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                                            }
+                                        }
+                                        .padding()
+                                        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
                         }
                     }
                     .padding(.horizontal)
@@ -562,9 +641,15 @@ struct DebtRow: View {
     @EnvironmentObject var store: AppDataStore
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     let debt: DebtItem
+    var onEdit: (() -> Void)? = nil
 
     private var kindTint: Color {
         Color(hex: debt.kind.tintHex) ?? BuddyPlace.bill.tint
+    }
+
+    private var linkedFriendName: String? {
+        guard debt.kind == .friendLoan, let friendId = debt.linkedFriendId else { return nil }
+        return store.friends.first(where: { $0.id == friendId })?.name
     }
 
     var body: some View {
@@ -583,7 +668,7 @@ struct DebtRow: View {
                             .lineLimit(1)
                             .foregroundStyle(H2Theme.primaryText)
                     }
-                    Text("\(debt.kind.rawValue) • \(String(format: "%.1f", debt.interestRateAPR))% APR\(debt.dueDayOfMonth.map { " • Due \($0)\(daySuffix(for: $0))" } ?? "")")
+                    Text("\(store.l(debt.kind.rawValue))\(linkedFriendName.map { " (\($0))" } ?? "") • \(String(format: "%.1f", debt.interestRateAPR))% APR\(debt.dueDayOfMonth.map { " • Due \($0)\(daySuffix(for: $0))" } ?? "")")
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
@@ -597,11 +682,28 @@ struct DebtRow: View {
 
                 Spacer()
 
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text(debt.monthlyPayment.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
-                        .font(.system(.title3, design: .rounded, weight: .heavy))
-                        .monospacedDigit()
-                        .foregroundStyle(H2Theme.primaryText)
+                VStack(alignment: .trailing, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Text(debt.monthlyPayment.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
+                            .font(.system(.title3, design: .rounded, weight: .heavy))
+                            .monospacedDigit()
+                            .foregroundStyle(H2Theme.primaryText)
+
+                        if let onEdit {
+                            Button {
+                                onEdit()
+                            } label: {
+                                Image(systemName: "pencil")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                                    .padding(7)
+                                    .background(store.activeAccent.primary.opacity(0.18))
+                                    .clipShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(store.l("Edit"))
+                        }
+                    }
 
                     Button {
                         let willBePaid = !debt.isPaidThisMonth
@@ -620,6 +722,13 @@ struct DebtRow: View {
                     }
                     .buttonStyle(.plain)
                 }
+            }
+
+            if let notes = debt.notes, !notes.isEmpty {
+                Text(notes)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
             }
 
             if debt.creditLimit > 0 {
@@ -767,22 +876,37 @@ struct AddEditDebtSheet: View {
     @EnvironmentObject var store: AppDataStore
     var debtToEdit: DebtItem? = nil
 
-    @State private var name = ""
-    @State private var kind: DebtKind = .creditCard
-    @State private var balanceString = ""
-    @State private var creditLimitString = ""
-    @State private var originalBalanceString = ""
-    @State private var paymentString = ""
-    @State private var aprString = "19.99"
-    @State private var hasDueDay = false
-    @State private var dueDayOfMonth = 15
-    @State private var linkedFriendId: UUID? = nil
-    @State private var notes = ""
+    @State private var name: String
+    @State private var kind: DebtKind
+    @State private var balanceString: String
+    @State private var creditLimitString: String
+    @State private var originalBalanceString: String
+    @State private var paymentString: String
+    @State private var aprString: String
+    @State private var hasDueDay: Bool
+    @State private var dueDayOfMonth: Int
+    @State private var linkedFriendId: UUID?
+    @State private var notes: String
 
     @State private var quickAdjustmentString = ""
     @State private var quickAdjustmentNote = ""
     @State private var logQuickPaymentTx = true
     @State private var feedbackMessage: String? = nil
+
+    init(debtToEdit: DebtItem? = nil) {
+        self.debtToEdit = debtToEdit
+        _name = State(initialValue: debtToEdit?.name ?? "")
+        _kind = State(initialValue: debtToEdit?.kind ?? .creditCard)
+        _balanceString = State(initialValue: debtToEdit.map { String(format: "%.2f", $0.totalBalance) } ?? "")
+        _creditLimitString = State(initialValue: (debtToEdit?.creditLimit ?? 0) > 0 ? String(format: "%.2f", debtToEdit?.creditLimit ?? 0) : "")
+        _originalBalanceString = State(initialValue: (debtToEdit?.originalBalance ?? 0) > 0 ? String(format: "%.2f", debtToEdit?.originalBalance ?? 0) : "")
+        _paymentString = State(initialValue: debtToEdit.map { String(format: "%.2f", $0.monthlyPayment) } ?? "")
+        _aprString = State(initialValue: debtToEdit.map { String(format: "%.2f", $0.interestRateAPR) } ?? "19.99")
+        _hasDueDay = State(initialValue: debtToEdit?.dueDayOfMonth != nil)
+        _dueDayOfMonth = State(initialValue: debtToEdit?.dueDayOfMonth ?? 15)
+        _linkedFriendId = State(initialValue: debtToEdit?.linkedFriendId)
+        _notes = State(initialValue: debtToEdit?.notes ?? "")
+    }
 
     private var currentEditingDebt: DebtItem? {
         guard let debtToEdit else { return nil }

@@ -101,9 +101,7 @@ struct InsightsWealthView: View {
             .sheet(item: $suggestedGoal) { AddEditGoalSheet(suggestion: $0).h2Sheet(store) }
             .sheet(item: $goalToEdit) { goal in
                 AddEditGoalSheet(goalToEdit: goal)
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
+                    .h2Sheet(store)
             }
             .onAppear {
                 manualAssetsText = store.manualAssetsBalance > 0 ? String(format: "%.0f", store.manualAssetsBalance) : ""
@@ -220,6 +218,10 @@ struct InsightsWealthView: View {
 
     private var debtPayoffSection: some View {
         let sim = store.simulateDebtPayoff(extraMonthlyPayment: extraDebtPayment, strategy: debtStrategy)
+        let avalancheSim = store.simulateDebtPayoff(extraMonthlyPayment: extraDebtPayment, strategy: .avalanche)
+        let snowballSim = store.simulateDebtPayoff(extraMonthlyPayment: extraDebtPayment, strategy: .snowball)
+        let interestDelta = snowballSim.totalInterestPaid - avalancheSim.totalInterestPaid
+        let monthDelta = snowballSim.monthsToPayoff - avalancheSim.monthsToPayoff
 
         return VStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 14) {
@@ -295,6 +297,57 @@ struct InsightsWealthView: View {
                     .padding(10)
                     .background(H2Theme.obsidianElevated)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+
+                // Side-by-side Avalanche vs. Snowball comparison
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text(store.l("Avalanche vs. Snowball"))
+                            .font(.caption.bold())
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                        Spacer()
+                        if abs(interestDelta) >= 1 {
+                            Text(interestDelta > 0
+                                 ? "\(store.l("Avalanche saves")) \(interestDelta.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))"
+                                 : "\(store.l("Snowball saves")) \(abs(interestDelta).formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
+                                .font(.caption2.bold())
+                                .foregroundStyle(.green)
+                        }
+                    }
+
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(store.l("Highest APR First"))
+                                .font(.caption2.bold())
+                                .foregroundStyle(.secondary)
+                            Text("\(avalancheSim.monthsToPayoff) mo")
+                                .font(.subheadline.bold())
+                                .monospacedDigit()
+                            Text("\(avalancheSim.totalInterestPaid.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) \(store.l("interest"))")
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(H2Theme.obsidianElevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(store.l("Smallest Balance First"))
+                                .font(.caption2.bold())
+                                .foregroundStyle(.secondary)
+                            Text("\(snowballSim.monthsToPayoff) mo\(monthDelta != 0 ? " (\(monthDelta > 0 ? "+\(monthDelta)" : "\(monthDelta)"))" : "")")
+                                .font(.subheadline.bold())
+                                .monospacedDigit()
+                            Text("\(snowballSim.totalInterestPaid.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) \(store.l("interest"))")
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(H2Theme.obsidianElevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
                 }
             }
             .padding()

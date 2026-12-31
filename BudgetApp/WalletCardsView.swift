@@ -12,6 +12,7 @@ struct WalletCardsView: View {
     @StateObject private var walletPassService = WalletPassService.shared
     @State private var statementPreview: AppDataStore.StatementImportPreview?
     @State private var bankDetail: BankConnection?
+    @State private var bankToEdit: BankConnection?
 
     @State private var showingAddCard = false
     @State private var cardToEdit: WalletCard?
@@ -75,6 +76,10 @@ struct WalletCardsView: View {
             }
             .environmentObject(store)
         }
+        .sheet(item: $bankToEdit) { bank in
+            EditBankConnectionSheet(bank: bank)
+                .environmentObject(store)
+        }
         .sheet(isPresented: $showingApplePayQuickCharge) {
             applePayQuickChargeSheet
         }
@@ -98,7 +103,7 @@ struct WalletCardsView: View {
         }
         .fileImporter(
             isPresented: $showingStatementImporter,
-            allowedContentTypes: [.commaSeparatedText, .plainText, .data],
+            allowedContentTypes: [.pdf, .commaSeparatedText, .plainText, .data],
             allowsMultipleSelection: false
         ) { result in
             switch result {
@@ -287,7 +292,7 @@ struct WalletCardsView: View {
                 .clipShape(Capsule())
             }
 
-            Text("Connect KOHO, Scotiabank, RBC, TD, BMO, CIBC, Tangerine, Wealthsimple, Chase, Bank of America, Wells Fargo, Bank Muscat, or custom Open Banking endpoints — import CSV/OFX/QFX statements or sync directly from bank & e-Transfer email alerts.")
+            Text("Connect KOHO, Scotiabank, RBC, TD, BMO, CIBC, Tangerine, Wealthsimple, Chase, Bank of America, Wells Fargo, Bank Muscat, or custom Open Banking endpoints — import CSV/OFX/QFX/PDF statements or sync directly from bank & e-Transfer email alerts.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -410,6 +415,16 @@ struct WalletCardsView: View {
                                 }
                                 .buttonStyle(.bordered)
                                 .tint(store.activeAccent.inkHighlight)
+
+                                Button {
+                                    bankToEdit = bank
+                                } label: {
+                                    Image(systemName: "pencil")
+                                        .font(.system(size: 13, weight: .bold))
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(store.activeAccent.inkHighlight)
+                                .accessibilityLabel(store.l("Edit"))
 
                                 Button {
                                     bankDetail = bank
@@ -701,7 +716,7 @@ struct AddEditWalletCardSheet: View {
         // An overdrawn account keeps its minus sign.
         let sign: Double = currentBalance.trimmingCharacters(in: .whitespaces).hasPrefix("-") ? -1 : 1
         let balance = HalalMath.amount(currentBalance.replacingOccurrences(of: "-", with: "")) ?? 0
-        var updated = WalletCard(
+        let updated = WalletCard(
             id: cardToEdit?.id ?? UUID(),
             nickname: nickname.trimmingCharacters(in: .whitespaces),
             issuer: issuer.isEmpty ? network.rawValue : issuer,
@@ -951,3 +966,115 @@ struct ConnectBankSheet: View {
         dismiss()
     }
 }
+struct EditBankConnectionSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+
+    let bank: BankConnection
+
+    @State private var institutionName: String
+    @State private var accountNickname: String
+    @State private var accountType: BankAccountType
+    @State private var accountMask: String
+    @State private var provider: BankConnectionProvider
+    @State private var currentBalance: String
+    @State private var endpointURLString: String
+    @State private var isAutoSyncEnabled: Bool
+
+    init(bank: BankConnection) {
+        self.bank = bank
+        _institutionName = State(initialValue: bank.institutionName)
+        _accountNickname = State(initialValue: bank.accountNickname)
+        _accountType = State(initialValue: bank.accountType)
+        _accountMask = State(initialValue: bank.accountMask)
+        _provider = State(initialValue: bank.provider)
+        _currentBalance = State(initialValue: String(format: "%.2f", bank.currentBalance))
+        _endpointURLString = State(initialValue: bank.endpointURLString ?? "")
+        _isAutoSyncEnabled = State(initialValue: bank.isAutoSyncEnabled)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Account Details") {
+                    TextField("Bank / Institution Name", text: $institutionName)
+                    TextField("Account Nickname", text: $accountNickname)
+                    Picker("Account Type", selection: $accountType) {
+                        ForEach(BankAccountType.allCases) { type in
+                            Text(H2L10n.t(type.rawValue)).tag(type)
+                        }
+                    }
+                    Picker("Connection Rail", selection: $provider) {
+                        ForEach(BankConnectionProvider.allCases) { item in
+                            Label(H2L10n.t(item.rawValue), systemImage: item.iconName).tag(item)
+                        }
+                    }
+                    TextField("Last 4 Digits", text: $accountMask)
+                        .h2DecimalKeyboard()
+                    TextField("Current Balance (\(bank.currencyCode))", text: $currentBalance)
+                        .h2DecimalKeyboard()
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section("Live Open Banking Webhook (Optional)") {
+                    TextField("https://your-bank-bridge.example/transactions.json", text: $endpointURLString)
+                        .autocorrectionDisabled()
+                        .h2URLKeyboard()
+                    Toggle("Auto-sync", isOn: $isAutoSyncEnabled)
+                        .tint(.cyan)
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section {
+                    Button("Delete", role: .destructive) {
+                        store.deleteBankConnection(id: bank.id)
+                        dismiss()
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+            }
+            .h2HideScrollBackground()
+            .h2InteractiveKeyboardDismiss()
+            .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
+            .navigationTitle("Edit Bank Account")
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        var updated = store.bankConnections.first(where: { $0.id == bank.id }) ?? bank
+                        let trimmedInstitution = institutionName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let trimmedNickname = accountNickname.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let maskDigits = String(accountMask.filter(\.isNumber).suffix(4))
+                        let trimmedURL = endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let trimmedBalance = currentBalance.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let sign: Double = trimmedBalance.hasPrefix("-") ? -1 : 1
+                        let unsignedVal = AppDataStore.parseIncomingAmount(trimmedBalance.replacingOccurrences(of: "-", with: ""))
+                            ?? HalalMath.amount(trimmedBalance.replacingOccurrences(of: "-", with: ""))
+                            ?? abs(updated.currentBalance)
+
+                        updated.institutionName = trimmedInstitution.isEmpty ? updated.institutionName : trimmedInstitution
+                        updated.accountNickname = trimmedNickname.isEmpty ? updated.institutionName : trimmedNickname
+                        updated.accountType = accountType
+                        updated.provider = provider
+                        updated.accountMask = maskDigits.isEmpty ? updated.accountMask : maskDigits
+                        updated.currentBalance = unsignedVal * sign
+                        updated.endpointURLString = trimmedURL.isEmpty ? nil : trimmedURL
+                        updated.isAutoSyncEnabled = isAutoSyncEnabled
+                        store.updateBankConnection(updated)
+                        dismiss()
+                    }
+                    .fontWeight(.bold)
+                    .disabled(institutionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+        .environment(\.locale, store.activeAppLocale)
+        .environment(\.layoutDirection, store.activeLayoutDirection)
+    }
+}
+

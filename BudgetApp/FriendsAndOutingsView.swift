@@ -223,6 +223,18 @@ struct FriendsAndOutingsView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    Button {
+                        editingFriend = friend
+                    } label: {
+                        Image(systemName: "pencil")
+                            .font(.caption.bold())
+                            .foregroundStyle(.secondary)
+                            .padding(6)
+                            .background(H2Theme.primaryText.opacity(0.08))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Edit Friend")
                 }
                 .padding(12)
                 .h2ObsidianCard(cornerRadius: 14, accent: store.activeAccent)
@@ -791,6 +803,7 @@ struct FriendLoanSheet: View {
     @State private var paybackAmountText = ""
     @State private var paybackViaETransfer = true
     @State private var paybackLogTx = true
+    @State private var entryToEdit: FriendLoanEntry? = nil
     @State private var bannerMessage: String? = nil
 
     private var friend: FriendContact? {
@@ -900,8 +913,24 @@ struct FriendLoanSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .sheet(item: $entryToEdit) { entry in
+                EditFriendLoanSheet(
+                    friendId: friendId,
+                    friendName: friend?.name ?? "",
+                    entry: entry,
+                    onSaved: { message in
+                        bannerMessage = message
+                    }
+                )
+                .environmentObject(store)
+                .preferredColorScheme(store.preferredColorScheme)
+                .environment(\.locale, store.activeAppLocale)
+                .environment(\.layoutDirection, store.activeLayoutDirection)
+            }
         }
         .preferredColorScheme(store.preferredColorScheme)
+        .environment(\.locale, store.activeAppLocale)
+        .environment(\.layoutDirection, store.activeLayoutDirection)
     }
 
     @ViewBuilder
@@ -924,6 +953,28 @@ struct FriendLoanSheet: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
+                Button {
+                    entryToEdit = entry
+                } label: {
+                    Image(systemName: "pencil")
+                        .font(.caption.bold())
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                        .padding(7)
+                        .background(store.activeAccent.primary.opacity(0.16))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Edit IOU")
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                entryToEdit = entry
+            }
+
+            if let notes = entry.notes, !notes.isEmpty {
+                Text(notes)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             if entry.amount > 0 {
@@ -986,8 +1037,31 @@ struct FriendLoanSheet: View {
                             openURL(preferredBank.entryURL)
                         }
                         .buttonStyle(.bordered)
+
+                        Button {
+                            entryToEdit = entry
+                        } label: {
+                            Label("Edit", systemImage: "pencil")
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(store.activeAccent.inkHighlight)
                     }
                     .font(.caption.bold())
+                }
+            } else {
+                HStack {
+                    Label("Settled", systemImage: "checkmark.circle.fill")
+                        .font(.caption.bold())
+                        .foregroundStyle(.green)
+                    Spacer()
+                    Button {
+                        entryToEdit = entry
+                    } label: {
+                        Label("Edit", systemImage: "pencil")
+                    }
+                    .font(.caption.bold())
+                    .buttonStyle(.bordered)
+                    .tint(store.activeAccent.inkHighlight)
                 }
             }
 
@@ -1003,9 +1077,197 @@ struct FriendLoanSheet: View {
                 }
             }
         }
+        .contextMenu {
+            Button {
+                entryToEdit = entry
+            } label: {
+                Label("Edit IOU", systemImage: "pencil")
+            }
+            if !entry.isSettled {
+                Button {
+                    paybackEntryId = entry.id
+                    paybackAmountText = String(format: "%.2f", entry.remainingAmount)
+                } label: {
+                    Label("Record Payback", systemImage: "arrow.down.circle")
+                }
+            }
+            Button(role: .destructive) {
+                store.deleteFriendLoan(friendId: friend.id, entryId: entry.id)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
         .swipeActions(edge: .trailing) {
             Button("Delete", role: .destructive) {
                 store.deleteFriendLoan(friendId: friend.id, entryId: entry.id)
+            }
+            Button("Edit") {
+                entryToEdit = entry
+            }
+            .tint(store.activeAccent.primary)
+        }
+    }
+}
+
+struct EditFriendLoanSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+
+    let friendId: UUID
+    let friendName: String
+    let entry: FriendLoanEntry
+    var onSaved: (String) -> Void = { _ in }
+
+    @State private var youLent: Bool
+    @State private var title: String
+    @State private var amountText: String
+    @State private var paidAmountText: String
+    @State private var hasDueDate: Bool
+    @State private var dueDate: Date
+    @State private var notes: String
+
+    init(friendId: UUID, friendName: String, entry: FriendLoanEntry, onSaved: @escaping (String) -> Void = { _ in }) {
+        self.friendId = friendId
+        self.friendName = friendName
+        self.entry = entry
+        self.onSaved = onSaved
+        _youLent = State(initialValue: entry.youLent)
+        _title = State(initialValue: entry.title)
+        _amountText = State(initialValue: String(format: "%.2f", entry.amount))
+        _paidAmountText = State(initialValue: String(format: "%.2f", entry.paidAmount))
+        _hasDueDate = State(initialValue: entry.dueDate != nil)
+        _dueDate = State(initialValue: entry.dueDate ?? Date())
+        _notes = State(initialValue: entry.notes ?? "")
+    }
+
+    private var currentEntry: FriendLoanEntry? {
+        store.friends.first(where: { $0.id == friendId })?.loanEntries.first(where: { $0.id == entry.id }) ?? entry
+    }
+
+    private var parsedAmount: Double {
+        AppDataStore.parseIncomingAmount(amountText) ?? HalalMath.amount(amountText) ?? 0
+    }
+
+    private var parsedPaidAmount: Double {
+        AppDataStore.parseIncomingAmount(paidAmountText) ?? HalalMath.amount(paidAmountText) ?? 0
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                H2Theme.obsidianBackdrop(accent: store.activeAccent)
+
+                Form {
+                    Section("Friend IOU Details") {
+                        Picker("Direction", selection: $youLent) {
+                            Text("I Lent to \(friendName)").tag(true)
+                            Text("I Borrowed from \(friendName)").tag(false)
+                        }
+                        .pickerStyle(.segmented)
+
+                        TextField("What was it for? (e.g. Tickets, Rent)", text: $title)
+                        TextField("Amount ($)", text: $amountText)
+                            .h2DecimalKeyboard()
+                        TextField("Already Paid ($)", text: $paidAmountText)
+                            .h2DecimalKeyboard()
+
+                        HStack(spacing: 10) {
+                            Button("Mark Settled") {
+                                if parsedAmount > 0 {
+                                    paidAmountText = String(format: "%.2f", parsedAmount)
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(.green)
+                            .disabled(parsedAmount <= 0)
+
+                            Button("Reset Paid") {
+                                paidAmountText = "0.00"
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(.orange)
+                        }
+                        .font(.caption.bold())
+                    }
+                    .listRowBackground(H2Theme.obsidianSurface)
+
+                    Section("Schedule & Notes") {
+                        Toggle("Track Due Date", isOn: $hasDueDate)
+                            .tint(store.activeAccent.primary)
+                        if hasDueDate {
+                            DatePicker("Due Date", selection: $dueDate, displayedComponents: .date)
+                        }
+                        TextField("Notes (optional)", text: $notes, axis: .vertical)
+                            .lineLimit(2...4)
+                    }
+                    .listRowBackground(H2Theme.obsidianSurface)
+
+                    if let liveEntry = currentEntry, !liveEntry.payments.isEmpty {
+                        Section("Payments") {
+                            ForEach(liveEntry.payments) { p in
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(p.amount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
+                                            .font(.subheadline.bold())
+                                        Text(p.date.formatted(date: .abbreviated, time: .omitted) + (p.viaETransfer ? " • e-Transfer" : ""))
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Button(role: .destructive) {
+                                        store.deleteFriendLoanPayment(friendId: friendId, entryId: liveEntry.id, paymentId: p.id)
+                                        if let updated = currentEntry {
+                                            paidAmountText = String(format: "%.2f", updated.paidAmount)
+                                        }
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .foregroundStyle(.red)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .listRowBackground(H2Theme.obsidianSurface)
+                    }
+
+                    Section {
+                        Button("Delete", role: .destructive) {
+                            store.deleteFriendLoan(friendId: friendId, entryId: entry.id)
+                            onSaved("Deleted IOU entry.")
+                            dismiss()
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .listRowBackground(H2Theme.obsidianSurface)
+                }
+                .h2HideScrollBackground()
+            }
+            .navigationTitle("Edit IOU")
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        guard parsedAmount > 0 else { return }
+                        store.updateFriendLoan(
+                            friendId: friendId,
+                            entryId: entry.id,
+                            title: title,
+                            amount: parsedAmount,
+                            youLent: youLent,
+                            paidAmount: parsedPaidAmount,
+                            dueDate: hasDueDate ? dueDate : nil,
+                            notes: notes
+                        )
+                        onSaved("Updated IOU entry.")
+                        H2Haptic.success()
+                        dismiss()
+                    }
+                    .fontWeight(.bold)
+                    .disabled(parsedAmount <= 0)
+                }
             }
         }
     }

@@ -41,6 +41,7 @@ struct WalletAndBudgetsHubView: View {
 
 struct CategoriesBudgetView: View {
     @EnvironmentObject var store: AppDataStore
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     var embeddedInNavigationStack: Bool = false
 
     @State private var showingAddCategorySheet = false
@@ -74,20 +75,24 @@ struct CategoriesBudgetView: View {
         }
         .sheet(isPresented: $showingAddCategorySheet) {
             AddCategorySheet()
-                .preferredColorScheme(store.preferredColorScheme)
-                .environment(\.locale, store.activeAppLocale)
-                .environment(\.layoutDirection, store.activeLayoutDirection)
+                .h2Sheet(store)
         }
         .sheet(item: $categoryToEdit) { cat in
             AddCategorySheet(categoryToEdit: cat)
-                .preferredColorScheme(store.preferredColorScheme)
-                .environment(\.locale, store.activeAppLocale)
-                .environment(\.layoutDirection, store.activeLayoutDirection)
+                .h2Sheet(store)
         }
     }
 
     private var mainListContent: some View {
         List {
+            if !store.isKidRestrictedMode && !store.isEmployeeRestrictedMode {
+                Section {
+                    BuddyBudCompactBanner()
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+            }
+
             Section {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
@@ -97,9 +102,11 @@ struct CategoriesBudgetView: View {
                                 .foregroundStyle(.secondary)
                             Text(store.totalBudgetLimit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                                 .font(.system(size: 28, weight: .heavy, design: .rounded))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.65)
                                 .foregroundStyle(H2Theme.primaryText)
                         }
-                        Spacer()
+                        Spacer(minLength: 8)
 
                         VStack(alignment: .trailing, spacing: 2) {
                             Text("Spent So Far")
@@ -107,6 +114,8 @@ struct CategoriesBudgetView: View {
                                 .foregroundStyle(.secondary)
                             Text(store.totalExpense.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                                 .font(.system(size: 18, weight: .bold, design: .rounded))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
                                 .foregroundStyle(store.overallBudgetProgress >= 1.0 ? H2Theme.overBudget : H2Theme.primaryText)
                         }
                     }
@@ -128,6 +137,7 @@ struct CategoriesBudgetView: View {
                                     )
                                 )
                                 .frame(width: max(0, min(geo.size.width * CGFloat(store.overallBudgetProgress), geo.size.width)), height: 10)
+                                .animation(reducesMotion ? nil : .spring(response: 0.5, dampingFraction: 0.8), value: store.overallBudgetProgress)
                         }
                     }
                     .frame(height: 10)
@@ -136,8 +146,10 @@ struct CategoriesBudgetView: View {
                         let remaining = max(0, store.totalBudgetLimit - store.totalExpense)
                         Text(store.totalExpense > store.totalBudgetLimit ? "Exceeded overall monthly budget" : "\(remaining.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) remaining across categories")
                             .font(.system(size: 14, weight: .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                             .foregroundStyle(store.totalExpense > store.totalBudgetLimit ? H2Theme.overBudget : Color.secondary)
-                        Spacer()
+                        Spacer(minLength: 8)
                         Text(String(format: "%.0f%%", store.overallBudgetProgress * 100))
                             .font(.system(size: 14, weight: .bold, design: .rounded))
                             .foregroundStyle(store.overallBudgetProgress >= 1.0 ? H2Theme.overBudget : store.activeAccent.inkHighlight)
@@ -149,10 +161,14 @@ struct CategoriesBudgetView: View {
                         HStack(spacing: 12) {
                             Label("Needs: \(essentialLimit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))", systemImage: "shield.lefthalf.filled")
                                 .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                                 .foregroundStyle(store.activeAccent.inkHighlight)
-                            Spacer()
+                            Spacer(minLength: 8)
                             Label("Lifestyle: \(discretionaryLimit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))", systemImage: "sparkles")
                                 .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                                 .foregroundStyle(.pink)
                         }
                         .padding(.top, 2)
@@ -219,6 +235,7 @@ struct CategoriesBudgetView: View {
 
 struct CategoryBudgetCard: View {
     @EnvironmentObject var store: AppDataStore
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     let category: BudgetCategory
 
     var spent: Double {
@@ -308,6 +325,7 @@ struct CategoryBudgetCard: View {
                     RoundedRectangle(cornerRadius: 6)
                         .fill(statusColor)
                         .frame(width: geo.size.width * CGFloat(progress), height: 7)
+                        .animation(reducesMotion ? nil : .spring(response: 0.45, dampingFraction: 0.8), value: progress)
                 }
             }
             .frame(height: 7)

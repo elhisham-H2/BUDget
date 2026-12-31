@@ -121,6 +121,7 @@ struct BankAccountDetailView: View {
     @EnvironmentObject var store: AppDataStore
     let bankId: UUID
     var onImport: (UUID) -> Void
+    @State private var showingEditSheet = false
 
     private var bank: BankConnection? { store.bankConnections.first(where: { $0.id == bankId }) }
 
@@ -208,7 +209,21 @@ struct BankAccountDetailView: View {
             }
             .navigationTitle(bank?.institutionName ?? "Bank")
             .h2InlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar {
+                if bank != nil {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Edit") { showingEditSheet = true }
+                            .tint(store.activeAccent.inkHighlight)
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .sheet(isPresented: $showingEditSheet) {
+                if let bank {
+                    EditBankConnectionSheet(bank: bank)
+                        .environmentObject(store)
+                }
+            }
         }
         .preferredColorScheme(store.preferredColorScheme)
     }

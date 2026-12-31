@@ -1,5 +1,8 @@
 import SwiftUI
 import os
+#if canImport(CoreSpotlight) && os(iOS)
+import CoreSpotlight
+#endif
 
 private let h2ContentAuthLogger = Logger(subsystem: "ca.sheridancollege.BudgetApp", category: "ContentAuth")
 
@@ -19,6 +22,7 @@ struct ContentView: View {
     @State private var showingVaultFromLink = false
     @State private var vaultLaunchItemId: UUID?
     @State private var pendingPowerTool: PowerTool?
+    @State private var sharedInboxItems: [SharedImportPayload] = []
     @State private var isUnlocked = true
     @State private var isAuthenticatingBiometrics = false
     @State private var biometricErrorMessage: String? = nil
@@ -81,10 +85,11 @@ struct ContentView: View {
         }
         .sheet(item: $pendingPowerTool) { tool in
             PowerToolDestination(tool: tool)
+                .h2Sheet(store)
         }
         .sheet(isPresented: $showingVaultFromLink) {
             CardVaultView(initialItemId: vaultLaunchItemId)
-                .environmentObject(store)
+                .h2Sheet(store)
         }
         .task {
             NearbyCardService.shared.onOpenVaultItem = { id in
@@ -119,7 +124,7 @@ struct ContentView: View {
                 .environment(\.locale, store.activeAppLocale)
                 .environment(\.layoutDirection, store.activeLayoutDirection)
         }
-        .sheet(item: $store.requestedTool) { PowerToolDestination(tool: $0).environmentObject(store) }
+        .sheet(item: $store.requestedTool) { PowerToolDestination(tool: $0).h2Sheet(store) }
         .sheet(isPresented: $store.shouldOpenAICoach) {
             PlanGate(feature: .coach) { AICoachView() }
                 .environmentObject(store)
@@ -134,6 +139,31 @@ struct ContentView: View {
                 .environment(\.locale, store.activeAppLocale)
                 .environment(\.layoutDirection, store.activeLayoutDirection)
         }
+        .sheet(isPresented: $store.shouldPresentShareImportReview) {
+            ShareImportReviewSheet(items: $sharedInboxItems)
+                .environmentObject(store)
+                .preferredColorScheme(store.preferredColorScheme)
+                .environment(\.locale, store.activeAppLocale)
+                .environment(\.layoutDirection, store.activeLayoutDirection)
+        }
+        .onChange(of: store.shouldPresentShareImportReview) { _, open in
+            if open {
+                sharedInboxItems = ShareExtensionBridge.loadAll()
+            }
+        }
+        #if canImport(CoreSpotlight) && os(iOS)
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            guard !store.showsKidsView else { return }
+            let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String
+            if let url = SpotlightIndexer.resolvedURL(from: id) {
+                if url.host == "tool", let tool = PowerTool(rawValue: url.lastPathComponent) {
+                    pendingPowerTool = tool
+                } else {
+                    store.handleIncomingURL(url)
+                }
+            }
+        }
+        #endif
         .modifier(QuickActionPresenter(store: store, selectedTab: $selectedTab, isReady: isReadyForQuickAction))
         .task { PlanStore.shared.start() }
         .task(id: store.activeProfileId) { ListKeeper.shared.open(store.activeProfileId)
@@ -198,6 +228,7 @@ struct ContentView: View {
                 lastBackgroundedAt = nil
                 store.syncPendingWidgetActions()
                 consumePendingControlRoutes()
+                refreshShareInboxAndSpotlight()
                 store.pullRemoteSyncNow()
                 Task { await store.refreshBankFeedsIfDue() }
                 Task { await FriendlyReminders.refresh(for: store) }
@@ -480,6 +511,16 @@ struct ContentView: View {
             pendingPowerTool = tool
         }
     }
+
+    private func refreshShareInboxAndSpotlight() {
+        SpotlightIndexer.reindex(store: store)
+        guard store.isSignedIn, !store.showsKidsView else { return }
+        let queued = ShareExtensionBridge.loadAll()
+        if !queued.isEmpty {
+            sharedInboxItems = queued
+            store.shouldPresentShareImportReview = true
+        }
+    }
 }
 
 // MARK: - Incoming Apple Pay Prompt Sheet
@@ -610,3 +651,241 @@ struct IncomingApplePaySheet: View {
         }
     }
 }
+// MARK: - Share Extension Inbox Review Sheet
+
+private struct ShareImportReviewSheet: View {
+    @EnvironmentObject var store: AppDataStore
+    @Environment(\.dismiss) private var dismiss
+    @Binding var items: [SharedImportPayload]
+
+    @State private var statusBanner: String? = nil
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                H2Theme.obsidianBackdrop(accent: store.activeAccent)
+                ScrollView {
+                    VStack(spacing: 14) {
+                        if let statusBanner {
+                            HStack(spacing: 8) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(.green)
+                                Text(statusBanner)
+                                    .font(.caption.bold())
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.green.opacity(0.15), in: .rect(cornerRadius: 12))
+                        }
+
+                        if items.isEmpty {
+                            VStack(spacing: 8) {
+                                Image(systemName: "tray.fill")
+                                    .font(.largeTitle)
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                                Text(store.l("Share Inbox Empty"))
+                                    .h2Heading()
+                                Text(store.l("Share receipts, CSV/OFX/PDF statements, or notes from any iOS app into BUDget."))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(24)
+                            .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+                        } else {
+                            ForEach(items) { item in
+                                VStack(alignment: .leading, spacing: 10) {
+                                    HStack {
+                                        Label(item.title, systemImage: icon(for: item.kind))
+                                            .font(.headline.bold())
+                                        Spacer()
+                                        Text(item.createdAt.formatted(date: .abbreviated, time: .shortened))
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+
+                                    if let fileName = item.fileName {
+                                        Text(fileName)
+                                            .font(.caption.bold())
+                                            .foregroundStyle(store.activeAccent.inkHighlight)
+                                    }
+                                    if let url = item.urlString {
+                                        Text(url)
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    if let text = item.text, !text.isEmpty {
+                                        Text(text)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(3)
+                                    }
+
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        HStack(spacing: 8) {
+                                            if item.storedRelativePath != nil {
+                                                Button(store.l("Save Receipt")) {
+                                                    Task { await saveAsReceipt(item) }
+                                                }
+                                                .buttonStyle(.borderedProminent)
+                                                .tint(store.activeAccent.primary)
+
+                                                Button(store.l("Import Statement")) {
+                                                    importAsStatement(item)
+                                                }
+                                                .buttonStyle(.bordered)
+
+                                                if (item.fileName ?? "").lowercased().hasSuffix(".pdf") {
+                                                    Button(store.l("PDF Locker")) {
+                                                        saveToDocLocker(item)
+                                                    }
+                                                    .buttonStyle(.bordered)
+                                                }
+                                            }
+
+                                            Button(store.l("Save Note")) {
+                                                saveAsNote(item)
+                                            }
+                                            .buttonStyle(.bordered)
+
+                                            if let text = item.text, !text.isEmpty {
+                                                Button(store.l("Log Expense")) {
+                                                    Task { await logAsExpense(item, text: text) }
+                                                }
+                                                .buttonStyle(.bordered)
+                                            }
+
+                                            Button(store.l("Discard"), role: .destructive) {
+                                                removeItem(item)
+                                            }
+                                            .buttonStyle(.bordered)
+                                        }
+                                        .font(.caption.bold())
+                                    }
+                                }
+                                .padding(14)
+                                .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+                            }
+                        }
+                    }
+                    .padding()
+                }
+            }
+            .navigationTitle(store.l("Shared to BUDget"))
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(store.l("Done")) {
+                        store.shouldPresentShareImportReview = false
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+
+    private func icon(for kind: SharedImportKind) -> String {
+        switch kind {
+        case .receiptImage: return "doc.text.image.fill"
+        case .statementFile: return "building.columns.fill"
+        case .pdfDocument: return "doc.richtext.fill"
+        case .textNote: return "note.text"
+        case .urlLink: return "link"
+        }
+    }
+
+    private func removeItem(_ item: SharedImportPayload) {
+        ShareExtensionBridge.remove(id: item.id)
+        items.removeAll { $0.id == item.id }
+    }
+
+    private func saveAsReceipt(_ item: SharedImportPayload) async {
+        let data = ShareExtensionBridge.loadData(for: item)
+        var ocrText = item.text ?? ""
+        if ocrText.isEmpty, let data {
+            ocrText = (await ReceiptLineParser.recognizeText(from: data)) ?? ""
+        }
+        let draft = await FinanceIntelligenceService.parseReceiptText(ocrText, categories: store.categories)
+        var receipt = KeptReceipt(
+            store: draft.title.isEmpty ? item.title : draft.title,
+            item: item.fileName ?? "",
+            date: Date(),
+            amount: max(0, draft.amount)
+        )
+        let parsedLines = ReceiptLineParser.parseLines(from: ocrText)
+        if !parsedLines.items.isEmpty {
+            let defaultCat = store.categories.first?.id
+            receipt.lineItems = parsedLines.items.map { item in
+                var copy = item
+                if copy.categoryId == nil { copy.categoryId = defaultCat }
+                return copy
+            }
+        }
+        if receipt.amount <= 0, let totalGuess = parsedLines.totalGuess {
+            receipt.amount = totalGuess
+        }
+        if receipt.returnBy == nil {
+            receipt.returnBy = parsedLines.returnByGuess
+        }
+        if let data {
+            try? ReceiptPhotos.save(data, for: receipt.id)
+            receipt.hasPhoto = true
+        }
+        store.growth.keptReceipts.insert(receipt, at: 0)
+        statusBanner = "\(store.l("Saved receipt")): \(receipt.store)"
+        removeItem(item)
+        H2Haptic.success()
+    }
+
+    private func importAsStatement(_ item: SharedImportPayload) {
+        guard let data = ShareExtensionBridge.loadData(for: item) else {
+            statusBanner = store.l("No attached file found for statement import.")
+            return
+        }
+        let name = item.fileName ?? "\(item.title).csv"
+        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        try? data.write(to: tempURL, options: .atomic)
+        let result = store.importBankStatement(url: tempURL)
+        try? FileManager.default.removeItem(at: tempURL)
+        statusBanner = result.message
+        removeItem(item)
+        H2Haptic.success()
+    }
+
+    private func saveToDocLocker(_ item: SharedImportPayload) {
+        guard let data = ShareExtensionBridge.loadData(for: item) else { return }
+        _ = try? EncryptedDocLocker.shared.saveDocument(title: item.title, category: .other, pdfData: data)
+        statusBanner = store.l("Saved encrypted PDF to Document Locker.")
+        removeItem(item)
+        H2Haptic.success()
+    }
+
+    private func saveAsNote(_ item: SharedImportPayload) {
+        let body = [item.text, item.urlString].compactMap { $0 }.joined(separator: "\n\n")
+        NotesStudioStore.shared.upsert(NoteEntry(title: item.title, body: body, folder: .personal))
+        statusBanner = store.l("Saved note to Notes Studio.")
+        removeItem(item)
+        H2Haptic.success()
+    }
+
+    private func logAsExpense(_ item: SharedImportPayload, text: String) async {
+        let draft = await FinanceIntelligenceService.parseNaturalLanguageTransaction(text, categories: store.categories)
+        let cat = store.categories.first { $0.name.localizedCaseInsensitiveContains(draft.categoryHint) } ?? store.categories.first
+        let tx = store.applyingMerchantRules(to: AppTransaction(
+            title: draft.title.isEmpty ? item.title : draft.title,
+            amount: max(0.01, draft.amount),
+            type: draft.isIncome ? .income : .expense,
+            categoryId: cat?.id ?? UUID(),
+            date: Date(),
+            notes: text,
+            paymentMethod: .applePay
+        ))
+        store.addTransactionApplyingRuleSplits(tx)
+        statusBanner = "\(store.l("Logged")): \(tx.title)"
+        removeItem(item)
+        H2Haptic.success()
+    }
+}
+

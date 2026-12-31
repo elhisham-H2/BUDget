@@ -27,7 +27,10 @@ struct CardVaultView: View {
     @State private var isUnlocking = false
     @State private var importingPasses = false
     @State private var showingPasswordVault = false
+    @State private var startPasswordVaultWithCSV = false
+    @State private var showingDocLocker = false
     @AppStorage(VaultLayout.key) private var layout = VaultLayout.stack
+    @AppStorage(SecureVaultStore.watchSyncDefaultsKey) private var watchPassSync = true
 
     private var filtered: [VaultItem] {
         let query = searchText.trimmingCharacters(in: .whitespaces)
@@ -68,6 +71,12 @@ struct CardVaultView: View {
                             } label: {
                                 Label(store.l("Import cards"), systemImage: "square.and.arrow.down")
                             }
+                            Button {
+                                startPasswordVaultWithCSV = true
+                                showingPasswordVault = true
+                            } label: {
+                                Label(store.l("Import from Passwords CSV (Local Only)"), systemImage: "square.and.arrow.down.on.square")
+                            }
                             Divider()
                             ForEach(VaultItemKind.allCases) { kind in
                                 Button {
@@ -88,7 +97,11 @@ struct CardVaultView: View {
                     .environmentObject(store)
             }
             .sheet(isPresented: $showingPasswordVault) {
-                PasswordVaultView()
+                PasswordVaultView(startWithCSVImport: startPasswordVaultWithCSV)
+                    .environmentObject(store)
+            }
+            .sheet(isPresented: $showingDocLocker) {
+                EncryptedDocLockerView()
                     .environmentObject(store)
             }
             .sheet(item: $viewingItem) { item in
@@ -123,10 +136,14 @@ struct CardVaultView: View {
             }
             .task {
                 vault.loadOpenItems()
+                vault.syncWatchPasses(enabled: watchPassSync)
+                await vault.scheduleExpiryReminders()
                 if let initialItemId, let item = vault.visibleItems.first(where: { $0.id == initialItemId }) {
                     viewingItem = item
                 } else if !vault.isUnlocked, initialItemId != nil || vault.openItems.isEmpty {
                     await unlock()
+                    vault.syncWatchPasses(enabled: watchPassSync)
+                    await vault.scheduleExpiryReminders()
                 }
             }
         }
@@ -196,20 +213,74 @@ struct CardVaultView: View {
     private var cardList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                VStack(spacing: 10) {
+                    Button {
+                        startPasswordVaultWithCSV = false
+                        showingPasswordVault = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "key.viewfinder")
+                                .font(.title3.bold())
+                                .foregroundStyle(.green)
+                                .frame(width: 40, height: 40)
+                                .background(Color.green.opacity(0.16), in: Circle())
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(store.l("Password Vault & 2FA"))
+                                    .font(.system(.headline, design: .rounded, weight: .bold))
+                                    .foregroundStyle(H2Theme.primaryText)
+                                Text(store.l("AES-256-GCM encrypted logins, live OTP codes & health audit"))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.bold())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    Divider().opacity(0.4)
+
+                    Button {
+                        startPasswordVaultWithCSV = true
+                        showingPasswordVault = true
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.down.doc.fill")
+                                .font(.subheadline.bold())
+                                .foregroundStyle(.green)
+                            Text(store.l("Import from Passwords CSV"))
+                                .font(.caption.bold())
+                                .foregroundStyle(H2Theme.primaryText)
+                            Spacer()
+                            Text(store.l("Face ID + PIN · Local Only"))
+                                .font(.caption2.bold())
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Color.green.opacity(0.18), in: Capsule())
+                                .foregroundStyle(.green)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(14)
+                .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+
                 Button {
-                    showingPasswordVault = true
+                    showingDocLocker = true
                 } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: "key.viewfinder")
+                        Image(systemName: "lock.doc.fill")
                             .font(.title3.bold())
-                            .foregroundStyle(.green)
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                             .frame(width: 40, height: 40)
-                            .background(Color.green.opacity(0.16), in: Circle())
+                            .background(store.activeAccent.primary.opacity(0.18), in: Circle())
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(store.l("Password Vault & 2FA"))
+                            Text(store.l("Encrypted PDF & Document Locker"))
                                 .font(.system(.headline, design: .rounded, weight: .bold))
                                 .foregroundStyle(H2Theme.primaryText)
-                            Text(store.l("AES-256-GCM encrypted logins, OTP codes & health audit"))
+                            Text(store.l("Scan multi-page docs, run on-device OCR & search encrypted PDFs"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -222,6 +293,10 @@ struct CardVaultView: View {
                     .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
                 }
                 .buttonStyle(.plain)
+
+                if !vault.expiringSoonItems.isEmpty {
+                    expiringSoonBanner
+                }
 
                 if !nearby.suggestions.isEmpty {
                     nearbySection
@@ -252,6 +327,7 @@ struct CardVaultView: View {
                     editingItem = VaultItem(kind: .membership, title: program)
                 }
                 if vault.isUnlocked { CreditHealthPanel() }
+                watchSyncSettings
                 nearbySettings
             }
             .padding()
@@ -369,6 +445,73 @@ struct CardVaultView: View {
                 Button("Refresh nearby places") { Task { await nearby.refresh() } }
                     .font(.caption.weight(.bold))
             }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+
+    private var expiringSoonBanner: some View {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                Text(store.l("Expiring Soon"))
+                    .h2Heading()
+                Spacer()
+                Text("\(vault.expiringSoonItems.count)")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.orange.opacity(0.22), in: Capsule())
+                    .foregroundStyle(.orange)
+            }
+            ForEach(vault.expiringSoonItems.prefix(4)) { item in
+                let exp = item.expiryDate ?? Date()
+                let days = cal.dateComponents([.day], from: today, to: cal.startOfDay(for: exp)).day ?? 0
+                Button {
+                    viewingItem = item
+                } label: {
+                    HStack {
+                        Image(systemName: item.kind.icon)
+                            .foregroundStyle(days < 0 ? .red : .orange)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.title.isEmpty ? store.l(item.kind.rawValue) : item.title)
+                                .font(.subheadline.bold())
+                                .foregroundStyle(H2Theme.primaryText)
+                            Text(days < 0 ? store.l("Expired") : String(format: store.l("Expires in %d days"), days))
+                                .font(.caption2)
+                                .foregroundStyle(days < 0 ? .red : .orange)
+                        }
+                        Spacer()
+                        Text(exp.formatted(date: .abbreviated, time: .omitted))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(10)
+                    .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+    }
+
+    private var watchSyncSettings: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: $watchPassSync) {
+                Label(store.l("Sync Checkout Barcodes to Apple Watch"), systemImage: "applewatch.radiowaves.left.and.right")
+                    .font(.system(.subheadline, design: .rounded, weight: .bold))
+            }
+            .tint(store.activeAccent.primary)
+            .onChange(of: watchPassSync) { _, enabled in
+                vault.syncWatchPasses(enabled: enabled)
+            }
+            Text(store.l("Shares non-sensitive membership, gift card, and ticket barcodes with your Watch. IDs, PINs, and payment cards never leave iPhone."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .padding(14)
         .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)

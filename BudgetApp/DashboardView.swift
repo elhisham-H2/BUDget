@@ -28,9 +28,11 @@ struct DashboardView: View {
     @ObservedObject private var day = BuddyDay.shared
     @State private var now = Date()
     @State private var showingMenu = false
+    @State private var showingBuddyBudSheet = false
     @State private var billToPay: MonthlyBill?
     @State private var picked: BuddyMenu.Stop?
     @State private var tool: PowerTool?
+    @State private var goalSparkles: [UUID: Int] = [:]
     @AppStorage(PrayerReminders.enabledKey) private var prayersOn = false
     @AppStorage(PrayerReminders.qiblaKey) private var showsQibla = false
     @State private var showingQibla = false
@@ -61,6 +63,7 @@ struct DashboardView: View {
                             moments: moments,
                             onAction: act,
                             onBuddy: { showingMenu = true },
+                            onBud: { showingBuddyBudSheet = true },
                             onTalk: { showingAICoach = true },
                             onSettings: { showingSettings = true },
                             onMoney: { selectedTab = 3 },
@@ -94,6 +97,16 @@ struct DashboardView: View {
 
                         H2Columns {
                             HelpCard()
+                            if showsPersonalMoney {
+                                BuddyAndBudCard(
+                                    onOpenPlan: { selectedTab = 1 },
+                                    onOpenBudgets: { selectedTab = 3 },
+                                    onOpenAddExpense: { onRequestAddTransaction() },
+                                    onOpenCoach: { showingAICoach = true }
+                                )
+                                .padding(.horizontal)
+                                .h2Arrive()
+                            }
                             nextUpSection
                             moneySummary
                             PowerToolsStrip().guideTarget(.tools)
@@ -115,6 +128,15 @@ struct DashboardView: View {
             .task(id: scenePhase) { if scenePhase == .active { await day.refresh() } }
             .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now = $0 }
             .sheet(isPresented: $showingMenu, onDismiss: openPicked) { BuddyMenu { picked = $0 }.h2Sheet(store) }
+            .sheet(isPresented: $showingBuddyBudSheet) {
+                BuddyAndBudSheet(
+                    onOpenPlan: { showingBuddyBudSheet = false; selectedTab = 1 },
+                    onOpenBudgets: { showingBuddyBudSheet = false; selectedTab = 3 },
+                    onOpenAddExpense: { showingBuddyBudSheet = false; onRequestAddTransaction() },
+                    onOpenCoach: { showingBuddyBudSheet = false; showingAICoach = true }
+                )
+                .h2Sheet(store)
+            }
             .confirmationDialog(billToPay.map { "\(store.l("Mark Paid")): \($0.name), \(store.money($0.netAmount))?" } ?? "", isPresented: Binding(get: { billToPay != nil }, set: { if !$0 { billToPay = nil } }), titleVisibility: .visible, presenting: billToPay) { bill in
                 Button(store.l("I paid it")) { withAnimation { store.toggleBillPaid(bill) }; H2Haptic.success() }
                 Button(store.l("Cancel"), role: .cancel) {}
@@ -127,35 +149,24 @@ struct DashboardView: View {
             #endif
             .sheet(isPresented: $showingAddCategorySheet) {
                 AddCategorySheet()
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
+                    .h2Sheet(store)
             }
             .sheet(isPresented: $showingQibla) { QiblaFinderView().h2Sheet(store) }
             .sheet(isPresented: $showingAICoach) {
                 PlanGate(feature: .coach) { AICoachView() }
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
+                    .h2Sheet(store)
             }
             .sheet(isPresented: $showingSettings) {
                 SettingsAndToolsView()
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
+                    .h2Sheet(store)
             }
             .sheet(isPresented: $showingAccountSwitcher) {
                 AuthPortalView(isModalSwitcher: true)
-                    .environmentObject(store)
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
+                    .h2Sheet(store)
             }
             .sheet(item: $transactionToEdit) { tx in
                 AddTransactionView(selectedTab: $selectedTab, transactionToEdit: tx, isPresentedAsSheet: true)
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
+                    .h2Sheet(store)
             }
             .alert("Clear All Transactions?", isPresented: $showingResetAlert) {
                 Button("Cancel", role: .cancel) { }
@@ -286,7 +297,7 @@ struct DashboardView: View {
                 rowDivider
                 Button { selectedTab = 2 } label: { SimpleRow(title: store.l("Money out"), amount: store.money(store.totalExpense), showsArrow: true) }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.h2Press)
             .padding(.horizontal, 16)
             .h2ObsidianCard(cornerRadius: 22, accent: store.activeAccent)
             .padding(.horizontal)
@@ -378,7 +389,8 @@ struct DashboardView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
-                        Text("\(store.businessMembers.count) \(store.l("Team Members")) • \(store.pendingExpenseClaimsCount) \(store.l("Pending Claims"))")
+                        let receivables = store.businessOutstandingReceivables.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)
+                        Text("\(store.businessMembers.count) \(store.l("Team Members")) • \(store.pendingExpenseClaimsCount) \(store.l("Pending")) • AR: \(receivables)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -414,7 +426,8 @@ struct DashboardView: View {
                     Text(store.l("Family & Shared Bill Splits"))
                         .font(.system(.subheadline, design: .rounded, weight: .bold))
                         .foregroundStyle(H2Theme.primaryText)
-                    Text("\(store.familyMembers.count) household • Owed: \(store.totalOwedToYouFromSplits.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
+                    let leftAllowance = max(0, store.totalFamilyAllowanceBudget - store.totalFamilySpentThisMonth)
+                    Text("\(store.familyMembers.count) \(store.l("household")) • \(store.l("Left")): \(leftAllowance.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier)) • \(store.l("Owed")): \(store.totalOwedToYouFromSplits.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -446,7 +459,12 @@ struct DashboardView: View {
                     ForEach(activeUnpaidBills.prefix(3)) { bill in
                         HStack(spacing: 12) {
                             SimpleRow(title: bill.name, detail: dueText(bill), amount: store.money(bill.netAmount))
-                            Button { store.toggleBillPaid(bill) } label: {
+                            Button {
+                                withAnimation(reducesMotion ? nil : .spring(response: 0.35, dampingFraction: 0.72)) {
+                                    store.toggleBillPaid(bill)
+                                }
+                                H2Haptic.success()
+                            } label: {
                                 Image(systemName: "checkmark")
                                     .font(.system(size: 15, weight: .heavy))
                                     .foregroundStyle(store.activeAccent.inkHighlight)
@@ -454,7 +472,7 @@ struct DashboardView: View {
                                     .overlay(Circle().stroke(store.activeAccent.inkHighlight.opacity(0.45), lineWidth: 2))
                                     .contentShape(.circle)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.h2Press)
                             .accessibilityLabel("\(store.l("Mark Paid")): \(bill.name)")
                         }
                         if bill.id != activeUnpaidBills.prefix(3).last?.id { rowDivider }
@@ -544,19 +562,29 @@ struct DashboardView: View {
                                     .lineLimit(1)
                                 Text(goal.currentAmount.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                                     .font(.system(size: 16, weight: .heavy, design: .rounded))
+                                    .contentTransition(.numericText())
                                     .foregroundStyle(H2Theme.primaryText)
                                 ProgressView(value: goal.progress)
                                     .tint(goal.color)
-                                Button("+25 Boost") {
-                                    store.contributeToGoal(id: goal.id, amount: 25)
+                                    .animation(reducesMotion ? nil : .spring(response: 0.45, dampingFraction: 0.78), value: goal.progress)
+                                ZStack {
+                                    BudSparkleBurst(trigger: goalSparkles[goal.id, default: 0], tint: goal.color)
+                                        .frame(width: 80, height: 34)
+                                    Button("+25 Boost") {
+                                        withAnimation(reducesMotion ? nil : .spring(response: 0.4, dampingFraction: 0.72)) {
+                                            store.contributeToGoal(id: goal.id, amount: 25)
+                                            goalSparkles[goal.id, default: 0] += 1
+                                        }
+                                        H2Haptic.success()
+                                    }
+                                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 5)
+                                    .background(goal.color.opacity(0.2))
+                                    .foregroundStyle(goal.color)
+                                    .clipShape(Capsule())
+                                    .buttonStyle(.h2Press)
                                 }
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 5)
-                                .background(goal.color.opacity(0.2))
-                                .foregroundStyle(goal.color)
-                                .clipShape(Capsule())
-                                .buttonStyle(.plain)
                             }
                             .frame(width: 156)
                             .padding(12)

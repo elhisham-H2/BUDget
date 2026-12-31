@@ -1,8 +1,14 @@
 import SwiftUI
 
 struct FamilyAndSplitView: View {
+    private enum SplitFilter: String, CaseIterable, Identifiable {
+        case all = "All", unsettled = "Unsettled", settled = "Settled"
+        var id: String { rawValue }
+    }
+
     @EnvironmentObject var store: AppDataStore
 
+    @State private var splitFilter: SplitFilter = .all
     @State private var showingAddMember = false
     @State private var memberToEdit: FamilyMember?
     @State private var showingCreateSplit = false
@@ -36,6 +42,9 @@ struct FamilyAndSplitView: View {
                     .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent, glow: 0.28)
                 }
 
+                // Household Financial Overview Hero
+                householdOverviewHero
+
                 // Household Members & Kid/Spouse Accounts
                 householdSection
 
@@ -52,15 +61,15 @@ struct FamilyAndSplitView: View {
         }
         .sheet(isPresented: $showingAddMember) {
             AddEditFamilyMemberSheet()
-                .environmentObject(store)
+                .h2Sheet(store)
         }
         .sheet(item: $memberToEdit) { member in
             AddEditFamilyMemberSheet(memberToEdit: member)
-                .environmentObject(store)
+                .h2Sheet(store)
         }
         .sheet(isPresented: $showingCreateSplit) {
             CreateBillSplitSheet()
-                .environmentObject(store)
+                .h2Sheet(store)
         }
         .alert("Enter \(pinPromptMember?.name ?? "")'s PIN", isPresented: Binding(
             get: { pinPromptMember != nil },
@@ -84,6 +93,89 @@ struct FamilyAndSplitView: View {
         } message: {
             Text(pinError ? "Incorrect PIN. Try again." : "Switches into this family member's budget & allowance mode.")
         }
+    }
+
+    private var householdOverviewHero: some View {
+        let totalBudget = store.totalFamilyAllowanceBudget
+        let totalSpent = store.totalFamilySpentThisMonth
+        let remaining = max(0, totalBudget - totalSpent)
+        let progress = totalBudget > 0 ? min(max(totalSpent / totalBudget, 0), 1.0) : 0
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(store.l("FAMILY WORKSPACE").uppercased())
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                        .kerning(1.1)
+                    Text(totalBudget > 0 ? "\(store.money(remaining)) \(store.l("allowance left"))" : store.l("Household & Bill Hub"))
+                        .font(.system(.title3, design: .rounded, weight: .heavy))
+                        .foregroundStyle(H2Theme.primaryText)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(store.money(store.totalOwedToYouFromSplits))
+                        .font(.system(.callout, design: .rounded, weight: .heavy))
+                        .foregroundStyle(store.totalOwedToYouFromSplits > 0 ? .green : .secondary)
+                    Text(store.l("Owed to You"))
+                        .font(.caption2.bold())
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if totalBudget > 0 {
+                ProgressView(value: progress)
+                    .tint(progress >= 0.9 ? .red : store.activeAccent.inkHighlight)
+                HStack {
+                    Text("\(store.l("Spent")): \(store.money(totalSpent))")
+                    Spacer()
+                    Text("\(store.l("Budget")): \(store.money(totalBudget))")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    showingAddMember = true
+                } label: {
+                    Label(store.l("Add Member"), systemImage: "person.badge.plus")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(store.activeAccent.primary)
+
+                Button {
+                    showingCreateSplit = true
+                } label: {
+                    Label(store.l("Split Bill"), systemImage: "arrow.triangle.branch")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.bordered)
+                .tint(store.activeAccent.inkHighlight)
+
+                if !store.familyMembers.isEmpty && totalSpent > 0 {
+                    Button {
+                        withAnimation { store.resetFamilyMonthlySpend() }
+                        H2Haptic.tap()
+                    } label: {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.secondary)
+                    .accessibilityLabel(store.l("Reset Month"))
+                }
+            }
+        }
+        .padding(16)
+        .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent, glow: 0.18)
     }
 
     private var householdSection: some View {
@@ -167,6 +259,42 @@ struct FamilyAndSplitView: View {
 
                         ProgressView(value: member.allowanceProgress)
                             .tint(member.allowanceProgress >= 1.0 ? .red : store.activeAccent.inkHighlight)
+
+                        HStack(spacing: 8) {
+                            Button {
+                                var updated = member
+                                updated.spentThisMonth += 10
+                                store.updateFamilyMember(updated)
+                                H2Haptic.tap()
+                            } label: {
+                                Text("- \(store.money(10))")
+                                    .font(.caption2.bold())
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(.orange)
+
+                            Button {
+                                var updated = member
+                                updated.monthlyAllowance += 10
+                                store.updateFamilyMember(updated)
+                                H2Haptic.success()
+                            } label: {
+                                Text("+ \(store.money(10))")
+                                    .font(.caption2.bold())
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(.green)
+
+                            Spacer()
+
+                            Text("\(Int(member.allowanceProgress * 100))% used")
+                                .font(.caption2.bold())
+                                .foregroundStyle(member.allowanceProgress >= 0.9 ? .red : .secondary)
+                        }
                     }
                     .padding(14)
                     .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent, glow: 0.14)
@@ -181,7 +309,14 @@ struct FamilyAndSplitView: View {
                             updated.spentThisMonth += 10
                             store.updateFamilyMember(updated)
                         } label: {
-                            Label("Log CA$10 Spend", systemImage: "minus.circle")
+                            Label("Log \(store.money(10)) Spend", systemImage: "minus.circle")
+                        }
+                        Button {
+                            var updated = member
+                            updated.monthlyAllowance += 25
+                            store.updateFamilyMember(updated)
+                        } label: {
+                            Label("Add \(store.money(25)) Reward", systemImage: "plus.circle")
                         }
                         Button(role: .destructive) {
                             store.deleteFamilyMember(id: member.id)
@@ -195,7 +330,15 @@ struct FamilyAndSplitView: View {
     }
 
     private var billSplittingSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let filteredSplits: [SharedBillSplit] = {
+            switch splitFilter {
+            case .all: return store.billSplits
+            case .unsettled: return store.billSplits.filter { $0.shares.contains { !$0.isPaid } }
+            case .settled: return store.billSplits.filter { $0.shares.allSatisfy(\.isPaid) }
+            }
+        }()
+
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Bill splits & reimbursements")
@@ -215,16 +358,37 @@ struct FamilyAndSplitView: View {
                 .buttonStyle(.plain)
             }
 
-            if store.billSplits.isEmpty {
+            if !store.billSplits.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(SplitFilter.allCases) { filter in
+                            let selected = splitFilter == filter
+                            Button {
+                                splitFilter = filter
+                            } label: {
+                                Text(store.l(filter.rawValue))
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 5)
+                                    .background(selected ? store.activeAccent.primary : H2Theme.obsidianSurface, in: Capsule())
+                                    .foregroundStyle(selected ? .white : .secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            if filteredSplits.isEmpty {
                 HStack {
                     Image(systemName: "person.2.wave.2.fill")
                         .font(.title2)
                         .foregroundStyle(store.activeAccent.inkHighlight)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("No Active Bill Splits")
+                        Text(store.billSplits.isEmpty ? "No Active Bill Splits" : "No Matching Splits")
                             .font(.subheadline.bold())
                             .foregroundStyle(H2Theme.primaryText)
-                        Text("Split Rent, Dinner, Streaming, or Internet Bills evenly or by custom shares.")
+                        Text(store.billSplits.isEmpty ? "Split Rent, Dinner, Streaming, or Internet Bills evenly or by custom shares." : "Try another filter above.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -233,7 +397,7 @@ struct FamilyAndSplitView: View {
                 .padding(16)
                 .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
             } else {
-                ForEach(store.billSplits) { split in
+                ForEach(filteredSplits) { split in
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
@@ -244,6 +408,15 @@ struct FamilyAndSplitView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
+                            if split.shares.filter({ !$0.isPaid }).count > 1 {
+                                Button("Settle All") {
+                                    withAnimation { store.settleAllShares(splitId: split.id) }
+                                    H2Haptic.success()
+                                }
+                                .font(.caption2.bold())
+                                .buttonStyle(.borderedProminent)
+                                .tint(.green)
+                            }
                             ShareLink(item: splitShareText(split)) {
                                 Image(systemName: "square.and.arrow.up")
                                     .foregroundStyle(store.activeAccent.inkHighlight)

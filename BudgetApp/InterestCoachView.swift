@@ -5,20 +5,36 @@ struct InterestCoachView: View {
     @EnvironmentObject private var store: AppDataStore
     @AppStorage(NotificationAndSecurityService.cardRemindersKey) private var remindersAreOn = false
     @State private var remindersWereRefused = false
+    @State private var showingAddDebt = false
+    @State private var debtToEdit: DebtItem? = nil
+    @State private var cardToEdit: WalletCard? = nil
 
     private var cards: [InterestCoach.CardPlan] { InterestCoach.cards(store.cards) }
     private var debts: [InterestCoach.DebtPlan] { InterestCoach.debts(store.debts) }
+    private var clearedDebts: [DebtItem] { store.debts.filter { $0.totalBalance <= 0 } }
     private var year: Int { Calendar.current.component(.year, from: Date()) }
 
     var body: some View {
         VStack(spacing: 16) {
             summary
             if !cards.isEmpty { cardList }
-            if !debts.isEmpty { debtList }
+            if !store.debts.isEmpty { debtList }
             rules
         }
         .task(id: store.cards.map { "\($0.id)\($0.dueDayOfMonth)\($0.nickname)" }) {
             if remindersAreOn { await scheduleReminders() }
+        }
+        .sheet(isPresented: $showingAddDebt) {
+            AddEditDebtSheet()
+                .h2Sheet(store)
+        }
+        .sheet(item: $debtToEdit) { debt in
+            AddEditDebtSheet(debtToEdit: debt)
+                .h2Sheet(store)
+        }
+        .sheet(item: $cardToEdit) { card in
+            AddEditWalletCardSheet(cardToEdit: card)
+                .h2Sheet(store)
         }
     }
 
@@ -44,10 +60,18 @@ struct InterestCoachView: View {
                 .font(.subheadline)
                 .foregroundStyle(cash >= owed ? .green : .orange)
             }
-            if cards.isEmpty && debts.isEmpty {
+            if cards.isEmpty && store.debts.isEmpty {
                 Text(store.l("Add your credit cards in Wallet, and loans or lines of credit in Plan, to see what to pay first."))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                Button {
+                    showingAddDebt = true
+                } label: {
+                    Label(store.l("Add Loan or Line of Credit"), systemImage: "plus.circle.fill")
+                        .font(.subheadline.bold())
+                }
+                .buttonStyle(.bordered)
+                .tint(store.activeAccent.inkHighlight)
             }
         }
     }
@@ -65,6 +89,20 @@ struct InterestCoachView: View {
                         } else {
                             Pair(card.daysLeft == 0 ? "Due today" : "Days left", card.daysLeft == 0 ? "" : "\(card.daysLeft)")
                                 .foregroundStyle(card.isUrgent ? .red : .secondary)
+                        }
+                        if let rawCard = store.cards.first(where: { $0.id == card.id }) {
+                            Button {
+                                cardToEdit = rawCard
+                            } label: {
+                                Image(systemName: "pencil")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                                    .padding(6)
+                                    .background(store.activeAccent.primary.opacity(0.16))
+                                    .clipShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(store.l("Edit"))
                         }
                     }
                     if !card.isClear {
@@ -97,13 +135,47 @@ struct InterestCoachView: View {
 
     private var debtList: some View {
         HalalCard {
-            Label(store.l("Loans and lines of credit"), systemImage: "building.columns.fill").font(.system(.title3, design: .rounded, weight: .heavy))
+            HStack {
+                Label(store.l("Loans and lines of credit"), systemImage: "building.columns.fill").font(.system(.title3, design: .rounded, weight: .heavy))
+                Spacer()
+                Button {
+                    showingAddDebt = true
+                } label: {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(store.l("Add Loan or Line of Credit"))
+            }
             ForEach(debts) { debt in
+                let rawDebt = store.debts.first(where: { $0.id == debt.id })
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(debt.name).font(.subheadline.bold())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(debt.name).font(.subheadline.bold())
+                            if let rawDebt {
+                                Text(store.l(rawDebt.kind.rawValue))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                         Spacer()
                         Text(store.money(debt.balance)).font(.subheadline.bold())
+                        if let rawDebt {
+                            Button {
+                                debtToEdit = rawDebt
+                            } label: {
+                                Image(systemName: "pencil")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                                    .padding(6)
+                                    .background(store.activeAccent.primary.opacity(0.16))
+                                    .clipShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(store.l("Edit"))
+                        }
                     }
                     if debt.costPerMonth == 0 {
                         Label(store.l("Interest-free. Just keep your payments on time."), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
@@ -120,7 +192,42 @@ struct InterestCoachView: View {
                     }
                 }
                 .font(.caption)
-                if debt.id != debts.last?.id { Divider() }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if let rawDebt { debtToEdit = rawDebt }
+                }
+                if debt.id != debts.last?.id || !clearedDebts.isEmpty { Divider() }
+            }
+            ForEach(clearedDebts) { debt in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(debt.name).font(.subheadline.bold())
+                        Text("\(store.l(debt.kind.rawValue))\(debt.creditLimit > 0 ? " • \(store.money(debt.availableCredit)) \(store.l("available"))" : "")")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Label(store.l("Paid off"), systemImage: "checkmark.circle.fill")
+                        .font(.caption.bold())
+                        .foregroundStyle(.green)
+                    Button {
+                        debtToEdit = debt
+                    } label: {
+                        Image(systemName: "pencil")
+                            .font(.caption.bold())
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                            .padding(6)
+                            .background(store.activeAccent.primary.opacity(0.16))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(store.l("Edit"))
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    debtToEdit = debt
+                }
+                if debt.id != clearedDebts.last?.id { Divider() }
             }
             Text(store.l("Loans and lines of credit usually charge interest every day, with no free period. Each early payment lowers the cost. Check for prepayment fees first."))
                 .font(.caption)

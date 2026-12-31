@@ -40,6 +40,7 @@ struct SettingsAndToolsView: View {
     @State private var hasLoadedProfile = false
     @State private var showingPowerTools = false
     @State private var showingCloudAccount = false
+    @State private var showingFeedbackSheet = false
     @State private var group = Group.look
     private enum Group: String, CaseIterable { case look = "Look", safety = "Safety", you = "You", alerts = "Alerts", data = "Data", help = "Help" }
     @StateObject private var gate = IdentityGate()
@@ -89,6 +90,13 @@ struct SettingsAndToolsView: View {
                             showingPowerTools = true
                         } label: {
                             Label(store.l("Tools"), systemImage: "bolt.circle.fill")
+                                .font(.system(.body, design: .rounded, weight: .bold))
+                                .foregroundStyle(store.activeAccent.inkHighlight)
+                        }
+                        Button {
+                            showingFeedbackSheet = true
+                        } label: {
+                            Label(store.l("Feedback & @h2.buddy"), systemImage: "paperplane.circle.fill")
                                 .font(.system(.body, design: .rounded, weight: .bold))
                                 .foregroundStyle(store.activeAccent.inkHighlight)
                         }
@@ -469,6 +477,13 @@ struct SettingsAndToolsView: View {
                     if group == .help {
                     // MARK: - Storage, Backups & About (Collapsible)
                     Section(store.l("Help")) {
+                        Button { showingFeedbackSheet = true } label: {
+                            Label(store.l("Send Feedback & @h2.buddy"), systemImage: "paperplane.circle.fill")
+                                .foregroundStyle(store.activeAccent.inkHighlight)
+                        }
+                        Link(destination: H2FeedbackSupport.instagramDMURL) {
+                            Label(store.l("DM @h2.buddy on Instagram"), systemImage: "bubble.left.and.bubble.right.fill")
+                        }
                         Button { showingPlans = true } label: { Label(store.l("Plans"), systemImage: "crown.fill") }
                         Button { showingTipsSheet = true } label: { Label(store.l("Tips & How-To"), systemImage: "lightbulb.max.fill") }
                         Button {
@@ -558,6 +573,16 @@ struct SettingsAndToolsView: View {
 
                         DisclosureGroup {
                             ecosystemRow(icon: "rectangle.grid.2x2.fill", color: store.activeAccent.inkHighlight, title: "Home & Lock Screen Widgets", detail: "Pin Safe-to-Spend, Bills & Goals on Home Screen or Lock Screen.")
+                            Button {
+                                showingFeedbackSheet = true
+                            } label: {
+                                Label(store.l("Send Feedback & @h2.buddy"), systemImage: "paperplane.circle.fill")
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                            }
+                            Link(destination: H2FeedbackSupport.instagramDMURL) {
+                                Label(store.l("DM @h2.buddy on Instagram"), systemImage: "bubble.left.and.bubble.right.fill")
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                            }
                             if let linkURL = URL(string: "https://linktr.ee/elhisham") {
                                 Link(destination: linkURL) {
                                     Label(store.l("Developed by Hisham (@h2.buddy)"), systemImage: "link.circle.fill")
@@ -731,14 +756,15 @@ struct SettingsAndToolsView: View {
             }
             .sheet(isPresented: $showingPowerTools) {
                 PowerToolsHubView()
-                    .environmentObject(store)
+                    .h2Sheet(store)
+            }
+            .sheet(isPresented: $showingFeedbackSheet) {
+                FeedbackCenterSheet()
+                    .h2Sheet(store)
             }
             .sheet(isPresented: $showingTipsSheet) {
                 HowToView()
-                    .environmentObject(store)
-                    .preferredColorScheme(store.preferredColorScheme)
-                    .environment(\.locale, store.activeAppLocale)
-                    .environment(\.layoutDirection, store.activeLayoutDirection)
+                    .h2Sheet(store)
             }
             .sheet(isPresented: $showingCurrencyPicker) {
                 H2CurrencyPickerSheet(

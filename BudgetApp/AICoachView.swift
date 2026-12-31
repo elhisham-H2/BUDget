@@ -159,9 +159,9 @@ struct AICoachView: View {
     @State private var page: Page?
     @State private var tool: PowerTool?
     @FocusState private var isTyping: Bool
-    private enum Page: String, Identifiable { case chats, memory, checkUp; var id: String { rawValue } }
+    private enum Page: String, Identifiable { case chats, memory, checkUp, feedback; var id: String { rawValue } }
 
-    static let ideas = ["Gas 40, lunch 12, got paid 500", "What's the weather today?", "Can I afford $120 tonight?", "When is my next prayer?", "How did I sleep last night?", "What bills are due next?", "Remember I get paid on Fridays", "Build a 50/30/20 budget", "How do I keep a receipt?", "Plan a $80 night out", "Show my subscriptions", "Why is the sky blue?"]
+    static let ideas = ["Cheer me up & help plan ahead", "Can I treat myself today?", "Gas 40, lunch 12, got paid 500", "What's the weather today?", "Can I afford $120 tonight?", "When is my next prayer?", "How did I sleep last night?", "What bills are due next?", "Remember I get paid on Fridays", "Build a 50/30/20 budget", "How do I keep a receipt?", "Plan a $80 night out", "Show my subscriptions", "Why is the sky blue?"]
 
     var body: some View {
         NavigationStack {
@@ -189,6 +189,7 @@ struct AICoachView: View {
                         Button { withAnimation { memory.start() }; isTyping = true } label: { Label(store.l("New chat"), systemImage: "square.and.pencil") }
                         Button { page = .memory } label: { Label(store.l("What Buddy remembers"), systemImage: "brain.head.profile") }
                         Button { page = .checkUp } label: { Label(store.l("Money check-up"), systemImage: "heart.text.square.fill") }
+                        Button { page = .feedback } label: { Label(store.l("Send Feedback (@h2.buddy)"), systemImage: "paperplane.circle.fill") }
                     } label: { Image(systemName: "ellipsis.circle") }
                     .accessibilityLabel(store.l("More"))
                 }
@@ -196,13 +197,14 @@ struct AICoachView: View {
             }
         }
         .onAppear { memory.use(store.activeProfileId) }
-        .sheet(item: $tool) { PowerToolDestination(tool: $0) }
+        .sheet(item: $tool) { PowerToolDestination(tool: $0).h2Sheet(store) }
         .sheet(item: $page) { page in
             Group {
                 switch page {
                 case .chats: ChatListView()
                 case .memory: MemoryView()
                 case .checkUp: MoneyCheckUpView()
+                case .feedback: FeedbackCenterSheet()
                 }
             }
             .h2Sheet(store)
@@ -213,6 +215,9 @@ struct AICoachView: View {
     private var welcome: some View {
         VStack(spacing: 18) {
             BuddyHero(label: store.l("Hi, it's Buddy."), amount: store.l("Tell me."), note: store.l("Money, health, faith, anything."), place: .talk)
+            if !store.isKidRestrictedMode && !store.isEmployeeRestrictedMode {
+                BuddyBudCompactBanner()
+            }
             VStack(alignment: .leading, spacing: 10) {
                 Text(store.l("Try one of these")).h2Heading()
                 ForEach(Self.ideas.prefix(6), id: \.self) { idea in
@@ -249,6 +254,10 @@ struct AICoachView: View {
 
     private var bar: some View {
         HStack(spacing: 10) {
+            VoiceMicButton(destination: .coach) { spoken in
+                text = spoken
+                Task { await send() }
+            }
             TextField(store.l("Ask, or tell Buddy what to do…"), text: $text, axis: .vertical)
                 .lineLimit(1...5).focused($isTyping).font(.body)
                 .padding(.horizontal, 20).padding(.vertical, 14)
