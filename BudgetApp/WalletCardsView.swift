@@ -14,6 +14,9 @@ struct WalletCardsView: View {
     @State private var bankDetail: BankConnection?
     @State private var bankToEdit: BankConnection?
 
+    @State private var searchText = ""
+    @State private var showingReorganizeSheet = false
+    @State private var viewingCard: WalletCard?
     @State private var showingAddCard = false
     @State private var cardToEdit: WalletCard?
     @State private var showingApplePayQuickCharge = false
@@ -30,9 +33,19 @@ struct WalletCardsView: View {
     @State private var connectionFeedback: String? = nil
     @State private var selectedPerkCategory: SpendPerkCategory = .groceries
 
+    private var filteredCards: [WalletCard] {
+        store.displayedCards(matching: searchText)
+    }
+
+    private var filteredBanks: [BankConnection] {
+        store.displayedBankConnections(matching: searchText)
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 18) {
+                walletSearchAndReorderBar
+
                 H2Columns(spacing: 18) {
                     // Wallet Summary Strip
                     walletSummaryHeader
@@ -56,6 +69,27 @@ struct WalletCardsView: View {
             .padding(.top, 8)
         }
         .background(Color.clear)
+        .sheet(isPresented: $showingReorganizeSheet) {
+            ReorganizeWalletsAndCardsSheet()
+                .environmentObject(store)
+        }
+        .sheet(item: $viewingCard) { card in
+            WalletCardDetailSheet(cardId: card.id) { toEdit in
+                viewingCard = nil
+                Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    cardToEdit = toEdit
+                }
+            } onQuickCharge: { targetCard in
+                viewingCard = nil
+                Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    selectedCardForTap = targetCard
+                    showingApplePayQuickCharge = true
+                }
+            }
+            .environmentObject(store)
+        }
         .sheet(isPresented: $showingAddCard) {
             AddEditWalletCardSheet()
                 .environmentObject(store)
@@ -123,6 +157,78 @@ struct WalletCardsView: View {
         }
     }
 
+    private var walletSearchAndReorderBar: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField(store.l("Search cards, wallets, banks, or last 4..."), text: $searchText)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                if !searchText.isEmpty {
+                    Button {
+                        searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .h2ObsidianCard(cornerRadius: 14, accent: store.activeAccent)
+
+            HStack(spacing: 8) {
+                Menu {
+                    ForEach(WalletSortMode.allCases) { mode in
+                        Button {
+                            H2Haptic.tap()
+                            withAnimation(.snappy) { store.walletCardSortMode = mode }
+                        } label: {
+                            Label(store.l(mode.rawValue), systemImage: store.walletCardSortMode == mode ? "checkmark" : mode.icon)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: store.walletCardSortMode.icon)
+                        Text(store.l(store.walletCardSortMode.rawValue))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .font(.caption2)
+                    }
+                    .font(.caption.bold())
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(store.activeAccent.primary.opacity(0.22), in: Capsule())
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+
+                Button {
+                    H2Haptic.tap()
+                    showingReorganizeSheet = true
+                } label: {
+                    Label(store.l("Reorganize"), systemImage: "arrow.up.arrow.down.circle.fill")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(H2Theme.obsidianElevated, in: Capsule())
+                        .overlay(Capsule().stroke(H2Theme.subtleStroke, lineWidth: 1))
+                        .foregroundStyle(H2Theme.primaryText)
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                if !store.cards.isEmpty {
+                    Text("\(filteredCards.count)/\(store.cards.count)")
+                        .font(.caption2.monospacedDigit().bold())
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
     private var walletSummaryHeader: some View {
         BuddyHero(
             label: store.l("Your own money"),
@@ -143,6 +249,19 @@ struct WalletCardsView: View {
                 Text(store.l("Your cards"))
                     .h2Heading()
                 Spacer()
+                if !store.cards.isEmpty {
+                    Button {
+                        showingReorganizeSheet = true
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.caption.bold())
+                            .padding(8)
+                            .background(H2Theme.obsidianElevated, in: Circle())
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(store.l("Reorganize cards"))
+                }
                 Button {
                     showingAddCard = true
                 } label: {
@@ -170,8 +289,22 @@ struct WalletCardsView: View {
                     .h2ObsidianCard(cornerRadius: 22, accent: store.activeAccent)
                 }
                 .buttonStyle(.plain)
+            } else if filteredCards.isEmpty {
+                ContentUnavailableView(store.l("No matching cards"), systemImage: "magnifyingglass", description: Text(store.l("Try a different card name, issuer, or last 4 digits.")))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 18)
             } else {
-                CardStack(cards: store.cards) { cardToEdit = $0 } menu: { card in
+                CardStack(cards: filteredCards) { viewingCard = $0 } menu: { card in
+                    Button {
+                        viewingCard = card
+                    } label: {
+                        Label(store.l("View Card Info (Face ID)"), systemImage: NotificationAndSecurityService.biometrySystemImage())
+                    }
+                    Button {
+                        store.togglePinCard(id: card.id)
+                    } label: {
+                        Label(card.isPinned ? store.l("Unpin Card") : store.l("Pin to Top"), systemImage: card.isPinned ? "pin.slash" : "pin.fill")
+                    }
                     Button {
                         selectedCardForTap = card
                         showingApplePayQuickCharge = true
@@ -347,9 +480,47 @@ struct WalletCardsView: View {
                     .buttonStyle(.bordered)
                     .tint(store.activeAccent.inkHighlight)
                 }
+            } else if filteredBanks.isEmpty {
+                Text(store.l("No connected banks match your search."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 6)
             } else {
+                HStack {
+                    Text(store.l("Wallets & Accounts"))
+                        .font(.caption.bold())
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Menu {
+                        ForEach(WalletSortMode.allCases) { mode in
+                            Button {
+                                store.bankSortMode = mode
+                            } label: {
+                                Label(store.l(mode.rawValue), systemImage: store.bankSortMode == mode ? "checkmark" : mode.icon)
+                            }
+                        }
+                    } label: {
+                        Label(store.l(store.bankSortMode.rawValue), systemImage: store.bankSortMode.icon)
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.cyan.opacity(0.14), in: Capsule())
+                            .foregroundStyle(.cyan)
+                    }
+                    Button {
+                        showingReorganizeSheet = true
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.caption2.bold())
+                            .padding(5)
+                            .background(Color.cyan.opacity(0.14), in: Circle())
+                            .foregroundStyle(.cyan)
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 VStack(spacing: 10) {
-                    ForEach(store.bankConnections) { bank in
+                    ForEach(filteredBanks) { bank in
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 10) {
                                 Image(systemName: bank.provider.iconName)
@@ -467,10 +638,18 @@ struct WalletCardsView: View {
                 bestCardToSwipeCard
             }
 
-            Text("Card utilization & rewards")
-                .h2Heading()
+            HStack {
+                Text("Card utilization & rewards")
+                    .h2Heading()
+                Spacer()
+                if !filteredCards.isEmpty {
+                    Text(store.l("Tap card for info"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
 
-            ForEach(store.cards) { card in
+            ForEach(filteredCards) { card in
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 12) {
                         Image(systemName: card.network.iconName)
@@ -481,15 +660,32 @@ struct WalletCardsView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("\(card.nickname) (••\(card.last4))")
-                                .font(.system(.subheadline, design: .rounded, weight: .bold))
-                                .foregroundStyle(H2Theme.primaryText)
+                            HStack(spacing: 5) {
+                                if card.isPinned {
+                                    Image(systemName: "pin.fill")
+                                        .font(.caption2)
+                                        .foregroundStyle(store.activeAccent.inkHighlight)
+                                }
+                                Text("\(card.nickname) (••\(card.last4))")
+                                    .font(.system(.subheadline, design: .rounded, weight: .bold))
+                                    .foregroundStyle(H2Theme.primaryText)
+                            }
                             Text(card.isCredit ? "APR \(String(format: "%.2f", card.apr))% • Due Day \(card.dueDayOfMonth)" : "\(card.network.rawValue) • \(String(format: "%.1f", card.cashbackPercent))% rewards")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
 
                         Spacer()
+
+                        Button {
+                            viewingCard = card
+                        } label: {
+                            Image(systemName: NotificationAndSecurityService.biometrySystemImage())
+                                .font(.caption.bold())
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(store.activeAccent.inkHighlight)
+                        .accessibilityLabel(store.l("View Card Info"))
 
                         Button("Apple Pay") {
                             selectedCardForTap = card
@@ -738,7 +934,19 @@ struct AddEditWalletCardSheet: View {
     @State private var cashbackAvailable = "0"
     @State private var rewardsPoints = "0"
     @State private var isApplePayLinked = true
+    @State private var isPinned = false
     @State private var dueDay = 15
+
+    // Full Card Details (sensitive numbers encrypted locally in Keychain via CardSecretVault)
+    @State private var cardholderName = ""
+    @State private var fullCardNumber = ""
+    @State private var expiryMonthText = ""
+    @State private var expiryYearText = ""
+    @State private var cvvText = ""
+    @State private var pinText = ""
+    @State private var billingPostalCode = ""
+    @State private var supportPhone = ""
+    @State private var notes = ""
 
     var body: some View {
         NavigationStack {
@@ -757,6 +965,45 @@ struct AddEditWalletCardSheet: View {
                         .tint(store.activeAccent.primary)
                     Toggle("Linked to Apple Pay", isOn: $isApplePayLinked)
                         .tint(store.activeAccent.primary)
+                    Toggle(store.l("Pin to Top of Wallet"), isOn: $isPinned)
+                        .tint(store.activeAccent.primary)
+                }
+
+                Section {
+                    TextField(store.l("Cardholder Name"), text: $cardholderName)
+                        .textContentType(.name)
+                    TextField(store.l("Full Card Number (16 digits)"), text: $fullCardNumber)
+                        .h2DecimalKeyboard()
+                        .autocorrectionDisabled()
+                        .onChange(of: fullCardNumber) { _, newVal in
+                            let digits = newVal.filter(\.isNumber)
+                            if digits.count >= 4 {
+                                last4 = String(digits.suffix(4))
+                            }
+                        }
+                    HStack(spacing: 12) {
+                        TextField(store.l("Exp MM"), text: $expiryMonthText)
+                            .h2DecimalKeyboard()
+                        Text("/")
+                            .foregroundStyle(.secondary)
+                        TextField(store.l("YY (or YYYY)"), text: $expiryYearText)
+                            .h2DecimalKeyboard()
+                    }
+                    HStack(spacing: 12) {
+                        SecureField(store.l("CVV / Security Code"), text: $cvvText)
+                            .h2DecimalKeyboard()
+                        SecureField(store.l("Card PIN"), text: $pinText)
+                            .h2DecimalKeyboard()
+                    }
+                    TextField(store.l("Billing Postal / ZIP"), text: $billingPostalCode)
+                        .textInputAutocapitalization(.characters)
+                    TextField(store.l("Bank Support Phone"), text: $supportPhone)
+                        .h2DecimalKeyboard()
+                    TextField(store.l("Card Notes (optional)"), text: $notes, axis: .vertical)
+                } header: {
+                    Text(store.l("Secure Card Info (Face ID Protected)"))
+                } footer: {
+                    Text(store.l("Full card number, CVV & PIN stay on-device in Apple Keychain and require Face ID every time you reveal them."))
                 }
 
                 Section("Balances & Rewards") {
@@ -803,7 +1050,22 @@ struct AddEditWalletCardSheet: View {
                     cashbackAvailable = card.cashbackAvailable > 0 ? String(format: "%.2f", card.cashbackAvailable) : "0"
                     rewardsPoints = card.rewardsPoints > 0 ? String(card.rewardsPoints) : "0"
                     isApplePayLinked = card.isApplePayLinked
+                    isPinned = card.isPinned
                     dueDay = card.dueDayOfMonth
+                    cardholderName = card.cardholderName ?? ""
+                    if let m = card.expiryMonth { expiryMonthText = String(format: "%02d", m) }
+                    if let y = card.expiryYear { expiryYearText = String(y) }
+                    billingPostalCode = card.billingPostalCode ?? ""
+                    supportPhone = card.supportPhone ?? ""
+                    notes = card.notes ?? ""
+                    if let secret = CardSecretVault.load(for: card.id) {
+                        if !secret.fullNumber.isEmpty { fullCardNumber = secret.fullNumber }
+                        if !secret.cvv.isEmpty { cvvText = secret.cvv }
+                        if !secret.pin.isEmpty { pinText = secret.pin }
+                        if cardholderName.isEmpty { cardholderName = secret.cardholderName }
+                        if billingPostalCode.isEmpty { billingPostalCode = secret.billingPostalCode }
+                        if supportPhone.isEmpty { supportPhone = secret.supportPhone }
+                    }
                 }
             }
         }
@@ -813,15 +1075,25 @@ struct AddEditWalletCardSheet: View {
     }
 
     private func save() {
-        // An overdrawn account keeps its minus sign.
         let sign: Double = currentBalance.trimmingCharacters(in: .whitespaces).hasPrefix("-") ? -1 : 1
         let balance = HalalMath.amount(currentBalance.replacingOccurrences(of: "-", with: "")) ?? 0
+        let cleanFullDigits = fullCardNumber.filter(\.isNumber)
+        let resolvedLast4 = {
+            let l4 = String(last4.filter(\.isNumber).suffix(4))
+            if !l4.isEmpty { return l4 }
+            if cleanFullDigits.count >= 4 { return String(cleanFullDigits.suffix(4)) }
+            return "0000"
+        }()
+        let expMonth = Int(expiryMonthText.filter(\.isNumber)).flatMap { (1...12).contains($0) ? $0 : nil }
+        let expYear = Int(expiryYearText.filter(\.isNumber))
+        let cardID = cardToEdit?.id ?? UUID()
+
         let updated = WalletCard(
-            id: cardToEdit?.id ?? UUID(),
+            id: cardID,
             nickname: nickname.trimmingCharacters(in: .whitespaces),
             issuer: issuer.isEmpty ? network.rawValue : issuer,
             network: network,
-            last4: String(last4.filter(\.isNumber).suffix(4)).isEmpty ? "0000" : String(last4.filter(\.isNumber).suffix(4)),
+            last4: resolvedLast4,
             isCredit: isCredit,
             creditLimit: HalalMath.amount(creditLimit) ?? 0,
             currentBalance: balance * sign,
@@ -833,14 +1105,483 @@ struct AddEditWalletCardSheet: View {
             dueDayOfMonth: dueDay,
             overdraftLimit: isCredit ? nil : HalalMath.amount(overdraft),
             rewardsPoints: Int(rewardsPoints.filter(\.isNumber)) ?? 0,
-            cashbackAvailable: HalalMath.amount(cashbackAvailable) ?? 0
+            cashbackAvailable: HalalMath.amount(cashbackAvailable) ?? 0,
+            notes: notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : notes.trimmingCharacters(in: .whitespacesAndNewlines),
+            cardholderName: cardholderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : cardholderName.trimmingCharacters(in: .whitespacesAndNewlines),
+            expiryMonth: expMonth,
+            expiryYear: expYear,
+            billingPostalCode: billingPostalCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : billingPostalCode.trimmingCharacters(in: .whitespacesAndNewlines),
+            supportPhone: supportPhone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : supportPhone.trimmingCharacters(in: .whitespacesAndNewlines),
+            isPinned: isPinned,
+            useCount: cardToEdit?.useCount ?? 0,
+            lastUsedAt: cardToEdit?.lastUsedAt
         )
+
+        var secrets = CardSensitiveDetails(
+            cardholderName: cardholderName.trimmingCharacters(in: .whitespacesAndNewlines),
+            fullNumber: cleanFullDigits,
+            expiryMonth: expMonth,
+            expiryYear: expYear,
+            cvv: cvvText.filter(\.isNumber),
+            pin: pinText.filter(\.isNumber),
+            billingPostalCode: billingPostalCode.trimmingCharacters(in: .whitespacesAndNewlines),
+            supportPhone: supportPhone.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        secrets.secretNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        CardSecretVault.save(secrets, for: cardID)
+
         if cardToEdit != nil {
             store.updateCard(updated)
         } else {
             store.addCard(updated)
         }
         dismiss()
+    }
+}
+
+// MARK: - Face ID Card Detail Sheet
+
+struct WalletCardDetailSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject var store: AppDataStore
+
+    let cardId: UUID
+    var onEdit: (WalletCard) -> Void
+    var onQuickCharge: (WalletCard) -> Void
+
+    @State private var revealedSecrets: CardSensitiveDetails?
+    @State private var isUnlockedSecrets = false
+    @State private var isAuthenticating = false
+    @State private var authError: String?
+    @State private var copiedLabel: String?
+
+    private var card: WalletCard? {
+        store.cards.first(where: { $0.id == cardId })
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                H2Theme.obsidianBackdrop(accent: store.activeAccent)
+                if let card {
+                    ScrollView {
+                        VStack(spacing: 16) {
+                            cardPreviewHeader(card)
+                            faceIDSecretsSection(card)
+                            quickStatsGrid(card)
+                            actionButtons(card)
+                        }
+                        .padding()
+                    }
+                } else {
+                    ContentUnavailableView(store.l("Card removed"), systemImage: "creditcard")
+                }
+            }
+            .navigationTitle(card?.nickname ?? store.l("Card Info"))
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(store.l("Close")) {
+                        lockSecrets()
+                        dismiss()
+                    }
+                }
+                if let card {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(store.l("Edit")) {
+                            lockSecrets()
+                            onEdit(card)
+                        }
+                        .fontWeight(.bold)
+                    }
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active {
+                    lockSecrets()
+                }
+            }
+            .onDisappear { lockSecrets() }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+        .environment(\.locale, store.activeAppLocale)
+        .environment(\.layoutDirection, store.activeLayoutDirection)
+    }
+
+    private func cardPreviewHeader(_ card: WalletCard) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(card.nickname)
+                        .font(.system(.title2, design: .rounded, weight: .heavy))
+                    Text("\(card.issuer) • \(card.network.rawValue)")
+                        .font(.caption.bold())
+                        .opacity(0.85)
+                }
+                Spacer()
+                Button {
+                    H2Haptic.tap()
+                    store.togglePinCard(id: card.id)
+                } label: {
+                    Label(card.isPinned ? store.l("Pinned") : store.l("Pin"), systemImage: card.isPinned ? "pin.fill" : "pin")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(.white.opacity(0.18), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+
+            Text(isUnlockedSecrets && !(revealedSecrets?.formattedCardNumber.isEmpty ?? true)
+                 ? (revealedSecrets?.formattedCardNumber ?? "")
+                 : "••••  ••••  ••••  \(card.last4)")
+                .font(.system(.title3, design: .monospaced, weight: .bold))
+                .tracking(1.2)
+
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(card.isCredit ? store.l("Balance owed") : store.l("Available"))
+                        .font(.caption2).opacity(0.8)
+                    Text(store.money(card.isCredit ? card.currentBalance : card.available))
+                        .font(.system(.title3, design: .rounded, weight: .heavy))
+                }
+                Spacer()
+                if let exp = isUnlockedSecrets ? (revealedSecrets?.formattedExpiry.isEmpty == false ? revealedSecrets?.formattedExpiry : card.formattedExpiry) : (card.formattedExpiry != nil ? "••/••" : nil) {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(store.l("EXP"))
+                            .font(.caption2).opacity(0.8)
+                        Text(exp)
+                            .font(.system(.subheadline, design: .monospaced, weight: .bold))
+                    }
+                }
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(card.gradient, in: .rect(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(.white.opacity(0.18), lineWidth: 1))
+    }
+
+    private func faceIDSecretsSection(_ card: WalletCard) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label(store.l("Protected Card Info"), systemImage: isUnlockedSecrets ? "lock.open.fill" : NotificationAndSecurityService.biometrySystemImage())
+                    .font(.headline.bold())
+                    .foregroundStyle(isUnlockedSecrets ? .green : store.activeAccent.inkHighlight)
+                Spacer()
+                if isUnlockedSecrets {
+                    Button(store.l("Hide")) { lockSecrets() }
+                        .font(.caption.bold())
+                        .buttonStyle(.bordered)
+                }
+            }
+
+            if isUnlockedSecrets {
+                let nameVal = revealedSecrets?.cardholderName.isEmpty == false ? (revealedSecrets?.cardholderName ?? "") : (card.cardholderName ?? "")
+                let numVal = revealedSecrets?.formattedCardNumber ?? ""
+                let expVal = (revealedSecrets?.formattedExpiry.isEmpty == false ? revealedSecrets?.formattedExpiry : card.formattedExpiry) ?? ""
+                let cvvVal = revealedSecrets?.cvv ?? ""
+                let pinVal = revealedSecrets?.pin ?? ""
+                let postalVal = (revealedSecrets?.billingPostalCode.isEmpty == false ? revealedSecrets?.billingPostalCode : card.billingPostalCode) ?? ""
+                let phoneVal = (revealedSecrets?.supportPhone.isEmpty == false ? revealedSecrets?.supportPhone : card.supportPhone) ?? ""
+
+                if !nameVal.isEmpty { secretRow(store.l("Cardholder Name"), value: nameVal, copyable: nameVal) }
+                if !numVal.isEmpty { secretRow(store.l("Card Number"), value: numVal, copyable: revealedSecrets?.fullNumber ?? numVal) }
+                else { secretRow(store.l("Last 4 Digits"), value: "•••• \(card.last4)", copyable: card.last4) }
+                if !expVal.isEmpty { secretRow(store.l("Expiration"), value: expVal, copyable: expVal) }
+                if !cvvVal.isEmpty { secretRow(store.l("CVV / Security Code"), value: cvvVal, copyable: cvvVal) }
+                if !pinVal.isEmpty { secretRow(store.l("Card PIN"), value: pinVal, copyable: pinVal) }
+                if !postalVal.isEmpty { secretRow(store.l("Billing Postal / ZIP"), value: postalVal, copyable: postalVal) }
+                if !phoneVal.isEmpty { secretRow(store.l("Bank Support Phone"), value: phoneVal, copyable: phoneVal) }
+                if let note = card.notes, !note.isEmpty { secretRow(store.l("Notes"), value: note, copyable: note) }
+
+                if numVal.isEmpty && cvvVal.isEmpty && pinVal.isEmpty {
+                    Button {
+                        lockSecrets()
+                        onEdit(card)
+                    } label: {
+                        Label(store.l("Add Full Card Number, Expiry & CVV"), systemImage: "plus.circle")
+                            .font(.caption.bold())
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(store.activeAccent.inkHighlight)
+                }
+
+                Text(store.l("Copied values clear from clipboard automatically after 60 seconds."))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(store.l("Full card number, expiration, CVV, PIN & billing details stay encrypted in Keychain until verified."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Button {
+                    Task { await authenticateAndReveal() }
+                } label: {
+                    Label(
+                        isAuthenticating ? store.l("Verifying...") : String(format: store.l("View Card Info with %@"), NotificationAndSecurityService.biometryDisplayName()),
+                        systemImage: NotificationAndSecurityService.biometrySystemImage()
+                    )
+                    .font(.subheadline.bold())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(store.activeAccent.primary)
+                .disabled(isAuthenticating)
+
+                if let authError {
+                    Text(authError).font(.caption).foregroundStyle(.red)
+                }
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+    }
+
+    private func secretRow(_ title: String, value: String, copyable: String) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title.uppercased())
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundStyle(.secondary)
+                Text(value)
+                    .font(.system(.body, design: .monospaced, weight: .semibold))
+                    .foregroundStyle(H2Theme.primaryText)
+                    .textSelection(.enabled)
+            }
+            Spacer()
+            Button {
+                H2Clipboard.copy(copyable, expiresAfter: 60)
+                copiedLabel = title
+                H2Haptic.success()
+            } label: {
+                Image(systemName: copiedLabel == title ? "checkmark.circle.fill" : "doc.on.doc")
+                    .foregroundStyle(copiedLabel == title ? .green : store.activeAccent.inkHighlight)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func quickStatsGrid(_ card: WalletCard) -> some View {
+        let uses = store.usageScore(for: card)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(store.l("Card Overview")).h2Heading()
+            HStack(spacing: 10) {
+                statBox(store.l("Uses"), "\(uses)×")
+                statBox(store.l("Cashback"), "\(String(format: "%.1f", card.cashbackPercent))%")
+                statBox(card.isCredit ? store.l("Due Day") : store.l("Apple Pay"), card.isCredit ? "\(card.dueDayOfMonth)" : (card.isApplePayLinked ? store.l("Linked") : store.l("No")))
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+    }
+
+    private func statBox(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.caption2).foregroundStyle(.secondary)
+            Text(value).font(.headline.bold()).foregroundStyle(H2Theme.primaryText)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 12))
+    }
+
+    private func actionButtons(_ card: WalletCard) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                onQuickCharge(card)
+            } label: {
+                Label(store.l("Quick Apple Pay Tap"), systemImage: "wave.3.right")
+                    .font(.subheadline.bold())
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(store.activeAccent.primary)
+
+            Button {
+                lockSecrets()
+                onEdit(card)
+            } label: {
+                Label(store.l("Edit Card"), systemImage: "pencil")
+                    .font(.subheadline.bold())
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .tint(store.activeAccent.inkHighlight)
+        }
+    }
+
+    private func authenticateAndReveal() async {
+        guard !isAuthenticating else { return }
+        isAuthenticating = true
+        authError = nil
+        defer { isAuthenticating = false }
+        let outcome = await NotificationAndSecurityService.authenticateDetailed(
+            reason: store.l("Verify with Face ID to view your full card number, expiry & CVV")
+        )
+        if outcome.succeeded {
+            revealedSecrets = CardSecretVault.load(for: cardId) ?? CardSensitiveDetails()
+            withAnimation(.snappy) { isUnlockedSecrets = true }
+            store.recordCardUsed(id: cardId)
+            H2Haptic.success()
+        } else {
+            authError = store.l("Face ID verification cancelled or failed.")
+        }
+    }
+
+    private func lockSecrets() {
+        isUnlockedSecrets = false
+        revealedSecrets = nil
+    }
+}
+
+// MARK: - Drag-and-Drop Reorganize Cards & Wallets Sheet
+
+struct ReorganizeWalletsAndCardsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+
+    @State private var searchText = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Picker(store.l("Card Order"), selection: $store.walletCardSortMode) {
+                        ForEach(WalletSortMode.allCases) { mode in
+                            Label(store.l(mode.rawValue), systemImage: mode.icon).tag(mode)
+                        }
+                    }
+                    Button {
+                        H2Haptic.success()
+                        withAnimation(.snappy) { store.applyMostUsedOrderToCards() }
+                    } label: {
+                        Label(store.l("Sort Cards by Most Used Now"), systemImage: "flame.fill")
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                    }
+                } header: {
+                    Text(store.l("Payment Cards Order"))
+                } footer: {
+                    Text(store.l("Dragging any card switches to Custom Order. You can switch back to Most Used First anytime."))
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section(store.l("Cards (Drag to Reorder)")) {
+                    let cards = store.cards.filter {
+                        searchText.isEmpty || $0.nickname.localizedCaseInsensitiveContains(searchText) || $0.issuer.localizedCaseInsensitiveContains(searchText) || $0.last4.localizedCaseInsensitiveContains(searchText)
+                    }
+                    if cards.isEmpty {
+                        Text(store.l("No cards yet.")).font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        ForEach(cards) { card in
+                            HStack(spacing: 12) {
+                                Image(systemName: card.network.iconName)
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(card.nickname) (••\(card.last4))")
+                                        .font(.subheadline.bold())
+                                    Text("\(card.issuer) • \(store.l("Used")) \(store.usageScore(for: card))×")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button {
+                                    H2Haptic.tap()
+                                    store.togglePinCard(id: card.id)
+                                } label: {
+                                    Image(systemName: card.isPinned ? "pin.fill" : "pin")
+                                        .foregroundStyle(card.isPinned ? store.activeAccent.inkHighlight : .secondary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .onMove { source, destination in
+                            if searchText.isEmpty {
+                                store.moveCards(fromOffsets: source, toOffset: destination)
+                            }
+                        }
+                    }
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section {
+                    Picker(store.l("Wallets & Banks Order"), selection: $store.bankSortMode) {
+                        ForEach(WalletSortMode.allCases) { mode in
+                            Label(store.l(mode.rawValue), systemImage: mode.icon).tag(mode)
+                        }
+                    }
+                    Button {
+                        H2Haptic.success()
+                        withAnimation(.snappy) { store.applyMostUsedOrderToBanks() }
+                    } label: {
+                        Label(store.l("Sort Wallets by Most Used Now"), systemImage: "flame.fill")
+                            .foregroundStyle(.cyan)
+                    }
+                } header: {
+                    Text(store.l("Wallets & Bank Accounts Order"))
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section(store.l("Wallets & Banks (Drag to Reorder)")) {
+                    let banks = store.bankConnections.filter {
+                        searchText.isEmpty || $0.institutionName.localizedCaseInsensitiveContains(searchText) || $0.accountNickname.localizedCaseInsensitiveContains(searchText) || $0.accountMask.localizedCaseInsensitiveContains(searchText)
+                    }
+                    if banks.isEmpty {
+                        Text(store.l("No connected wallets or banks yet.")).font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        ForEach(banks) { bank in
+                            HStack(spacing: 12) {
+                                Image(systemName: bank.provider.iconName)
+                                    .foregroundStyle(bank.color)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(bank.institutionName) ••\(bank.accountMask)")
+                                        .font(.subheadline.bold())
+                                    Text("\(bank.accountNickname) • \(store.l("Used")) \(store.usageScore(for: bank))×")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button {
+                                    H2Haptic.tap()
+                                    store.togglePinBankConnection(id: bank.id)
+                                } label: {
+                                    Image(systemName: bank.isPinned ? "pin.fill" : "pin")
+                                        .foregroundStyle(bank.isPinned ? .cyan : .secondary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .onMove { source, destination in
+                            if searchText.isEmpty {
+                                store.moveBankConnections(fromOffsets: source, toOffset: destination)
+                            }
+                        }
+                    }
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+            }
+            #if os(iOS)
+            .environment(\.editMode, .constant(.active))
+            #endif
+            .searchable(text: $searchText, prompt: store.l("Filter cards & wallets"))
+            .h2HideScrollBackground()
+            .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
+            .navigationTitle(store.l("Reorganize Cards & Wallets"))
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(store.l("Done")) { dismiss() }
+                        .fontWeight(.bold)
+                }
+            }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+        .environment(\.locale, store.activeAppLocale)
+        .environment(\.layoutDirection, store.activeLayoutDirection)
     }
 }
 
@@ -1080,6 +1821,10 @@ struct EditBankConnectionSheet: View {
     @State private var currentBalance: String
     @State private var endpointURLString: String
     @State private var isAutoSyncEnabled: Bool
+    @State private var isPinned: Bool
+    @State private var fullAccountNumber = ""
+    @State private var transitOrRouting = ""
+    @State private var supportPhone = ""
 
     init(bank: BankConnection) {
         self.bank = bank
@@ -1091,6 +1836,11 @@ struct EditBankConnectionSheet: View {
         _currentBalance = State(initialValue: String(format: "%.2f", bank.currentBalance))
         _endpointURLString = State(initialValue: bank.endpointURLString ?? "")
         _isAutoSyncEnabled = State(initialValue: bank.isAutoSyncEnabled)
+        _isPinned = State(initialValue: bank.isPinned)
+        let savedSecret = CardSecretVault.load(for: bank.id)
+        _fullAccountNumber = State(initialValue: savedSecret?.accountNumber ?? "")
+        _transitOrRouting = State(initialValue: savedSecret?.transitOrRoutingNumber ?? (bank.routingHint ?? ""))
+        _supportPhone = State(initialValue: bank.institutionPhone ?? savedSecret?.supportPhone ?? "")
     }
 
     var body: some View {
@@ -1113,6 +1863,22 @@ struct EditBankConnectionSheet: View {
                         .h2DecimalKeyboard()
                     TextField("Current Balance (\(bank.currencyCode))", text: $currentBalance)
                         .h2DecimalKeyboard()
+                    Toggle(store.l("Pin Wallet to Top"), isOn: $isPinned)
+                        .tint(.cyan)
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section {
+                    TextField(store.l("Full Account Number"), text: $fullAccountNumber)
+                        .h2DecimalKeyboard()
+                    TextField(store.l("Transit / Routing / Institution #"), text: $transitOrRouting)
+                        .autocorrectionDisabled()
+                    TextField(store.l("Bank Support Phone"), text: $supportPhone)
+                        .h2DecimalKeyboard()
+                } header: {
+                    Text(store.l("Protected Wallet Info (Face ID Required to View)"))
+                } footer: {
+                    Text(store.l("Account & transit numbers stay on-device in Apple Keychain."))
                 }
                 .listRowBackground(H2Theme.obsidianSurface)
 
@@ -1164,6 +1930,16 @@ struct EditBankConnectionSheet: View {
                         updated.currentBalance = unsignedVal * sign
                         updated.endpointURLString = trimmedURL.isEmpty ? nil : trimmedURL
                         updated.isAutoSyncEnabled = isAutoSyncEnabled
+                        updated.isPinned = isPinned
+                        let cleanPhone = supportPhone.trimmingCharacters(in: .whitespacesAndNewlines)
+                        updated.institutionPhone = cleanPhone.isEmpty ? nil : cleanPhone
+
+                        var sec = CardSecretVault.load(for: bank.id) ?? CardSensitiveDetails()
+                        sec.accountNumber = fullAccountNumber.trimmingCharacters(in: .whitespacesAndNewlines)
+                        sec.transitOrRoutingNumber = transitOrRouting.trimmingCharacters(in: .whitespacesAndNewlines)
+                        sec.supportPhone = cleanPhone
+                        CardSecretVault.save(sec, for: bank.id)
+
                         store.updateBankConnection(updated)
                         dismiss()
                     }

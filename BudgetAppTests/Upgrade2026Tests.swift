@@ -782,7 +782,7 @@ struct Upgrade2026Tests {
         let wgPreview = manager.generatedConfigPreview()
         #expect(wgPreview.contains("[Interface]"))
         #expect(wgPreview.contains("MTU = 1280"))
-        #expect(wgPreview.contains("ch-zrh.vpn.budget.local:51820"))
+        #expect(wgPreview.contains("zrh.wg-gateway.example:51820"))
 
         manager.config.vpnProtocol = .ikev2
         let ikePreview = manager.generatedConfigPreview()
@@ -1575,9 +1575,104 @@ struct Upgrade2026Tests {
             "Cycle Goal Mode", "Import from Apple Health or Any App", "Basal Body Temp (BBT)",
             "Export Cycle CSV for Doctor", "Bronze Cent", "Toss Bud Coin",
             "Tax Docs", "Estimated Tax Refund", "Estimated Balance Owing",
-            "Obsidian Analog Clock", "Dual World Clock", "Typography Digital Clock"
+            "Obsidian Analog Clock", "Dual World Clock", "Typography Digital Clock",
+            "Most Used First", "Reorganize Cards & Wallets", "Protected Card Info",
+            "Server Location (40 Cities)", "First-Time VPN & DNS Setup"
         ] {
             #expect(H2L10n.t(key, language: .arabic) != key)
         }
+    }
+
+    // MARK: - 12. Cards & Wallets Reorganize, Most-Used Sort, Keychain Card Info & 40-City VPN Setup
+
+    @MainActor
+    @Test func cardsAndWalletsReorganizeMostUsedSearchAndKeychainSecrets() throws {
+        let (store, suite) = makeStore()
+        defer { cleanup(suite) }
+        let c1 = WalletCard(id: UUID(), nickname: "Daily Visa", issuer: "RBC", network: .visa, last4: "1111")
+        let c2 = WalletCard(id: UUID(), nickname: "Travel Mastercard", issuer: "Scotiabank", network: .mastercard, last4: "2222")
+        let c3 = WalletCard(id: UUID(), nickname: "Groceries Cobalt", issuer: "Amex", network: .amex, last4: "3333")
+        store.addCard(c1)
+        store.addCard(c2)
+        store.addCard(c3)
+
+        // Recording use should place c3 first under Most Used First
+        store.recordCardUsed(id: c3.id)
+        store.recordCardUsed(id: c3.id)
+        store.recordCardUsed(id: c2.id)
+        store.walletCardSortMode = .smartMostUsed
+        let ranked = store.displayedCards()
+        let firstRanked = try #require(ranked.first)
+        #expect(firstRanked.id == c3.id)
+        #expect(store.usageScore(for: firstRanked) == 2)
+
+        // Pinning c1 lifts it ahead of c3 even with 0 uses
+        store.togglePinCard(id: c1.id)
+        #expect(store.displayedCards().first?.id == c1.id)
+
+        // Search works by nickname, issuer, and last 4
+        #expect(store.displayedCards(matching: "Scotiabank").map(\.id) == [c2.id])
+        #expect(store.displayedCards(matching: "3333").map(\.id) == [c3.id])
+
+        // Manual drag reorder switches to Custom Order
+        store.moveCards(fromOffsets: IndexSet(integer: 2), toOffset: 0)
+        #expect(store.walletCardSortMode == .customOrder)
+        #expect(store.displayedCards().first?.id == c3.id)
+
+        // Bank wallets sort + search
+        let b1 = BankConnection(institutionName: "KOHO", accountNickname: "KOHO Checking", accountMask: "4444")
+        let b2 = BankConnection(institutionName: "Scotiabank", accountNickname: "Main Chequing", accountMask: "5555")
+        store.addBankConnection(b1)
+        store.addBankConnection(b2)
+        store.recordBankUsed(id: b2.id)
+        store.bankSortMode = .smartMostUsed
+        #expect(store.displayedBankConnections().first?.id == b2.id)
+        #expect(store.displayedBankConnections(matching: "KOHO").count == 1)
+
+        // Sensitive card details round-trip strictly in Keychain
+        let secret = CardSensitiveDetails(
+            cardholderName: "Hisham H",
+            fullNumber: "4532111122223333",
+            expiryMonth: 9,
+            expiryYear: 2029,
+            cvv: "842",
+            pin: "1945",
+            billingPostalCode: "L6Y 1A1"
+        )
+        #expect(CardSecretVault.save(secret, for: c1.id))
+        let loaded = try #require(CardSecretVault.load(for: c1.id))
+        #expect(loaded.formattedCardNumber == "4532 1111 2222 3333")
+        #expect(loaded.cvv == "842")
+        #expect(loaded.formattedExpiry == "09/29")
+        CardSecretVault.delete(for: c1.id)
+        #expect(CardSecretVault.load(for: c1.id) == nil)
+    }
+
+    @MainActor
+    @Test func vpnHas40GlobalLocationsAndValidMobileConfigProfile() throws {
+        #expect(VPNServerRegion.allCases.count == 40)
+        for continent in VPNContinent.allCases {
+            #expect(VPNServerRegion.allCases.contains { $0.continent == continent })
+        }
+
+        let manager = VPNShieldManager.shared
+        let saved = manager.config
+        defer { manager.config = saved }
+
+        manager.selectRegion(.tokyo)
+        #expect(manager.config.vpnRegion == .tokyo)
+        manager.config.dnsProvider = .mullvad
+        manager.config.dnsTransport = .doh
+        let xml = manager.generatedAppleMobileConfigProfile()
+        #expect(xml.contains("com.apple.dnsSettings.managed"))
+        #expect(xml.contains("adblock.dns.mullvad.net"))
+        #expect(xml.contains("Tokyo"))
+
+        // Backward-compatible legacy Config decode (without new favoriteRegionRaws/hasCompletedSetupGuide fields)
+        let legacyJSON = #"{"dnsEnabled":true,"vpnRegion":"UK · London"}"#
+        let decoded = try JSONDecoder().decode(VPNShieldManager.Config.self, from: Data(legacyJSON.utf8))
+        #expect(decoded.dnsEnabled == true)
+        #expect(decoded.vpnRegion == .london)
+        #expect(decoded.favoriteRegionRaws.isEmpty == false)
     }
 }

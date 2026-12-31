@@ -50,6 +50,9 @@ nonisolated enum DNSShieldProvider: String, Codable, CaseIterable, Identifiable,
     case cloudflareFamily = "Cloudflare Safe Family"
     case quad9 = "Quad9 Threat Intelligence"
     case adguard = "AdGuard Ad & Tracker Block"
+    case mullvad = "Mullvad No-Log DNS"
+    case controld = "Control D Malware & Ads"
+    case cleanbrowsing = "CleanBrowsing Security"
     case custom = "Custom DoH Server"
 
     var id: String { rawValue }
@@ -60,6 +63,9 @@ nonisolated enum DNSShieldProvider: String, Codable, CaseIterable, Identifiable,
         case .cloudflareFamily: return "https://family.cloudflare-dns.com/dns-query"
         case .quad9: return "https://dns.quad9.net/dns-query"
         case .adguard: return "https://dns.adguard-dns.com/dns-query"
+        case .mullvad: return "https://adblock.dns.mullvad.net/dns-query"
+        case .controld: return "https://freedns.controld.com/p2"
+        case .cleanbrowsing: return "https://doh.cleanbrowsing.org/doh/security-filter/"
         case .custom: return "https://dns.nextdns.io/"
         }
     }
@@ -70,6 +76,9 @@ nonisolated enum DNSShieldProvider: String, Codable, CaseIterable, Identifiable,
         case .cloudflareFamily: return "family.cloudflare-dns.com"
         case .quad9: return "dns.quad9.net"
         case .adguard: return "dns.adguard-dns.com"
+        case .mullvad: return "adblock.dns.mullvad.net"
+        case .controld: return "p2.freedns.controld.com"
+        case .cleanbrowsing: return "security-filter-dns.cleanbrowsing.org"
         case .custom: return "dns.nextdns.io"
         }
     }
@@ -80,6 +89,9 @@ nonisolated enum DNSShieldProvider: String, Codable, CaseIterable, Identifiable,
         case .cloudflareFamily: return ["1.1.1.3", "1.0.0.3"]
         case .quad9: return ["9.9.9.9", "149.112.112.112"]
         case .adguard: return ["94.140.14.14", "94.140.15.15"]
+        case .mullvad: return ["194.242.2.4"]
+        case .controld: return ["76.76.2.2", "76.76.10.2"]
+        case .cleanbrowsing: return ["185.228.168.9", "185.228.169.9"]
         case .custom: return ["1.1.1.2"]
         }
     }
@@ -90,6 +102,9 @@ nonisolated enum DNSShieldProvider: String, Codable, CaseIterable, Identifiable,
         case .cloudflareFamily: return "Blocks malware, phishing, and adult domains system-wide."
         case .quad9: return "Swiss-backed threat intelligence filtering (no IP logging)."
         case .adguard: return "Stops trackers, telemetry, and mobile ad networks."
+        case .mullvad: return "Swedish privacy DNS — blocks ads, trackers & malware."
+        case .controld: return "Canadian Anycast encrypted DNS blocking ads & trackers."
+        case .cleanbrowsing: return "Fast security DNS filter blocking malicious & phishing hosts."
         case .custom: return "Specify your own NextDNS or private DoH endpoint."
         }
     }
@@ -101,26 +116,111 @@ nonisolated enum DNSTransportKind: String, Codable, CaseIterable, Identifiable, 
     var id: String { rawValue }
 }
 
+nonisolated enum VPNContinent: String, CaseIterable, Identifiable, Codable, Sendable {
+    case americas = "Americas"
+    case europe = "Europe"
+    case middleEastAfrica = "Middle East & Africa"
+    case asiaPacific = "Asia-Pacific"
+    var id: String { rawValue }
+}
+
 nonisolated enum VPNServerRegion: String, Codable, CaseIterable, Identifiable, Sendable {
+    // Americas
     case toronto = "Canada · Toronto"
     case vancouver = "Canada · Vancouver"
+    case montreal = "Canada · Montreal"
     case newYork = "USA · New York"
     case sanJose = "USA · San Jose"
+    case miami = "USA · Miami"
+    case dallas = "USA · Dallas"
+    case chicago = "USA · Chicago"
+    case mexicoCity = "Mexico · Mexico City"
+    case saoPaulo = "Brazil · São Paulo"
+
+    // Europe
     case london = "UK · London"
+    case manchester = "UK · Manchester"
     case zurich = "Switzerland · Zurich"
+    case frankfurt = "Germany · Frankfurt"
+    case amsterdam = "Netherlands · Amsterdam"
+    case paris = "France · Paris"
+    case stockholm = "Sweden · Stockholm"
+    case oslo = "Norway · Oslo"
+    case madrid = "Spain · Madrid"
+    case milan = "Italy · Milan"
+    case dublin = "Ireland · Dublin"
+    case warsaw = "Poland · Warsaw"
+    case reykjavik = "Iceland · Reykjavik"
+
+    // Middle East & Africa
     case dubai = "UAE · Dubai"
+    case muscat = "Oman · Muscat"
+    case riyadh = "Saudi Arabia · Riyadh"
+    case doha = "Qatar · Doha"
+    case cairo = "Egypt · Cairo"
+    case istanbul = "Turkey · Istanbul"
+    case johannesburg = "South Africa · Johannesburg"
+
+    // Asia-Pacific
     case singapore = "Singapore"
+    case tokyo = "Japan · Tokyo"
+    case osaka = "Japan · Osaka"
+    case seoul = "South Korea · Seoul"
+    case hongKong = "Hong Kong"
+    case taipei = "Taiwan · Taipei"
+    case sydney = "Australia · Sydney"
+    case melbourne = "Australia · Melbourne"
+    case mumbai = "India · Mumbai"
+    case kualaLumpur = "Malaysia · Kuala Lumpur"
 
     var id: String { rawValue }
 
+    var continent: VPNContinent {
+        switch self {
+        case .toronto, .vancouver, .montreal, .newYork, .sanJose, .miami, .dallas, .chicago, .mexicoCity, .saoPaulo:
+            return .americas
+        case .london, .manchester, .zurich, .frankfurt, .amsterdam, .paris, .stockholm, .oslo, .madrid, .milan, .dublin, .warsaw, .reykjavik:
+            return .europe
+        case .dubai, .muscat, .riyadh, .doha, .cairo, .istanbul, .johannesburg:
+            return .middleEastAfrica
+        case .singapore, .tokyo, .osaka, .seoul, .hongKong, .taipei, .sydney, .melbourne, .mumbai, .kualaLumpur:
+            return .asiaPacific
+        }
+    }
+
     var flag: String {
         switch self {
-        case .toronto, .vancouver: return "🇨🇦"
-        case .newYork, .sanJose: return "🇺🇸"
-        case .london: return "🇬🇧"
+        case .toronto, .vancouver, .montreal: return "🇨🇦"
+        case .newYork, .sanJose, .miami, .dallas, .chicago: return "🇺🇸"
+        case .mexicoCity: return "🇲🇽"
+        case .saoPaulo: return "🇧🇷"
+        case .london, .manchester: return "🇬🇧"
         case .zurich: return "🇨🇭"
+        case .frankfurt: return "🇩🇪"
+        case .amsterdam: return "🇳🇱"
+        case .paris: return "🇫🇷"
+        case .stockholm: return "🇸🇪"
+        case .oslo: return "🇳🇴"
+        case .madrid: return "🇪🇸"
+        case .milan: return "🇮🇹"
+        case .dublin: return "🇮🇪"
+        case .warsaw: return "🇵🇱"
+        case .reykjavik: return "🇮🇸"
         case .dubai: return "🇦🇪"
+        case .muscat: return "🇴🇲"
+        case .riyadh: return "🇸🇦"
+        case .doha: return "🇶🇦"
+        case .cairo: return "🇪🇬"
+        case .istanbul: return "🇹🇷"
+        case .johannesburg: return "🇿🇦"
         case .singapore: return "🇸🇬"
+        case .tokyo, .osaka: return "🇯🇵"
+        case .seoul: return "🇰🇷"
+        case .hongKong: return "🇭🇰"
+        case .taipei: return "🇹🇼"
+        case .sydney, .melbourne: return "🇦🇺"
+        case .mumbai: return "🇮🇳"
+        case .kualaLumpur: return "🇲🇾"
         }
     }
 
@@ -128,25 +228,130 @@ nonisolated enum VPNServerRegion: String, Codable, CaseIterable, Identifiable, S
         switch self {
         case .toronto: return "Toronto"
         case .vancouver: return "Vancouver"
+        case .montreal: return "Montreal"
         case .newYork: return "New York"
         case .sanJose: return "San Jose"
+        case .miami: return "Miami"
+        case .dallas: return "Dallas"
+        case .chicago: return "Chicago"
+        case .mexicoCity: return "Mexico City"
+        case .saoPaulo: return "São Paulo"
         case .london: return "London"
+        case .manchester: return "Manchester"
         case .zurich: return "Zurich"
+        case .frankfurt: return "Frankfurt"
+        case .amsterdam: return "Amsterdam"
+        case .paris: return "Paris"
+        case .stockholm: return "Stockholm"
+        case .oslo: return "Oslo"
+        case .madrid: return "Madrid"
+        case .milan: return "Milan"
+        case .dublin: return "Dublin"
+        case .warsaw: return "Warsaw"
+        case .reykjavik: return "Reykjavik"
         case .dubai: return "Dubai"
+        case .muscat: return "Muscat"
+        case .riyadh: return "Riyadh"
+        case .doha: return "Doha"
+        case .cairo: return "Cairo"
+        case .istanbul: return "Istanbul"
+        case .johannesburg: return "Johannesburg"
         case .singapore: return "Singapore"
+        case .tokyo: return "Tokyo"
+        case .osaka: return "Osaka"
+        case .seoul: return "Seoul"
+        case .hongKong: return "Hong Kong"
+        case .taipei: return "Taipei"
+        case .sydney: return "Sydney"
+        case .melbourne: return "Melbourne"
+        case .mumbai: return "Mumbai"
+        case .kualaLumpur: return "Kuala Lumpur"
+        }
+    }
+
+    var airportCode: String {
+        switch self {
+        case .toronto: return "YYZ"
+        case .vancouver: return "YVR"
+        case .montreal: return "YUL"
+        case .newYork: return "NYC"
+        case .sanJose: return "SJC"
+        case .miami: return "MIA"
+        case .dallas: return "DFW"
+        case .chicago: return "ORD"
+        case .mexicoCity: return "MEX"
+        case .saoPaulo: return "GRU"
+        case .london: return "LHR"
+        case .manchester: return "MAN"
+        case .zurich: return "ZRH"
+        case .frankfurt: return "FRA"
+        case .amsterdam: return "AMS"
+        case .paris: return "CDG"
+        case .stockholm: return "ARN"
+        case .oslo: return "OSL"
+        case .madrid: return "MAD"
+        case .milan: return "MXP"
+        case .dublin: return "DUB"
+        case .warsaw: return "WAW"
+        case .reykjavik: return "KEF"
+        case .dubai: return "DXB"
+        case .muscat: return "MCT"
+        case .riyadh: return "RUH"
+        case .doha: return "DOH"
+        case .cairo: return "CAI"
+        case .istanbul: return "IST"
+        case .johannesburg: return "JNB"
+        case .singapore: return "SIN"
+        case .tokyo: return "NRT"
+        case .osaka: return "KIX"
+        case .seoul: return "ICN"
+        case .hongKong: return "HKG"
+        case .taipei: return "TPE"
+        case .sydney: return "SYD"
+        case .melbourne: return "MEL"
+        case .mumbai: return "BOM"
+        case .kualaLumpur: return "KUL"
         }
     }
 
     var defaultHost: String {
+        "\(airportCode.lowercased()).wg-gateway.example"
+    }
+
+    /// Approximate public CDN / PoP hop used as baseline when live RTT hasn't been probed yet.
+    var recommendedDNSProvider: DNSShieldProvider {
+        switch continent {
+        case .europe: return .quad9
+        case .americas: return self == .toronto || self == .montreal || self == .vancouver ? .controld : .cloudflareMalware
+        case .middleEastAfrica, .asiaPacific: return .cloudflareMalware
+        }
+    }
+}
+
+nonisolated enum VPNProviderTemplate: String, Codable, CaseIterable, Identifiable, Sendable {
+    case cloudflareDNS = "Cloudflare Encrypted DNS (Free)"
+    case protonFree = "Proton VPN (Free / WireGuard / IKEv2)"
+    case windscribe = "Windscribe (10GB Free / IKEv2)"
+    case mullvad = "Mullvad VPN (No-Log WireGuard)"
+    case tailscale = "Tailscale / Exit Node"
+    case selfHosted = "Custom / Self-Hosted IKEv2 or WireGuard"
+
+    var id: String { rawValue }
+
+    var setupSummary: String {
         switch self {
-        case .toronto: return "ca-yyz.vpn.budget.local"
-        case .vancouver: return "ca-yvr.vpn.budget.local"
-        case .newYork: return "us-nyc.vpn.budget.local"
-        case .sanJose: return "us-sjc.vpn.budget.local"
-        case .london: return "uk-lon.vpn.budget.local"
-        case .zurich: return "ch-zrh.vpn.budget.local"
-        case .dubai: return "ae-dxb.vpn.budget.local"
-        case .singapore: return "sg-sin.vpn.budget.local"
+        case .cloudflareDNS:
+            return "Zero-account encrypted DNS protection. Install the .mobileconfig DNS profile directly in iOS Settings."
+        case .protonFree:
+            return "Free unlimited-data VPN tier (account.protonvpn.com). Generate WireGuard or IKEv2 manual config & paste host/key here."
+        case .windscribe:
+            return "10 GB/month free VPN (windscribe.com). Download IKEv2/WireGuard credentials in My Account → Config Generator."
+        case .mullvad:
+            return "Anonymous numbered accounts with WireGuard & owned encrypted DNS across 40+ countries."
+        case .tailscale:
+            return "Private mesh VPN routing traffic through your home router or cloud exit node."
+        case .selfHosted:
+            return "Connect to your own router (UniFi, OPNsense, PiVPN, Algo, or cloud VPS IKEv2/WireGuard server)."
         }
     }
 }
@@ -215,6 +420,43 @@ final class VPNShieldManager: ObservableObject {
         var splitTunnelExclusions: String = "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16"
         var wireguardPublicKey: String = ""
         var excludeLocalLAN: Bool = true
+        var favoriteRegionRaws: [String] = ["Canada · Toronto", "USA · New York", "UK · London", "Switzerland · Zurich", "UAE · Dubai", "Japan · Tokyo"]
+        var hasCompletedSetupGuide: Bool = false
+        var providerTemplate: VPNProviderTemplate = .cloudflareDNS
+
+        enum CodingKeys: String, CodingKey {
+            case experience, preset, dnsEnabled, dnsProvider, dnsTransport, customDOHURL, customBootstrapIP, vpnRegion, vpnProtocol, cipherSuite, mtu, customServerHost, customRemoteIdentifier, vpnUsername, killSwitchEnabled, ipv6LeakGuard, onDemandPolicy, trustedSSIDs, splitTunnelExclusions, wireguardPublicKey, excludeLocalLAN, favoriteRegionRaws, hasCompletedSetupGuide, providerTemplate
+        }
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            experience = try c.decodeIfPresent(VPNViewExperience.self, forKey: .experience) ?? .simple
+            preset = try c.decodeIfPresent(VPNProtectionPreset.self, forKey: .preset) ?? .bankingPublicWiFi
+            dnsEnabled = try c.decodeIfPresent(Bool.self, forKey: .dnsEnabled) ?? false
+            dnsProvider = try c.decodeIfPresent(DNSShieldProvider.self, forKey: .dnsProvider) ?? .cloudflareMalware
+            dnsTransport = try c.decodeIfPresent(DNSTransportKind.self, forKey: .dnsTransport) ?? .doh
+            customDOHURL = try c.decodeIfPresent(String.self, forKey: .customDOHURL) ?? "https://security.cloudflare-dns.com/dns-query"
+            customBootstrapIP = try c.decodeIfPresent(String.self, forKey: .customBootstrapIP) ?? "1.1.1.2"
+            vpnRegion = try c.decodeIfPresent(VPNServerRegion.self, forKey: .vpnRegion) ?? .toronto
+            vpnProtocol = try c.decodeIfPresent(VPNProtocolKind.self, forKey: .vpnProtocol) ?? .ikev2
+            cipherSuite = try c.decodeIfPresent(VPNCipherSuite.self, forKey: .cipherSuite) ?? .aes256GcmSha256
+            mtu = try c.decodeIfPresent(Int.self, forKey: .mtu) ?? 1420
+            customServerHost = try c.decodeIfPresent(String.self, forKey: .customServerHost) ?? ""
+            customRemoteIdentifier = try c.decodeIfPresent(String.self, forKey: .customRemoteIdentifier) ?? ""
+            vpnUsername = try c.decodeIfPresent(String.self, forKey: .vpnUsername) ?? ""
+            killSwitchEnabled = try c.decodeIfPresent(Bool.self, forKey: .killSwitchEnabled) ?? true
+            ipv6LeakGuard = try c.decodeIfPresent(Bool.self, forKey: .ipv6LeakGuard) ?? true
+            onDemandPolicy = try c.decodeIfPresent(VPNOnDemandPolicy.self, forKey: .onDemandPolicy) ?? .untrustedWiFi
+            trustedSSIDs = try c.decodeIfPresent(String.self, forKey: .trustedSSIDs) ?? ""
+            splitTunnelExclusions = try c.decodeIfPresent(String.self, forKey: .splitTunnelExclusions) ?? "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16"
+            wireguardPublicKey = try c.decodeIfPresent(String.self, forKey: .wireguardPublicKey) ?? ""
+            excludeLocalLAN = try c.decodeIfPresent(Bool.self, forKey: .excludeLocalLAN) ?? true
+            favoriteRegionRaws = try c.decodeIfPresent([String].self, forKey: .favoriteRegionRaws) ?? ["Canada · Toronto", "USA · New York", "UK · London", "Switzerland · Zurich", "UAE · Dubai", "Japan · Tokyo"]
+            hasCompletedSetupGuide = try c.decodeIfPresent(Bool.self, forKey: .hasCompletedSetupGuide) ?? false
+            providerTemplate = try c.decodeIfPresent(VPNProviderTemplate.self, forKey: .providerTemplate) ?? .cloudflareDNS
+        }
 
         var parsedSplitTunnelCIDRs: [String] {
             splitTunnelExclusions
@@ -234,6 +476,203 @@ final class VPNShieldManager: ObservableObject {
     @Published private(set) var lastLatencyMs: Int?
     @Published private(set) var isProbingLatency = false
     @Published private(set) var requiresPaidEntitlementNotice = false
+    @Published private(set) var liveDNSVerificationResult: String?
+    @Published private(set) var dnsProviderLatencies: [DNSShieldProvider: Int] = [:]
+
+    func isFavoriteRegion(_ region: VPNServerRegion) -> Bool {
+        config.favoriteRegionRaws.contains(region.rawValue)
+    }
+
+    func toggleFavoriteRegion(_ region: VPNServerRegion) {
+        if let idx = config.favoriteRegionRaws.firstIndex(of: region.rawValue) {
+            config.favoriteRegionRaws.remove(at: idx)
+        } else {
+            config.favoriteRegionRaws.insert(region.rawValue, at: 0)
+        }
+    }
+
+    func selectRegion(_ region: VPNServerRegion) {
+        config.vpnRegion = region
+        if config.dnsProvider != .custom && config.dnsProvider != .adguard {
+            config.dnsProvider = region.recommendedDNSProvider
+            config.customBootstrapIP = config.dnsProvider.primaryIPs.first ?? "1.1.1.2"
+        }
+    }
+
+    /// Generates an Apple Configuration Profile (.mobileconfig) that activates system-wide Encrypted DNS
+    /// (and optional IKEv2 VPN if a real server host is configured) on iOS WITHOUT requiring paid NetworkExtension entitlements.
+    func generatedAppleMobileConfigProfile() -> String {
+        let profileUUID = "E3A8B912-4F5A-47D1-9C22-484255444754"
+        let dnsUUID = "A1C2D3E4-1234-4ABC-8DEF-112233445566"
+        let vpnUUID = "F9E8D7C6-5432-4DEF-9ABC-665544332211"
+        let targetURL = xmlEscaped(config.dnsProvider == .custom ? config.customDOHURL : config.dnsProvider.dohURLString)
+        let dotHost = xmlEscaped(config.dnsProvider.dotHost)
+        let bootstrap = config.customBootstrapIP.trimmingCharacters(in: .whitespacesAndNewlines)
+        let servers = bootstrap.isEmpty ? config.dnsProvider.primaryIPs : [bootstrap]
+        let serverTags = servers.map { "                <string>\(xmlEscaped($0))</string>" }.joined(separator: "\n")
+
+        let dnsSettingsBody: String
+        if config.dnsTransport == .dot {
+            dnsSettingsBody = """
+                        <key>DNSProtocol</key>
+                        <string>TLS</string>
+                        <key>ServerAddresses</key>
+                        <array>
+            \(serverTags)
+                        </array>
+                        <key>ServerName</key>
+                        <string>\(dotHost)</string>
+            """
+        } else {
+            dnsSettingsBody = """
+                        <key>DNSProtocol</key>
+                        <string>HTTPS</string>
+                        <key>ServerAddresses</key>
+                        <array>
+            \(serverTags)
+                        </array>
+                        <key>ServerURL</key>
+                        <string>\(targetURL)</string>
+            """
+        }
+
+        var payloads: [String] = [
+            """
+                    <dict>
+                        <key>DNSSettings</key>
+                        <dict>
+            \(dnsSettingsBody)
+                        </dict>
+                        <key>PayloadDescription</key>
+                        <string>Enables system-wide encrypted DNS via \(xmlEscaped(config.dnsProvider.rawValue))</string>
+                        <key>PayloadDisplayName</key>
+                        <string>BUDget Encrypted DNS (\(xmlEscaped(config.dnsProvider.rawValue)))</string>
+                        <key>PayloadIdentifier</key>
+                        <string>ca.sheridancollege.BudgetApp.dns.shield</string>
+                        <key>PayloadType</key>
+                        <string>com.apple.dnsSettings.managed</string>
+                        <key>PayloadUUID</key>
+                        <string>\(dnsUUID)</string>
+                        <key>PayloadVersion</key>
+                        <integer>1</integer>
+                    </dict>
+            """
+        ]
+
+        let cleanHost = config.customServerHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        if config.vpnProtocol == .ikev2 && !cleanHost.isEmpty {
+            let remoteId = xmlEscaped(config.customRemoteIdentifier.isEmpty ? cleanHost : config.customRemoteIdentifier)
+            let userName = xmlEscaped(config.vpnUsername.isEmpty ? "budget-user" : config.vpnUsername)
+            payloads.append(
+                """
+                        <dict>
+                            <key>IKEv2</key>
+                            <dict>
+                                <key>AuthenticationMethod</key>
+                                <string>None</string>
+                                <key>ExtendedAuthEnabled</key>
+                                <integer>1</integer>
+                                <key>AuthName</key>
+                                <string>\(userName)</string>
+                                <key>RemoteAddress</key>
+                                <string>\(xmlEscaped(cleanHost))</string>
+                                <key>RemoteIdentifier</key>
+                                <string>\(remoteId)</string>
+                                <key>LocalIdentifier</key>
+                                <string>budget-ios</string>
+                                <key>IncludeAllNetworks</key>
+                                <integer>\(config.killSwitchEnabled ? 1 : 0)</integer>
+                            </dict>
+                            <key>PayloadDisplayName</key>
+                            <string>BUDget IKEv2 (\(xmlEscaped(config.vpnRegion.shortName)))</string>
+                            <key>PayloadIdentifier</key>
+                            <string>ca.sheridancollege.BudgetApp.vpn.ikev2</string>
+                            <key>PayloadType</key>
+                            <string>com.apple.vpn.managed</string>
+                            <key>PayloadUUID</key>
+                            <string>\(vpnUUID)</string>
+                            <key>PayloadVersion</key>
+                            <integer>1</integer>
+                            <key>UserDefinedName</key>
+                            <string>BUDget Shield (\(xmlEscaped(config.vpnRegion.shortName)))</string>
+                            <key>VPNType</key>
+                            <string>IKEv2</string>
+                        </dict>
+                """
+            )
+        }
+
+        return """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>PayloadContent</key>
+            <array>
+        \(payloads.joined(separator: "\n"))
+            </array>
+            <key>PayloadDescription</key>
+            <string>BUDget Encrypted DNS &amp; Privacy Shield (\(xmlEscaped(config.vpnRegion.rawValue)))</string>
+            <key>PayloadDisplayName</key>
+            <string>BUDget Shield (\(xmlEscaped(config.dnsProvider.rawValue)))</string>
+            <key>PayloadIdentifier</key>
+            <string>ca.sheridancollege.BudgetApp.shield.profile</string>
+            <key>PayloadRemovalDisallowed</key>
+            <false/>
+            <key>PayloadType</key>
+            <string>Configuration</string>
+            <key>PayloadUUID</key>
+            <string>\(profileUUID)</string>
+            <key>PayloadVersion</key>
+            <integer>1</integer>
+        </dict>
+        </plist>
+        """
+    }
+
+    func exportMobileConfigURL() -> URL? {
+        let dir = FileManager.default.temporaryDirectory
+        let url = dir.appendingPathComponent("BUDget-DNS-Shield.mobileconfig")
+        let content = generatedAppleMobileConfigProfile()
+        do {
+            try content.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch {
+            statusMessage = "Could not create profile: \(error.localizedDescription)"
+            return nil
+        }
+    }
+
+    private func xmlEscaped(_ raw: String) -> String {
+        raw.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+    }
+
+    /// Runs a real live DNS-over-HTTPS query and probes latency across encrypted DNS providers.
+    func probeAllEncryptedDNSProviders() async {
+        guard !isProbingLatency else { return }
+        isProbingLatency = true
+        defer { isProbingLatency = false }
+        var timings: [DNSShieldProvider: Int] = [:]
+        for provider in DNSShieldProvider.allCases where provider != .custom {
+            guard let url = URL(string: provider.dohURLString) else { continue }
+            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3.5)
+            req.httpMethod = "HEAD"
+            let start = Date()
+            if (try? await URLSession.shared.data(for: req)) != nil {
+                timings[provider] = max(1, Int(Date().timeIntervalSince(start) * 1000))
+            }
+        }
+        dnsProviderLatencies = timings
+        if let active = timings[config.dnsProvider] {
+            lastLatencyMs = active
+        }
+        if let fastest = timings.min(by: { $0.value < $1.value }) {
+            liveDNSVerificationResult = "Fastest live DoH: \(fastest.key.rawValue) (\(fastest.value) ms)"
+        }
+    }
 
     private var observer: NSObjectProtocol?
 

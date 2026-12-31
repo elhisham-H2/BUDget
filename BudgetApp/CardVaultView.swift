@@ -29,15 +29,45 @@ struct CardVaultView: View {
     @State private var showingPasswordVault = false
     @State private var startPasswordVaultWithCSV = false
     @State private var showingDocLocker = false
+    @State private var showingReorderSheet = false
+    @AppStorage("h2_vault_sort_mode_v1") private var sortMode: VaultSortMode = .mostUsed
     @AppStorage(VaultLayout.key) private var layout = VaultLayout.stack
     @AppStorage(SecureVaultStore.watchSyncDefaultsKey) private var watchPassSync = true
 
     private var filtered: [VaultItem] {
         let query = searchText.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return vault.visibleItems }
-        return vault.visibleItems.filter {
-            $0.title.localizedCaseInsensitiveContains(query) || $0.issuer.localizedCaseInsensitiveContains(query)
-                || $0.kind.rawValue.localizedCaseInsensitiveContains(query)
+        let matching: [VaultItem]
+        if query.isEmpty {
+            matching = vault.visibleItems
+        } else {
+            matching = vault.visibleItems.filter { item in
+                item.title.localizedCaseInsensitiveContains(query)
+                || item.issuer.localizedCaseInsensitiveContains(query)
+                || item.holderName.localizedCaseInsensitiveContains(query)
+                || item.kind.rawValue.localizedCaseInsensitiveContains(query)
+                || item.number.localizedCaseInsensitiveContains(query)
+                || item.notes.localizedCaseInsensitiveContains(query)
+                || item.linkedPlaces.contains { $0.localizedCaseInsensitiveContains(query) }
+            }
+        }
+        switch sortMode {
+        case .customOrder:
+            return matching
+        case .mostUsed:
+            return matching.sorted { lhs, rhs in
+                if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite && !rhs.isFavorite }
+                if lhs.useCount != rhs.useCount { return lhs.useCount > rhs.useCount }
+                return (lhs.lastUsedAt ?? .distantPast) > (rhs.lastUsedAt ?? .distantPast)
+            }
+        case .favoritesFirst:
+            return matching.sorted { lhs, rhs in
+                if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite && !rhs.isFavorite }
+                return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+            }
+        case .alphabetical:
+            return matching.sorted { lhs, rhs in
+                lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+            }
         }
     }
 
@@ -102,6 +132,10 @@ struct CardVaultView: View {
             }
             .sheet(isPresented: $showingDocLocker) {
                 EncryptedDocLockerView()
+                    .environmentObject(store)
+            }
+            .sheet(isPresented: $showingReorderSheet) {
+                VaultReorderSheet(sortMode: $sortMode)
                     .environmentObject(store)
             }
             .sheet(item: $viewingItem) { item in
@@ -305,6 +339,7 @@ struct CardVaultView: View {
                     emptyState
                 } else {
                     layoutPicker
+                    vaultOrderBar
                     let health = filtered.filter { $0.kind == .healthCard }
                     if !health.isEmpty {
                         section(title: "For emergencies", items: health)
@@ -333,6 +368,56 @@ struct CardVaultView: View {
             .padding()
         }
         .searchable(text: $searchText, prompt: "Search cards & IDs")
+    }
+
+    private var vaultOrderBar: some View {
+        HStack(spacing: 8) {
+            Menu {
+                ForEach(VaultSortMode.allCases) { mode in
+                    Button {
+                        H2Haptic.tap()
+                        withAnimation(.snappy) { sortMode = mode }
+                    } label: {
+                        Label(store.l(mode.rawValue), systemImage: sortMode == mode ? "checkmark" : mode.icon)
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: sortMode.icon)
+                    Text(store.l(sortMode.rawValue))
+                    Image(systemName: "chevron.down").font(.caption2)
+                }
+                .font(.caption.bold())
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(store.activeAccent.primary.opacity(0.2), in: Capsule())
+                .foregroundStyle(store.activeAccent.inkHighlight)
+            }
+
+            Button {
+                Task {
+                    if !vault.isUnlocked { _ = await vault.unlock() }
+                    if vault.isUnlocked {
+                        sortMode = .customOrder
+                        showingReorderSheet = true
+                    }
+                }
+            } label: {
+                Label(store.l("Reorganize"), systemImage: "arrow.up.arrow.down.circle.fill")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(H2Theme.obsidianElevated, in: Capsule())
+                    .foregroundStyle(H2Theme.primaryText)
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            Text("\(filtered.count)")
+                .font(.caption2.monospacedDigit().bold())
+                .foregroundStyle(.secondary)
+        }
     }
 
     private var layoutPicker: some View {
@@ -515,6 +600,98 @@ struct CardVaultView: View {
         }
         .padding(14)
         .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+}
+
+// MARK: - Vault Sorting & Reorganize
+
+enum VaultSortMode: String, CaseIterable, Identifiable {
+    case mostUsed = "Most Used First"
+    case customOrder = "Custom Order"
+    case favoritesFirst = "Favourites First"
+    case alphabetical = "A–Z"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .mostUsed: return "flame.fill"
+        case .customOrder: return "line.3.horizontal"
+        case .favoritesFirst: return "star.fill"
+        case .alphabetical: return "textformat.abc"
+        }
+    }
+}
+
+struct VaultReorderSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+    @ObservedObject private var vault = SecureVaultStore.shared
+    @Binding var sortMode: VaultSortMode
+    @State private var reorderError: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Picker(store.l("Sort Order"), selection: $sortMode) {
+                        ForEach(VaultSortMode.allCases) { mode in
+                            Label(store.l(mode.rawValue), systemImage: mode.icon).tag(mode)
+                        }
+                    }
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section(store.l("Drag to Reorganize Cards & IDs")) {
+                    ForEach(vault.items) { item in
+                        HStack(spacing: 12) {
+                            Image(systemName: item.kind.icon)
+                                .foregroundStyle(Color(hex: item.colorHex) ?? store.activeAccent.inkHighlight)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.title.isEmpty ? store.l(item.kind.rawValue) : item.title)
+                                    .font(.subheadline.bold())
+                                Text("\(item.kind.rawValue) • \(store.l("Used")) \(item.useCount)×")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if item.isFavorite {
+                                Image(systemName: "star.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(.yellow)
+                            }
+                        }
+                    }
+                    .onMove { source, destination in
+                        do {
+                            sortMode = .customOrder
+                            try vault.moveItems(fromOffsets: source, toOffset: destination)
+                        } catch {
+                            reorderError = error.localizedDescription
+                        }
+                    }
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+            }
+            #if os(iOS)
+            .environment(\.editMode, .constant(.active))
+            #endif
+            .h2HideScrollBackground()
+            .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
+            .navigationTitle(store.l("Reorganize Cards & IDs"))
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(store.l("Done")) { dismiss() }.fontWeight(.bold)
+                }
+            }
+            .alert(store.l("Couldn't Save Order"), isPresented: Binding(get: { reorderError != nil }, set: { if !$0 { reorderError = nil } })) {
+                Button(store.l("OK"), role: .cancel) { reorderError = nil }
+            } message: {
+                Text(reorderError ?? "")
+            }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
     }
 }
 
@@ -814,6 +991,7 @@ struct VaultCardFace: View {
 
 struct VaultItemDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject var store: AppDataStore
     @ObservedObject private var vault = SecureVaultStore.shared
     let itemId: UUID
@@ -822,6 +1000,8 @@ struct VaultItemDetailView: View {
 
     @State private var showBack = false
     @State private var revealNumber = false
+    @State private var paymentSecrets: CardSensitiveDetails?
+    @State private var isAuthenticatingPaymentInfo = false
     @State private var copiedField: String?
     @State private var showingDeleteConfirm = false
     @State private var actionError: String?
@@ -932,6 +1112,7 @@ struct VaultItemDetailView: View {
             }
             #if canImport(UIKit) && os(iOS)
             .onAppear {
+                vault.recordUse(id: itemId)
                 // Max brightness helps scanners read barcodes at the till.
                 if item?.barcodeFormat != VaultBarcodeFormat.none {
                     previousBrightness = currentScreen?.brightness
@@ -940,8 +1121,24 @@ struct VaultItemDetailView: View {
             }
             .onDisappear {
                 if let previousBrightness { currentScreen?.brightness = previousBrightness }
+                revealNumber = false
+                paymentSecrets = nil
+            }
+            #else
+            .onAppear {
+                vault.recordUse(id: itemId)
+            }
+            .onDisappear {
+                revealNumber = false
+                paymentSecrets = nil
             }
             #endif
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active {
+                    revealNumber = false
+                    paymentSecrets = nil
+                }
+            }
         }
         .preferredColorScheme(store.preferredColorScheme)
     }
@@ -986,13 +1183,49 @@ struct VaultItemDetailView: View {
 
     private func fields(_ item: VaultItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !item.number.isEmpty {
+            if !item.number.isEmpty || (item.kind.isPaymentCard && CardSecretVault.hasSecrets(for: item.id)) {
                 if item.kind == .healthCard {
                     fieldRow(item.kind.numberLabel, value: item.number, copyValue: item.number)
                 } else {
-                    fieldRow(item.kind.numberLabel, value: revealNumber ? item.number : item.maskedNumber, copyValue: item.number, trailing: AnyView(
-                        Button { revealNumber.toggle() } label: { Image(systemName: revealNumber ? "eye.slash" : "eye") }
-                    ))
+                    let fullDisplay = (revealNumber ? (paymentSecrets?.formattedCardNumber.isEmpty == false ? paymentSecrets?.formattedCardNumber : item.number) : nil)
+                    let displayVal = fullDisplay ?? item.maskedNumber
+                    let copyVal = revealNumber ? (paymentSecrets?.fullNumber.isEmpty == false ? paymentSecrets?.fullNumber : item.number) : nil
+                    fieldRow(
+                        item.kind.isPaymentCard ? store.l("Card Number") : item.kind.numberLabel,
+                        value: displayVal,
+                        copyValue: copyVal,
+                        trailing: AnyView(
+                            Button {
+                                if revealNumber {
+                                    revealNumber = false
+                                    paymentSecrets = nil
+                                } else {
+                                    Task {
+                                        guard !isAuthenticatingPaymentInfo else { return }
+                                        isAuthenticatingPaymentInfo = true
+                                        defer { isAuthenticatingPaymentInfo = false }
+                                        let outcome = await NotificationAndSecurityService.authenticateDetailed(
+                                            reason: store.l("Verify with Face ID to view sensitive card information")
+                                        )
+                                        if outcome.succeeded {
+                                            paymentSecrets = CardSecretVault.load(for: item.id)
+                                            revealNumber = true
+                                        }
+                                    }
+                                }
+                            } label: {
+                                Image(systemName: revealNumber ? "eye.slash" : NotificationAndSecurityService.biometrySystemImage())
+                            }
+                            .disabled(isAuthenticatingPaymentInfo)
+                        )
+                    )
+                    if revealNumber, let sec = paymentSecrets {
+                        if !sec.formattedExpiry.isEmpty { fieldRow(store.l("Expiration"), value: sec.formattedExpiry, copyValue: sec.formattedExpiry) }
+                        if !sec.cvv.isEmpty { fieldRow(store.l("CVV / Security Code"), value: sec.cvv, copyValue: sec.cvv) }
+                        if !sec.pin.isEmpty { fieldRow(store.l("PIN"), value: sec.pin, copyValue: sec.pin) }
+                        if !sec.billingPostalCode.isEmpty { fieldRow(store.l("Billing Postal / ZIP"), value: sec.billingPostalCode, copyValue: sec.billingPostalCode) }
+                        if !sec.supportPhone.isEmpty { fieldRow(store.l("Support Phone"), value: sec.supportPhone, copyValue: sec.supportPhone) }
+                    }
                 }
             }
             if let label = item.kind.secondaryLabel, !item.secondaryValue.isEmpty {
@@ -1057,6 +1290,13 @@ struct VaultItemEditor: View {
     private struct Cropping: Identifiable { let id = UUID(); let photo: Data; let isFront: Bool }
     @State private var isSaving = false
     @State private var saveError: String?
+    @State private var fullCardDigits = ""
+    @State private var cardExpiryMM = ""
+    @State private var cardExpiryYY = ""
+    @State private var cardCVV = ""
+    @State private var cardPIN = ""
+    @State private var cardBillingPostal = ""
+    @State private var cardSupportPhone = ""
     /// Captured up front so the title doesn't flip to "New Card" if the vault locks mid-edit.
     private let isExistingItem: Bool
 
@@ -1066,6 +1306,14 @@ struct VaultItemEditor: View {
         _item = State(initialValue: item)
         _hasIssueDate = State(initialValue: item.issueDate != nil)
         _hasExpiry = State(initialValue: item.expiryDate != nil)
+        let saved = CardSecretVault.load(for: item.id)
+        _fullCardDigits = State(initialValue: saved?.fullNumber ?? "")
+        _cardExpiryMM = State(initialValue: saved?.expiryMonth.map { String(format: "%02d", $0) } ?? "")
+        _cardExpiryYY = State(initialValue: saved?.expiryYear.map { String($0) } ?? "")
+        _cardCVV = State(initialValue: saved?.cvv ?? "")
+        _cardPIN = State(initialValue: saved?.pin ?? "")
+        _cardBillingPostal = State(initialValue: saved?.billingPostalCode ?? "")
+        _cardSupportPhone = State(initialValue: saved?.supportPhone ?? "")
         isExistingItem = SecureVaultStore.shared.visibleItems.contains(where: { $0.id == item.id })
     }
 
@@ -1103,7 +1351,33 @@ struct VaultItemEditor: View {
                         TextField(H2L10n.t(secondary), text: $item.secondaryValue)
                     }
                     if item.kind.isPaymentCard {
-                        Text("For your security BUDget stores only the last 4 digits — never the full number or CVV. Balances, limits and APR live in Wallet → Cards.")
+                        TextField(store.l("Full Card Number (stored in Keychain)"), text: $fullCardDigits)
+                            .h2DecimalKeyboard()
+                            .autocorrectionDisabled()
+                            .onChange(of: fullCardDigits) { _, digits in
+                                let clean = digits.filter(\.isNumber)
+                                if clean.count >= 4 {
+                                    item.number = String(clean.suffix(4))
+                                }
+                            }
+                        HStack(spacing: 10) {
+                            TextField(store.l("Exp MM"), text: $cardExpiryMM)
+                                .h2DecimalKeyboard()
+                            Text("/")
+                            TextField(store.l("YY"), text: $cardExpiryYY)
+                                .h2DecimalKeyboard()
+                        }
+                        HStack(spacing: 10) {
+                            SecureField(store.l("CVV"), text: $cardCVV)
+                                .h2DecimalKeyboard()
+                            SecureField(store.l("PIN"), text: $cardPIN)
+                                .h2DecimalKeyboard()
+                        }
+                        TextField(store.l("Billing Postal / ZIP"), text: $cardBillingPostal)
+                            .textInputAutocapitalization(.characters)
+                        TextField(store.l("Support Phone"), text: $cardSupportPhone)
+                            .h2DecimalKeyboard()
+                        Text(store.l("Full card number, CVV & PIN stay on-device in Apple Keychain and require Face ID to reveal."))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -1316,6 +1590,19 @@ struct VaultItemEditor: View {
 
         do {
             try vault.upsert(toSave)
+            if toSave.kind.isPaymentCard {
+                let sec = CardSensitiveDetails(
+                    cardholderName: toSave.holderName,
+                    fullNumber: fullCardDigits.filter(\.isNumber),
+                    expiryMonth: Int(cardExpiryMM.filter(\.isNumber)).flatMap { (1...12).contains($0) ? $0 : nil },
+                    expiryYear: Int(cardExpiryYY.filter(\.isNumber)),
+                    cvv: cardCVV.filter(\.isNumber),
+                    pin: cardPIN.filter(\.isNumber),
+                    billingPostalCode: cardBillingPostal.trimmingCharacters(in: .whitespacesAndNewlines),
+                    supportPhone: cardSupportPhone.trimmingCharacters(in: .whitespacesAndNewlines)
+                )
+                CardSecretVault.save(sec, for: toSave.id)
+            }
             Task { await NearbyCardService.shared.refresh() }
             dismiss()
         } catch {

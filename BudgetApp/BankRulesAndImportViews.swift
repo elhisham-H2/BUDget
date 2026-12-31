@@ -118,10 +118,14 @@ struct StatementImportPreviewView: View {
 /// Everything BUDget knows about one connected bank account, plus how to get its statements in.
 struct BankAccountDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject var store: AppDataStore
     let bankId: UUID
     var onImport: (UUID) -> Void
     @State private var showingEditSheet = false
+    @State private var isSecretsUnlocked = false
+    @State private var bankSecrets: CardSensitiveDetails?
+    @State private var authError: String?
 
     private var bank: BankConnection? { store.bankConnections.first(where: { $0.id == bankId }) }
 
@@ -163,9 +167,59 @@ struct BankAccountDetailView: View {
                             row("Currency", bank.currencyCode)
                             row("Connection", bank.provider.rawValue)
                             if let routing = bank.routingHint, !routing.isEmpty { row("SWIFT / routing", routing) }
+                            if let phone = bank.institutionPhone, !phone.isEmpty { row("Support phone", phone) }
                             row("Feed URL", bank.endpointURLString ?? "None — import statements instead")
                             row("Last updated", bank.lastSyncedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Never")
                             row("Transactions in BUDget", "\(txs.count)")
+                        }
+                        .listRowBackground(H2Theme.obsidianSurface)
+
+                        Section(store.l("Protected Wallet Numbers (Face ID)")) {
+                            if isSecretsUnlocked {
+                                if let acct = bankSecrets?.accountNumber, !acct.isEmpty {
+                                    row(store.l("Full Account #"), acct)
+                                }
+                                if let tr = bankSecrets?.transitOrRoutingNumber, !tr.isEmpty {
+                                    row(store.l("Transit / Routing #"), tr)
+                                }
+                                if (bankSecrets?.accountNumber.isEmpty ?? true) && (bankSecrets?.transitOrRoutingNumber.isEmpty ?? true) {
+                                    Button(store.l("Add Full Account & Transit Numbers")) {
+                                        showingEditSheet = true
+                                    }
+                                    .font(.caption.bold())
+                                }
+                                Button(store.l("Hide Sensitive Info")) {
+                                    isSecretsUnlocked = false
+                                    bankSecrets = nil
+                                }
+                                .font(.caption.bold())
+                                .foregroundStyle(.orange)
+                            } else {
+                                Button {
+                                    Task {
+                                        let res = await NotificationAndSecurityService.authenticateDetailed(
+                                            reason: store.l("Verify with Face ID to view full bank account & transit numbers")
+                                        )
+                                        if res.succeeded {
+                                            bankSecrets = CardSecretVault.load(for: bank.id) ?? CardSensitiveDetails()
+                                            isSecretsUnlocked = true
+                                            store.recordBankUsed(id: bank.id)
+                                            authError = nil
+                                        } else {
+                                            authError = store.l("Verification cancelled or failed.")
+                                        }
+                                    }
+                                } label: {
+                                    Label(
+                                        String(format: store.l("Reveal Account Info with %@"), NotificationAndSecurityService.biometryDisplayName()),
+                                        systemImage: NotificationAndSecurityService.biometrySystemImage()
+                                    )
+                                    .font(.subheadline.bold())
+                                }
+                                if let authError {
+                                    Text(authError).font(.caption).foregroundStyle(.red)
+                                }
+                            }
                         }
                         .listRowBackground(H2Theme.obsidianSurface)
 
@@ -226,6 +280,16 @@ struct BankAccountDetailView: View {
             }
         }
         .preferredColorScheme(store.preferredColorScheme)
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                isSecretsUnlocked = false
+                bankSecrets = nil
+            }
+        }
+        .onDisappear {
+            isSecretsUnlocked = false
+            bankSecrets = nil
+        }
     }
 
     private func row(_ label: String, _ value: String) -> some View {

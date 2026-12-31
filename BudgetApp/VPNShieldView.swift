@@ -8,6 +8,40 @@ struct VPNShieldView: View {
     @State private var sharedSecretInput = ""
     @State private var passwordInput = ""
     @State private var copiedConfigToast = false
+    @State private var showingSetupGuide = false
+    @State private var locationSearch = ""
+    @State private var selectedContinentFilter: LocationFilter = .all
+
+    enum LocationFilter: String, CaseIterable, Identifiable {
+        case all = "All (40)"
+        case favorites = "Favorites"
+        case americas = "Americas"
+        case europe = "Europe"
+        case middleEastAfrica = "ME & Africa"
+        case asiaPacific = "Asia-Pacific"
+        var id: String { rawValue }
+    }
+
+    private var filteredRegions: [VPNServerRegion] {
+        let query = locationSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base: [VPNServerRegion] = VPNServerRegion.allCases.filter { region in
+            switch selectedContinentFilter {
+            case .all: return true
+            case .favorites: return vpn.isFavoriteRegion(region)
+            case .americas: return region.continent == .americas
+            case .europe: return region.continent == .europe
+            case .middleEastAfrica: return region.continent == .middleEastAfrica
+            case .asiaPacific: return region.continent == .asiaPacific
+            }
+        }
+        guard !query.isEmpty else { return base }
+        return base.filter {
+            $0.rawValue.localizedCaseInsensitiveContains(query)
+            || $0.shortName.localizedCaseInsensitiveContains(query)
+            || $0.airportCode.localizedCaseInsensitiveContains(query)
+            || $0.continent.rawValue.localizedCaseInsensitiveContains(query)
+        }
+    }
 
     private var isShieldActive: Bool {
         vpn.tunnelState == .connected || vpn.dnsProfileActive
@@ -21,6 +55,8 @@ struct VPNShieldView: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         modePicker
+
+                        firstTimeSetupBanner
 
                         if vpn.requiresPaidEntitlementNotice {
                             entitlementBanner
@@ -49,11 +85,54 @@ struct VPNShieldView: View {
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { AskBuddyButton() }
-                ToolbarItem(placement: .confirmationAction) { Button(store.l("Done")) { dismiss() } }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        showingSetupGuide = true
+                    } label: {
+                        Image(systemName: "questionmark.circle.fill")
+                    }
+                    .accessibilityLabel(store.l("First-Time VPN Setup"))
+                    Button(store.l("Done")) { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showingSetupGuide) {
+                VPNFirstTimeSetupSheet()
+                    .environmentObject(store)
             }
             .onAppear { vpn.refreshSystemState() }
         }
         .preferredColorScheme(store.preferredColorScheme)
+    }
+
+    private var firstTimeSetupBanner: some View {
+        Button {
+            H2Haptic.tap()
+            showingSetupGuide = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: vpn.config.hasCompletedSetupGuide ? "book.closed.fill" : "sparkles.rectangle.stack.fill")
+                    .font(.title3.bold())
+                    .foregroundStyle(.cyan)
+                    .frame(width: 40, height: 40)
+                    .background(Color.cyan.opacity(0.18), in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(vpn.config.hasCompletedSetupGuide ? store.l("VPN & DNS Setup Guide") : store.l("First-Time Setup: How to Turn On Protection"))
+                        .font(.subheadline.bold())
+                        .foregroundStyle(H2Theme.primaryText)
+                    Text(store.l("Step-by-step: Why iOS blocks raw tunnels, free Encrypted DNS (.mobileconfig), and WireGuard/IKEv2 setup."))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.bold())
+                    .foregroundStyle(.cyan)
+            }
+            .padding(12)
+            .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+        }
+        .buttonStyle(.plain)
     }
 
     private var modePicker: some View {
@@ -174,43 +253,154 @@ struct VPNShieldView: View {
             .padding(14)
             .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
 
-            // 1-tap country / region picker
+            // 1-tap country / city location picker (40 global locations)
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(store.l("Server Location"))
+                    Text(store.l("Server Location (40 Cities)"))
                         .h2Heading()
                     Spacer()
-                    Text("\(vpn.config.vpnRegion.flag) \(vpn.config.vpnRegion.shortName)")
+                    Text("\(vpn.config.vpnRegion.flag) \(vpn.config.vpnRegion.shortName) · \(vpn.config.vpnRegion.airportCode)")
                         .font(.caption.bold())
                         .foregroundStyle(store.activeAccent.inkHighlight)
                 }
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 8)], spacing: 8) {
-                    ForEach(VPNServerRegion.allCases) { region in
-                        let selected = vpn.config.vpnRegion == region
-                        Button {
-                            H2Haptic.tap()
-                            vpn.config.vpnRegion = region
-                        } label: {
-                            HStack(spacing: 6) {
-                                Text(region.flag)
-                                Text(region.shortName)
-                                    .font(.caption.bold())
-                                    .lineLimit(1)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .padding(.horizontal, 8)
-                            .background(selected ? store.activeAccent.primary.opacity(0.26) : H2Theme.obsidianElevated, in: .rect(cornerRadius: 12))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? store.activeAccent.inkHighlight : .clear, lineWidth: 1))
-                            .foregroundStyle(H2Theme.primaryText)
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                    TextField(store.l("Search country, city, or code (e.g. Tokyo, ZRH)..."), text: $locationSearch)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    if !locationSearch.isEmpty {
+                        Button { locationSearch = "" } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
                     }
                 }
+                .padding(10)
+                .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 12))
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(LocationFilter.allCases) { tab in
+                            let on = selectedContinentFilter == tab
+                            Button {
+                                H2Haptic.tap()
+                                selectedContinentFilter = tab
+                            } label: {
+                                Text(store.l(tab.rawValue))
+                                    .font(.caption2.bold())
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(on ? store.activeAccent.primary : H2Theme.obsidianElevated, in: Capsule())
+                                    .foregroundStyle(.white)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 8)], spacing: 8) {
+                    ForEach(filteredRegions) { region in
+                        let selected = vpn.config.vpnRegion == region
+                        let isFav = vpn.isFavoriteRegion(region)
+                        HStack(spacing: 6) {
+                            Button {
+                                H2Haptic.tap()
+                                vpn.selectRegion(region)
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Text(region.flag)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(region.shortName)
+                                            .font(.caption.bold())
+                                            .lineLimit(1)
+                                        Text(region.airportCode)
+                                            .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                H2Haptic.tap()
+                                vpn.toggleFavoriteRegion(region)
+                            } label: {
+                                Image(systemName: isFav ? "star.fill" : "star")
+                                    .font(.caption2)
+                                    .foregroundStyle(isFav ? .yellow : .secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.vertical, 8)
+                        .padding(.horizontal, 8)
+                        .background(selected ? store.activeAccent.primary.opacity(0.28) : H2Theme.obsidianElevated, in: .rect(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? store.activeAccent.inkHighlight : .clear, lineWidth: 1))
+                        .foregroundStyle(H2Theme.primaryText)
+                    }
+                }
+
+                if let url = vpn.exportMobileConfigURL() {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Divider().opacity(0.35)
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(store.l("Works Without Paid Apple Dev Account"))
+                                    .font(.caption.bold())
+                                    .foregroundStyle(.green)
+                                Text(store.l("Export & install Apple .mobileconfig Encrypted DNS profile directly in iOS Settings."))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            ShareLink(item: url) {
+                                Label(store.l("Install Profile"), systemImage: "arrow.down.doc.fill")
+                                    .font(.caption.bold())
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.green)
+                        }
+                    }
+                    .padding(.top, 4)
+                }
             }
             .padding(14)
             .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+
+            // Live Encrypted DNS Tester Card
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label(store.l("Encrypted DNS Health Check"), systemImage: "bolt.horizontal.circle.fill")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(.cyan)
+                    Spacer()
+                    Button {
+                        Task { await vpn.probeAllEncryptedDNSProviders() }
+                    } label: {
+                        if vpn.isProbingLatency {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text(store.l("Test Fastest"))
+                                .font(.caption.bold())
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.cyan)
+                }
+                if let res = vpn.liveDNSVerificationResult {
+                    Text(res)
+                        .font(.caption.bold())
+                        .foregroundStyle(.green)
+                } else {
+                    Text(store.l("Pings all 7 global encrypted DNS resolvers (Cloudflare, Quad9, AdGuard, Mullvad, Control D, CleanBrowsing) to find your lowest latency."))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(14)
+            .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
         }
     }
 
@@ -499,21 +689,227 @@ struct VPNShieldView: View {
     }
 
     private var entitlementBanner: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-                .font(.title3)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Apple Developer Capability Required")
-                    .font(.subheadline.bold())
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
-                Text("BUDget's NetworkExtension tunnel & DNS settings code is ready, and your configuration is saved locally. Binding an OS-level VPN/DNS profile on iOS requires enabling Personal VPN & Network Extensions under Signing & Capabilities with a paid Apple Developer provisioning profile.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.title3)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(store.l("Why iOS Blocked In-App Toggle (And How to Fix It)"))
+                        .font(.subheadline.bold())
+                        .foregroundStyle(.orange)
+                    Text(store.l("1) Personal Xcode signing teams don't include Apple's paid Network Extension / Personal VPN entitlement. 2) You can STILL activate real system-wide Encrypted DNS (or IKEv2) right now by installing BUDget's Apple .mobileconfig profile below, or tap First-Time Setup."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            HStack(spacing: 8) {
+                if let url = vpn.exportMobileConfigURL() {
+                    ShareLink(item: url) {
+                        Label(store.l("Install .mobileconfig"), systemImage: "arrow.down.doc.fill")
+                            .font(.caption.bold())
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.green)
+                }
+                Button {
+                    showingSetupGuide = true
+                } label: {
+                    Label(store.l("Setup Guide"), systemImage: "book.fill")
+                        .font(.caption.bold())
+                }
+                .buttonStyle(.bordered)
+                .tint(.orange)
             }
         }
         .padding(14)
         .background(Color.orange.opacity(0.12), in: .rect(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.orange.opacity(0.35), lineWidth: 1))
+    }
+}
+
+// MARK: - Interactive First-Time VPN & Encrypted DNS Setup Guide
+
+struct VPNFirstTimeSetupSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+    @ObservedObject private var vpn = VPNShieldManager.shared
+    @State private var step = 1
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                H2Theme.obsidianBackdrop(accent: store.activeAccent)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Picker(store.l("Step"), selection: $step) {
+                            Text(store.l("1. Why & Mode")).tag(1)
+                            Text(store.l("2. Provider")).tag(2)
+                            Text(store.l("3. Activate")).tag(3)
+                        }
+                        .pickerStyle(.segmented)
+
+                        if step == 1 {
+                            stepOneCard
+                        } else if step == 2 {
+                            stepTwoCard
+                        } else {
+                            stepThreeCard
+                        }
+                    }
+                    .padding()
+                }
+            }
+            .navigationTitle(store.l("First-Time VPN & DNS Setup"))
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(store.l("Close")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(step < 3 ? store.l("Next") : store.l("Finish")) {
+                        if step < 3 {
+                            withAnimation(.snappy) { step += 1 }
+                        } else {
+                            vpn.config.hasCompletedSetupGuide = true
+                            dismiss()
+                        }
+                    }
+                    .fontWeight(.bold)
+                }
+            }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+    }
+
+    private var stepOneCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(store.l("Understanding BUDget VPN & Encrypted DNS"), systemImage: "shield.lefthalf.filled")
+                .font(.headline.bold())
+                .foregroundStyle(.cyan)
+            Text(store.l("Apple requires two things for an in-app VPN button to flip ON inside an app: (1) a paid Apple Developer provisioning profile with Personal VPN / Network Extensions enabled, and (2) a real VPN server host + credentials. Without those, iOS blocks NEVPNManager."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Divider().opacity(0.4)
+
+            Text(store.l("Pick how you want to protect your iPhone right now:"))
+                .font(.subheadline.bold())
+
+            ForEach(VPNProviderTemplate.allCases) { tpl in
+                let selected = vpn.config.providerTemplate == tpl
+                Button {
+                    H2Haptic.tap()
+                    vpn.config.providerTemplate = tpl
+                    if tpl == .cloudflareDNS {
+                        vpn.config.vpnProtocol = .dnsOnly
+                    } else if tpl == .mullvad || tpl == .tailscale {
+                        vpn.config.vpnProtocol = .wireguardProfile
+                    } else {
+                        vpn.config.vpnProtocol = .ikev2
+                    }
+                } label: {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(selected ? .green : .secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.l(tpl.rawValue))
+                                .font(.subheadline.bold())
+                                .foregroundStyle(H2Theme.primaryText)
+                            Text(store.l(tpl.setupSummary))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(selected ? Color.green.opacity(0.14) : H2Theme.obsidianElevated, in: .rect(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+    }
+
+    private var stepTwoCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(store.l("Step 2: Pick Filter & Location"), systemImage: "globe")
+                .font(.headline.bold())
+                .foregroundStyle(store.activeAccent.inkHighlight)
+
+            Picker(store.l("DNS Provider"), selection: $vpn.config.dnsProvider) {
+                ForEach(DNSShieldProvider.allCases) { p in
+                    Text(p.rawValue).tag(p)
+                }
+            }
+            .pickerStyle(.menu)
+
+            Picker(store.l("Location"), selection: $vpn.config.vpnRegion) {
+                ForEach(VPNServerRegion.allCases) { region in
+                    Text("\(region.flag) \(region.rawValue) (\(region.airportCode))").tag(region)
+                }
+            }
+            .pickerStyle(.menu)
+
+            if vpn.config.providerTemplate != .cloudflareDNS {
+                Divider().opacity(0.4)
+                Text(store.l("If using a full VPN (Proton Free, Windscribe, Mullvad, or your own server), enter your server hostname & username here:"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField(store.l("Server Hostname (e.g. ca-tor.protonvpn.net)"), text: $vpn.config.customServerHost)
+                    .h2EmailKeyboard()
+                    .padding(10)
+                    .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+                TextField(store.l("Username / OpenVPN-IKEv2 User (optional)"), text: $vpn.config.vpnUsername)
+                    .h2EmailKeyboard()
+                    .padding(10)
+                    .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+    }
+
+    private var stepThreeCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(store.l("Step 3: Install Profile & Verify"), systemImage: "checkmark.shield.fill")
+                .font(.headline.bold())
+                .foregroundStyle(.green)
+
+            Text(store.l("1. Tap Download Profile below and choose Save to Files (or AirDrop to yourself).\n2. Open the Files app and tap BUDget-DNS-Shield.mobileconfig.\n3. Open iOS Settings → General → VPN & Device Management → tap the downloaded profile → Install.\n4. Once installed, encrypted DNS runs system-wide across all Wi-Fi & 5G apps!"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            if let url = vpn.exportMobileConfigURL() {
+                ShareLink(item: url) {
+                    Label(store.l("Download BUDget-DNS-Shield.mobileconfig"), systemImage: "arrow.down.doc.fill")
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.green)
+            }
+
+            Button {
+                Task { await vpn.probeAllEncryptedDNSProviders() }
+            } label: {
+                Label(vpn.isProbingLatency ? store.l("Testing Live DNS...") : store.l("Verify Live Encrypted DNS Speed"), systemImage: "bolt.horizontal.fill")
+                    .font(.subheadline.bold())
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .tint(.cyan)
+
+            if let res = vpn.liveDNSVerificationResult {
+                Text(res)
+                    .font(.caption.bold())
+                    .foregroundStyle(.green)
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
     }
 }

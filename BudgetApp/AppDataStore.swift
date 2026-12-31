@@ -112,6 +112,14 @@ final class AppDataStore: ObservableObject {
         didSet { persistActiveAccountState() }
     }
 
+    @Published var walletCardSortMode: WalletSortMode = WalletSortMode(rawValue: UserDefaults.standard.string(forKey: "h2_wallet_card_sort_v1") ?? "") ?? .smartMostUsed {
+        didSet { defaults.set(walletCardSortMode.rawValue, forKey: "h2_wallet_card_sort_v1") }
+    }
+
+    @Published var bankSortMode: WalletSortMode = WalletSortMode(rawValue: UserDefaults.standard.string(forKey: "h2_bank_sort_v1") ?? "") ?? .smartMostUsed {
+        didSet { defaults.set(bankSortMode.rawValue, forKey: "h2_bank_sort_v1") }
+    }
+
     @Published var familyMembers: [FamilyMember] = [] {
         didSet { persistActiveAccountState() }
     }
@@ -2050,7 +2058,7 @@ final class AppDataStore: ObservableObject {
         return (month, totalInterest, points)
     }
 
-    // MARK: - Wallet Cards CRUD
+    // MARK: - Wallet Cards CRUD & Reordering
 
     func addCard(_ card: WalletCard) {
         cards.append(card)
@@ -2065,6 +2073,150 @@ final class AppDataStore: ObservableObject {
 
     func deleteCard(id: UUID) {
         cards.removeAll { $0.id == id }
+        CardSecretVault.delete(for: id)
+    }
+
+    func usageScore(for card: WalletCard) -> Int {
+        let txHits = transactions.reduce(0) { $0 + ($1.cardId == card.id ? 1 : 0) }
+        return max(card.useCount, 0) + txHits
+    }
+
+    func usageScore(for bank: BankConnection) -> Int {
+        let linkedScore = bank.linkedCardId.flatMap { linked in cards.first(where: { $0.id == linked }).map { usageScore(for: $0) } } ?? 0
+        return max(bank.useCount, 0) + linkedScore
+    }
+
+    func displayedCards(matching query: String = "") -> [WalletCard] {
+        let clean = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered: [WalletCard]
+        if clean.isEmpty {
+            filtered = cards
+        } else {
+            filtered = cards.filter { card in
+                card.nickname.localizedCaseInsensitiveContains(clean)
+                || card.issuer.localizedCaseInsensitiveContains(clean)
+                || card.network.rawValue.localizedCaseInsensitiveContains(clean)
+                || card.last4.localizedCaseInsensitiveContains(clean)
+                || (card.cardholderName ?? "").localizedCaseInsensitiveContains(clean)
+                || (card.notes ?? "").localizedCaseInsensitiveContains(clean)
+                || (card.supportPhone ?? "").localizedCaseInsensitiveContains(clean)
+                || (card.billingPostalCode ?? "").localizedCaseInsensitiveContains(clean)
+            }
+        }
+        switch walletCardSortMode {
+        case .customOrder:
+            return filtered
+        case .smartMostUsed:
+            let orderIndex = Dictionary(uniqueKeysWithValues: cards.enumerated().map { ($1.id, $0) })
+            return filtered.sorted { lhs, rhs in
+                if lhs.isPinned != rhs.isPinned { return lhs.isPinned && !rhs.isPinned }
+                let lScore = usageScore(for: lhs)
+                let rScore = usageScore(for: rhs)
+                if lScore != rScore { return lScore > rScore }
+                if lhs.lastUsedAt != rhs.lastUsedAt {
+                    return (lhs.lastUsedAt ?? .distantPast) > (rhs.lastUsedAt ?? .distantPast)
+                }
+                return (orderIndex[lhs.id] ?? 0) < (orderIndex[rhs.id] ?? 0)
+            }
+        case .availableBalance:
+            return filtered.sorted { lhs, rhs in
+                if lhs.isPinned != rhs.isPinned { return lhs.isPinned && !rhs.isPinned }
+                return lhs.available > rhs.available
+            }
+        case .alphabetical:
+            return filtered.sorted { lhs, rhs in
+                lhs.nickname.localizedCaseInsensitiveCompare(rhs.nickname) == .orderedAscending
+            }
+        }
+    }
+
+    func displayedBankConnections(matching query: String = "") -> [BankConnection] {
+        let clean = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered: [BankConnection]
+        if clean.isEmpty {
+            filtered = bankConnections
+        } else {
+            filtered = bankConnections.filter { bank in
+                bank.institutionName.localizedCaseInsensitiveContains(clean)
+                || bank.accountNickname.localizedCaseInsensitiveContains(clean)
+                || bank.accountType.rawValue.localizedCaseInsensitiveContains(clean)
+                || bank.accountMask.localizedCaseInsensitiveContains(clean)
+                || bank.provider.rawValue.localizedCaseInsensitiveContains(clean)
+                || bank.currencyCode.localizedCaseInsensitiveContains(clean)
+                || (bank.routingHint ?? "").localizedCaseInsensitiveContains(clean)
+            }
+        }
+        switch bankSortMode {
+        case .customOrder:
+            return filtered
+        case .smartMostUsed:
+            let orderIndex = Dictionary(uniqueKeysWithValues: bankConnections.enumerated().map { ($1.id, $0) })
+            return filtered.sorted { lhs, rhs in
+                if lhs.isPinned != rhs.isPinned { return lhs.isPinned && !rhs.isPinned }
+                let lScore = usageScore(for: lhs)
+                let rScore = usageScore(for: rhs)
+                if lScore != rScore { return lScore > rScore }
+                if lhs.lastUsedAt != rhs.lastUsedAt {
+                    return (lhs.lastUsedAt ?? .distantPast) > (rhs.lastUsedAt ?? .distantPast)
+                }
+                return (orderIndex[lhs.id] ?? 0) < (orderIndex[rhs.id] ?? 0)
+            }
+        case .availableBalance:
+            return filtered.sorted { lhs, rhs in
+                if lhs.isPinned != rhs.isPinned { return lhs.isPinned && !rhs.isPinned }
+                return lhs.currentBalance > rhs.currentBalance
+            }
+        case .alphabetical:
+            return filtered.sorted { lhs, rhs in
+                lhs.institutionName.localizedCaseInsensitiveCompare(rhs.institutionName) == .orderedAscending
+            }
+        }
+    }
+
+    func moveCards(fromOffsets source: IndexSet, toOffset destination: Int) {
+        cards.move(fromOffsets: source, toOffset: destination)
+        walletCardSortMode = .customOrder
+    }
+
+    func moveBankConnections(fromOffsets source: IndexSet, toOffset destination: Int) {
+        bankConnections.move(fromOffsets: source, toOffset: destination)
+        bankSortMode = .customOrder
+    }
+
+    func applyMostUsedOrderToCards() {
+        walletCardSortMode = .smartMostUsed
+        cards = displayedCards()
+    }
+
+    func applyMostUsedOrderToBanks() {
+        bankSortMode = .smartMostUsed
+        bankConnections = displayedBankConnections()
+    }
+
+    func togglePinCard(id: UUID) {
+        guard let idx = cards.firstIndex(where: { $0.id == id }) else { return }
+        cards[idx].isPinned.toggle()
+    }
+
+    func togglePinBankConnection(id: UUID) {
+        guard let idx = bankConnections.firstIndex(where: { $0.id == id }) else { return }
+        bankConnections[idx].isPinned.toggle()
+    }
+
+    func recordCardUsed(id: UUID) {
+        guard let idx = cards.firstIndex(where: { $0.id == id }) else { return }
+        cards[idx].useCount += 1
+        cards[idx].lastUsedAt = Date()
+        if let bankIdx = bankConnections.firstIndex(where: { $0.linkedCardId == id }) {
+            bankConnections[bankIdx].useCount += 1
+            bankConnections[bankIdx].lastUsedAt = Date()
+        }
+    }
+
+    func recordBankUsed(id: UUID) {
+        guard let idx = bankConnections.firstIndex(where: { $0.id == id }) else { return }
+        bankConnections[idx].useCount += 1
+        bankConnections[idx].lastUsedAt = Date()
     }
 
     // MARK: - Direct Bank Connections & Enriched Feed Ingestion
@@ -2100,6 +2252,7 @@ final class AppDataStore: ObservableObject {
 
     func deleteBankConnection(id: UUID) {
         bankConnections.removeAll { $0.id == id }
+        CardSecretVault.delete(for: id)
     }
 
     @discardableResult
@@ -2913,6 +3066,9 @@ final class AppDataStore: ObservableObject {
             transactions.insert(t, at: 0)
         }
         applyCardBalanceDelta(for: t, multiplier: 1.0)
+        if let cardId = t.cardId {
+            recordCardUsed(id: cardId)
+        }
     }
 
     func updateTransaction(_ t: AppTransaction) {

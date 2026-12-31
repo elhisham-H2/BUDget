@@ -144,13 +144,44 @@ struct VaultItem: Identifiable, Hashable, Codable, Sendable {
     /// Place keywords (e.g. "Cineplex", "Rec Room") that trigger a "use this card" suggestion nearby.
     var linkedPlaces: [String] = []
     var isFavorite: Bool = false
+    var useCount: Int = 0
+    var lastUsedAt: Date? = nil
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, title, issuer, holderName, number, secondaryValue, issueDate, expiryDate, notes, barcodeValue, barcodeFormat, frontImageData, backImageData, colorHex, linkedPlaces, isFavorite, useCount, lastUsedAt, createdAt, updatedAt
+    }
 
     init(kind: VaultItemKind, title: String) {
         self.kind = kind
         self.title = title
         self.colorHex = kind.defaultColorHex
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        kind = try c.decodeIfPresent(VaultItemKind.self, forKey: .kind) ?? .other
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        issuer = try c.decodeIfPresent(String.self, forKey: .issuer) ?? ""
+        holderName = try c.decodeIfPresent(String.self, forKey: .holderName) ?? ""
+        number = try c.decodeIfPresent(String.self, forKey: .number) ?? ""
+        secondaryValue = try c.decodeIfPresent(String.self, forKey: .secondaryValue) ?? ""
+        issueDate = try c.decodeIfPresent(Date.self, forKey: .issueDate)
+        expiryDate = try c.decodeIfPresent(Date.self, forKey: .expiryDate)
+        notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        barcodeValue = try c.decodeIfPresent(String.self, forKey: .barcodeValue) ?? ""
+        barcodeFormat = try c.decodeIfPresent(VaultBarcodeFormat.self, forKey: .barcodeFormat) ?? .none
+        frontImageData = try c.decodeIfPresent(Data.self, forKey: .frontImageData)
+        backImageData = try c.decodeIfPresent(Data.self, forKey: .backImageData)
+        colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? kind.defaultColorHex
+        linkedPlaces = try c.decodeIfPresent([String].self, forKey: .linkedPlaces) ?? []
+        isFavorite = try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+        useCount = try c.decodeIfPresent(Int.self, forKey: .useCount) ?? 0
+        lastUsedAt = try c.decodeIfPresent(Date.self, forKey: .lastUsedAt)
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
     }
 
     var maskedNumber: String {
@@ -373,9 +404,35 @@ final class SecureVaultStore: ObservableObject {
         items.removeAll { $0.id == id }
         do {
             try save()
+            CardSecretVault.delete(for: id)
         } catch {
             items = previous
             throw error
+        }
+    }
+
+    func moveItems(fromOffsets source: IndexSet, toOffset destination: Int) throws {
+        guard isUnlocked else { throw VaultError.locked }
+        let previous = items
+        items.move(fromOffsets: source, toOffset: destination)
+        do {
+            try save()
+        } catch {
+            items = previous
+            throw error
+        }
+    }
+
+    func recordUse(id: UUID) {
+        if isUnlocked, let idx = items.firstIndex(where: { $0.id == id }) {
+            items[idx].useCount += 1
+            items[idx].lastUsedAt = Date()
+            try? save()
+            return
+        }
+        if let idx = openItems.firstIndex(where: { $0.id == id }) {
+            openItems[idx].useCount += 1
+            openItems[idx].lastUsedAt = Date()
         }
     }
 

@@ -1028,9 +1028,13 @@ struct BankConnection: Identifiable, Hashable, Codable, Sendable {
     var isAutoSyncEnabled: Bool
     var linkedCardId: UUID?
     var accentHex: String
+    var isPinned: Bool
+    var useCount: Int
+    var lastUsedAt: Date?
+    var institutionPhone: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, institutionName, accountNickname, accountType, accountMask, provider, currencyCode, currentBalance, availableBalance, routingHint, endpointURLString, lastSyncedAt, isAutoSyncEnabled, linkedCardId, accentHex
+        case id, institutionName, accountNickname, accountType, accountMask, provider, currencyCode, currentBalance, availableBalance, routingHint, endpointURLString, lastSyncedAt, isAutoSyncEnabled, linkedCardId, accentHex, isPinned, useCount, lastUsedAt, institutionPhone
     }
 
     init(
@@ -1048,7 +1052,11 @@ struct BankConnection: Identifiable, Hashable, Codable, Sendable {
         lastSyncedAt: Date? = Date(),
         isAutoSyncEnabled: Bool = true,
         linkedCardId: UUID? = nil,
-        accentHex: String = "7C3AED"
+        accentHex: String = "7C3AED",
+        isPinned: Bool = false,
+        useCount: Int = 0,
+        lastUsedAt: Date? = nil,
+        institutionPhone: String? = nil
     ) {
         self.id = id
         self.institutionName = institutionName
@@ -1065,6 +1073,10 @@ struct BankConnection: Identifiable, Hashable, Codable, Sendable {
         self.isAutoSyncEnabled = isAutoSyncEnabled
         self.linkedCardId = linkedCardId
         self.accentHex = accentHex
+        self.isPinned = isPinned
+        self.useCount = useCount
+        self.lastUsedAt = lastUsedAt
+        self.institutionPhone = institutionPhone
     }
 
     init(from decoder: Decoder) throws {
@@ -1084,6 +1096,10 @@ struct BankConnection: Identifiable, Hashable, Codable, Sendable {
         isAutoSyncEnabled = try container.decodeIfPresent(Bool.self, forKey: .isAutoSyncEnabled) ?? true
         linkedCardId = try container.decodeIfPresent(UUID.self, forKey: .linkedCardId)
         accentHex = try container.decodeIfPresent(String.self, forKey: .accentHex) ?? "7C3AED"
+        isPinned = try container.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
+        useCount = try container.decodeIfPresent(Int.self, forKey: .useCount) ?? 0
+        lastUsedAt = try container.decodeIfPresent(Date.self, forKey: .lastUsedAt)
+        institutionPhone = try container.decodeIfPresent(String.self, forKey: .institutionPhone)
     }
 
     var color: Color {
@@ -1111,6 +1127,24 @@ enum CardNetwork: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
+enum WalletSortMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case smartMostUsed = "Most Used First"
+    case customOrder = "Custom Order"
+    case availableBalance = "Balance / Limit"
+    case alphabetical = "A–Z"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .smartMostUsed: return "flame.fill"
+        case .customOrder: return "line.3.horizontal"
+        case .availableBalance: return "dollarsign.circle.fill"
+        case .alphabetical: return "textformat.abc"
+        }
+    }
+}
+
 struct WalletCard: Identifiable, Hashable, Codable, Sendable {
     var id: UUID
     var nickname: String
@@ -1133,9 +1167,17 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
     /// Cashback / vault rewards balance available (e.g. KOHO Cash Back).
     var cashbackAvailable: Double
     var notes: String?
+    var cardholderName: String?
+    var expiryMonth: Int?
+    var expiryYear: Int?
+    var billingPostalCode: String?
+    var supportPhone: String?
+    var isPinned: Bool
+    var useCount: Int
+    var lastUsedAt: Date?
 
     enum CodingKeys: String, CodingKey {
-        case id, nickname, issuer, network, last4, isCredit, creditLimit, currentBalance, apr, cashbackPercent, isApplePayLinked, colorStartHex, colorEndHex, dueDayOfMonth, overdraftLimit, rewardsPoints, cashbackAvailable, notes
+        case id, nickname, issuer, network, last4, isCredit, creditLimit, currentBalance, apr, cashbackPercent, isApplePayLinked, colorStartHex, colorEndHex, dueDayOfMonth, overdraftLimit, rewardsPoints, cashbackAvailable, notes, cardholderName, expiryMonth, expiryYear, billingPostalCode, supportPhone, isPinned, useCount, lastUsedAt
     }
 
     init(
@@ -1156,7 +1198,15 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
         overdraftLimit: Double? = nil,
         rewardsPoints: Int = 0,
         cashbackAvailable: Double = 0.0,
-        notes: String? = nil
+        notes: String? = nil,
+        cardholderName: String? = nil,
+        expiryMonth: Int? = nil,
+        expiryYear: Int? = nil,
+        billingPostalCode: String? = nil,
+        supportPhone: String? = nil,
+        isPinned: Bool = false,
+        useCount: Int = 0,
+        lastUsedAt: Date? = nil
     ) {
         self.id = id
         self.nickname = nickname
@@ -1176,6 +1226,14 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
         self.rewardsPoints = rewardsPoints
         self.cashbackAvailable = cashbackAvailable
         self.notes = notes
+        self.cardholderName = cardholderName
+        self.expiryMonth = expiryMonth
+        self.expiryYear = expiryYear
+        self.billingPostalCode = billingPostalCode
+        self.supportPhone = supportPhone
+        self.isPinned = isPinned
+        self.useCount = useCount
+        self.lastUsedAt = lastUsedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -1198,6 +1256,20 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
         rewardsPoints = try c.decodeIfPresent(Int.self, forKey: .rewardsPoints) ?? 0
         cashbackAvailable = try c.decodeIfPresent(Double.self, forKey: .cashbackAvailable) ?? 0
         notes = try c.decodeIfPresent(String.self, forKey: .notes)
+        cardholderName = try c.decodeIfPresent(String.self, forKey: .cardholderName)
+        expiryMonth = try c.decodeIfPresent(Int.self, forKey: .expiryMonth)
+        expiryYear = try c.decodeIfPresent(Int.self, forKey: .expiryYear)
+        billingPostalCode = try c.decodeIfPresent(String.self, forKey: .billingPostalCode)
+        supportPhone = try c.decodeIfPresent(String.self, forKey: .supportPhone)
+        isPinned = try c.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
+        useCount = try c.decodeIfPresent(Int.self, forKey: .useCount) ?? 0
+        lastUsedAt = try c.decodeIfPresent(Date.self, forKey: .lastUsedAt)
+    }
+
+    var formattedExpiry: String? {
+        guard let m = expiryMonth, let y = expiryYear, (1...12).contains(m) else { return nil }
+        let shortYear = y >= 100 ? y % 100 : y
+        return String(format: "%02d/%02d", m, shortYear)
     }
 
     /// What can still be spent: cash plus any overdraft, or the credit that's left.
@@ -1228,6 +1300,89 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
+    }
+}
+
+/// Sensitive card & bank account numbers kept exclusively in device Keychain (never synced to cloud or plain defaults).
+struct CardSensitiveDetails: Codable, Equatable, Sendable {
+    var cardholderName: String = ""
+    var fullNumber: String = ""
+    var expiryMonth: Int?
+    var expiryYear: Int?
+    var cvv: String = ""
+    var pin: String = ""
+    var billingPostalCode: String = ""
+    var supportPhone: String = ""
+    var accountNumber: String = ""
+    var transitOrRoutingNumber: String = ""
+    var secretNotes: String = ""
+
+    var formattedCardNumber: String {
+        let digits = fullNumber.filter(\.isNumber)
+        guard !digits.isEmpty else { return "" }
+        return stride(from: 0, to: digits.count, by: 4).map { start -> String in
+            let s = digits.index(digits.startIndex, offsetBy: start)
+            let e = digits.index(s, offsetBy: min(4, digits.count - start))
+            return String(digits[s..<e])
+        }.joined(separator: " ")
+    }
+
+    var maskedCardNumber: String {
+        let digits = fullNumber.filter(\.isNumber)
+        guard digits.count >= 4 else { return digits.isEmpty ? "" : "••••" }
+        return "•••• •••• •••• " + String(digits.suffix(4))
+    }
+
+    var formattedExpiry: String {
+        guard let m = expiryMonth, let y = expiryYear, (1...12).contains(m) else { return "" }
+        let shortYear = y >= 100 ? y % 100 : y
+        return String(format: "%02d/%02d", m, shortYear)
+    }
+
+    var hasAnySecret: Bool {
+        !fullNumber.isEmpty || !cvv.isEmpty || !pin.isEmpty || !accountNumber.isEmpty || !transitOrRoutingNumber.isEmpty || !secretNotes.isEmpty
+    }
+}
+
+enum CardSecretVault {
+    private static let storeAccount = "h2-card-secrets-map-v1"
+
+    static func loadAll() -> [String: CardSensitiveDetails] {
+        guard let data = PrivateKeychain.read(storeAccount),
+              let map = try? JSONDecoder().decode([String: CardSensitiveDetails].self, from: data) else {
+            return [:]
+        }
+        return map
+    }
+
+    static func load(for id: UUID) -> CardSensitiveDetails? {
+        loadAll()[id.uuidString]
+    }
+
+    static func hasSecrets(for id: UUID) -> Bool {
+        load(for: id)?.hasAnySecret == true
+    }
+
+    @discardableResult
+    static func save(_ details: CardSensitiveDetails, for id: UUID) -> Bool {
+        var map = loadAll()
+        if details.hasAnySecret || !details.cardholderName.isEmpty || !details.billingPostalCode.isEmpty || details.expiryMonth != nil {
+            map[id.uuidString] = details
+        } else {
+            map.removeValue(forKey: id.uuidString)
+        }
+        guard let data = try? JSONEncoder().encode(map) else { return false }
+        return PrivateKeychain.write(data, storeAccount)
+    }
+
+    static func delete(for id: UUID) {
+        var map = loadAll()
+        map.removeValue(forKey: id.uuidString)
+        if map.isEmpty {
+            PrivateKeychain.delete(storeAccount)
+        } else if let data = try? JSONEncoder().encode(map) {
+            PrivateKeychain.write(data, storeAccount)
+        }
     }
 }
 
