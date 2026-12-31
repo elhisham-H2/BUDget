@@ -59,22 +59,38 @@ struct ListsWidgetView: View {
     var body: some View {
         content
             .widgetURL(URL(string: "budgetapp://tool/lists"))
-            .containerBackground(for: .widget) { if isHome { WidgetLook.sky } else { Color.clear } }
+            .containerBackground(for: .widget) {
+                if isHome {
+                    BuddyHeroBackdrop(place: .plan, buddyOpacity: 0.22, orbOpacity: 0.20)
+                } else {
+                    Color.clear
+                }
+            }
     }
 
     private var isHome: Bool { family == .systemSmall || family == .systemMedium }
 
     @ViewBuilder private var content: some View {
         if entry.items.isEmpty {
-            Label("All done", systemImage: "checkmark.circle.fill").font(.system(size: isHome ? 18 : 14, weight: .heavy, design: .rounded)).foregroundStyle(isHome ? .white : .primary)
+            Label("All done", systemImage: "checkmark.circle.fill")
+                .font(.system(size: isHome ? 18 : 14, weight: .heavy, design: .rounded))
+                .foregroundStyle(isHome ? .white : .primary)
         } else if family == .systemSmall || family == .systemMedium {
-            VStack(alignment: .leading, spacing: 9) {
-                ForEach(entry.items.prefix(4), id: \.self) { item in
+            VStack(alignment: .leading, spacing: 6) {
+                BuddyHeroEyebrow(title: "SCHOOL & LISTS", systemImage: "checklist", tint: BuddyPlace.plan.tint)
+                ForEach(entry.items.prefix(family == .systemSmall ? 3 : 4), id: \.self) { item in
                     HStack(spacing: 8) {
-                        Image(systemName: icon(item.kind)).font(.system(size: 14, weight: .bold)).frame(width: 18).foregroundStyle(.white.opacity(0.75))
-                        Text(words(item)).font(.system(size: 15, weight: .heavy, design: .rounded)).lineLimit(1)
+                        Image(systemName: icon(item.kind))
+                            .font(.system(size: 12, weight: .bold))
+                            .frame(width: 16)
+                            .foregroundStyle(BuddyPlace.plan.tint)
+                        Text(words(item))
+                            .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            .lineLimit(1)
                         Spacer(minLength: 0)
-                        if family == .systemMedium, let when = when(item) { Text(when).font(.system(size: 13, weight: .bold, design: .rounded)).opacity(0.75) }
+                        if family == .systemMedium, let when = when(item) {
+                            BuddyHeroPill(title: when)
+                        }
                     }
                 }
                 Spacer(minLength: 0)
@@ -124,13 +140,33 @@ struct PlantWidgetView: View {
     var body: some View {
         content
             .widgetURL(URL(string: "budgetapp://tab/dashboard"))
-            .containerBackground(for: .widget) { if family == .systemSmall { WidgetLook.sky } else { Color.clear } }
+            .containerBackground(for: .widget) {
+                if family == .systemSmall {
+                    BuddyHeroBackdrop(place: .grow, showBuddy: false, orbOpacity: 0.28)
+                } else {
+                    Color.clear
+                }
+            }
     }
 
     @ViewBuilder private var content: some View {
         #if os(iOS)
         if family == .accessoryCircular {
-            Gauge(value: Double(entry.stage), in: 0...4) { Image(systemName: "leaf.fill") } currentValueLabel: { Image(systemName: entry.stage >= 3 ? "camera.macro" : "leaf.fill").font(.system(size: 20, weight: .bold)) }.gaugeStyle(.accessoryCircularCapacity)
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 0) {
+                    Image(systemName: entry.stage >= 3 ? "camera.macro" : "leaf.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("Buddy")
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                    Text(name)
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .padding(4)
+            }
+            .accessibilityElement(children: .combine)
         } else if family == .accessoryRectangular {
             HStack(spacing: 8) { Image(systemName: entry.stage >= 3 ? "camera.macro" : "leaf.fill").font(.system(size: 24, weight: .bold)); VStack(alignment: .leading) { Text("Buddy").font(.caption2.bold()); Text(name).font(.system(size: 17, weight: .heavy, design: .rounded)) }; Spacer(minLength: 0) }
         } else { home }
@@ -142,7 +178,7 @@ struct PlantWidgetView: View {
     private var home: some View {
         ZStack(alignment: .bottom) {
             LivingBuddy(picture: SharedBuddy.picture, mood: entry.stage == 0 ? .asleep : entry.stage >= 3 ? .happy : .smile, isAlive: false, hasLightFace: SharedBuddy.hasLightFace, growth: entry.stage, wear: entry.wear).padding(.top, 26).padding(.bottom, 14)
-            Text(name).font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundStyle(.white).padding(.horizontal, 10).padding(.vertical, 3).background(.black.opacity(0.45), in: .capsule)
+            BuddyHeroPill(title: name, systemImage: "leaf.fill", tint: .green, fill: Color.black.opacity(0.48))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
@@ -211,7 +247,15 @@ struct ClassesWidgetView: View {
     }
 
     var body: some View {
-        content.widgetURL(URL(string: "budgetapp://tool/lists")).containerBackground(for: .widget) { if isHome { WidgetLook.sky } else { Color.clear } }
+        content
+            .widgetURL(URL(string: "budgetapp://tool/lists"))
+            .containerBackground(for: .widget) {
+                if isHome {
+                    BuddyHeroBackdrop(place: .plan, buddyOpacity: 0.22, orbOpacity: 0.20)
+                } else {
+                    Color.clear
+                }
+            }
     }
 
     @ViewBuilder private var content: some View {
@@ -219,29 +263,55 @@ struct ClassesWidgetView: View {
             switch family {
             #if os(iOS)
             case .accessoryInline: Label("\(when(next)) \(next.name)", systemImage: "graduationcap.fill")
-            case .accessoryCircular: ZStack { AccessoryWidgetBackground(); VStack(spacing: 0) { Image(systemName: "graduationcap.fill").font(.system(size: 13)); Text(next.start.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute())).font(.system(size: 15, weight: .heavy, design: .rounded)).minimumScaleFactor(0.6) } }
+            case .accessoryCircular:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    VStack(spacing: 0) {
+                        Image(systemName: "graduationcap.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(String(next.name.prefix(6)))
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                        Text(next.start.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()))
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .padding(4)
+                }
+                .accessibilityElement(children: .combine)
             case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 1) { Text(next.name).font(.system(size: 15, weight: .heavy, design: .rounded)); Text(when(next)); Text(next.room) }.font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             #endif
             case .systemMedium:
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(entry.items.prefix(3), id: \.self) { item in
-                        HStack(spacing: 12) {
-                            Capsule().fill(item == next ? BuddyPlace.plan.tint : .white.opacity(0.3)).frame(width: 5)
-                            VStack(alignment: .leading, spacing: 1) { Text(item.name).font(.system(size: 16, weight: .heavy, design: .rounded)); Text([when(item), item.room].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 13, weight: .semibold, design: .rounded)).opacity(0.75) }
-                            Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 7) {
+                    BuddyHeroEyebrow(title: "TIMETABLE", systemImage: "graduationcap.fill", tint: BuddyPlace.plan.tint)
+                    BuddyHeroCard(cornerRadius: 14) {
+                        VStack(alignment: .leading, spacing: 7) {
+                            ForEach(entry.items.prefix(3), id: \.self) { item in
+                                HStack(spacing: 10) {
+                                    Capsule().fill(item == next ? BuddyPlace.plan.tint : .white.opacity(0.3)).frame(width: 4, height: 26)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(item.name).font(.system(size: 13, weight: .heavy, design: .rounded))
+                                        Text([when(item), item.room].filter { !$0.isEmpty }.joined(separator: " · "))
+                                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                            .opacity(0.75)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                            }
                         }
-                        .frame(maxHeight: 40)
                     }
                     Spacer(minLength: 0)
                 }
                 .lineLimit(1).foregroundStyle(.white)
             default:
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(when(next)).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(BuddyPlace.plan.tint)
-                    Text(next.name).font(.system(size: 21, weight: .heavy, design: .rounded)).lineLimit(3).minimumScaleFactor(0.7)
+                VStack(alignment: .leading, spacing: 5) {
+                    BuddyHeroEyebrow(title: when(next).uppercased(), systemImage: "graduationcap.fill", tint: BuddyPlace.plan.tint)
+                    Text(next.name).font(.system(size: 19, weight: .heavy, design: .rounded)).lineLimit(3).minimumScaleFactor(0.7)
                     Spacer(minLength: 0)
-                    if !next.room.isEmpty { Label(next.room, systemImage: "mappin.circle.fill").font(.system(size: 14, weight: .bold, design: .rounded)) }
+                    if !next.room.isEmpty {
+                        BuddyHeroPill(title: next.room, systemImage: "mappin.circle.fill")
+                    }
                 }
                 .foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
@@ -304,7 +374,16 @@ struct BodyWidgetView: View {
     private func number(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0))) }
 
     var body: some View {
-        content.privacySensitive().widgetURL(URL(string: "budgetapp://tool/health")).containerBackground(for: .widget) { if isHome { WidgetLook.sky } else { Color.clear } }
+        content
+            .privacySensitive()
+            .widgetURL(URL(string: "budgetapp://tool/health"))
+            .containerBackground(for: .widget) {
+                if isHome {
+                    BuddyHeroBackdrop(place: .grow, showBuddy: false, orbOpacity: 0.24)
+                } else {
+                    Color.clear
+                }
+            }
     }
 
     @ViewBuilder private var content: some View {
@@ -321,33 +400,30 @@ struct BodyWidgetView: View {
                 }
             #endif
             case .systemMedium:
-                HStack(spacing: 16) {
+                HStack(spacing: 14) {
                     vines(parts)
-                    VStack(alignment: .leading, spacing: entry.water == nil ? 5 : 4) {
-                        ForEach(0..<4, id: \.self) { index in
-                            HStack(spacing: 6) { Circle().fill(tints[index]).frame(width: 9, height: 9); Text(names[index].0).opacity(0.8); Spacer(minLength: 0); Text([number(parts[index].value), names[index].1].filter { !$0.isEmpty }.joined(separator: " ")).fontWeight(.heavy) }
-                        }
-                        if let water = entry.water {
-                            HStack(spacing: 6) {
-                                Circle().fill(Color.cyan).frame(width: 9, height: 9)
-                                Text("Water").opacity(0.8)
-                                Spacer(minLength: 0)
-                                Text(BudgetSharedBridge.formatWater(water.value)).fontWeight(.heavy)
+                    BuddyHeroCard(cornerRadius: 14) {
+                        VStack(alignment: .leading, spacing: entry.water == nil ? 5 : 4) {
+                            ForEach(0..<4, id: \.self) { index in
+                                HStack(spacing: 6) { Circle().fill(tints[index]).frame(width: 8, height: 8); Text(names[index].0).opacity(0.8); Spacer(minLength: 0); Text([number(parts[index].value), names[index].1].filter { !$0.isEmpty }.joined(separator: " ")).fontWeight(.heavy) }
+                            }
+                            if let water = entry.water {
+                                HStack(spacing: 6) {
+                                    Circle().fill(Color.cyan).frame(width: 8, height: 8)
+                                    Text("Water").opacity(0.8)
+                                    Spacer(minLength: 0)
+                                    Text(BudgetSharedBridge.formatWater(water.value)).fontWeight(.heavy)
+                                }
                             }
                         }
+                        .font(.system(size: entry.water == nil ? 13 : 12, weight: .bold, design: .rounded)).lineLimit(1).foregroundStyle(.white)
                     }
-                    .font(.system(size: entry.water == nil ? 14 : 13, weight: .bold, design: .rounded)).lineLimit(1).foregroundStyle(.white)
                 }
             default:
                 ZStack(alignment: .topTrailing) {
                     vines(parts)
                     if let water = entry.water, water.value > 0 {
-                        Label(BudgetSharedBridge.formatWater(water.value, compact: true), systemImage: "drop.fill")
-                            .font(.system(size: 10, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.cyan)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(.black.opacity(0.45), in: .capsule)
+                        BuddyHeroPill(title: BudgetSharedBridge.formatWater(water.value, compact: true), systemImage: "drop.fill", tint: .cyan, fill: Color.black.opacity(0.45))
                     }
                 }
             }

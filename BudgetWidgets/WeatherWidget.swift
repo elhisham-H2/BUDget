@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -10,6 +11,7 @@ struct WeatherEntry: TimelineEntry {
     var isSetUp = true
     var placeName: String = ""
     var timeZoneID: String = TimeZone.current.identifier
+    var unitOverride: String? = nil
     var now: Hour? { hours.first }
 
     var timeZone: TimeZone {
@@ -50,13 +52,40 @@ struct WeatherEntry: TimelineEntry {
 }
 
 /// Gets its own forecast, so it stays right even when BUDget hasn't been opened. Only a spot about 1 km wide is sent.
-struct WeatherProvider: TimelineProvider {
+struct WeatherProvider: AppIntentTimelineProvider {
     private static func sample(_ now: Date) -> [WeatherEntry.Hour] {
         let start = Calendar.current.dateInterval(of: .hour, for: now)?.start ?? now
         return (0..<8).map { .init(time: start.addingTimeInterval(Double($0) * 3_600), temperature: [2, 3, 4, 4, 3, 1, 0, -1][$0], symbol: ["partlycloudy_day", "fair_day", "clearsky_day", "clearsky_day", "cloudy", "lightsnow", "lightsnow", "cloudy"][$0]) }
     }
 
-    private static func load() async -> [WeatherEntry.Hour]? {
+    private struct ResolvedTarget {
+        var latitude: Double
+        var longitude: Double
+        var placeName: String
+        var timeZoneID: String
+    }
+
+    private static func resolveTarget(for configuration: WeatherWidgetConfigIntent) -> ResolvedTarget? {
+        if let loc = configuration.location, loc.id != "__current__" {
+            return ResolvedTarget(
+                latitude: loc.latitude,
+                longitude: loc.longitude,
+                placeName: loc.name,
+                timeZoneID: loc.timeZoneIdentifier
+            )
+        }
+        if let current = BudgetSharedBridge.currentWidgetWeatherPlace() {
+            return ResolvedTarget(
+                latitude: current.latitude,
+                longitude: current.longitude,
+                placeName: current.displayName == "Current Area" ? "" : current.displayName,
+                timeZoneID: current.resolvedTimeZoneIdentifier
+            )
+        }
+        return nil
+    }
+
+    private static func load(latitude: Double, longitude: Double) async -> [WeatherEntry.Hour]? {
         struct Reply: Decodable {
             struct Properties: Decodable { var timeseries: [Step] }
             struct Step: Decodable { var time: Date; var data: Values }
@@ -67,8 +96,7 @@ struct WeatherProvider: TimelineProvider {
             struct Summary: Decodable { var symbol_code: String }
             var properties: Properties
         }
-        guard let place = UserDefaults(suiteName: BudgetSharedConstants.appGroupID)?.array(forKey: "h2_widget_place_v1") as? [Double], place.count == 2,
-              let url = URL(string: "https://api.met.no/weatherapi/locationforecast/2.0/complete?" + String(format: "lat=%.2f&lon=%.2f", locale: Locale(identifier: "en_US_POSIX"), place[0], place[1])) else { return nil }
+        guard let url = URL(string: "https://api.met.no/weatherapi/locationforecast/2.0/complete?" + String(format: "lat=%.2f&lon=%.2f", locale: Locale(identifier: "en_US_POSIX"), latitude, longitude)) else { return nil }
         var request = URLRequest(url: url, timeoutInterval: 12)
         request.setValue("BUDget/1.0 https://github.com/elhisham-H2/BUDget", forHTTPHeaderField: "User-Agent")
         let decoder = JSONDecoder()
@@ -90,40 +118,66 @@ struct WeatherProvider: TimelineProvider {
         )
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (WeatherEntry) -> Void) { completion(placeholder(in: context)) }
+    func snapshot(for configuration: WeatherWidgetConfigIntent, in context: Context) async -> WeatherEntry {
+        let unitOverride = configuration.tempUnit == .system ? nil : configuration.tempUnit.rawValue
+        let target = Self.resolveTarget(for: configuration)
+        return WeatherEntry(
+            date: Date(),
+            hours: Self.sample(Date()),
+            days: (0..<5).map { .init(date: Calendar.current.startOfDay(for: Date()).addingTimeInterval(Double($0) * 86_400), low: [-2, -4, -1, 0, 2][$0], high: [4, 1, 3, 5, 7][$0], symbol: ["partlycloudy_day", "lightsnow", "cloudy", "fair_day", "clearsky_day"][$0]) },
+            placeName: target?.placeName ?? "Toronto",
+            timeZoneID: target?.timeZoneID ?? TimeZone.current.identifier,
+            unitOverride: unitOverride
+        )
+    }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<WeatherEntry>) -> Void) {
-        nonisolated(unsafe) let done = completion
-        let shared = UserDefaults(suiteName: BudgetSharedConstants.appGroupID)
-        let placeName = shared?.string(forKey: BudgetSharedConstants.widgetPlaceNameKey) ?? ""
-        let tzID = shared?.string(forKey: BudgetSharedConstants.widgetPlaceTimezoneKey) ?? TimeZone.current.identifier
-        Task {
-            let now = Date()
-            guard let hours = await Self.load() else {
-                done(Timeline(entries: [WeatherEntry(date: now, hours: [], isSetUp: false, placeName: placeName, timeZoneID: tzID)], policy: .after(now.addingTimeInterval(6 * 3_600))))
-                return
-            }
-            guard !hours.isEmpty else {
-                done(Timeline(entries: [WeatherEntry(date: now, hours: [], placeName: placeName, timeZoneID: tzID)], policy: .after(now.addingTimeInterval(1_800))))
-                return
-            }
-            var cal = Calendar(identifier: .gregorian)
-            cal.timeZone = TimeZone(identifier: tzID) ?? .current
-            let days = WeatherEntry.days(hours, calendar: cal)
-            // One entry for each hour, then a fresh forecast after three.
-            let starts = [now] + hours.map(\.time).filter { $0 > now }.prefix(5)
-            done(Timeline(entries: starts.map { start in WeatherEntry(date: start, hours: Array(hours.filter { $0.time > start.addingTimeInterval(-3_600) }.prefix(8)), days: Array(days.prefix(6)), placeName: placeName, timeZoneID: tzID) }, policy: .after(now.addingTimeInterval(3 * 3_600))))
+    func timeline(for configuration: WeatherWidgetConfigIntent, in context: Context) async -> Timeline<WeatherEntry> {
+        let now = Date()
+        let unitOverride = configuration.tempUnit == .system ? nil : configuration.tempUnit.rawValue
+        guard let target = Self.resolveTarget(for: configuration) else {
+            return Timeline(
+                entries: [WeatherEntry(date: now, hours: [], isSetUp: false, placeName: "", timeZoneID: TimeZone.current.identifier, unitOverride: unitOverride)],
+                policy: .after(now.addingTimeInterval(6 * 3_600))
+            )
         }
+        guard let hours = await Self.load(latitude: target.latitude, longitude: target.longitude) else {
+            return Timeline(
+                entries: [WeatherEntry(date: now, hours: [], isSetUp: false, placeName: target.placeName, timeZoneID: target.timeZoneID, unitOverride: unitOverride)],
+                policy: .after(now.addingTimeInterval(6 * 3_600))
+            )
+        }
+        guard !hours.isEmpty else {
+            return Timeline(
+                entries: [WeatherEntry(date: now, hours: [], placeName: target.placeName, timeZoneID: target.timeZoneID, unitOverride: unitOverride)],
+                policy: .after(now.addingTimeInterval(1_800))
+            )
+        }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: target.timeZoneID) ?? .current
+        let days = WeatherEntry.days(hours, calendar: cal)
+        // One entry for each hour, then a fresh forecast after three.
+        let starts = [now] + hours.map(\.time).filter { $0 > now }.prefix(5)
+        let entries = starts.map { start in
+            WeatherEntry(
+                date: start,
+                hours: Array(hours.filter { $0.time > start.addingTimeInterval(-3_600) }.prefix(8)),
+                days: Array(days.prefix(6)),
+                placeName: target.placeName,
+                timeZoneID: target.timeZoneID,
+                unitOverride: unitOverride
+            )
+        }
+        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(3 * 3_600)))
     }
 }
 
 struct WeatherWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "WeatherWidget", provider: WeatherProvider()) { entry in
+        AppIntentConfiguration(kind: "WeatherWidget", intent: WeatherWidgetConfigIntent.self, provider: WeatherProvider()) { entry in
             WeatherWidgetView(entry: entry).widgetURL(URL(string: "budgetapp://tool/weather"))
         }
         .configurationDisplayName("Weather")
-        .description("The temperature now and the next few hours. Open Weather in BUDget once to set your area.")
+        .description("Live temperature, hourly forecast & 6-day outlook. Long-press and tap Edit Widget to pick any city or °C/°F.")
         .supportedFamilies(families)
     }
 
@@ -140,7 +194,9 @@ struct WeatherWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: WeatherEntry
 
-    private func degrees(_ value: Double) -> String { BudgetSharedBridge.formatTemperature(value) }
+    private func degrees(_ value: Double) -> String {
+        BudgetSharedBridge.formatTemperature(value, unitOverride: entry.unitOverride)
+    }
 
     private func hourLabel(_ date: Date) -> String {
         var style = Date.FormatStyle.dateTime.hour()
@@ -162,8 +218,29 @@ struct WeatherWidgetView: View {
         return entry.date.formatted(style)
     }
 
+    private var weatherPlace: BuddyPlace {
+        let sym = entry.now?.symbol ?? ""
+        if sym.contains("snow") || sym.contains("sleet") { return .snow }
+        if sym.contains("rain") || sym.contains("thunder") { return .rain }
+        if sym.hasSuffix("_night") { return .night }
+        return .travel
+    }
+
+    private var weatherWear: BuddyWear? {
+        let sym = entry.now?.symbol ?? ""
+        if (entry.now?.temperature ?? 15) <= 4 || sym.contains("snow") { return .chilly }
+        if sym.contains("clearsky_day") || sym.contains("fair_day") { return .sunglasses }
+        return nil
+    }
+
     var body: some View {
-        content.containerBackground(for: .widget) { if family == .systemSmall || family == .systemMedium || family == .systemLarge { WidgetLook.sky } else { Color.clear } }
+        content.containerBackground(for: .widget) {
+            if family == .systemSmall || family == .systemMedium || family == .systemLarge {
+                BuddyHeroBackdrop(place: weatherPlace, wear: weatherWear, buddyOpacity: 0.22, orbOpacity: 0.24)
+            } else {
+                Color.clear
+            }
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -174,10 +251,31 @@ struct WeatherWidgetView: View {
             let range = "↑\(degrees(highVal)) ↓\(degrees(lowVal))"
             switch family {
             #if os(iOS)
-            case .accessoryInline: Label(degrees(now.temperature), systemImage: WeatherEntry.icon(now.symbol))
+            case .accessoryInline:
+                Label(
+                    entry.placeName.isEmpty
+                        ? degrees(now.temperature)
+                        : "\(BudgetSharedBridge.shortCityCode(entry.placeName)) \(degrees(now.temperature))",
+                    systemImage: WeatherEntry.icon(now.symbol)
+                )
             case .accessoryCircular:
-                ZStack { AccessoryWidgetBackground(); VStack(spacing: 1) { Image(systemName: WeatherEntry.icon(now.symbol)).font(.system(size: 15)); Text(degrees(now.temperature)).font(.system(size: 17, weight: .heavy, design: .rounded)) } }
-                    .accessibilityElement(children: .combine)
+                ZStack {
+                    AccessoryWidgetBackground()
+                    VStack(spacing: 0) {
+                        Image(systemName: WeatherEntry.icon(now.symbol))
+                            .font(.system(size: 13, weight: .semibold))
+                        if !entry.placeName.isEmpty {
+                            Text(BudgetSharedBridge.shortCityCode(entry.placeName))
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                        }
+                        Text(degrees(now.temperature))
+                            .font(.system(size: 14, weight: .heavy, design: .rounded))
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(4)
+                }
+                .accessibilityElement(children: .combine)
             case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 5) {
@@ -185,6 +283,12 @@ struct WeatherWidgetView: View {
                             .font(.subheadline.weight(.semibold))
                         Text(degrees(now.temperature))
                             .font(.system(size: 19, weight: .heavy, design: .rounded))
+                        if !entry.placeName.isEmpty {
+                            Text(entry.placeName)
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                     }
                     if !feels.isEmpty {
                         Text(feels)
@@ -207,20 +311,24 @@ struct WeatherWidgetView: View {
                 let low = entry.days.map(\.low).min() ?? 0, high = max(entry.days.map(\.high).max() ?? 1, low + 1)
                 VStack(spacing: 9) {
                     top(now, feels, range)
-                    ForEach(entry.days, id: \.self) { day in
-                        HStack(spacing: 10) {
-                            Text(dayLabel(day.date)).frame(width: 48, alignment: .leading)
-                            Image(systemName: WeatherEntry.icon(day.symbol)).symbolRenderingMode(.multicolor).frame(width: 24)
-                            Text(degrees(day.low)).opacity(0.7).frame(width: 36, alignment: .trailing)
-                            GeometryReader { box in
-                                let from = (day.low - low) / (high - low) * box.size.width, to = (day.high - low) / (high - low) * box.size.width
-                                Capsule().fill(.white.opacity(0.15))
-                                Capsule().fill(LinearGradient(colors: [.cyan, WidgetLook.isPlainBlack || WidgetLook.isPlainWhite ? .orange : WidgetLook.glow], startPoint: .leading, endPoint: .trailing)).frame(width: max(8, to - from)).offset(x: min(from, box.size.width - 8))
+                    BuddyHeroCard(cornerRadius: 14) {
+                        VStack(spacing: 7) {
+                            ForEach(entry.days, id: \.self) { day in
+                                HStack(spacing: 10) {
+                                    Text(dayLabel(day.date)).frame(width: 48, alignment: .leading)
+                                    Image(systemName: WeatherEntry.icon(day.symbol)).symbolRenderingMode(.multicolor).frame(width: 24)
+                                    Text(degrees(day.low)).opacity(0.7).frame(width: 36, alignment: .trailing)
+                                    GeometryReader { box in
+                                        let from = (day.low - low) / (high - low) * box.size.width, to = (day.high - low) / (high - low) * box.size.width
+                                        Capsule().fill(.white.opacity(0.15))
+                                        Capsule().fill(LinearGradient(colors: [.cyan, WidgetLook.isPlainBlack || WidgetLook.isPlainWhite ? .orange : WidgetLook.glow], startPoint: .leading, endPoint: .trailing)).frame(width: max(8, to - from)).offset(x: min(from, box.size.width - 8))
+                                    }
+                                    .frame(height: 7)
+                                    Text(degrees(day.high)).frame(width: 36, alignment: .trailing)
+                                }
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
                             }
-                            .frame(height: 7)
-                            Text(degrees(day.high)).frame(width: 36, alignment: .trailing)
                         }
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
                     }
                 }
                 .foregroundStyle(.white)
@@ -235,14 +343,18 @@ struct WeatherWidgetView: View {
     }
 
     private func top(_ now: WeatherEntry.Hour, _ feels: String, _ range: String) -> some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             big(now, feels, range)
             Spacer(minLength: 0)
-            ForEach(entry.hours.dropFirst().prefix(4), id: \.self) { hour in
-                VStack(spacing: 6) {
-                    Text(hourLabel(hour.time)).font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.7))
-                    Image(systemName: WeatherEntry.icon(hour.symbol)).symbolRenderingMode(.multicolor).font(.system(size: 17)).frame(height: 20)
-                    Text(degrees(hour.temperature)).font(.system(size: 15, weight: .heavy, design: .rounded))
+            BuddyHeroCard(cornerRadius: 14) {
+                HStack(spacing: 8) {
+                    ForEach(entry.hours.dropFirst().prefix(4), id: \.self) { hour in
+                        VStack(spacing: 5) {
+                            Text(hourLabel(hour.time)).font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.7))
+                            Image(systemName: WeatherEntry.icon(hour.symbol)).symbolRenderingMode(.multicolor).font(.system(size: 16)).frame(height: 18)
+                            Text(degrees(hour.temperature)).font(.system(size: 14, weight: .heavy, design: .rounded))
+                        }
+                    }
                 }
             }
         }
@@ -251,19 +363,14 @@ struct WeatherWidgetView: View {
     private func big(_ now: WeatherEntry.Hour, _ feels: String, _ range: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 5) {
-                Image(systemName: WeatherEntry.icon(now.symbol)).symbolRenderingMode(.multicolor).font(.system(size: 24))
+                Image(systemName: WeatherEntry.icon(now.symbol)).symbolRenderingMode(.multicolor).font(.system(size: 22))
                 if !entry.placeName.isEmpty {
-                    Text(localClockSuffix.map { "\(entry.placeName) · \($0)" } ?? entry.placeName)
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.8))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(.white.opacity(0.14), in: .capsule)
+                    BuddyHeroPill(title: localClockSuffix.map { "\(entry.placeName) · \($0)" } ?? entry.placeName)
                 }
             }
-            Text(degrees(now.temperature)).font(.system(size: 40, weight: .heavy, design: .rounded)).tracking(-1.5).minimumScaleFactor(0.7)
-            if !feels.isEmpty { Text(feels).font(.system(size: 14, weight: .heavy, design: .rounded)) }
-            Text(range).font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.75))
+            Text(degrees(now.temperature)).font(.system(size: 38, weight: .heavy, design: .rounded)).tracking(-1.5).minimumScaleFactor(0.7)
+            if !feels.isEmpty { Text(feels).font(.system(size: 13, weight: .heavy, design: .rounded)) }
+            Text(range).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.75))
         }
         .lineLimit(1)
         .accessibilityElement(children: .combine)

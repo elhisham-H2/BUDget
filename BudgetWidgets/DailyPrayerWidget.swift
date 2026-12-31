@@ -58,18 +58,19 @@ struct DailyPrayerWidgetView: View {
             if let prayer = entry.prayer {
                 let isRTL = prayer.faith != "christian"
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(prayer.title).font(.system(size: family == .systemSmall ? 13 : 15, weight: .heavy, design: .rounded)).lineLimit(1)
+                    if !isLockScreen {
+                        BuddyHeroEyebrow(title: prayer.title.uppercased(), systemImage: "hands.sparkles.fill", tint: BuddyPlace.prayer.tint)
+                    } else {
+                        Text(prayer.title).font(.system(size: 14, weight: .heavy, design: .rounded)).lineLimit(1)
+                    }
                     if family != .systemSmall || !isRTL {
                         Text(prayer.original).font(prayer.faith == "islamic" ? .custom("AmiriQuran-Regular", size: family == .systemLarge ? 27 : 20) : .system(size: family == .systemLarge ? 27 : 19, weight: .semibold, design: isRTL ? .default : .serif)).multilineTextAlignment(isRTL ? .trailing : .leading)
                             .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading).minimumScaleFactor(0.5)
                     }
-                    if !prayer.meaning.isEmpty { Text(prayer.meaning).font(.system(size: family == .systemLarge ? 17 : 13, weight: .medium)).minimumScaleFactor(0.6).opacity(0.85) }
+                    if !prayer.meaning.isEmpty { Text(prayer.meaning).font(.system(size: family == .systemLarge ? 17 : 13, weight: .medium)).minimumScaleFactor(0.6).opacity(0.88) }
                     Spacer(minLength: 0)
                     if family == .systemLarge || family == .systemMedium {
-                        Text(prayer.source)
-                            .font(.caption2.bold())
-                            .opacity(0.68)
-                            .lineLimit(1)
+                        BuddyHeroPill(title: prayer.source, systemImage: "book.closed.fill")
                     }
                 }
             } else {
@@ -78,7 +79,13 @@ struct DailyPrayerWidgetView: View {
         }
         .foregroundStyle(isLockScreen ? Color.primary : .white)
         .widgetURL(URL(string: "budgetapp://tool/faith"))
-        .containerBackground(for: .widget) { if isLockScreen { Color.clear } else { WidgetLook.sky } }
+        .containerBackground(for: .widget) {
+            if isLockScreen {
+                Color.clear
+            } else {
+                BuddyHeroBackdrop(place: .prayer, buddyOpacity: 0.20, orbOpacity: 0.22)
+            }
+        }
     }
 
     private var isLockScreen: Bool {

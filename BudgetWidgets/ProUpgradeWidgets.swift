@@ -44,27 +44,123 @@ private struct ProUpgradeProvider: TimelineProvider {
     }
 }
 
-// MARK: - 1. Wallet & Cover Widget
+// MARK: - 1. Configurable Wallet, Cover & Card Widget
+
+struct WalletCoverEntry: TimelineEntry {
+    let date: Date
+    let snapshot: WidgetBudgetSnapshot
+    let isPrivacyMode: Bool
+    var focus: WidgetWalletFocus = .kohoSpendable
+    var selectedAccountId: String? = nil
+}
+
+struct WalletCoverProvider: AppIntentTimelineProvider {
+    private func snapshotFor(_ isPreview: Bool) -> WidgetBudgetSnapshot {
+        let saved = BudgetSharedBridge.loadSnapshot()
+        let hasAny = saved.hasActiveData || saved.kohoSpendable != nil || !(saved.accountSummaries ?? []).isEmpty
+        return isPreview && !hasAny ? .placeholder : saved
+    }
+
+    func placeholder(in context: Context) -> WalletCoverEntry {
+        WalletCoverEntry(date: Date(), snapshot: .placeholder, isPrivacyMode: false)
+    }
+
+    func snapshot(for configuration: WalletCoverWidgetConfigIntent, in context: Context) async -> WalletCoverEntry {
+        let effectiveFocus: WidgetWalletFocus = configuration.account != nil ? .specificAccount : configuration.focus
+        return WalletCoverEntry(
+            date: Date(),
+            snapshot: snapshotFor(context.isPreview),
+            isPrivacyMode: BudgetSharedBridge.isPrivacyModeEnabled() || configuration.hideAmounts,
+            focus: effectiveFocus,
+            selectedAccountId: configuration.account?.id
+        )
+    }
+
+    func timeline(for configuration: WalletCoverWidgetConfigIntent, in context: Context) async -> Timeline<WalletCoverEntry> {
+        let effectiveFocus: WidgetWalletFocus = configuration.account != nil ? .specificAccount : configuration.focus
+        let entry = WalletCoverEntry(
+            date: Date(),
+            snapshot: BudgetSharedBridge.loadSnapshot(),
+            isPrivacyMode: BudgetSharedBridge.isPrivacyModeEnabled() || configuration.hideAmounts,
+            focus: effectiveFocus,
+            selectedAccountId: configuration.account?.id
+        )
+        let next = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date().addingTimeInterval(1800)
+        return Timeline(entries: [entry], policy: .after(next))
+    }
+}
 
 struct WalletCoverWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "WalletCoverWidget", provider: ProUpgradeProvider()) { entry in
+        AppIntentConfiguration(kind: "WalletCoverWidget", intent: WalletCoverWidgetConfigIntent.self, provider: WalletCoverProvider()) { entry in
             WalletCoverWidgetView(entry: entry)
         }
-        .configurationDisplayName("Wallet, Cover & Debt")
-        .description("KOHO spendable balance, overdraft Cover buffer, and remaining debt at a glance.")
-        .supportedFamilies(proWidgetFamilies([.systemSmall, .systemMedium], lock: [.accessoryRectangular, .accessoryCircular]))
+        .configurationDisplayName("Wallet, Cover & Card Balance")
+        .description("KOHO spendable balance, overdraft Cover, total cash, debt, or any specific card. Long-press and tap Edit Widget to choose.")
+        .supportedFamilies(proWidgetFamilies([.systemSmall, .systemMedium], lock: [.accessoryRectangular, .accessoryCircular, .accessoryInline]))
     }
 }
 
 struct WalletCoverWidgetView: View {
     @Environment(\.widgetFamily) private var family
-    let entry: SnapshotTimelineEntry
+    let entry: WalletCoverEntry
 
-    private var spendable: Double { entry.snapshot.kohoSpendable ?? entry.snapshot.netBalance }
-    private var coverLeft: Double { entry.snapshot.kohoCoverRemaining ?? 0 }
-    private var coverLimit: Double { entry.snapshot.kohoCoverLimit ?? 0 }
-    private var debtLeft: Double { entry.snapshot.totalDebtRemaining ?? entry.snapshot.planTotalDebt }
+    private var snap: WidgetBudgetSnapshot { entry.snapshot }
+    private var cashTotal: Double { snap.resolvedAccountsCash }
+    private var spendable: Double { snap.kohoSpendable ?? cashTotal }
+    private var coverLeft: Double { snap.kohoCoverRemaining ?? 0 }
+    private var coverLimit: Double { snap.kohoCoverLimit ?? 0 }
+    private var debtLeft: Double { snap.resolvedAllDebt }
+    private var netWorth: Double { cashTotal - debtLeft }
+
+    private var selectedAccount: WidgetAccountBalanceSummary? {
+        guard let accounts = snap.accountSummaries, !accounts.isEmpty else { return nil }
+        if let id = entry.selectedAccountId, let match = accounts.first(where: { $0.id.uuidString == id }) {
+            return match
+        }
+        return accounts.first
+    }
+
+    private var primaryAmount: Double {
+        switch entry.focus {
+        case .kohoSpendable: return spendable
+        case .totalCash: return cashTotal
+        case .totalDebt: return debtLeft
+        case .netWorth: return netWorth
+        case .specificAccount: return selectedAccount?.balance ?? spendable
+        }
+    }
+
+    private var primaryEyebrow: String {
+        switch entry.focus {
+        case .kohoSpendable: return "WALLET & COVER"
+        case .totalCash: return "TOTAL CASH"
+        case .totalDebt: return "TOTAL DEBT"
+        case .netWorth: return "NET WORTH"
+        case .specificAccount: return (selectedAccount?.name ?? "CARD").uppercased()
+        }
+    }
+
+    private var primaryShortLabel: String {
+        switch entry.focus {
+        case .kohoSpendable: return "Spend"
+        case .totalCash: return "Cash"
+        case .totalDebt: return "Debt"
+        case .netWorth: return "Net"
+        case .specificAccount: return String((selectedAccount?.name ?? "Card").prefix(6))
+        }
+    }
+
+    private var primaryIcon: String {
+        switch entry.focus {
+        case .kohoSpendable: return "creditcard.fill"
+        case .totalCash: return "banknote.fill"
+        case .totalDebt: return "creditcard.trianglebadge.exclamationmark"
+        case .netWorth: return "chart.line.uptrend.xyaxis"
+        case .specificAccount: return (selectedAccount?.isCredit ?? false) ? "creditcard.fill" : "banknote.fill"
+        }
+    }
+
     private var isHome: Bool { family == .systemSmall || family == .systemMedium }
 
     var body: some View {
@@ -72,7 +168,11 @@ struct WalletCoverWidgetView: View {
             .privacySensitive()
             .widgetURL(URL(string: "budgetapp://tab/cards"))
             .containerBackground(for: .widget) {
-                if isHome { WidgetLook.sky } else { Color.clear }
+                if isHome {
+                    BuddyHeroBackdrop(place: entry.focus == .totalDebt && debtLeft > 0 ? .slow : .wallet, buddyOpacity: 0.22, orbOpacity: 0.22)
+                } else {
+                    Color.clear
+                }
             }
     }
 
@@ -82,76 +182,121 @@ struct WalletCoverWidgetView: View {
         switch family {
         #if os(iOS)
         case .accessoryCircular:
-            let pct = coverLimit > 0 ? min(1, max(0, coverLeft / coverLimit)) : 1.0
-            Gauge(value: pct) {
-                Image(systemName: "creditcard.fill")
-            } currentValueLabel: {
-                Text(BudgetSharedBridge.formatCurrency(spendable, privacyHidden: hidden, compact: true))
-                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 0) {
+                    Image(systemName: primaryIcon)
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(primaryShortLabel)
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                    Text(BudgetSharedBridge.formatLockScreenCurrency(primaryAmount, privacyHidden: hidden))
+                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .padding(4)
             }
-            .gaugeStyle(.accessoryCircular)
+            .accessibilityElement(children: .combine)
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
-                Label("SPENDABLE", systemImage: "creditcard.fill")
+                Label(primaryEyebrow, systemImage: primaryIcon)
                     .font(.system(size: 10, weight: .bold, design: .rounded))
                     .foregroundStyle(.secondary)
-                Text(BudgetSharedBridge.formatCurrency(spendable, privacyHidden: hidden))
+                    .lineLimit(1)
+                Text(BudgetSharedBridge.formatCurrency(primaryAmount, privacyHidden: hidden))
                     .font(.system(size: 16, weight: .heavy, design: .rounded))
                     .lineLimit(1)
-                Text("Debt \(BudgetSharedBridge.formatCurrency(debtLeft, privacyHidden: hidden, compact: true))")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.secondary)
+                if entry.focus == .specificAccount, let acct = selectedAccount {
+                    Text("\(acct.isCredit ? "Credit Card" : "Debit / Cash")\(acct.last4.isEmpty ? "" : " •••• \(acct.last4)")")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Debt \(BudgetSharedBridge.formatCurrency(debtLeft, privacyHidden: hidden, compact: true))")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        case .accessoryInline:
+            Label(
+                "\(primaryShortLabel) \(BudgetSharedBridge.formatCurrency(primaryAmount, privacyHidden: hidden, compact: true))",
+                systemImage: primaryIcon
+            )
         #endif
         case .systemMedium:
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("WALLET & COVER", systemImage: "creditcard.fill")
-                        .font(.system(size: 10, weight: .heavy, design: .rounded))
-                        .foregroundStyle(WidgetLook.glow)
-                    Text(BudgetSharedBridge.formatCurrency(spendable, privacyHidden: hidden))
-                        .font(.system(size: 26, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
+                    HStack(spacing: 6) {
+                        BuddyHeroEyebrow(title: primaryEyebrow, systemImage: primaryIcon)
+                        Spacer()
+                        Button(intent: TogglePrivacyModeButtonIntent()) {
+                            Image(systemName: hidden ? "eye.slash.fill" : "eye.fill")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.85))
+                                .padding(4)
+                                .background(Color.white.opacity(0.14), in: .circle)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Text(BudgetSharedBridge.formatCurrency(primaryAmount, privacyHidden: hidden))
+                        .font(.system(size: 25, weight: .heavy, design: .rounded))
+                        .foregroundStyle(entry.focus == .totalDebt && primaryAmount > 0 ? .orange : .white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                    Text(coverLimit > 0
-                         ? "Cover \(BudgetSharedBridge.formatCurrency(coverLeft, privacyHidden: hidden)) left of \(BudgetSharedBridge.formatCurrency(coverLimit, privacyHidden: hidden, compact: true))"
-                         : "Tap to sync KOHO / Scotiabank")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.78))
-                        .lineLimit(1)
+                    if entry.focus == .specificAccount, let acct = selectedAccount {
+                        Text("\(acct.isCredit ? "Credit balance" : "Available balance")\(acct.last4.isEmpty ? "" : " · •••• \(acct.last4)")")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.78))
+                            .lineLimit(1)
+                    } else {
+                        Text(coverLimit > 0
+                             ? "Cover \(BudgetSharedBridge.formatCurrency(coverLeft, privacyHidden: hidden)) of \(BudgetSharedBridge.formatCurrency(coverLimit, privacyHidden: hidden, compact: true))"
+                             : "Cash \(BudgetSharedBridge.formatCurrency(cashTotal, privacyHidden: hidden, compact: true))")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.78))
+                            .lineLimit(1)
+                    }
                 }
-                Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 6) {
-                    Text("DEBT LEFT")
-                        .font(.system(size: 10, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.7))
-                    Text(BudgetSharedBridge.formatCurrency(debtLeft, privacyHidden: hidden, compact: true))
-                        .font(.system(size: 18, weight: .heavy, design: .rounded))
-                        .foregroundStyle(debtLeft > 0 ? Color.orange : Color.green)
-                    if coverLimit > 0 {
-                        ProgressView(value: min(1, max(0, coverLeft / coverLimit)))
-                            .tint(Color.green)
-                            .frame(width: 72)
+                BuddyHeroCard(cornerRadius: 14) {
+                    VStack(alignment: .trailing, spacing: 6) {
+                        Text("DEBT LEFT")
+                            .font(.system(size: 9, weight: .black, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.7))
+                        Text(BudgetSharedBridge.formatCurrency(debtLeft, privacyHidden: hidden, compact: true))
+                            .font(.system(size: 17, weight: .heavy, design: .rounded))
+                            .foregroundStyle(debtLeft > 0 ? Color.orange : Color.green)
+                        if coverLimit > 0 {
+                            ProgressView(value: min(1, max(0, coverLeft / coverLimit)))
+                                .tint(Color.green)
+                                .frame(width: 72)
+                        }
                     }
                 }
             }
         default:
             VStack(alignment: .leading, spacing: 6) {
-                Label("Wallet", systemImage: "creditcard.fill")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .foregroundStyle(WidgetLook.glow)
-                Text(BudgetSharedBridge.formatCurrency(spendable, privacyHidden: hidden))
+                HStack {
+                    BuddyHeroEyebrow(title: primaryShortLabel.uppercased(), systemImage: primaryIcon)
+                    Spacer()
+                    Button(intent: TogglePrivacyModeButtonIntent()) {
+                        Image(systemName: hidden ? "eye.slash.fill" : "eye.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .padding(4)
+                            .background(Color.white.opacity(0.14), in: .circle)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Text(BudgetSharedBridge.formatCurrency(primaryAmount, privacyHidden: hidden))
                     .font(.system(size: 22, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(entry.focus == .totalDebt && primaryAmount > 0 ? .orange : .white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
-                if coverLimit > 0 {
-                    Text("Cover \(BudgetSharedBridge.formatCurrency(coverLeft, privacyHidden: hidden, compact: true))")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(.green)
+                if entry.focus == .kohoSpendable, coverLimit > 0 {
+                    BuddyHeroPill(title: "Cover \(BudgetSharedBridge.formatCurrency(coverLeft, privacyHidden: hidden, compact: true))", tint: .green, fill: Color.green.opacity(0.20))
+                } else if entry.focus == .specificAccount, let acct = selectedAccount, !acct.last4.isEmpty {
+                    BuddyHeroPill(title: "•••• \(acct.last4)", tint: acct.isCredit ? .orange : .green)
                 }
                 Text("Debt \(BudgetSharedBridge.formatCurrency(debtLeft, privacyHidden: hidden, compact: true))")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
@@ -189,7 +334,11 @@ struct FriendsSplitsWidgetView: View {
             .privacySensitive()
             .widgetURL(URL(string: "budgetapp://tool/friends"))
             .containerBackground(for: .widget) {
-                if isHome { WidgetLook.sky } else { Color.clear }
+                if isHome {
+                    BuddyHeroBackdrop(place: .talk, buddyOpacity: 0.22, orbOpacity: 0.22)
+                } else {
+                    Color.clear
+                }
             }
     }
 
@@ -215,11 +364,20 @@ struct FriendsSplitsWidgetView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         #endif
         case .systemMedium:
-            HStack(spacing: 16) {
+            HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("FRIENDS & SPLITS", systemImage: "person.2.fill")
-                        .font(.system(size: 10, weight: .heavy, design: .rounded))
-                        .foregroundStyle(WidgetLook.glow)
+                    HStack(spacing: 6) {
+                        BuddyHeroEyebrow(title: "FRIENDS & SPLITS", systemImage: "person.2.fill", tint: BuddyPlace.talk.tint)
+                        Spacer()
+                        Button(intent: TogglePrivacyModeButtonIntent()) {
+                            Image(systemName: hidden ? "eye.slash.fill" : "eye.fill")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.85))
+                                .padding(4)
+                                .background(Color.white.opacity(0.14), in: .circle)
+                        }
+                        .buttonStyle(.plain)
+                    }
                     Text(net >= 0 ? "Net Owed to You" : "Net You Owe")
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.75))
@@ -229,31 +387,30 @@ struct FriendsSplitsWidgetView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
-                Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 8) {
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text("OWED TO YOU")
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.65))
-                        Text(BudgetSharedBridge.formatCurrency(owedYou, privacyHidden: hidden))
-                            .font(.system(size: 14, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.green)
-                    }
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text("YOU OWE")
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.65))
-                        Text(BudgetSharedBridge.formatCurrency(youOwe, privacyHidden: hidden))
-                            .font(.system(size: 14, weight: .heavy, design: .rounded))
-                            .foregroundStyle(youOwe > 0 ? Color.orange : Color.white.opacity(0.75))
+                BuddyHeroCard(cornerRadius: 14) {
+                    VStack(alignment: .trailing, spacing: 8) {
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text("OWED TO YOU")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.65))
+                            Text(BudgetSharedBridge.formatCurrency(owedYou, privacyHidden: hidden))
+                                .font(.system(size: 14, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.green)
+                        }
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text("YOU OWE")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.65))
+                            Text(BudgetSharedBridge.formatCurrency(youOwe, privacyHidden: hidden))
+                                .font(.system(size: 14, weight: .heavy, design: .rounded))
+                                .foregroundStyle(youOwe > 0 ? Color.orange : Color.white.opacity(0.75))
+                        }
                     }
                 }
             }
         default:
             VStack(alignment: .leading, spacing: 6) {
-                Label("Friends", systemImage: "person.2.fill")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .foregroundStyle(WidgetLook.glow)
+                BuddyHeroEyebrow(title: "FRIENDS", systemImage: "person.2.fill", tint: BuddyPlace.talk.tint)
                 Text(net >= 0 ? "Owed" : "You Owe")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.7))
@@ -263,9 +420,7 @@ struct FriendsSplitsWidgetView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
-                Text("Out \(BudgetSharedBridge.formatCurrency(youOwe, privacyHidden: hidden, compact: true))")
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.72))
+                BuddyHeroPill(title: "Out \(BudgetSharedBridge.formatCurrency(youOwe, privacyHidden: hidden, compact: true))")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -299,7 +454,11 @@ struct TasbeehQuickWidgetView: View {
         content
             .widgetURL(URL(string: "budgetapp://tool/faith"))
             .containerBackground(for: .widget) {
-                if isHome { WidgetLook.sky } else { Color.clear }
+                if isHome {
+                    BuddyHeroBackdrop(place: .prayer, buddyOpacity: 0.22, orbOpacity: 0.24)
+                } else {
+                    Color.clear
+                }
             }
     }
 
@@ -308,13 +467,21 @@ struct TasbeehQuickWidgetView: View {
         switch family {
         #if os(iOS)
         case .accessoryCircular:
-            Gauge(value: progress) {
-                Image(systemName: "hands.sparkles.fill")
-            } currentValueLabel: {
-                Text("\(count)")
-                    .font(.system(size: 14, weight: .heavy, design: .rounded))
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 0) {
+                    Image(systemName: "hands.sparkles.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("Dhikr")
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                    Text("\(count)")
+                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(4)
             }
-            .gaugeStyle(.accessoryCircular)
+            .accessibilityElement(children: .combine)
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
                 Text(phrase)
@@ -330,9 +497,7 @@ struct TasbeehQuickWidgetView: View {
         case .systemMedium:
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("TASBIH", systemImage: "hands.sparkles.fill")
-                        .font(.system(size: 10, weight: .heavy, design: .rounded))
-                        .foregroundStyle(WidgetLook.glow)
+                    BuddyHeroEyebrow(title: "TASBIH", systemImage: "hands.sparkles.fill", tint: BuddyPlace.prayer.tint)
                     Text(phrase)
                         .font(.system(size: 15, weight: .heavy, design: .rounded))
                         .foregroundStyle(.white)
@@ -355,7 +520,7 @@ struct TasbeehQuickWidgetView: View {
                     .foregroundStyle(.white)
                     .frame(width: 78, height: 78)
                     .background(WidgetLook.fill.opacity(0.45), in: .circle)
-                    .overlay(Circle().stroke(WidgetLook.glow.opacity(0.7), lineWidth: 2))
+                    .overlay(Circle().stroke(WidgetLook.glow.opacity(0.75), lineWidth: 2))
                 }
                 .buttonStyle(.plain)
             }
@@ -377,12 +542,7 @@ struct TasbeehQuickWidgetView: View {
                     .tint(WidgetLook.glow)
                 Spacer(minLength: 0)
                 Button(intent: IncrementTasbihWidgetIntent()) {
-                    Label("Count +1", systemImage: "plus.circle.fill")
-                        .font(.system(size: 12, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                        .background(WidgetLook.fill.opacity(0.45), in: .capsule)
+                    BuddyHeroPill(title: "Count +1", systemImage: "plus.circle.fill", fill: WidgetLook.fill.opacity(0.55))
                 }
                 .buttonStyle(.plain)
             }
@@ -398,7 +558,7 @@ struct SecurityVPNWidget: Widget {
             SecurityVPNWidgetView(entry: entry)
         }
         .configurationDisplayName("Security Vault & VPN Shield")
-        .description("Password health score, encrypted vault count, and Encrypted DNS / VPN status.")
+        .description("Password health score, encrypted vault count, and interactive VPN / DNS Shield toggle.")
         .supportedFamilies(proWidgetFamilies([.systemSmall, .systemMedium], lock: [.accessoryRectangular, .accessoryInline]))
     }
 }
@@ -416,7 +576,11 @@ struct SecurityVPNWidgetView: View {
         content
             .widgetURL(URL(string: "budgetapp://tool/vpn"))
             .containerBackground(for: .widget) {
-                if isHome { WidgetLook.sky } else { Color.clear }
+                if isHome {
+                    BuddyHeroBackdrop(place: vpnOn ? .grow : .night, buddyOpacity: 0.22, orbOpacity: 0.22)
+                } else {
+                    Color.clear
+                }
             }
     }
 
@@ -440,22 +604,36 @@ struct SecurityVPNWidgetView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         #endif
         case .systemMedium:
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label(vpnOn ? "DNS / VPN PROTECTED" : "SHIELD STANDBY", systemImage: vpnOn ? "network.badge.shield.half.filled" : "lock.shield")
-                        .font(.system(size: 10, weight: .heavy, design: .rounded))
-                        .foregroundStyle(vpnOn ? Color.green : Color.orange)
+                    BuddyHeroEyebrow(
+                        title: vpnOn ? "DNS / VPN PROTECTED" : "SHIELD STANDBY",
+                        systemImage: vpnOn ? "network.badge.shield.half.filled" : "lock.shield",
+                        tint: vpnOn ? .green : .orange
+                    )
                     Text("Vault Health \(health)%")
                         .font(.system(size: 22, weight: .heavy, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("\(vaultCount) AES-256 logins stored on device")
+                    Text("\(vaultCount) AES-256 logins on device")
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.75))
                 }
                 Spacer(minLength: 0)
-                Image(systemName: vpnOn ? "checkmark.shield.fill" : "shield.lefthalf.filled")
-                    .font(.system(size: 36))
-                    .foregroundStyle(vpnOn ? Color.green : WidgetLook.glow)
+                Button(intent: ToggleVPNShieldWidgetIntent()) {
+                    BuddyHeroCard(cornerRadius: 14) {
+                        VStack(spacing: 5) {
+                            Image(systemName: vpnOn ? "checkmark.shield.fill" : "shield.lefthalf.filled")
+                                .font(.system(size: 28))
+                                .foregroundStyle(vpnOn ? Color.green : WidgetLook.glow)
+                            BuddyHeroPill(
+                                title: vpnOn ? "Active" : "Turn On",
+                                tint: vpnOn ? .green : .white,
+                                fill: vpnOn ? Color.green.opacity(0.24) : WidgetLook.fill.opacity(0.45)
+                            )
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
             }
         default:
             VStack(alignment: .leading, spacing: 6) {
@@ -464,17 +642,21 @@ struct SecurityVPNWidgetView: View {
                         .font(.title3)
                         .foregroundStyle(vpnOn ? Color.green : WidgetLook.glow)
                     Spacer()
-                    Text("\(health)%")
-                        .font(.system(size: 14, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
+                    BuddyHeroPill(title: "\(health)%", tint: .white, fill: Color.white.opacity(0.16))
                 }
                 Spacer(minLength: 0)
-                Text(vpnOn ? "Shield On" : "Shield Standby")
+                Text(vpnOn ? "Shield On" : "Standby")
                     .font(.system(size: 16, weight: .heavy, design: .rounded))
                     .foregroundStyle(.white)
-                Text("\(vaultCount) vault logins")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.75))
+                Button(intent: ToggleVPNShieldWidgetIntent()) {
+                    BuddyHeroPill(
+                        title: vpnOn ? "Protected" : "Enable Shield",
+                        systemImage: vpnOn ? "checkmark" : "power",
+                        tint: vpnOn ? .green : .white,
+                        fill: vpnOn ? Color.green.opacity(0.22) : WidgetLook.fill.opacity(0.45)
+                    )
+                }
+                .buttonStyle(.plain)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -490,7 +672,7 @@ struct InvestWealthWidget: Widget {
         }
         .configurationDisplayName("Monthly Cashflow & Savings")
         .description("Track planned savings, fixed bills vs income, and 7-day spend velocity.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies(proWidgetFamilies([.systemSmall, .systemMedium], lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]))
     }
 }
 
@@ -500,16 +682,64 @@ struct InvestWealthWidgetView: View {
 
     private var savings: Double { entry.snapshot.planProjectedSavings }
     private var fixedOut: Double { entry.snapshot.planFixedBills + entry.snapshot.planTotalDebt }
+    private var isHome: Bool { family == .systemSmall || family == .systemMedium }
 
     var body: some View {
         let hidden = entry.isPrivacyMode
         Group {
-            if family == .systemMedium {
-                HStack(spacing: 14) {
+            switch family {
+            #if os(iOS)
+            case .accessoryCircular:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    VStack(spacing: 0) {
+                        Image(systemName: "chart.line.uptrend.xyaxis")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("Save")
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                        Text(BudgetSharedBridge.formatLockScreenCurrency(savings, privacyHidden: hidden))
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .padding(4)
+                }
+                .accessibilityElement(children: .combine)
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("PROJECTED SAVINGS", systemImage: "chart.line.uptrend.xyaxis")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                    Text(BudgetSharedBridge.formatCurrency(savings, privacyHidden: hidden))
+                        .font(.system(size: 16, weight: .heavy, design: .rounded))
+                        .lineLimit(1)
+                    Text("Fixed \(BudgetSharedBridge.formatCurrency(fixedOut, privacyHidden: hidden, compact: true))")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            case .accessoryInline:
+                Label(
+                    "Save \(BudgetSharedBridge.formatCurrency(savings, privacyHidden: hidden, compact: true))",
+                    systemImage: "chart.line.uptrend.xyaxis"
+                )
+            #endif
+            case .systemMedium:
+                HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Label("PROJECTED SAVINGS", systemImage: "chart.line.uptrend.xyaxis")
-                            .font(.system(size: 10, weight: .heavy, design: .rounded))
-                            .foregroundStyle(WidgetLook.glow)
+                        HStack(spacing: 6) {
+                            BuddyHeroEyebrow(title: "PROJECTED SAVINGS", systemImage: "chart.line.uptrend.xyaxis", tint: .green)
+                            Spacer()
+                            Button(intent: TogglePrivacyModeButtonIntent()) {
+                                Image(systemName: hidden ? "eye.slash.fill" : "eye.fill")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(.white.opacity(0.85))
+                                    .padding(4)
+                                    .background(Color.white.opacity(0.14), in: .circle)
+                            }
+                            .buttonStyle(.plain)
+                        }
                         Text(BudgetSharedBridge.formatCurrency(savings, privacyHidden: hidden))
                             .font(.system(size: 24, weight: .heavy, design: .rounded))
                             .foregroundStyle(savings >= 0 ? Color.green : Color.orange)
@@ -520,38 +750,41 @@ struct InvestWealthWidgetView: View {
                             .foregroundStyle(.white.opacity(0.78))
                             .lineLimit(1)
                     }
-                    Spacer(minLength: 0)
-                    VStack(alignment: .trailing, spacing: 4) {
-                        Text("GOALS")
-                            .font(.system(size: 10, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.7))
-                        let goalSaved = entry.snapshot.savingsGoals.reduce(0) { $0 + $1.currentAmount }
-                        Text(BudgetSharedBridge.formatCurrency(goalSaved, privacyHidden: hidden, compact: true))
-                            .font(.system(size: 18, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white)
+                    BuddyHeroCard(cornerRadius: 14) {
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text("GOALS")
+                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.7))
+                            let goalSaved = entry.snapshot.savingsGoals.reduce(0) { $0 + $1.currentAmount }
+                            Text(BudgetSharedBridge.formatCurrency(goalSaved, privacyHidden: hidden, compact: true))
+                                .font(.system(size: 18, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
+                        }
                     }
                 }
-            } else {
+            default:
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("Cashflow", systemImage: "chart.line.uptrend.xyaxis")
-                        .font(.system(size: 11, weight: .heavy, design: .rounded))
-                        .foregroundStyle(WidgetLook.glow)
+                    BuddyHeroEyebrow(title: "CASHFLOW", systemImage: "chart.line.uptrend.xyaxis", tint: .green)
                     Text(BudgetSharedBridge.formatCurrency(savings, privacyHidden: hidden))
                         .font(.system(size: 22, weight: .heavy, design: .rounded))
                         .foregroundStyle(savings >= 0 ? Color.green : Color.orange)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     Spacer(minLength: 0)
-                    Text("Bills+Debt \(BudgetSharedBridge.formatCurrency(fixedOut, privacyHidden: hidden, compact: true))")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.75))
+                    BuddyHeroPill(title: "Fixed \(BudgetSharedBridge.formatCurrency(fixedOut, privacyHidden: hidden, compact: true))")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .privacySensitive()
         .widgetURL(URL(string: "budgetapp://tab/wealth"))
-        .containerBackground(for: .widget) { WidgetLook.sky }
+        .containerBackground(for: .widget) {
+            if isHome {
+                BuddyHeroBackdrop(place: .grow, buddyOpacity: 0.22, orbOpacity: 0.22)
+            } else {
+                Color.clear
+            }
+        }
     }
 }
 
@@ -564,7 +797,7 @@ struct DebtPayoffWidget: Widget {
         }
         .configurationDisplayName("Debt Payoff Tracker")
         .description("Total remaining debt, monthly obligation, and highest-balance debt card in H² Obsidian.")
-        .supportedFamilies(proWidgetFamilies([.systemSmall, .systemMedium], lock: [.accessoryRectangular, .accessoryInline]))
+        .supportedFamilies(proWidgetFamilies([.systemSmall, .systemMedium], lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]))
     }
 }
 
@@ -572,7 +805,7 @@ struct DebtPayoffWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: SnapshotTimelineEntry
 
-    private var debtRemaining: Double { max(0, entry.snapshot.totalDebtRemaining ?? 0) }
+    private var debtRemaining: Double { max(0, entry.snapshot.resolvedAllDebt) }
     private var monthlyPay: Double { max(0, entry.snapshot.planTotalDebt) }
     private var activeCount: Int { entry.snapshot.activeDebtCount ?? (debtRemaining > 0 ? 1 : 0) }
     private var topName: String? { entry.snapshot.topDebtName }
@@ -585,7 +818,11 @@ struct DebtPayoffWidgetView: View {
             .privacySensitive()
             .widgetURL(URL(string: "budgetapp://tab/plan"))
             .containerBackground(for: .widget) {
-                if isHome { WidgetLook.sky } else { Color.clear }
+                if isHome {
+                    BuddyHeroBackdrop(place: debtRemaining <= 0 ? .grow : .slow, buddyOpacity: 0.22, orbOpacity: 0.22)
+                } else {
+                    Color.clear
+                }
             }
     }
 
@@ -594,6 +831,24 @@ struct DebtPayoffWidgetView: View {
         let hidden = entry.isPrivacyMode
         switch family {
         #if os(iOS)
+        case .accessoryCircular:
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 0) {
+                    Image(systemName: debtRemaining <= 0 ? "checkmark.seal.fill" : "creditcard.trianglebadge.exclamationmark")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("Debt")
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                    Text(debtRemaining <= 0
+                         ? "Free"
+                         : BudgetSharedBridge.formatLockScreenCurrency(debtRemaining, privacyHidden: hidden))
+                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .padding(4)
+            }
+            .accessibilityElement(children: .combine)
         case .accessoryInline:
             Label(
                 debtRemaining <= 0
@@ -619,15 +874,24 @@ struct DebtPayoffWidgetView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         #endif
         case .systemMedium:
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("DEBT PAYOFF", systemImage: "chart.line.downtrend.xyaxis")
-                        .font(.system(size: 10, weight: .heavy, design: .rounded))
-                        .foregroundStyle(WidgetLook.glow)
+                    HStack(spacing: 6) {
+                        BuddyHeroEyebrow(title: "DEBT PAYOFF", systemImage: "chart.line.downtrend.xyaxis", tint: .orange)
+                        Spacer()
+                        Button(intent: TogglePrivacyModeButtonIntent()) {
+                            Image(systemName: hidden ? "eye.slash.fill" : "eye.fill")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.85))
+                                .padding(4)
+                                .background(Color.white.opacity(0.14), in: .circle)
+                        }
+                        .buttonStyle(.plain)
+                    }
                     Text(debtRemaining <= 0
                          ? "Debt Free"
                          : BudgetSharedBridge.formatCurrency(debtRemaining, privacyHidden: hidden))
-                        .font(.system(size: 26, weight: .heavy, design: .rounded))
+                        .font(.system(size: 25, weight: .heavy, design: .rounded))
                         .foregroundStyle(debtRemaining <= 0 ? .green : .white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -636,55 +900,42 @@ struct DebtPayoffWidgetView: View {
                         .foregroundStyle(.white.opacity(0.74))
                         .lineLimit(1)
                 }
-                Spacer(minLength: 4)
-                VStack(alignment: .trailing, spacing: 5) {
-                    if let topName, let topBalance, topBalance > 0 {
-                        Text("TOP PRIORITY")
-                            .font(.system(size: 9, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.orange)
-                        Text(topName)
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                        Text(BudgetSharedBridge.formatCurrency(topBalance, privacyHidden: hidden, compact: true))
-                            .font(.system(size: 16, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.orange)
-                        if let topAPR, topAPR > 0 {
-                            Text(String(format: "%.1f%% APR", topAPR))
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white.opacity(0.68))
+                BuddyHeroCard(cornerRadius: 14) {
+                    VStack(alignment: .trailing, spacing: 4) {
+                        if let topName, let topBalance, topBalance > 0 {
+                            Text("TOP PRIORITY")
+                                .font(.system(size: 9, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.orange)
+                            Text(topName)
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            Text(BudgetSharedBridge.formatCurrency(topBalance, privacyHidden: hidden, compact: true))
+                                .font(.system(size: 16, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.orange)
+                            if let topAPR, topAPR > 0 {
+                                Text(String(format: "%.1f%% APR", topAPR))
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white.opacity(0.68))
+                            }
+                        } else {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(.system(size: 26))
+                                .foregroundStyle(.green)
+                            Text("All Clear")
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.85))
                         }
-                    } else {
-                        Image(systemName: "checkmark.seal.fill")
-                            .font(.system(size: 28))
-                            .foregroundStyle(.green)
-                        Text("All Clear")
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.85))
                     }
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(WidgetLook.obsidianSurface, in: .rect(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(WidgetLook.obsidianBorder, lineWidth: 1)
-                )
             }
         default:
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Label("Debt", systemImage: "chart.line.downtrend.xyaxis")
-                        .font(.system(size: 11, weight: .heavy, design: .rounded))
-                        .foregroundStyle(WidgetLook.glow)
+                    BuddyHeroEyebrow(title: "DEBT", systemImage: "chart.line.downtrend.xyaxis", tint: .orange)
                     Spacer()
                     if activeCount > 0 {
-                        Text("\(activeCount)")
-                            .font(.system(size: 10, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.orange.opacity(0.28), in: .capsule)
+                        BuddyHeroPill(title: "\(activeCount)", tint: .orange, fill: Color.orange.opacity(0.24))
                     }
                 }
                 Text(debtRemaining <= 0
@@ -736,7 +987,11 @@ struct PasswordVaultWidgetView: View {
         content
             .widgetURL(URL(string: "budgetapp://tool/passwords"))
             .containerBackground(for: .widget) {
-                if isHome { WidgetLook.sky } else { Color.clear }
+                if isHome {
+                    BuddyHeroBackdrop(place: .wallet, buddyOpacity: 0.22, orbOpacity: 0.22)
+                } else {
+                    Color.clear
+                }
             }
     }
 
@@ -745,13 +1000,21 @@ struct PasswordVaultWidgetView: View {
         switch family {
         #if os(iOS)
         case .accessoryCircular:
-            Gauge(value: Double(score), in: 0...100) {
-                Image(systemName: "key.fill")
-            } currentValueLabel: {
-                Text("\(score)%")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 0) {
+                    Image(systemName: "key.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("Vault")
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                    Text("\(score)%")
+                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(4)
             }
-            .gaugeStyle(.accessoryCircularCapacity)
+            .accessibilityElement(children: .combine)
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
                 Label("PASSWORD VAULT", systemImage: "key.fill")
@@ -767,44 +1030,38 @@ struct PasswordVaultWidgetView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         #endif
         case .systemMedium:
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("PASSWORD VAULT", systemImage: "key.fill")
-                        .font(.system(size: 10, weight: .heavy, design: .rounded))
-                        .foregroundStyle(WidgetLook.glow)
+                    BuddyHeroEyebrow(title: "PASSWORD VAULT", systemImage: "key.fill")
                     Text("\(count) Saved Items")
                         .font(.system(size: 24, weight: .heavy, design: .rounded))
                         .foregroundStyle(.white)
                         .lineLimit(1)
-                    Text("Passkeys · 2FA TOTP · Wi-Fi QR · Encrypted")
+                    Text("Passkeys · 2FA TOTP · CSV Import · Encrypted")
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.74))
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                VStack(spacing: 4) {
-                    ZStack {
-                        Circle()
-                            .stroke(Color.white.opacity(0.14), lineWidth: 5)
-                        Circle()
-                            .trim(from: 0, to: Double(score) / 100.0)
-                            .stroke(ringColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                        Text("\(score)%")
-                            .font(.system(size: 14, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white)
+                BuddyHeroCard(cornerRadius: 14) {
+                    VStack(spacing: 4) {
+                        ZStack {
+                            Circle()
+                                .stroke(Color.white.opacity(0.14), lineWidth: 5)
+                            Circle()
+                                .trim(from: 0, to: Double(score) / 100.0)
+                                .stroke(ringColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                            Text("\(score)%")
+                                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
+                        }
+                        .frame(width: 52, height: 52)
+                        Text("Health")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundStyle(ringColor)
                     }
-                    .frame(width: 56, height: 56)
-                    Text("Health")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(ringColor)
                 }
-                .padding(10)
-                .background(WidgetLook.obsidianSurface, in: .rect(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(WidgetLook.obsidianBorder, lineWidth: 1)
-                )
             }
         default:
             VStack(alignment: .leading, spacing: 6) {
@@ -813,19 +1070,14 @@ struct PasswordVaultWidgetView: View {
                         .font(.title3)
                         .foregroundStyle(WidgetLook.glow)
                     Spacer()
-                    Text("\(score)%")
-                        .font(.system(size: 13, weight: .heavy, design: .rounded))
-                        .foregroundStyle(ringColor)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(ringColor.opacity(0.18), in: .capsule)
+                    BuddyHeroPill(title: "\(score)%", tint: ringColor, fill: ringColor.opacity(0.20))
                 }
                 Spacer(minLength: 0)
                 Text("\(count) Items")
                     .font(.system(size: 22, weight: .heavy, design: .rounded))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                Text("2FA · Passkeys · Wi-Fi")
+                Text("2FA · Passkeys · CSV")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.72))
                     .lineLimit(1)
@@ -970,7 +1222,11 @@ struct LunarHijriWidgetView: View {
         content
             .widgetURL(URL(string: "budgetapp://tool/faith"))
             .containerBackground(for: .widget) {
-                if isHome { WidgetLook.sky } else { Color.clear }
+                if isHome {
+                    BuddyHeroBackdrop(place: .night, buddyOpacity: 0.20, orbOpacity: 0.22)
+                } else {
+                    Color.clear
+                }
             }
     }
 
@@ -986,13 +1242,19 @@ struct LunarHijriWidgetView: View {
             case .accessoryCircular:
                 ZStack {
                     AccessoryWidgetBackground()
-                    VStack(spacing: 1) {
+                    VStack(spacing: 0) {
                         Image(systemName: "moon.stars.fill")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("Lunar")
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
                         Text("\(entry.illumination)%")
-                            .font(.system(size: 14, weight: .heavy, design: .rounded))
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
                     }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(4)
                 }
+                .accessibilityElement(children: .combine)
             case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 2) {
                     Label(entry.hijriDate, systemImage: "moon.stars.fill")
@@ -1015,9 +1277,7 @@ struct LunarHijriWidgetView: View {
                     WidgetMoonDisc(phase: entry.phase)
                         .frame(width: 68, height: 68)
                     VStack(alignment: .leading, spacing: 5) {
-                        Label("LUNAR & HIJRI", systemImage: "moon.stars.fill")
-                            .font(.system(size: 10, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.yellow)
+                        BuddyHeroEyebrow(title: "LUNAR & HIJRI", systemImage: "moon.stars.fill", tint: .yellow)
                         Text(entry.hijriDate)
                             .font(.system(size: 20, weight: .heavy, design: .rounded))
                             .foregroundStyle(.white)
@@ -1028,12 +1288,7 @@ struct LunarHijriWidgetView: View {
                             .foregroundStyle(.white.opacity(0.76))
                             .lineLimit(1)
                         if let badge = entry.fastingBadge {
-                            Label(badge, systemImage: "sparkles")
-                                .font(.system(size: 10, weight: .heavy, design: .rounded))
-                                .foregroundStyle(.teal)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Color.teal.opacity(0.18), in: .capsule)
+                            BuddyHeroPill(title: badge, systemImage: "sparkles", tint: .teal, fill: Color.teal.opacity(0.20))
                         }
                     }
                     Spacer(minLength: 0)
@@ -1044,9 +1299,7 @@ struct LunarHijriWidgetView: View {
                         WidgetMoonDisc(phase: entry.phase)
                             .frame(width: 34, height: 34)
                         Spacer()
-                        Text("\(entry.illumination)%")
-                            .font(.system(size: 13, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.yellow)
+                        BuddyHeroPill(title: "\(entry.illumination)%", tint: .yellow, fill: Color.yellow.opacity(0.18))
                     }
                     Spacer(minLength: 0)
                     Text(entry.hijriDate)
@@ -1074,7 +1327,7 @@ struct SpendingPulseWidget: Widget {
         }
         .configurationDisplayName("7-Day Spending Pulse")
         .description("Daily spend sparkline vs your safe daily limit in H² Obsidian.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies(proWidgetFamilies([.systemSmall, .systemMedium], lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]))
     }
 }
 
@@ -1087,16 +1340,64 @@ struct SpendingPulseWidgetView: View {
     private var today: Double { entry.snapshot.todaySpend }
     private var safe: Double { entry.snapshot.safeToSpendToday }
     private var overPace: Bool { safe > 0 && today > safe }
+    private var isHome: Bool { family == .systemSmall || family == .systemMedium }
 
     var body: some View {
         let hidden = entry.isPrivacyMode
         Group {
-            if family == .systemMedium {
-                HStack(spacing: 14) {
+            switch family {
+            #if os(iOS)
+            case .accessoryCircular:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    VStack(spacing: 0) {
+                        Image(systemName: "waveform.path.ecg")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("Today")
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                        Text(BudgetSharedBridge.formatLockScreenCurrency(today, privacyHidden: hidden))
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .padding(4)
+                }
+                .accessibilityElement(children: .combine)
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("TODAY SPEND", systemImage: "waveform.path.ecg")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                    Text(BudgetSharedBridge.formatCurrency(today, privacyHidden: hidden))
+                        .font(.system(size: 16, weight: .heavy, design: .rounded))
+                        .lineLimit(1)
+                    Text("Safe limit \(BudgetSharedBridge.formatCurrency(safe, privacyHidden: hidden, compact: true))/day")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            case .accessoryInline:
+                Label(
+                    "Today \(BudgetSharedBridge.formatCurrency(today, privacyHidden: hidden, compact: true)) · Safe \(BudgetSharedBridge.formatCurrency(safe, privacyHidden: hidden, compact: true))",
+                    systemImage: "waveform.path.ecg"
+                )
+            #endif
+            case .systemMedium:
+                HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 5) {
-                        Label("7-DAY PULSE", systemImage: "waveform.path.ecg")
-                            .font(.system(size: 10, weight: .heavy, design: .rounded))
-                            .foregroundStyle(WidgetLook.glow)
+                        HStack(spacing: 6) {
+                            BuddyHeroEyebrow(title: "7-DAY PULSE", systemImage: "waveform.path.ecg")
+                            Spacer()
+                            Button(intent: TogglePrivacyModeButtonIntent()) {
+                                Image(systemName: hidden ? "eye.slash.fill" : "eye.fill")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(.white.opacity(0.85))
+                                    .padding(4)
+                                    .background(Color.white.opacity(0.14), in: .circle)
+                            }
+                            .buttonStyle(.plain)
+                        }
                         Text(BudgetSharedBridge.formatCurrency(today, privacyHidden: hidden))
                             .font(.system(size: 24, weight: .heavy, design: .rounded))
                             .foregroundStyle(overPace ? .orange : .white)
@@ -1107,25 +1408,16 @@ struct SpendingPulseWidgetView: View {
                             .foregroundStyle(.white.opacity(0.74))
                             .lineLimit(1)
                     }
-                    Spacer(minLength: 4)
-                    barsView(height: 58)
-                        .padding(8)
-                        .background(WidgetLook.obsidianSurface, in: .rect(cornerRadius: 14, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(WidgetLook.obsidianBorder, lineWidth: 1)
-                        )
+                    BuddyHeroCard(cornerRadius: 14) {
+                        barsView(height: 54)
+                    }
                 }
-            } else {
+            default:
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text("TODAY")
-                            .font(.system(size: 10, weight: .black, design: .rounded))
-                            .foregroundStyle(WidgetLook.glow)
+                        BuddyHeroEyebrow(title: "TODAY", systemImage: "waveform.path.ecg")
                         Spacer()
-                        Text("Safe \(BudgetSharedBridge.formatCurrency(safe, privacyHidden: hidden, compact: true))")
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .foregroundStyle(overPace ? .orange : .green)
+                        BuddyHeroPill(title: "Safe \(BudgetSharedBridge.formatCurrency(safe, privacyHidden: hidden, compact: true))", tint: overPace ? .orange : .green)
                     }
                     Text(BudgetSharedBridge.formatCurrency(today, privacyHidden: hidden))
                         .font(.system(size: 21, weight: .heavy, design: .rounded))
@@ -1139,7 +1431,13 @@ struct SpendingPulseWidgetView: View {
         }
         .privacySensitive()
         .widgetURL(URL(string: "budgetapp://tab/insights"))
-        .containerBackground(for: .widget) { WidgetLook.sky }
+        .containerBackground(for: .widget) {
+            if isHome {
+                BuddyHeroBackdrop(place: overPace ? .slow : .money, buddyOpacity: 0.22, orbOpacity: 0.22)
+            } else {
+                Color.clear
+            }
+        }
     }
 
     @ViewBuilder

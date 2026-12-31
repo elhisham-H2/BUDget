@@ -9,7 +9,7 @@ import ActivityKit
 struct BudgetCycleLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: BudgetCycleAttributes.self) { context in
-            let isPrivacy = BudgetSharedBridge.isPrivacyModeEnabled()
+            let isPrivacy = context.state.isPrivacyMode ?? BudgetSharedBridge.isPrivacyModeEnabled()
             let bannerGlow = context.state.accentGlowHex.flatMap { Color(hexString: $0) }
                 ?? Color(red: 0.753, green: 0.518, blue: 0.988)
             // The Lock Screen has its own layout, chosen separately from the Dynamic Island.
@@ -25,7 +25,7 @@ struct BudgetCycleLiveActivity: Widget {
             .activitySystemActionForegroundColor(.white)
             .widgetURL(URL(string: "budgetapp://tab/dashboard"))
         } dynamicIsland: { context in
-            let isPrivacy = BudgetSharedBridge.isPrivacyModeEnabled()
+            let isPrivacy = context.state.isPrivacyMode ?? BudgetSharedBridge.isPrivacyModeEnabled()
             // Follow the active account's theme accent; fall back to Royal Purple for older states.
             let accentPurple = context.state.accentGlowHex.flatMap { Color(hexString: $0) }
                 ?? Color(red: 0.753, green: 0.518, blue: 0.988)
@@ -318,10 +318,11 @@ struct BudgetCycleLiveActivity: Widget {
                 }
             }
 
-            Button(intent: LiveActivityPrivacyToggleIntent()) {
+            Button(intent: LiveActivityPrivacyToggleIntent(isHidden: !isPrivacy)) {
                 Label(isPrivacy ? "Show" : "Hide", systemImage: isPrivacy ? "eye.fill" : "eye.slash.fill")
                     .font(.system(size: 11, weight: .bold, design: .rounded))
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
             .tint(.white.opacity(0.85))
         }
@@ -361,6 +362,143 @@ struct BudgetCycleLiveActivity: Widget {
             return "\(sign)\(prefix)\(Int(absVal.rounded()))"
         }
         return "\(sign)\(prefix)\(String(format: "%.2f", absVal))"
+    }
+}
+
+struct ClockTimerLiveActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: ClockTimerAttributes.self) { context in
+            let state = context.state
+            let accent = state.accentGlowHex.flatMap { Color(hexString: $0) }
+                ?? Color(red: 0.753, green: 0.518, blue: 0.988)
+            let isLiveCountdown = state.isRunning && state.endDate > Date()
+            let now = Date()
+
+            VStack(spacing: 10) {
+                HStack(alignment: .center, spacing: 10) {
+                    ZStack {
+                        Circle()
+                            .fill(accent.opacity(0.22))
+                            .frame(width: 34, height: 34)
+                        Image(systemName: state.isRunning ? "timer" : "pause.fill")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(accent)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(state.label.uppercased())
+                            .font(.system(size: 10, weight: .heavy, design: .rounded))
+                            .foregroundStyle(accent)
+                            .tracking(0.6)
+                        Text(state.isRunning ? "RUNNING TIMER" : "PAUSED")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    if isLiveCountdown {
+                        Text(timerInterval: now...state.endDate, countsDown: true)
+                            .font(.system(size: 28, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                    } else {
+                        Text(Self.formatSeconds(state.remainingWhenPaused))
+                            .font(.system(size: 28, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.orange)
+                    }
+                }
+
+                ProgressView(value: state.progress)
+                    .tint(state.isRunning ? accent : .orange)
+            }
+            .padding()
+            .activityBackgroundTint(Color(red: 0.04, green: 0.02, blue: 0.09))
+            .activitySystemActionForegroundColor(.white)
+            .widgetURL(URL(string: "budgetapp://tool/clock"))
+        } dynamicIsland: { context in
+            let state = context.state
+            let accent = state.accentGlowHex.flatMap { Color(hexString: $0) }
+                ?? Color(red: 0.753, green: 0.518, blue: 0.988)
+            let isLiveCountdown = state.isRunning && state.endDate > Date()
+            let now = Date()
+
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    HStack(spacing: 6) {
+                        Image(systemName: state.isRunning ? "timer" : "pause.circle.fill")
+                            .foregroundStyle(accent)
+                        Text(state.label)
+                            .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                    }
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    if isLiveCountdown {
+                        Text(timerInterval: now...state.endDate, countsDown: true)
+                            .font(.system(size: 18, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(accent)
+                    } else {
+                        Text(Self.formatSeconds(state.remainingWhenPaused))
+                            .font(.system(size: 18, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.orange)
+                    }
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(spacing: 6) {
+                        ProgressView(value: state.progress)
+                            .tint(state.isRunning ? accent : .orange)
+                        HStack {
+                            Text(state.isRunning ? "Tap to open Clock Studio" : "Timer paused")
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text("BUDget Clock")
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundStyle(accent)
+                        }
+                    }
+                }
+            } compactLeading: {
+                Image(systemName: state.isRunning ? "timer" : "pause.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(state.isRunning ? accent : .orange)
+            } compactTrailing: {
+                if isLiveCountdown {
+                    Text(timerInterval: now...state.endDate, countsDown: true)
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .frame(minWidth: 36)
+                } else {
+                    Text(Self.formatSeconds(state.remainingWhenPaused))
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.orange)
+                }
+            } minimal: {
+                Image(systemName: state.isRunning ? "timer" : "pause.fill")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(state.isRunning ? accent : .orange)
+            }
+            .widgetURL(URL(string: "budgetapp://tool/clock"))
+            .keylineTint(accent)
+        }
+    }
+
+    private static func formatSeconds(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(ceil(seconds)))
+        let hrs = total / 3600
+        let mins = (total % 3600) / 60
+        let secs = total % 60
+        if hrs > 0 {
+            return String(format: "%d:%02d:%02d", hrs, mins, secs)
+        }
+        return String(format: "%02d:%02d", mins, secs)
     }
 }
 #endif

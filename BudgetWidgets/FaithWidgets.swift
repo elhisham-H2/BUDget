@@ -17,7 +17,7 @@ private struct FaithBackground: ViewModifier {
             .widgetURL(URL(string: "budgetapp://tab/dashboard"))
             .containerBackground(for: .widget) {
                 if family == .systemSmall || family == .systemMedium {
-                    WidgetLook.sky
+                    BuddyHeroBackdrop(place: .prayer, buddyOpacity: 0.20, orbOpacity: 0.22)
                 } else {
                     Color.clear
                 }
@@ -124,18 +124,27 @@ struct ShabbatWidgetView: View {
             #endif
             default:
                 let isHome = family == .systemSmall || family == .systemMedium
-                VStack(alignment: .leading, spacing: 2) {
-                    Label(entry.isNow ? "Shabbat shalom" : "Candle lighting", systemImage: "flame.fill")
-                        .font(.system(size: 14, weight: .heavy, design: .rounded))
-                        .foregroundStyle(isHome ? .white : .primary)
+                VStack(alignment: .leading, spacing: 5) {
+                    if isHome {
+                        BuddyHeroEyebrow(title: entry.isNow ? "SHABBAT SHALOM" : "CANDLE LIGHTING", systemImage: "flame.fill", tint: .orange)
+                    } else {
+                        Label(entry.isNow ? "Shabbat shalom" : "Candle lighting", systemImage: "flame.fill")
+                            .font(.system(size: 14, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.primary)
+                    }
                     if !entry.isNow {
                         Text("\(start.formatted(.dateTime.weekday(.abbreviated))) \(clock(start))")
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .font(.system(size: isHome ? 18 : 14, weight: .heavy, design: .rounded))
                             .foregroundStyle(isHome ? .white : .primary)
                     }
-                    Text("Ends \(end.formatted(.dateTime.weekday(.abbreviated))) \(clock(end))")
-                        .font(.system(size: 12))
-                        .foregroundStyle(isHome ? .white.opacity(0.75) : .secondary)
+                    Spacer(minLength: 0)
+                    if isHome {
+                        BuddyHeroPill(title: "Ends \(end.formatted(.dateTime.weekday(.abbreviated))) \(clock(end))")
+                    } else {
+                        Text("Ends \(end.formatted(.dateTime.weekday(.abbreviated))) \(clock(end))")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -260,17 +269,23 @@ struct FaithHolidaysWidgetView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             #endif
             default:
-                VStack(alignment: .leading, spacing: 7) {
-                    ForEach(entry.next, id: \.self) { holiday in
+                VStack(alignment: .leading, spacing: 6) {
+                    BuddyHeroEyebrow(title: "HOLIDAY COUNTDOWN", systemImage: next.icon, tint: BuddyPlace.prayer.tint)
+                    ForEach(entry.next.prefix(family == .systemSmall ? 3 : 4), id: \.self) { holiday in
                         HStack(spacing: 6) {
-                            Image(systemName: holiday.icon).font(.caption2).frame(width: 16)
+                            Image(systemName: holiday.icon).font(.caption2).frame(width: 16).foregroundStyle(BuddyPlace.prayer.tint)
                             Text(holiday.name)
                             Spacer(minLength: 2)
-                            Text(family == .systemMedium ? holiday.countdown(from: entry.date) : "\(holiday.days(from: entry.date))d")
+                            if holiday == next {
+                                BuddyHeroPill(title: family == .systemMedium ? holiday.countdown(from: entry.date) : "\(holiday.days(from: entry.date))d")
+                            } else {
+                                Text(family == .systemMedium ? holiday.countdown(from: entry.date) : "\(holiday.days(from: entry.date))d")
+                            }
                         }
-                        .font(.system(size: 13, weight: holiday == next ? .heavy : .medium, design: .rounded))
-                        .foregroundStyle(holiday == next ? .white : .white.opacity(0.7))
+                        .font(.system(size: 12, weight: holiday == next ? .heavy : .medium, design: .rounded))
+                        .foregroundStyle(holiday == next ? .white : .white.opacity(0.72))
                     }
+                    Spacer(minLength: 0)
                 }
                 .lineLimit(1).minimumScaleFactor(0.7)
             }

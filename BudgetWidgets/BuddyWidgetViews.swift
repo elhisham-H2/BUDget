@@ -107,16 +107,16 @@ struct BuddyWidgetScene: View {
     var body: some View {
         GeometryReader { geometry in
             let size = geometry.size
-            // Small & medium keep Buddy in the corner, so the words have room.
-            let width = family == .systemLarge ? size.width * 0.94 : family == .systemMedium ? size.height * 1.02 : size.width * 0.82
+            // Small & medium keep Buddy in the corner, so the words have room. Large gives header text breathing room above the orb.
+            let width = family == .systemLarge ? size.width * 0.72 : family == .systemMedium ? size.height * 0.98 : size.width * 0.80
             let height = width * BuddySceneView.size.height / BuddySceneView.size.width
             ZStack(alignment: .topLeading) {
                 WidgetLook.sky
                 BuddySceneView(place: now.place, picture: SharedBuddy.picture, globe: WidgetLook.globe(now.place), ground: family == .systemLarge ? WidgetLook.ground : .clear, hasLightFace: SharedBuddy.hasLightFace, isAlive: false, growth: SharedBuddy.growth, wear: now.wear)
                     .frame(width: width, height: height)
                     .offset(
-                        x: family == .systemLarge ? (size.width - width) / 2 : size.width - width * (family == .systemMedium ? 1.04 : 0.88),
-                        y: family == .systemLarge ? size.height - height - 34 : size.height - height * (family == .systemMedium ? 0.98 : 0.9)
+                        x: family == .systemLarge ? (size.width - width) * 0.62 : size.width - width * (family == .systemMedium ? 1.02 : 0.86),
+                        y: family == .systemLarge ? size.height - height - 14 : size.height - height * (family == .systemMedium ? 0.98 : 0.90)
                     )
                 if family == .systemLarge {
                     WidgetLook.ground.frame(height: 38).offset(y: size.height - 38)

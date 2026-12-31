@@ -153,7 +153,7 @@ struct PrayerTimesWidgetView: View {
             .widgetURL(URL(string: "budgetapp://tab/dashboard"))
             .containerBackground(for: .widget) {
                 if family == .systemSmall || family == .systemMedium {
-                    WidgetLook.sky
+                    BuddyHeroBackdrop(place: .prayer, buddyOpacity: 0.20, orbOpacity: 0.24)
                 } else {
                     Color.clear
                 }
@@ -182,10 +182,7 @@ struct PrayerTimesWidgetView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     if let current = entry.current {
-                        Text("NOW · \(current.displayName.uppercased()) \(clock(current.date))")
-                            .font(.system(size: 10, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.green)
-                            .lineLimit(1)
+                        BuddyHeroEyebrow(title: "NOW · \(current.displayName.uppercased()) \(clock(current.date))", systemImage: current.icon, tint: .green)
                     }
                     Text(next.displayName).font(.system(size: 30, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
                     if !entry.hijri.isEmpty {
@@ -194,21 +191,15 @@ struct PrayerTimesWidgetView: View {
                 }
                 Spacer(minLength: 6)
                 VStack(alignment: .trailing, spacing: 4) {
-                    (Text("\(next.displayName) in ") + Text(next.date, style: .relative))
+                    Text("\(next.displayName) in \(next.date, style: .relative)")
                         .font(.system(size: 13, weight: .bold, design: .rounded))
                         .foregroundStyle(WidgetLook.glow)
                         .multilineTextAlignment(.trailing)
                     HStack(spacing: 5) {
                         if entry.streak > 1 {
-                            Label("\(entry.streak)d", systemImage: "flame.fill")
-                                .font(.system(size: 10, weight: .heavy, design: .rounded))
-                                .foregroundStyle(.orange)
+                            BuddyHeroPill(title: "\(entry.streak)d", systemImage: "flame.fill", tint: .orange, fill: Color.orange.opacity(0.18))
                         }
-                        Text("\(entry.doneToday)/5")
-                            .font(.system(size: 10, weight: .heavy, design: .rounded))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(.white.opacity(entry.doneToday == 5 ? 0.25 : 0.12), in: .capsule)
+                        BuddyHeroPill(title: "\(entry.doneToday)/5", fill: .white.opacity(entry.doneToday == 5 ? 0.25 : 0.12))
                     }
                 }
             }
@@ -226,11 +217,11 @@ struct PrayerTimesWidgetView: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 7)
                     .background(
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(isNext ? WidgetLook.glow.opacity(0.20) : isCurrent ? Color.green.opacity(0.14) : Color.white.opacity(0.06))
+                            .fill(isNext ? WidgetLook.glow.opacity(0.20) : isCurrent ? Color.green.opacity(0.14) : Color.white.opacity(0.08))
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(isNext ? WidgetLook.glow.opacity(0.55) : isCurrent ? Color.green.opacity(0.4) : Color.white.opacity(0.08), lineWidth: 1)
+                            .stroke(isNext ? WidgetLook.glow.opacity(0.55) : isCurrent ? Color.green.opacity(0.4) : Color.white.opacity(0.10), lineWidth: 1)
                     )
                 }
             }
@@ -266,7 +257,7 @@ struct PrayerTimesWidgetView: View {
                 Text(clock(next.date))
             }
             .font(.system(size: 15, weight: .heavy, design: .rounded))
-            (Text("in ") + Text(next.date, style: .relative))
+            Text("in \(next.date, style: .relative)")
                 .font(.system(size: 12, weight: .medium, design: .rounded))
         }
         .lineLimit(1)
@@ -299,11 +290,11 @@ struct PrayerTimesWidgetView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
-                    .background(.white.opacity(entry.doneToday == 5 ? 0.25 : 0.12), in: .capsule)
+                    .background(.white.opacity(entry.doneToday == 5 ? 0.25 : 0.14), in: .capsule)
             }
 
             // Countdown until next obligatory prayer
-            (Text("\(next.displayName) in ") + Text(next.date, style: .relative))
+            Text("\(next.displayName) in \(next.date, style: .relative)")
                 .font(.system(size: 11, weight: .bold, design: .rounded))
                 .foregroundStyle(WidgetLook.glow)
                 .lineLimit(1)

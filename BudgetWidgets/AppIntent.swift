@@ -232,6 +232,33 @@ struct TogglePrivacyModeControlIntent: SetValueIntent {
     }
 }
 
+struct TogglePrivacyModeButtonIntent: AppIntent {
+    static var title: LocalizedStringResource = "Hide or Show Balances"
+    static var description = IntentDescription("Toggle privacy masking across all BUDget Home Screen widgets.")
+
+    func perform() async throws -> some IntentResult {
+        BudgetSharedBridge.enqueueAction(WidgetPendingAction(kind: .togglePrivacyMode))
+        WidgetCenter.shared.reloadAllTimelines()
+        #if os(iOS) || os(visionOS)
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadAllControls()
+        }
+        #endif
+        return .result()
+    }
+}
+
+struct ToggleVPNShieldWidgetIntent: AppIntent {
+    static var title: LocalizedStringResource = "Toggle VPN Shield"
+    static var description = IntentDescription("Toggle BUDget Encrypted DNS & VPN Shield status right from your Home Screen.")
+
+    func perform() async throws -> some IntentResult {
+        BudgetSharedBridge.enqueueAction(WidgetPendingAction(kind: .toggleVPNShield))
+        WidgetCenter.shared.reloadTimelines(ofKind: "SecurityVPNWidget")
+        return .result()
+    }
+}
+
 struct OpenAddTransactionControlIntent: AppIntent {
     static var title: LocalizedStringResource = "Open BUDget Add Transaction"
     static var description = IntentDescription("Launches BUDget directly to log a new transaction.")
@@ -253,4 +280,332 @@ struct IncrementTasbihWidgetIntent: AppIntent {
         WidgetCenter.shared.reloadTimelines(ofKind: "TasbeehQuickWidget")
         return .result()
     }
+}
+
+struct CompletePlannerTaskWidgetIntent: AppIntent {
+    static var title: LocalizedStringResource = "Complete Reminder Task"
+    static var description = IntentDescription("Mark a scheduled reminder done straight from your widget.")
+
+    @Parameter(title: "Task ID")
+    var taskIdString: String
+
+    @Parameter(title: "Task Title")
+    var taskTitle: String
+
+    init() {
+        self.taskIdString = ""
+        self.taskTitle = ""
+    }
+
+    init(taskId: UUID, taskTitle: String) {
+        self.taskIdString = taskId.uuidString
+        self.taskTitle = taskTitle
+    }
+
+    func perform() async throws -> some IntentResult {
+        guard let uuid = UUID(uuidString: taskIdString) else { return .result() }
+        BudgetSharedBridge.enqueueAction(WidgetPendingAction(kind: .completePlannerTask, title: taskTitle, targetEntityId: uuid))
+        WidgetCenter.shared.reloadTimelines(ofKind: "PlannerNotesWidget")
+        return .result()
+    }
+}
+
+struct StartQuickTimerWidgetIntent: AppIntent {
+    static var title: LocalizedStringResource = "Start Quick Countdown Timer"
+    static var description = IntentDescription("Launch a 5m, 15m, or 25m countdown timer from the Clock widget.")
+
+    @Parameter(title: "Label")
+    var label: String
+
+    @Parameter(title: "Duration Seconds", default: 300)
+    var seconds: Double
+
+    init() {
+        self.label = "Focus"
+        self.seconds = 300
+    }
+
+    init(label: String, seconds: Double) {
+        self.label = label
+        self.seconds = seconds
+    }
+
+    func perform() async throws -> some IntentResult {
+        BudgetSharedBridge.enqueueAction(WidgetPendingAction(kind: .startQuickTimer, title: label, amount: seconds))
+        WidgetCenter.shared.reloadTimelines(ofKind: "ClockProWidget")
+        return .result()
+    }
+}
+
+struct CycleClockCityWidgetIntent: AppIntent {
+    static var title: LocalizedStringResource = "Next World Clock City"
+    static var description = IntentDescription("Cycle the featured world clock city on your Clock widget.")
+
+    func perform() async throws -> some IntentResult {
+        BudgetSharedBridge.enqueueAction(WidgetPendingAction(kind: .cycleClockCity))
+        WidgetCenter.shared.reloadTimelines(ofKind: "ClockProWidget")
+        return .result()
+    }
+}
+
+// MARK: - Configurable Weather Widget Intent & Location Entity
+
+enum WidgetTempUnitChoice: String, AppEnum, Sendable {
+    case system = "system"
+    case celsius = "celsius"
+    case fahrenheit = "fahrenheit"
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Temperature Unit"
+    static var caseDisplayRepresentations: [WidgetTempUnitChoice: DisplayRepresentation] = [
+        .system: "Follow App Setting",
+        .celsius: "Celsius (°C)",
+        .fahrenheit: "Fahrenheit (°F)"
+    ]
+}
+
+struct WidgetWeatherLocationEntity: AppEntity, Identifiable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let subtitle: String
+    let latitude: Double
+    let longitude: Double
+    let timeZoneIdentifier: String
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Weather Location"
+    static var defaultQuery = WidgetWeatherLocationQuery()
+
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(
+            title: "\(name)",
+            subtitle: subtitle.isEmpty ? nil : "\(subtitle)",
+            image: .init(systemName: id == "__current__" ? "location.fill" : "mappin.and.ellipse")
+        )
+    }
+}
+
+struct WidgetWeatherLocationQuery: EntityStringQuery {
+    private func allOptions() -> [WidgetWeatherLocationEntity] {
+        let current = BudgetSharedBridge.currentWidgetWeatherPlace()
+        let currentEntity = WidgetWeatherLocationEntity(
+            id: "__current__",
+            name: current.map { "App Location (\($0.displayName))" } ?? "App Location",
+            subtitle: current?.subtitle ?? "Follows active city in BUDget Weather",
+            latitude: current?.latitude ?? 43.6532,
+            longitude: current?.longitude ?? -79.3832,
+            timeZoneIdentifier: current?.resolvedTimeZoneIdentifier ?? TimeZone.current.identifier
+        )
+        let saved = BudgetSharedBridge.savedWeatherPlaces().map { place in
+            WidgetWeatherLocationEntity(
+                id: place.id,
+                name: place.displayName,
+                subtitle: place.subtitle,
+                latitude: place.latitude,
+                longitude: place.longitude,
+                timeZoneIdentifier: place.resolvedTimeZoneIdentifier
+            )
+        }
+        return [currentEntity] + saved
+    }
+
+    func entities(for identifiers: [String]) async throws -> [WidgetWeatherLocationEntity] {
+        let options = allOptions()
+        return identifiers.compactMap { id in options.first(where: { $0.id == id }) }
+    }
+
+    func entities(matching string: String) async throws -> [WidgetWeatherLocationEntity] {
+        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        let options = allOptions()
+        guard !trimmed.isEmpty else { return options }
+        return options.filter {
+            $0.name.localizedCaseInsensitiveContains(trimmed) ||
+            $0.subtitle.localizedCaseInsensitiveContains(trimmed)
+        }
+    }
+
+    func suggestedEntities() async throws -> [WidgetWeatherLocationEntity] {
+        allOptions()
+    }
+
+    func defaultResult() async -> WidgetWeatherLocationEntity? {
+        allOptions().first
+    }
+}
+
+struct WeatherWidgetConfigIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Weather Widget Settings"
+    static var description = IntentDescription("Pick which city this Weather widget tracks and override °C or °F if needed.")
+
+    @Parameter(title: "Location")
+    var location: WidgetWeatherLocationEntity?
+
+    @Parameter(title: "Temperature Unit", default: .system)
+    var tempUnit: WidgetTempUnitChoice
+}
+
+// MARK: - Configurable Clock Widget Intent & City Entity
+
+struct WidgetClockCityEntity: AppEntity, Identifiable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let identifier: String
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "World Clock City"
+    static var defaultQuery = WidgetClockCityQuery()
+
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(
+            title: "\(name)",
+            subtitle: id == "__featured__" ? "Follows app featured city" : "\(identifier.replacingOccurrences(of: "_", with: " "))",
+            image: .init(systemName: id == "__featured__" ? "clock.badge.checkmark.fill" : "globe")
+        )
+    }
+}
+
+struct WidgetClockCityQuery: EntityStringQuery {
+    private func allOptions() -> [WidgetClockCityEntity] {
+        let featured = WidgetClockCityEntity(
+            id: "__featured__",
+            name: "App Featured City",
+            identifier: TimeZone.current.identifier
+        )
+        let cities = BudgetSharedBridge.curatedClockCities().map { city in
+            WidgetClockCityEntity(
+                id: "\(city.name)|\(city.identifier)",
+                name: city.name,
+                identifier: city.identifier
+            )
+        }
+        return [featured] + cities
+    }
+
+    func entities(for identifiers: [String]) async throws -> [WidgetClockCityEntity] {
+        let options = allOptions()
+        return identifiers.compactMap { id in options.first(where: { $0.id == id }) }
+    }
+
+    func entities(matching string: String) async throws -> [WidgetClockCityEntity] {
+        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        let options = allOptions()
+        guard !trimmed.isEmpty else { return options }
+        return options.filter {
+            $0.name.localizedCaseInsensitiveContains(trimmed) ||
+            $0.identifier.localizedCaseInsensitiveContains(trimmed)
+        }
+    }
+
+    func suggestedEntities() async throws -> [WidgetClockCityEntity] {
+        allOptions()
+    }
+
+    func defaultResult() async -> WidgetClockCityEntity? {
+        allOptions().first
+    }
+}
+
+struct ClockProWidgetConfigIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Clock Widget Settings"
+    static var description = IntentDescription("Choose the featured world clock city, analog dial, and live timer/alarm strip.")
+
+    @Parameter(title: "City")
+    var city: WidgetClockCityEntity?
+
+    @Parameter(title: "Show Analog Dial", default: true)
+    var showDial: Bool
+
+    @Parameter(title: "Show Timer & Alarm", default: true)
+    var showTimerAndAlarm: Bool
+}
+
+// MARK: - Configurable Wallet / Cash / Debt / Card Intents
+
+enum WidgetWalletFocus: String, AppEnum, Sendable {
+    case kohoSpendable = "kohoSpendable"
+    case totalCash = "totalCash"
+    case totalDebt = "totalDebt"
+    case netWorth = "netWorth"
+    case specificAccount = "specificAccount"
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Display Focus"
+    static var caseDisplayRepresentations: [WidgetWalletFocus: DisplayRepresentation] = [
+        .kohoSpendable: "KOHO Spendable & Cover",
+        .totalCash: "Total Cash Balance",
+        .totalDebt: "Total Debt",
+        .netWorth: "Net Worth (Cash − Debt)",
+        .specificAccount: "Specific Account / Card"
+    ]
+}
+
+struct WidgetWalletAccountEntity: AppEntity, Identifiable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let isCredit: Bool
+    let last4: String
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Account or Card"
+    static var defaultQuery = WidgetWalletAccountQuery()
+
+    var displayRepresentation: DisplayRepresentation {
+        let suffix = last4.isEmpty ? "" : " •••• \(last4)"
+        return DisplayRepresentation(
+            title: "\(name)\(suffix)",
+            subtitle: isCredit ? "Credit Card" : "Cash / Debit Account",
+            image: .init(systemName: isCredit ? "creditcard.fill" : "banknote.fill")
+        )
+    }
+}
+
+struct WidgetWalletAccountQuery: EntityQuery {
+    private func options() -> [WidgetWalletAccountEntity] {
+        let saved = BudgetSharedBridge.loadSnapshot()
+        let summaries = (saved.accountSummaries?.isEmpty == false ? saved.accountSummaries : WidgetBudgetSnapshot.placeholder.accountSummaries) ?? []
+        return summaries.map { acct in
+            WidgetWalletAccountEntity(
+                id: acct.id.uuidString,
+                name: acct.name,
+                isCredit: acct.isCredit,
+                last4: acct.last4
+            )
+        }
+    }
+
+    func entities(for identifiers: [String]) async throws -> [WidgetWalletAccountEntity] {
+        let opts = options()
+        return identifiers.compactMap { id in opts.first(where: { $0.id == id }) }
+    }
+
+    func suggestedEntities() async throws -> [WidgetWalletAccountEntity] {
+        options()
+    }
+
+    func defaultResult() async -> WidgetWalletAccountEntity? {
+        nil
+    }
+}
+
+struct WalletCoverWidgetConfigIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Wallet & Card Settings"
+    static var description = IntentDescription("Choose whether to display KOHO Spendable, Total Cash, Debt, Net Worth, or a specific card/account.")
+
+    @Parameter(title: "Show Balance", default: .kohoSpendable)
+    var focus: WidgetWalletFocus
+
+    @Parameter(title: "Account / Card")
+    var account: WidgetWalletAccountEntity?
+
+    @Parameter(title: "Hide Dollar Amounts", default: false)
+    var hideAmounts: Bool
+}
+
+struct MoneyDebtWidgetConfigIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Money & Accounts Settings"
+    static var description = IntentDescription("Choose whether to highlight Total Cash, Debt, Net Worth, or a specific bank account/card.")
+
+    @Parameter(title: "Show Balance", default: .totalCash)
+    var focus: WidgetWalletFocus
+
+    @Parameter(title: "Account / Card")
+    var account: WidgetWalletAccountEntity?
+
+    @Parameter(title: "Hide Dollar Amounts", default: false)
+    var hideAmounts: Bool
 }

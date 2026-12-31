@@ -39,6 +39,14 @@ struct ProUpgradeWidgets: WidgetBundle {
     }
 }
 
+struct SuperAppWidgets: WidgetBundle {
+    var body: some Widget {
+        MoneyDebtTransactionsWidget()
+        ClockProWidget()
+        PlannerNotesWidget()
+    }
+}
+
 struct ControlAndActivityWidgets: WidgetBundle {
     var body: some Widget {
         #if os(iOS)
@@ -56,6 +64,7 @@ struct BudgetWidgetsBundle: WidgetBundle {
         CoreFinanceAndFaithWidgets().body
         EverydayWidgets().body
         ProUpgradeWidgets().body
+        SuperAppWidgets().body
         ControlAndActivityWidgets().body
     }
 }
