@@ -90,9 +90,33 @@ enum CardRewardsOptimizer {
                 last4: best.card.last4,
                 cashbackPercent: best.effectiveRate,
                 rewardsPoints: best.card.rewardsPoints,
-                colorHex: best.card.colorStartHex
+                colorHex: best.card.colorStartHex,
+                endColorHex: best.card.colorEndHex,
+                finishStyleRaw: best.card.finishStyle.rawValue,
+                customEmoji: best.card.customEmoji,
+                customIcon: best.card.customIcon,
+                accentTagText: best.card.accentTagText,
+                textColorHex: best.card.textStyleHex,
+                reason: best.reason
             )
         }
+    }
+
+    static func bestCardForPlace(_ placeName: String, in cards: [WalletCard]) -> CardPerkRecommendation? {
+        let lower = placeName.lowercased()
+        let category: SpendPerkCategory
+        if lower.contains("sobeys") || lower.contains("safeway") || lower.contains("freshco") || lower.contains("loblaws") || lower.contains("no frills") || lower.contains("superstore") || lower.contains("zehrs") || lower.contains("fortinos") || lower.contains("metro") || lower.contains("costco") || lower.contains("shoppers") || lower.contains("walmart") {
+            category = .groceries
+        } else if lower.contains("esso") || lower.contains("petro") || lower.contains("shell") || lower.contains("gas") || lower.contains("fuel") || lower.contains("canadian tire") {
+            category = .gas
+        } else if lower.contains("air canada") || lower.contains("airport") || lower.contains("hotel") || lower.contains("uber") {
+            category = .travel
+        } else if lower.contains("cineplex") || lower.contains("rec room") || lower.contains("playdium") || lower.contains("tim") || lower.contains("starbucks") || lower.contains("cafe") || lower.contains("restaurant") {
+            category = .dining
+        } else {
+            category = .everyday
+        }
+        return bestCard(for: category, in: cards)
     }
 
     private static func evaluate(card: WalletCard, for category: SpendPerkCategory) -> (rate: Double, score: Double, reason: String) {

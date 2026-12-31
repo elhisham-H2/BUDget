@@ -25,6 +25,7 @@ struct WatchLifestyleWidgetsBundle: WidgetBundle {
         WatchTasbihWidget()
         WatchStreakComplication()
         WatchHealthStepsComplication()
+        WatchPassesPointsComplication()
     }
 }
 

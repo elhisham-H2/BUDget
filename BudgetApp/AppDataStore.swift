@@ -1365,6 +1365,10 @@ final class AppDataStore: ObservableObject {
         CrossDeviceSyncService.shared.onReceiveCompanionTransactions = { [weak self] transactions, accountId in
             self?.importCompanionTransactions(transactions, accountId: accountId)
         }
+        SecureVaultStore.shared.onOpenPassesChanged = { [weak self] in
+            self?.syncExternalSurfaces()
+            self?.broadcastCrossDeviceSync()
+        }
     }
 
     func buildSyncPacket() -> H2CrossDeviceSyncPacket {
@@ -1403,6 +1407,11 @@ final class AppDataStore: ObservableObject {
         let outgoingActiveId = outgoingProfiles.contains(where: { $0.id == activeProfileId })
             ? activeProfileId
             : outgoingProfiles.first?.id
+        let currentBudStyle = defaults.string(forKey: BudCoinStyle.key) ?? BudgetSharedBridge.budCoinStyleRaw()
+        let currentOutfit = defaults.string(forKey: AppIconChoice.key) ?? BudgetSharedBridge.buddyOutfitRaw()
+        let syncedOpenPasses = enableExternalSyncEffects && !Self.isRunningUnitTests
+            ? SecureVaultStore.shared.openPassPayloadsForSync()
+            : nil
         return H2CrossDeviceSyncPacket(
             profiles: outgoingProfiles,
             bundles: bundles,
@@ -1411,7 +1420,10 @@ final class AppDataStore: ObservableObject {
             sourceDeviceName: CrossDeviceSyncService.currentDeviceName,
             quickEntries: outgoingActiveId != nil && outgoingActiveId == activeProfileId
                 ? [activeProfileId?.uuidString ?? "": currentQuickEntries()]
-                : nil
+                : nil,
+            budCoinStyleRaw: currentBudStyle,
+            activeAppIconRaw: currentOutfit,
+            openPasses: syncedOpenPasses
         )
     }
 
@@ -1513,6 +1525,21 @@ final class AppDataStore: ObservableObject {
                     self.accountUpdatedAt = remoteBundle.updatedAt
                 }
             }
+        }
+        if let remoteBudStyle = packet.budCoinStyleRaw, !remoteBudStyle.isEmpty,
+           BudCoinStyle(rawValue: remoteBudStyle) != nil {
+            defaults.set(remoteBudStyle, forKey: BudCoinStyle.key)
+            BudgetSharedBridge.setBudCoinStyle(remoteBudStyle)
+        }
+        if let remoteOutfit = packet.activeAppIconRaw, !remoteOutfit.isEmpty,
+           let choice = AppIconChoice(rawValue: remoteOutfit) {
+            defaults.set(choice.rawValue, forKey: AppIconChoice.key)
+            BudgetSharedBridge.setBuddyOutfitRaw(choice.rawValue)
+            SharedBuddy.save(SeasonLook.outfit(choice).buddy, hasLightFace: SeasonLook.outfit(choice) == .white)
+        }
+        if let remotePasses = packet.openPasses, !remotePasses.isEmpty,
+           WatchPassBridge.load().isEmpty {
+            WatchPassBridge.save(remotePasses)
         }
         syncExternalSurfaces()
     }
@@ -3731,6 +3758,31 @@ final class AppDataStore: ObservableObject {
             }
         )
         let cardPerks = CardRewardsOptimizer.widgetPerkSummaries(from: cards)
+        let walletCardSummaries: [WidgetWalletCardSummary] = cards.prefix(12).map { card in
+            WidgetWalletCardSummary(
+                id: card.id,
+                nickname: card.nickname.isEmpty ? card.issuer : card.nickname,
+                issuer: card.issuer,
+                networkRaw: card.network.rawValue,
+                last4: card.last4,
+                isCredit: card.isCredit,
+                available: card.available,
+                currentBalance: card.currentBalance,
+                creditLimit: card.creditLimit,
+                cashbackPercent: card.cashbackPercent,
+                rewardsPoints: card.rewardsPoints,
+                colorStartHex: card.colorStartHex,
+                colorEndHex: card.colorEndHex,
+                finishStyleRaw: card.finishStyle.rawValue,
+                customEmoji: card.customEmoji,
+                customIcon: card.customIcon,
+                accentTagText: card.accentTagText,
+                textColorHex: card.textStyleHex
+            )
+        }
+        let openPassesList = SecureVaultStore.shared.openPassPayloadsForSync()
+        let budStyleRaw = defaults.string(forKey: BudCoinStyle.key) ?? BudgetSharedBridge.budCoinStyleRaw()
+        let buddyOutfitRaw = defaults.string(forKey: AppIconChoice.key) ?? BudgetSharedBridge.buddyOutfitRaw()
         let badges = BudgetBadgesEngine.evaluateBadges(
             transactions: transactions,
             savingsGoals: savingsGoals,
@@ -3803,7 +3855,11 @@ final class AppDataStore: ObservableObject {
             fxRatesVsCAD: fxRates,
             bestCardPerks: cardPerks,
             earnedBadgesCount: earnedBadges,
-            totalBadgesCount: badges.count
+            totalBadgesCount: badges.count,
+            walletCards: walletCardSummaries,
+            openPasses: openPassesList.isEmpty ? WatchPassBridge.load() : openPassesList,
+            budCoinStyleRaw: budStyleRaw,
+            buddyOutfitRaw: buddyOutfitRaw
         )
     }
 
@@ -3816,6 +3872,10 @@ final class AppDataStore: ObservableObject {
             }
         }
         guard enableExternalSyncEffects else { return }
+        let currentBudStyle = defaults.string(forKey: BudCoinStyle.key) ?? BudgetSharedBridge.budCoinStyleRaw()
+        let currentOutfit = SeasonLook.outfit(AppIconChoice.current).rawValue
+        BudgetSharedBridge.setBudCoinStyle(currentBudStyle)
+        BudgetSharedBridge.setBuddyOutfitRaw(currentOutfit)
         if profiles.isEmpty || activeProfileId == nil {
             BudgetSharedBridge.clearSnapshot()
         } else {

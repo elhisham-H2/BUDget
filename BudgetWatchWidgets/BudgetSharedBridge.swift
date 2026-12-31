@@ -14,6 +14,8 @@ nonisolated enum BudgetSharedConstants {
     static let currencyCodeKey = "h2_active_currency_code_v1"
     static let accentKey = "h2_accent_hex_v1"
     static let accentGlowKey = "h2_accent_glow_hex_v1"
+    static let budCoinStyleKey = "h2_bud_coin_style_v1"
+    static let buddyOutfitKey = "h2_active_outfit_raw_v1"
     /// The next 30 days of prayer times: [["name": String, "time": Double]].
     static let prayerTimesKey = "h2_widget_prayer_times_v1"
     /// The next holidays for each section that's on: [["name": String, "time": Double, "faith": String]].
@@ -146,10 +148,96 @@ nonisolated struct WidgetCardPerkSummary: Codable, Identifiable, Hashable, Senda
     var cashbackPercent: Double
     var rewardsPoints: Int
     var colorHex: String
+    var endColorHex: String? = nil
+    var finishStyleRaw: String? = nil
+    var customEmoji: String? = nil
+    var customIcon: String? = nil
+    var accentTagText: String? = nil
+    var textColorHex: String? = nil
+    var reason: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case category, cardName, last4, cashbackPercent, rewardsPoints, colorHex
+        case endColorHex, finishStyleRaw, customEmoji, customIcon, accentTagText, textColorHex, reason
+    }
+
+    init(
+        category: String,
+        cardName: String,
+        last4: String,
+        cashbackPercent: Double,
+        rewardsPoints: Int,
+        colorHex: String,
+        endColorHex: String? = nil,
+        finishStyleRaw: String? = nil,
+        customEmoji: String? = nil,
+        customIcon: String? = nil,
+        accentTagText: String? = nil,
+        textColorHex: String? = nil,
+        reason: String? = nil
+    ) {
+        self.category = category
+        self.cardName = cardName
+        self.last4 = last4
+        self.cashbackPercent = cashbackPercent
+        self.rewardsPoints = rewardsPoints
+        self.colorHex = colorHex
+        self.endColorHex = endColorHex
+        self.finishStyleRaw = finishStyleRaw
+        self.customEmoji = customEmoji
+        self.customIcon = customIcon
+        self.accentTagText = accentTagText
+        self.textColorHex = textColorHex
+        self.reason = reason
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        category = try c.decode(String.self, forKey: .category)
+        cardName = try c.decode(String.self, forKey: .cardName)
+        last4 = try c.decode(String.self, forKey: .last4)
+        cashbackPercent = try c.decode(Double.self, forKey: .cashbackPercent)
+        rewardsPoints = try c.decode(Int.self, forKey: .rewardsPoints)
+        colorHex = try c.decode(String.self, forKey: .colorHex)
+        endColorHex = try c.decodeIfPresent(String.self, forKey: .endColorHex)
+        finishStyleRaw = try c.decodeIfPresent(String.self, forKey: .finishStyleRaw)
+        customEmoji = try c.decodeIfPresent(String.self, forKey: .customEmoji)
+        customIcon = try c.decodeIfPresent(String.self, forKey: .customIcon)
+        accentTagText = try c.decodeIfPresent(String.self, forKey: .accentTagText)
+        textColorHex = try c.decodeIfPresent(String.self, forKey: .textColorHex)
+        reason = try c.decodeIfPresent(String.self, forKey: .reason)
+    }
 
     var color: Color {
         Color(hexString: colorHex) ?? .purple
     }
+
+    var endColor: Color {
+        if let endColorHex, let col = Color(hexString: endColorHex) { return col }
+        return Color(hexString: "1E0B38") ?? color.opacity(0.6)
+    }
+}
+
+/// Rich customized Wallet card snapshot for Home Screen widgets & Watch showcases.
+nonisolated struct WidgetWalletCardSummary: Codable, Identifiable, Hashable, Sendable {
+    var id: UUID
+    var nickname: String
+    var issuer: String
+    var networkRaw: String
+    var last4: String
+    var isCredit: Bool
+    var available: Double
+    var currentBalance: Double
+    var creditLimit: Double
+    var cashbackPercent: Double
+    var rewardsPoints: Int
+    var colorStartHex: String
+    var colorEndHex: String
+    var finishStyleRaw: String? = nil
+    var customEmoji: String? = nil
+    var customIcon: String? = nil
+    var accentTagText: String? = nil
+    var textColorHex: String? = nil
 }
 
 /// Weather place summary shared between the app and Weather widgets/complications.
@@ -300,6 +388,10 @@ struct WidgetBudgetSnapshot: Codable, Sendable {
     var bestCardPerks: [WidgetCardPerkSummary]? = nil
     var earnedBadgesCount: Int? = nil
     var totalBadgesCount: Int? = nil
+    var walletCards: [WidgetWalletCardSummary]? = nil
+    var openPasses: [WatchPassCardPayload]? = nil
+    var budCoinStyleRaw: String? = nil
+    var buddyOutfitRaw: String? = nil
 
     var resolvedAccountsCash: Double {
         totalAccountsCash ?? max(0, kohoSpendable ?? netBalance)
@@ -452,14 +544,22 @@ struct WidgetBudgetSnapshot: Codable, Sendable {
             carNextServiceText: "Oil change in 1,400 km",
             fxRatesVsCAD: Self.defaultFXRatesVsCAD,
             bestCardPerks: [
-                WidgetCardPerkSummary(category: "Groceries", cardName: "Cobalt Rewards", last4: "9031", cashbackPercent: 5.0, rewardsPoints: 18400, colorHex: "0284C7"),
-                WidgetCardPerkSummary(category: "Dining", cardName: "Cobalt Rewards", last4: "9031", cashbackPercent: 5.0, rewardsPoints: 18400, colorHex: "F97316"),
-                WidgetCardPerkSummary(category: "Gas & EV", cardName: "KOHO Cashback", last4: "8819", cashbackPercent: 2.0, rewardsPoints: 0, colorHex: "10B981"),
-                WidgetCardPerkSummary(category: "Travel", cardName: "Passport Visa", last4: "4412", cashbackPercent: 2.0, rewardsPoints: 24500, colorHex: "7C3AED"),
-                WidgetCardPerkSummary(category: "Everyday", cardName: "KOHO Cashback", last4: "8819", cashbackPercent: 1.5, rewardsPoints: 0, colorHex: "10B981")
+                WidgetCardPerkSummary(category: "Groceries", cardName: "Cobalt Rewards", last4: "9031", cashbackPercent: 5.0, rewardsPoints: 18400, colorHex: "7C3AED", endColorHex: "1E0B38", finishStyleRaw: "Aurora Mesh", customEmoji: "🛒", customIcon: "cart.fill", accentTagText: "5×", reason: "Grocery multiplier bonus"),
+                WidgetCardPerkSummary(category: "Dining", cardName: "Cobalt Rewards", last4: "9031", cashbackPercent: 5.0, rewardsPoints: 18400, colorHex: "F97316", endColorHex: "7C2D12", finishStyleRaw: "Gloss", customEmoji: "☕️", customIcon: "cup.and.saucer.fill", accentTagText: "5×", reason: "Dining & café accelerator"),
+                WidgetCardPerkSummary(category: "Gas & EV", cardName: "KOHO Cashback", last4: "8819", cashbackPercent: 2.0, rewardsPoints: 0, colorHex: "10B981", endColorHex: "064E3B", finishStyleRaw: "Holographic", customEmoji: "⛽️", customIcon: "fuelpump.fill", accentTagText: "2%", reason: "Instant fuel cashback"),
+                WidgetCardPerkSummary(category: "Travel", cardName: "Passport Visa", last4: "4412", cashbackPercent: 2.0, rewardsPoints: 24500, colorHex: "2563EB", endColorHex: "0F172A", finishStyleRaw: "Brushed Metal", customEmoji: "✈️", customIcon: "airplane", accentTagText: "NO FX", reason: "Low FX / travel points boost"),
+                WidgetCardPerkSummary(category: "Everyday", cardName: "KOHO Cashback", last4: "8819", cashbackPercent: 1.5, rewardsPoints: 0, colorHex: "10B981", endColorHex: "064E3B", finishStyleRaw: "Gloss", customEmoji: "✨", customIcon: "sparkles", accentTagText: "1.5%", reason: "Top flat-rate everyday pick")
             ],
             earnedBadgesCount: 5,
-            totalBadgesCount: 8
+            totalBadgesCount: 8,
+            walletCards: [
+                WidgetWalletCardSummary(id: UUID(), nickname: "Cobalt Rewards", issuer: "Amex", networkRaw: "Amex", last4: "9031", isCredit: true, available: 4360, currentBalance: 640, creditLimit: 5000, cashbackPercent: 5.0, rewardsPoints: 18400, colorStartHex: "7C3AED", colorEndHex: "1E0B38", finishStyleRaw: "Aurora Mesh", customEmoji: "✨", customIcon: "crown.fill", accentTagText: "VIP", textColorHex: "FFFFFF"),
+                WidgetWalletCardSummary(id: UUID(), nickname: "KOHO Spend", issuer: "KOHO", networkRaw: "Mastercard", last4: "8819", isCredit: false, available: 900, currentBalance: 900, creditLimit: 0, cashbackPercent: 2.0, rewardsPoints: 0, colorStartHex: "10B981", colorEndHex: "064E3B", finishStyleRaw: "Holographic", customEmoji: "🌿", customIcon: "leaf.fill", accentTagText: "COVER", textColorHex: "FFFFFF")
+            ],
+            openPasses: [
+                WatchPassCardPayload(id: UUID(), label: "Scene+", issuer: "Cineplex & Empire", number: "6014981234", formatRaw: "Code 128", colorHex: "8B5CF6", kindRaw: "Membership & Rewards", secondaryColorHex: "06B6D4", finishStyleRaw: "Holographic", customEmoji: "🍿", customIcon: "popcorn.fill", tierBadge: "GOLD", secondaryValue: "4,250 pts", pointsGoal: 5000, textColorHex: "FFFFFF"),
+                WatchPassCardPayload(id: UUID(), label: "Tim Hortons Card", issuer: "Tim Hortons", number: "9102837465", formatRaw: "QR Code", colorHex: "E11D48", kindRaw: "Gift Card", secondaryColorHex: "4C0519", finishStyleRaw: "Gloss", customEmoji: "☕️", customIcon: "gift.fill", tierBadge: "GIFT", secondaryValue: "$24.50", pointsGoal: nil, textColorHex: "FFFFFF")
+            ]
         )
     }
 
@@ -551,6 +651,60 @@ enum BudgetSharedBridge {
     static func setAccent(fill: String, glow: String) {
         sharedDefaults.set(fill, forKey: BudgetSharedConstants.accentKey)
         sharedDefaults.set(glow, forKey: BudgetSharedConstants.accentGlowKey)
+    }
+
+    static func budCoinStyleRaw() -> String {
+        sharedDefaults.string(forKey: BudgetSharedConstants.budCoinStyleKey)
+            ?? UserDefaults.standard.string(forKey: BudgetSharedConstants.budCoinStyleKey)
+            ?? "Bronze Cent"
+    }
+
+    static func setBudCoinStyle(_ raw: String) {
+        sharedDefaults.set(raw, forKey: BudgetSharedConstants.budCoinStyleKey)
+    }
+
+    static func buddyOutfitRaw() -> String {
+        sharedDefaults.string(forKey: BudgetSharedConstants.buddyOutfitKey)
+            ?? UserDefaults.standard.string(forKey: "appIcon")
+            ?? "classic"
+    }
+
+    static func setBuddyOutfitRaw(_ raw: String) {
+        sharedDefaults.set(raw, forKey: BudgetSharedConstants.buddyOutfitKey)
+    }
+
+    /// 3-stop sculpted clay palette for Bud (`¢`) usable across App, Home/Lock Screen Widgets, Watch App, and Watch Complications.
+    static func budPaletteHexes(styleRaw: String? = nil, outfitRaw: String? = nil) -> (top: String, mid: String, deep: String, darkInk: Bool) {
+        let style = styleRaw ?? budCoinStyleRaw()
+        switch style {
+        case "Classic Gold":
+            return ("FFEA8C", "F5B52E", "995C0A", true)
+        case "Match Buddy":
+            let outfit = (outfitRaw ?? buddyOutfitRaw()).lowercased()
+            switch outfit {
+            case "black", "midnight", "slate":
+                return ("616161", "2E2E2E", "101010", false)
+            case "white", "cream":
+                return ("FFFFFF", "E0E0E0", "ADADAD", true)
+            case "emerald", "forest", "mint", "lime", "olive", "christmas", "stpatricks", "earthday", "ramadan", "eidaladha":
+                return ("99F5C2", "38B875", "146138", true)
+            case "ocean", "teal", "sky", "cyan", "turquoise", "sapphire", "navy", "winter", "hanukkah", "passover":
+                return ("A3E5FF", "3899EB", "144794", true)
+            case "rose", "bubblegum", "magenta", "orchid", "cottoncandy", "valentines", "spring", "easter", "cherryblossom":
+                return ("FFC7E0", "F073AD", "942961", true)
+            case "sunset", "orange", "peach", "coral", "halloween", "autumn":
+                return ("FFCC94", "F57A38", "993810", true)
+            case "cherry", "ruby", "burgundy", "canadaday":
+                return ("FFA8AD", "DB3847", "75141F", true)
+            case "gold", "amber", "lemon", "bronze", "chocolate", "eid", "newyear", "newyearseve", "summer":
+                return ("F5C79E", "C7854F", "6B3614", true)
+            default:
+                return ("DBBDFF", "945CF0", "4D24A3", true)
+            }
+        default:
+            // Bronze Cent
+            return ("F5C79E", "C7854F", "6B3614", true)
+        }
     }
 
     static func isPrivacyModeEnabled() -> Bool {
@@ -1452,6 +1606,87 @@ nonisolated struct WatchPassCardPayload: Codable, Identifiable, Hashable, Sendab
     var formatRaw: String
     var colorHex: String
     var expiresAt: Date? = nil
+    var kindRaw: String? = nil
+    var secondaryColorHex: String? = nil
+    var finishStyleRaw: String? = nil
+    var customEmoji: String? = nil
+    var customIcon: String? = nil
+    var tierBadge: String? = nil
+    var secondaryValue: String? = nil
+    var pointsGoal: Int? = nil
+    var textColorHex: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, label, issuer, number, formatRaw, colorHex, expiresAt
+        case kindRaw, secondaryColorHex, finishStyleRaw, customEmoji, customIcon, tierBadge, secondaryValue, pointsGoal, textColorHex
+    }
+
+    init(
+        id: UUID,
+        label: String,
+        issuer: String,
+        number: String,
+        formatRaw: String,
+        colorHex: String,
+        expiresAt: Date? = nil,
+        kindRaw: String? = nil,
+        secondaryColorHex: String? = nil,
+        finishStyleRaw: String? = nil,
+        customEmoji: String? = nil,
+        customIcon: String? = nil,
+        tierBadge: String? = nil,
+        secondaryValue: String? = nil,
+        pointsGoal: Int? = nil,
+        textColorHex: String? = nil
+    ) {
+        self.id = id
+        self.label = label
+        self.issuer = issuer
+        self.number = number
+        self.formatRaw = formatRaw
+        self.colorHex = colorHex
+        self.expiresAt = expiresAt
+        self.kindRaw = kindRaw
+        self.secondaryColorHex = secondaryColorHex
+        self.finishStyleRaw = finishStyleRaw
+        self.customEmoji = customEmoji
+        self.customIcon = customIcon
+        self.tierBadge = tierBadge
+        self.secondaryValue = secondaryValue
+        self.pointsGoal = pointsGoal
+        self.textColorHex = textColorHex
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        label = try c.decode(String.self, forKey: .label)
+        issuer = try c.decodeIfPresent(String.self, forKey: .issuer) ?? ""
+        number = try c.decodeIfPresent(String.self, forKey: .number) ?? ""
+        formatRaw = try c.decodeIfPresent(String.self, forKey: .formatRaw) ?? "None"
+        colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? "7C3AED"
+        expiresAt = try c.decodeIfPresent(Date.self, forKey: .expiresAt)
+        kindRaw = try c.decodeIfPresent(String.self, forKey: .kindRaw)
+        secondaryColorHex = try c.decodeIfPresent(String.self, forKey: .secondaryColorHex)
+        finishStyleRaw = try c.decodeIfPresent(String.self, forKey: .finishStyleRaw)
+        customEmoji = try c.decodeIfPresent(String.self, forKey: .customEmoji)
+        customIcon = try c.decodeIfPresent(String.self, forKey: .customIcon)
+        tierBadge = try c.decodeIfPresent(String.self, forKey: .tierBadge)
+        secondaryValue = try c.decodeIfPresent(String.self, forKey: .secondaryValue)
+        pointsGoal = try c.decodeIfPresent(Int.self, forKey: .pointsGoal)
+        textColorHex = try c.decodeIfPresent(String.self, forKey: .textColorHex)
+    }
+
+    var pointsNumericBalance: Int? {
+        guard let secondaryValue else { return nil }
+        let digits = secondaryValue.filter(\.isNumber)
+        return digits.isEmpty ? nil : Int(digits)
+    }
+
+    var pointsProgressFraction: Double? {
+        guard let goal = pointsGoal, goal > 0, let pts = pointsNumericBalance else { return nil }
+        return min(max(Double(pts) / Double(goal), 0), 1)
+    }
 }
 
 nonisolated enum WatchPassBridge {

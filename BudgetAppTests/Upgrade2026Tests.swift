@@ -1742,4 +1742,166 @@ struct Upgrade2026Tests {
         #expect(CardStyle.colors(decodedPass).count == 2)
         #expect(CardStyle.icon(decodedPass) == "popcorn.fill")
     }
+
+    // MARK: - 14. Cross-Device Bud/Buddy/Cards/Passes Sync, Perks Value & Gift Balance Helpers
+
+    @Test func crossDeviceAppearanceAndWalletPerksSyncAndHelpersWork() throws {
+        // 1. WalletCard annual fee, credits & net annual value + backward-compatible JSON decode
+        let perksCard = WalletCard(
+            nickname: "Cobalt Rewards",
+            issuer: "Amex",
+            network: .amex,
+            last4: "4009",
+            cashbackPercent: 5.0,
+            colorStartHex: "0284C7",
+            colorEndHex: "0F172A",
+            rewardsPoints: 24_000,
+            finishStyle: .metallic,
+            customEmoji: "🥗",
+            accentTagText: "DINING",
+            annualFee: 155,
+            annualCreditsUsed: 120,
+            annualCreditsTotal: 300,
+            perksNotes: "5x groceries & dining + $300 annual travel credit"
+        )
+        #expect(abs(perksCard.netAnnualValue - 145) < 0.001)
+        let cardData = try JSONEncoder().encode(perksCard)
+        let decodedPerksCard = try JSONDecoder().decode(WalletCard.self, from: cardData)
+        #expect(abs(decodedPerksCard.annualFee - 155) < 0.001)
+        #expect(abs(decodedPerksCard.annualCreditsUsed - 120) < 0.001)
+        #expect(abs(decodedPerksCard.annualCreditsTotal - 300) < 0.001)
+        #expect(decodedPerksCard.perksNotes == "5x groceries & dining + $300 annual travel credit")
+
+        // 2. CardRewardsOptimizer carries custom visuals & matches places cleanly
+        let travelCard = WalletCard(
+            nickname: "Aeroplan Reserve",
+            issuer: "TD",
+            network: .visa,
+            last4: "7788",
+            cashbackPercent: 2.0,
+            colorStartHex: "10B981",
+            colorEndHex: "064E3B",
+            finishStyle: .aurora,
+            customEmoji: "✈️",
+            accentTagText: "TRAVEL"
+        )
+        let perks = CardRewardsOptimizer.widgetPerkSummaries(from: [perksCard, travelCard])
+        #expect(perks.isEmpty == false)
+        let travelPerk = try #require(perks.first(where: { $0.category == "Travel" }))
+        #expect(travelPerk.endColorHex != nil)
+        #expect(travelPerk.finishStyleRaw != nil)
+        #expect(travelPerk.reason != nil)
+        let placeBest = try #require(CardRewardsOptimizer.bestCardForPlace("Sobeys Market", in: [perksCard, travelCard]))
+        #expect(placeBest.category == .groceries)
+        #expect(placeBest.card.id == perksCard.id)
+
+        // Legacy WidgetCardPerkSummary without new fields decodes safely
+        let legacyPerkJSON = #"{"category":"Groceries","cardName":"Visa","last4":"1111","cashbackPercent":2.0,"rewardsPoints":0,"colorHex":"10B981"}"#
+        let decodedLegacyPerk = try JSONDecoder().decode(WidgetCardPerkSummary.self, from: Data(legacyPerkJSON.utf8))
+        #expect(decodedLegacyPerk.endColorHex == nil)
+        #expect(decodedLegacyPerk.reason == nil)
+
+        // 3. H2CrossDeviceSyncPacket preserves budCoinStyleRaw, activeAppIconRaw & openPasses
+        let samplePass = WatchPassCardPayload(
+            id: UUID(),
+            label: "Starbucks",
+            issuer: "Starbucks",
+            number: "601234567890",
+            formatRaw: "QR",
+            colorHex: "047857",
+            kindRaw: VaultItemKind.giftCard.rawValue,
+            secondaryColorHex: "022C22",
+            finishStyleRaw: CardVisualFinish.matte.rawValue,
+            customEmoji: "☕️",
+            tierBadge: "GOLD",
+            secondaryValue: "$35.50",
+            pointsGoal: nil,
+            textColorHex: "FFFFFF"
+        )
+        let packet = H2CrossDeviceSyncPacket(
+            profiles: [],
+            bundles: [],
+            activeAccountId: nil,
+            lastSyncedAt: Date(),
+            sourceDeviceName: "Test iPhone",
+            quickEntries: nil,
+            budCoinStyleRaw: BudCoinStyle.matchBuddy.rawValue,
+            activeAppIconRaw: "emerald",
+            openPasses: [samplePass]
+        )
+        let packetData = try JSONEncoder().encode(packet)
+        let decodedPacket = try JSONDecoder().decode(H2CrossDeviceSyncPacket.self, from: packetData)
+        #expect(decodedPacket.budCoinStyleRaw == BudCoinStyle.matchBuddy.rawValue)
+        #expect(decodedPacket.activeAppIconRaw == "emerald")
+        #expect(decodedPacket.openPasses?.count == 1)
+        #expect(decodedPacket.openPasses?.first?.customEmoji == "☕️")
+        #expect(decodedPacket.openPasses?.first?.secondaryValue == "$35.50")
+
+        // 4. BudgetSharedBridge appearance helpers round-trip and restore
+        let prevStyle = BudgetSharedBridge.budCoinStyleRaw()
+        let prevOutfit = BudgetSharedBridge.buddyOutfitRaw()
+        defer {
+            BudgetSharedBridge.setBudCoinStyle(prevStyle)
+            BudgetSharedBridge.setBuddyOutfitRaw(prevOutfit)
+        }
+        BudgetSharedBridge.setBudCoinStyle("Match Buddy")
+        BudgetSharedBridge.setBuddyOutfitRaw("royal")
+        #expect(BudgetSharedBridge.budCoinStyleRaw() == "Match Buddy")
+        #expect(BudgetSharedBridge.buddyOutfitRaw() == "royal")
+        let royalHex = BudgetSharedBridge.budPaletteHexes(styleRaw: "Match Buddy", outfitRaw: "royal")
+        #expect(royalHex.top == "DBBDFF")
+        let emeraldHex = BudgetSharedBridge.budPaletteHexes(styleRaw: "Match Buddy", outfitRaw: "emerald")
+        #expect(emeraldHex.top == "99F5C2")
+
+        // 5. Gift card balance parsing & new Arabic localization coverage
+        #expect(abs((SecureVaultStore.parseCurrencyBalance(from: "$42.50") ?? 0) - 42.50) < 0.001)
+        #expect(abs((SecureVaultStore.parseCurrencyBalance(from: "CAD 15") ?? 0) - 15.0) < 0.001)
+        #expect(SecureVaultStore.parseCurrencyBalance(from: "") == nil)
+
+        for key in [
+            "Gift Card Balance",
+            "Log as Expense",
+            "Goal Reached! 🎉",
+            "Redeem Goal",
+            "Max Brightness Active for Scanner",
+            "Perks & Annual Fee",
+            "Net Annual Value",
+            "Passes & Points",
+            "Add Pass",
+            "Pin to Watch & Widgets",
+            "Total Points",
+            "Gift Balances"
+        ] {
+            #expect(H2L10n.t(key, language: .arabic) != key, "Missing Arabic translation for \(key)")
+        }
+    }
+
+    @Test func vaultPassPresetsAndGiftCardLabelWorkCleanly() throws {
+        #expect(VaultItemKind.giftCard.secondaryLabel == "Balance")
+        #expect(VaultPassPreset.all.count == 10)
+
+        for preset in VaultPassPreset.all {
+            let item = preset.makeVaultItem()
+            #expect(item.title == preset.title)
+            #expect(item.issuer == preset.issuer)
+            #expect(item.colorHex == preset.startHex)
+            #expect(item.secondaryColorHex == preset.endHex)
+            #expect(item.customEmoji == preset.emoji)
+            #expect(item.customIcon == preset.symbol)
+            #expect(item.tierBadge == preset.badge)
+            #expect(item.finishStyle == preset.finish)
+            #expect(item.barcodeFormat == preset.barcodeFormat)
+            #expect(item.kind.opensFreely)
+        }
+
+        let scenePreset = try #require(VaultPassPreset.all.first(where: { $0.id == "scene-plus" }))
+        let sceneItem = scenePreset.makeVaultItem()
+        #expect(sceneItem.pointsGoal == 1000)
+        #expect(sceneItem.linkedPlaces.contains("Cineplex"))
+
+        let giftPreset = try #require(VaultPassPreset.all.first(where: { $0.id == "gift-card" }))
+        let giftItem = giftPreset.makeVaultItem()
+        #expect(giftItem.kind == .giftCard)
+        #expect(abs((SecureVaultStore.parseCurrencyBalance(from: giftItem.secondaryValue) ?? 0) - 25.0) < 0.001)
+    }
 }

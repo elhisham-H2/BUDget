@@ -136,12 +136,18 @@ struct ContentView: View {
 
     private var todayPage: some View {
         let now = now
+        let budHexes = BudgetSharedBridge.budPaletteHexes(styleRaw: store.budCoinStyleRaw, outfitRaw: store.buddyOutfitRaw)
         return Button { withAnimation { page = 1 } } label: {
             VStack(spacing: 0) {
-                Text(now.title)
-                    .font(.system(size: 36, weight: .heavy, design: .rounded))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
+                HStack(spacing: 6) {
+                    Spacer(minLength: 0)
+                    Text(now.title)
+                        .font(.system(size: 34, weight: .heavy, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    watchBudCoin(hexes: budHexes, size: 22)
+                    Spacer(minLength: 0)
+                }
                 Text(now.note)
                     .font(.system(.footnote, design: .rounded, weight: .bold))
                     .lineLimit(1)
@@ -163,6 +169,24 @@ struct ContentView: View {
         .ignoresSafeArea(edges: .bottom)
         .accessibilityLabel("\(now.title), \(now.note)")
         .accessibilityHint("Opens the page to log spending")
+    }
+
+    private func watchBudCoin(hexes: (top: String, mid: String, deep: String, darkInk: Bool), size: CGFloat) -> some View {
+        let topCol = Color(hex: hexes.top) ?? Color(red: 0.96, green: 0.78, blue: 0.62)
+        let midCol = Color(hex: hexes.mid) ?? Color(red: 0.78, green: 0.52, blue: 0.31)
+        let deepCol = Color(hex: hexes.deep) ?? Color(red: 0.42, green: 0.21, blue: 0.08)
+        let ink = hexes.darkInk ? Color(red: 0.08, green: 0.05, blue: 0.04) : .white
+        return ZStack {
+            Circle()
+                .fill(RadialGradient(colors: [topCol, midCol, deepCol], center: UnitPoint(x: 0.32, y: 0.28), startRadius: 1, endRadius: size * 0.65))
+            Circle()
+                .strokeBorder(LinearGradient(colors: [topCol.opacity(0.95), deepCol], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5)
+            Text("¢")
+                .font(.system(size: size * 0.62, weight: .black, design: .rounded))
+                .foregroundStyle(ink)
+        }
+        .frame(width: size, height: size)
+        .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
     }
 
     /// The numbers behind the first page.

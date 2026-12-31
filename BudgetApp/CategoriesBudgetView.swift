@@ -2,7 +2,7 @@ import SwiftUI
 
 struct WalletAndBudgetsHubView: View {
     @EnvironmentObject var store: AppDataStore
-    @State private var selectedSection = 0 // 0 = Wallet & Cards, 1 = Categories & Budgets
+    @State private var selectedSection = 0 // 0 = Cards, 1 = Passes & Points, 2 = Budgets
 
     var body: some View {
         NavigationStack {
@@ -10,17 +10,28 @@ struct WalletAndBudgetsHubView: View {
                 H2Theme.obsidianBackdrop(accent: store.activeAccent)
 
                 VStack(spacing: 0) {
-                    PillPicker(selection: $selectedSection, options: [(0, store.l("Cards")), (1, store.l("Budgets"))])
+                    PillPicker(
+                        selection: $selectedSection,
+                        options: [
+                            (0, store.l("Cards")),
+                            (1, store.l("Passes & Points")),
+                            (2, store.l("Budgets"))
+                        ]
+                    )
                     .padding(.vertical, 8)
 
                     if selectedSection == 0 {
-                        WalletCardsView()
+                        WalletCardsView(onOpenPasses: {
+                            withAnimation(.snappy) { selectedSection = 1 }
+                        })
+                    } else if selectedSection == 1 {
+                        PassesAndPointsWalletView()
                     } else {
                         CategoriesBudgetView(embeddedInNavigationStack: true)
                     }
                 }
             }
-            .navigationTitle(store.l(selectedSection == 0 ? "Wallet" : "Budgets"))
+            .navigationTitle(store.l(selectedSection == 0 ? "Wallet" : (selectedSection == 1 ? "Passes & Points" : "Budgets")))
             .h2InlineNavigationTitle()
             .toolbar {
                 #if os(iOS)

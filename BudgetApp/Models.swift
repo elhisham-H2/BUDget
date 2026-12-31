@@ -1241,9 +1241,13 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
     var customEmoji: String?
     var accentTagText: String?
     var textStyleHex: String?
+    var annualFee: Double = 0
+    var annualCreditsUsed: Double = 0
+    var annualCreditsTotal: Double = 0
+    var perksNotes: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, nickname, issuer, network, last4, isCredit, creditLimit, currentBalance, apr, cashbackPercent, isApplePayLinked, colorStartHex, colorEndHex, dueDayOfMonth, overdraftLimit, rewardsPoints, cashbackAvailable, notes, cardholderName, expiryMonth, expiryYear, billingPostalCode, supportPhone, isPinned, useCount, lastUsedAt, finishStyle, customIcon, customEmoji, accentTagText, textStyleHex
+        case id, nickname, issuer, network, last4, isCredit, creditLimit, currentBalance, apr, cashbackPercent, isApplePayLinked, colorStartHex, colorEndHex, dueDayOfMonth, overdraftLimit, rewardsPoints, cashbackAvailable, notes, cardholderName, expiryMonth, expiryYear, billingPostalCode, supportPhone, isPinned, useCount, lastUsedAt, finishStyle, customIcon, customEmoji, accentTagText, textStyleHex, annualFee, annualCreditsUsed, annualCreditsTotal, perksNotes
     }
 
     init(
@@ -1277,7 +1281,11 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
         customIcon: String? = nil,
         customEmoji: String? = nil,
         accentTagText: String? = nil,
-        textStyleHex: String? = nil
+        textStyleHex: String? = nil,
+        annualFee: Double = 0,
+        annualCreditsUsed: Double = 0,
+        annualCreditsTotal: Double = 0,
+        perksNotes: String? = nil
     ) {
         self.id = id
         self.nickname = nickname
@@ -1310,6 +1318,10 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
         self.customEmoji = customEmoji
         self.accentTagText = accentTagText
         self.textStyleHex = textStyleHex
+        self.annualFee = annualFee
+        self.annualCreditsUsed = annualCreditsUsed
+        self.annualCreditsTotal = annualCreditsTotal
+        self.perksNotes = perksNotes
     }
 
     init(from decoder: Decoder) throws {
@@ -1345,7 +1357,13 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
         customEmoji = try c.decodeIfPresent(String.self, forKey: .customEmoji)
         accentTagText = try c.decodeIfPresent(String.self, forKey: .accentTagText)
         textStyleHex = try c.decodeIfPresent(String.self, forKey: .textStyleHex)
+        annualFee = try c.decodeIfPresent(Double.self, forKey: .annualFee) ?? 0
+        annualCreditsUsed = try c.decodeIfPresent(Double.self, forKey: .annualCreditsUsed) ?? 0
+        annualCreditsTotal = try c.decodeIfPresent(Double.self, forKey: .annualCreditsTotal) ?? 0
+        perksNotes = try c.decodeIfPresent(String.self, forKey: .perksNotes)
     }
+
+    var netAnnualValue: Double { annualCreditsTotal - annualFee }
 
     var effectiveTextColor: Color {
         if let hex = textStyleHex, !hex.isEmpty, let col = Color(hex: hex) {
@@ -2150,6 +2168,9 @@ struct H2CrossDeviceSyncPacket: Codable, Sendable {
     var sourceDeviceName: String
     /// Quick-log buttons for the Apple Watch, by profile ID.
     var quickEntries: [String: [WidgetQuickEntry]]? = nil
+    var budCoinStyleRaw: String? = nil
+    var activeAppIconRaw: String? = nil
+    var openPasses: [WatchPassCardPayload]? = nil
 }
 
 // MARK: - Color Hex Helpers

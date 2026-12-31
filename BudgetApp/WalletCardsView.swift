@@ -10,6 +10,9 @@ struct WalletCardsView: View {
     @EnvironmentObject var store: AppDataStore
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @StateObject private var walletPassService = WalletPassService.shared
+    @ObservedObject private var vault = SecureVaultStore.shared
+    var onOpenPasses: (() -> Void)? = nil
+
     @State private var statementPreview: AppDataStore.StatementImportPreview?
     @State private var bankDetail: BankConnection?
     @State private var bankToEdit: BankConnection?
@@ -19,6 +22,9 @@ struct WalletCardsView: View {
     @State private var viewingCard: WalletCard?
     @State private var showingAddCard = false
     @State private var cardToEdit: WalletCard?
+    @State private var editingPass: VaultItem?
+    @State private var viewingPass: VaultItem?
+    @State private var importingPasses = false
     @State private var showingApplePayQuickCharge = false
     @State private var selectedCardForTap: WalletCard?
     @State private var tapAmountString = "8.50"
@@ -52,6 +58,9 @@ struct WalletCardsView: View {
 
                     // Interactive Royal Purple Card Stack
                     cardCarouselSection
+
+                    // Quick Passes & Loyalty Points Shelf
+                    passesAndPointsShelf
                 } trailing: {
                     // Dual Connection Options: Option 1 (Apple Pay) & Option 2 (Direct Bank)
                     MoreSection(title: "Connect Apple Pay or a bank") {
@@ -136,6 +145,22 @@ struct WalletCardsView: View {
             MailAndAlertSyncView()
                 .environmentObject(store)
         }
+        .sheet(item: $editingPass) { item in
+            VaultItemEditor(item: item)
+                .h2Sheet(store)
+        }
+        .sheet(item: $viewingPass) { item in
+            VaultItemDetailView(itemId: item.id) { toEdit in
+                viewingPass = nil
+                Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    editingPass = toEdit
+                }
+            }
+            .h2Sheet(store)
+        }
+        .modifier(PassImporter(isPresented: $importingPasses))
+        .onAppear { vault.loadOpenItems() }
         .fileImporter(
             isPresented: $showingStatementImporter,
             allowedContentTypes: [.pdf, .commaSeparatedText, .plainText, .data],
@@ -321,6 +346,176 @@ struct WalletCardsView: View {
                     } label: {
                         Label("Remove Card", systemImage: "trash")
                     }
+                }
+            }
+        }
+    }
+
+    private var filteredQuickPasses: [VaultItem] {
+        let base = vault.visibleItems.filter { $0.kind == .membership || $0.kind == .giftCard || $0.kind == .ticket }
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matching = query.isEmpty ? base : base.filter {
+            $0.title.localizedCaseInsensitiveContains(query)
+            || $0.issuer.localizedCaseInsensitiveContains(query)
+            || $0.secondaryValue.localizedCaseInsensitiveContains(query)
+        }
+        return matching.sorted { lhs, rhs in
+            if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite && !rhs.isFavorite }
+            if lhs.useCount != rhs.useCount { return lhs.useCount > rhs.useCount }
+            return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+        }
+    }
+
+    private var passesAndPointsShelf: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Text(store.l("Passes & Points"))
+                    .h2Heading()
+                Spacer()
+                Menu {
+                    ForEach(VaultPassPreset.all) { preset in
+                        Button {
+                            H2Haptic.tap()
+                            editingPass = preset.makeVaultItem()
+                        } label: {
+                            Label("\(preset.emoji) \(preset.title)", systemImage: preset.symbol)
+                        }
+                    }
+                    Divider()
+                    Button {
+                        H2Haptic.tap()
+                        editingPass = VaultItem(kind: .membership, title: "")
+                    } label: {
+                        Label(store.l("Custom / Scan Barcode"), systemImage: "barcode.viewfinder")
+                    }
+                    Button {
+                        Task {
+                            if !vault.isUnlocked { _ = await vault.unlock() }
+                            if vault.isUnlocked { importingPasses = true }
+                        }
+                    } label: {
+                        Label(store.l("Import .pkpass / JSON"), systemImage: "square.and.arrow.down")
+                    }
+                } label: {
+                    Label(store.l("Add Pass"), systemImage: "plus.circle.fill")
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+
+                if let onOpenPasses {
+                    Button {
+                        H2Haptic.tap()
+                        onOpenPasses()
+                    } label: {
+                        Text(store.l("See All"))
+                            .font(.caption.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(H2Theme.obsidianElevated, in: Capsule())
+                            .foregroundStyle(H2Theme.primaryText)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if filteredQuickPasses.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(store.l("Tap a brand to add in 1 second"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(VaultPassPreset.all.prefix(6)) { preset in
+                                Button {
+                                    H2Haptic.tap()
+                                    editingPass = preset.makeVaultItem()
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Text(preset.emoji).font(.title3)
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(preset.title)
+                                                .font(.caption.bold())
+                                                .lineLimit(1)
+                                            Text(preset.badge)
+                                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                                .opacity(0.85)
+                                        }
+                                    }
+                                    .foregroundStyle(Color(hex: preset.textHex) ?? .white)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 10)
+                                    .background(
+                                        LinearGradient(
+                                            colors: [Color(hex: preset.startHex) ?? .purple, Color(hex: preset.endHex) ?? .black],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        ),
+                                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    )
+                                }
+                                .buttonStyle(.h2Press)
+                            }
+                        }
+                    }
+                }
+                .padding(14)
+                .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(filteredQuickPasses) { item in
+                            let startColor = Color(hex: item.colorHex) ?? store.activeAccent.primary
+                            let endColor = Color(hex: item.secondaryColorHex ?? item.colorHex) ?? startColor.opacity(0.75)
+                            Button {
+                                H2Haptic.tap()
+                                viewingPass = item
+                            } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack(spacing: 6) {
+                                        if let emoji = item.customEmoji, !emoji.isEmpty {
+                                            Text(emoji).font(.title3)
+                                        } else {
+                                            Image(systemName: item.customIcon ?? item.kind.icon)
+                                                .font(.subheadline.bold())
+                                        }
+                                        Spacer()
+                                        if let badge = item.tierBadge, !badge.isEmpty {
+                                            Text(badge.uppercased())
+                                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(.white.opacity(0.22), in: Capsule())
+                                        }
+                                        if item.isFavorite {
+                                            Image(systemName: "star.fill")
+                                                .font(.caption2.bold())
+                                        }
+                                    }
+                                    Spacer(minLength: 2)
+                                    Text(item.title.isEmpty ? store.l(item.kind.rawValue) : item.title)
+                                        .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                                        .lineLimit(1)
+                                    Text(item.secondaryValue.isEmpty ? (item.maskedNumber.isEmpty ? store.l(item.kind.rawValue) : item.maskedNumber) : item.secondaryValue)
+                                        .font(.caption2.bold())
+                                        .opacity(0.9)
+                                        .lineLimit(1)
+                                }
+                                .foregroundStyle(item.effectiveTextColor)
+                                .padding(12)
+                                .frame(width: 158, height: 102, alignment: .leading)
+                                .background(
+                                    LinearGradient(colors: [startColor, endColor], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                        .stroke(.white.opacity(0.22), lineWidth: 1)
+                                )
+                            }
+                            .buttonStyle(.h2Press)
+                        }
+                    }
+                    .padding(.vertical, 2)
                 }
             }
         }
@@ -952,6 +1147,12 @@ struct AddEditWalletCardSheet: View {
     @State private var isPinned = false
     @State private var dueDay = 15
 
+    // Annual Fee & Perks Value Tracker
+    @State private var annualFeeText = "0"
+    @State private var annualCreditsUsedText = "0"
+    @State private var annualCreditsTotalText = "0"
+    @State private var perksNotes = ""
+
     // Card Visual Customization
     @State private var colorStartHex = "7C3AED"
     @State private var colorEndHex = "1E0B38"
@@ -1001,7 +1202,11 @@ struct AddEditWalletCardSheet: View {
             customIcon: customIcon.isEmpty ? nil : customIcon,
             customEmoji: customEmoji.isEmpty ? nil : customEmoji,
             accentTagText: accentTagText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : accentTagText.trimmingCharacters(in: .whitespacesAndNewlines),
-            textStyleHex: textStyleHex
+            textStyleHex: textStyleHex,
+            annualFee: HalalMath.amount(annualFeeText) ?? 0,
+            annualCreditsUsed: HalalMath.amount(annualCreditsUsedText) ?? 0,
+            annualCreditsTotal: HalalMath.amount(annualCreditsTotalText) ?? 0,
+            perksNotes: perksNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : perksNotes.trimmingCharacters(in: .whitespacesAndNewlines)
         )
     }
 
@@ -1232,6 +1437,15 @@ struct AddEditWalletCardSheet: View {
                     AmountRow("Cashback vault balance", text: $cashbackAvailable)
                     AmountRow("Rewards points (e.g. Scene+)", text: $rewardsPoints)
                 }
+
+                Section {
+                    AmountRow(store.l("Annual Fee"), text: $annualFeeText)
+                    AmountRow(store.l("Annual Credits Total"), text: $annualCreditsTotalText)
+                    AmountRow(store.l("Credits Used So Far"), text: $annualCreditsUsedText)
+                    TextField(store.l("Perks Notes (lounge, insurance, credits)"), text: $perksNotes, axis: .vertical)
+                } header: {
+                    Text(store.l("Perks & Annual Fee"))
+                }
             }
             .h2HideScrollBackground()
             .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
@@ -1278,6 +1492,10 @@ struct AddEditWalletCardSheet: View {
                     billingPostalCode = card.billingPostalCode ?? ""
                     supportPhone = card.supportPhone ?? ""
                     notes = card.notes ?? ""
+                    annualFeeText = card.annualFee > 0 ? String(format: "%.2f", card.annualFee) : "0"
+                    annualCreditsUsedText = card.annualCreditsUsed > 0 ? String(format: "%.2f", card.annualCreditsUsed) : "0"
+                    annualCreditsTotalText = card.annualCreditsTotal > 0 ? String(format: "%.2f", card.annualCreditsTotal) : "0"
+                    perksNotes = card.perksNotes ?? ""
                     if let secret = CardSecretVault.load(for: card.id) {
                         if !secret.fullNumber.isEmpty { fullCardNumber = secret.fullNumber }
                         if !secret.cvv.isEmpty { cvvText = secret.cvv }
@@ -1339,7 +1557,11 @@ struct AddEditWalletCardSheet: View {
             customIcon: customIcon.isEmpty ? nil : customIcon,
             customEmoji: customEmoji.isEmpty ? nil : customEmoji,
             accentTagText: accentTagText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : accentTagText.trimmingCharacters(in: .whitespacesAndNewlines),
-            textStyleHex: textStyleHex
+            textStyleHex: textStyleHex,
+            annualFee: HalalMath.amount(annualFeeText) ?? 0,
+            annualCreditsUsed: HalalMath.amount(annualCreditsUsedText) ?? 0,
+            annualCreditsTotal: HalalMath.amount(annualCreditsTotalText) ?? 0,
+            perksNotes: perksNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : perksNotes.trimmingCharacters(in: .whitespacesAndNewlines)
         )
 
         var secrets = CardSensitiveDetails(
@@ -1395,6 +1617,9 @@ struct WalletCardDetailSheet: View {
                             cardPreviewHeader(card)
                             faceIDSecretsSection(card)
                             quickStatsGrid(card)
+                            if card.annualFee > 0 || card.annualCreditsTotal > 0 || !(card.perksNotes ?? "").isEmpty {
+                                perksValueCard(card)
+                            }
                             actionButtons(card)
                         }
                         .padding()
@@ -1654,6 +1879,50 @@ struct WalletCardDetailSheet: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
         .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 12))
+    }
+
+    private func perksValueCard(_ card: WalletCard) -> some View {
+        let netValue = card.netAnnualValue
+        let hasCredits = card.annualCreditsTotal > 0
+        let creditsProgress = hasCredits ? min(max(card.annualCreditsUsed / card.annualCreditsTotal, 0), 1) : 0
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label(store.l("Perks & Annual Fee"), systemImage: "sparkles")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+                Spacer()
+                Text("\(netValue >= 0 ? "+" : "")\(store.money(netValue))")
+                    .font(.caption.bold().monospacedDigit())
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background((netValue >= 0 ? Color.green : Color.orange).opacity(0.18), in: Capsule())
+                    .foregroundStyle(netValue >= 0 ? .green : .orange)
+            }
+
+            HStack(spacing: 10) {
+                statBox(store.l("Annual Fee"), store.money(card.annualFee))
+                statBox(store.l("Annual Credits Total"), store.money(card.annualCreditsTotal))
+                statBox(store.l("Net Annual Value"), store.money(netValue))
+            }
+
+            if hasCredits {
+                VStack(alignment: .leading, spacing: 4) {
+                    ProgressView(value: creditsProgress)
+                        .tint(creditsProgress >= 1 ? .green : store.activeAccent.primary)
+                    Text("\(store.l("Credits Used So Far")): \(store.money(card.annualCreditsUsed)) / \(store.money(card.annualCreditsTotal))")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if let perksNotes = card.perksNotes, !perksNotes.isEmpty {
+                Text(perksNotes)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
     }
 
     private func actionButtons(_ card: WalletCard) -> some View {

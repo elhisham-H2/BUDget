@@ -315,11 +315,106 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
     var colorEndHex: String
     var dueDayOfMonth: Int
     var overdraftLimit: Double?
+    var rewardsPoints: Int = 0
+    var finishStyle: String? = nil
+    var customIcon: String? = nil
+    var customEmoji: String? = nil
+    var accentTagText: String? = nil
+    var textStyleHex: String? = nil
+    var annualFee: Double = 0
+    var annualCreditsUsed: Double = 0
+    var annualCreditsTotal: Double = 0
+
+    enum CodingKeys: String, CodingKey {
+        case id, nickname, issuer, network, last4, isCredit, creditLimit, currentBalance, apr, cashbackPercent, isApplePayLinked, colorStartHex, colorEndHex, dueDayOfMonth, overdraftLimit, rewardsPoints, finishStyle, customIcon, customEmoji, accentTagText, textStyleHex, annualFee, annualCreditsUsed, annualCreditsTotal
+    }
+
+    init(
+        id: UUID = UUID(),
+        nickname: String,
+        issuer: String,
+        network: CardNetwork = .visa,
+        last4: String = "0000",
+        isCredit: Bool = true,
+        creditLimit: Double = 0,
+        currentBalance: Double = 0,
+        apr: Double = 0,
+        cashbackPercent: Double = 0,
+        isApplePayLinked: Bool = false,
+        colorStartHex: String = "7C3AED",
+        colorEndHex: String = "1E0B38",
+        dueDayOfMonth: Int = 15,
+        overdraftLimit: Double? = nil,
+        rewardsPoints: Int = 0,
+        finishStyle: String? = nil,
+        customIcon: String? = nil,
+        customEmoji: String? = nil,
+        accentTagText: String? = nil,
+        textStyleHex: String? = nil,
+        annualFee: Double = 0,
+        annualCreditsUsed: Double = 0,
+        annualCreditsTotal: Double = 0
+    ) {
+        self.id = id
+        self.nickname = nickname
+        self.issuer = issuer
+        self.network = network
+        self.last4 = last4
+        self.isCredit = isCredit
+        self.creditLimit = creditLimit
+        self.currentBalance = currentBalance
+        self.apr = apr
+        self.cashbackPercent = cashbackPercent
+        self.isApplePayLinked = isApplePayLinked
+        self.colorStartHex = colorStartHex
+        self.colorEndHex = colorEndHex
+        self.dueDayOfMonth = dueDayOfMonth
+        self.overdraftLimit = overdraftLimit
+        self.rewardsPoints = rewardsPoints
+        self.finishStyle = finishStyle
+        self.customIcon = customIcon
+        self.customEmoji = customEmoji
+        self.accentTagText = accentTagText
+        self.textStyleHex = textStyleHex
+        self.annualFee = annualFee
+        self.annualCreditsUsed = annualCreditsUsed
+        self.annualCreditsTotal = annualCreditsTotal
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        nickname = try c.decodeIfPresent(String.self, forKey: .nickname) ?? "Card"
+        issuer = try c.decodeIfPresent(String.self, forKey: .issuer) ?? ""
+        network = try c.decodeIfPresent(CardNetwork.self, forKey: .network) ?? .visa
+        last4 = try c.decodeIfPresent(String.self, forKey: .last4) ?? "0000"
+        isCredit = try c.decodeIfPresent(Bool.self, forKey: .isCredit) ?? true
+        creditLimit = try c.decodeIfPresent(Double.self, forKey: .creditLimit) ?? 0
+        currentBalance = try c.decodeIfPresent(Double.self, forKey: .currentBalance) ?? 0
+        apr = try c.decodeIfPresent(Double.self, forKey: .apr) ?? 0
+        cashbackPercent = try c.decodeIfPresent(Double.self, forKey: .cashbackPercent) ?? 0
+        isApplePayLinked = try c.decodeIfPresent(Bool.self, forKey: .isApplePayLinked) ?? false
+        colorStartHex = try c.decodeIfPresent(String.self, forKey: .colorStartHex) ?? "7C3AED"
+        colorEndHex = try c.decodeIfPresent(String.self, forKey: .colorEndHex) ?? "1E0B38"
+        dueDayOfMonth = try c.decodeIfPresent(Int.self, forKey: .dueDayOfMonth) ?? 15
+        overdraftLimit = try c.decodeIfPresent(Double.self, forKey: .overdraftLimit)
+        rewardsPoints = try c.decodeIfPresent(Int.self, forKey: .rewardsPoints) ?? 0
+        finishStyle = try c.decodeIfPresent(String.self, forKey: .finishStyle)
+        customIcon = try c.decodeIfPresent(String.self, forKey: .customIcon)
+        customEmoji = try c.decodeIfPresent(String.self, forKey: .customEmoji)
+        accentTagText = try c.decodeIfPresent(String.self, forKey: .accentTagText)
+        textStyleHex = try c.decodeIfPresent(String.self, forKey: .textStyleHex)
+        annualFee = try c.decodeIfPresent(Double.self, forKey: .annualFee) ?? 0
+        annualCreditsUsed = try c.decodeIfPresent(Double.self, forKey: .annualCreditsUsed) ?? 0
+        annualCreditsTotal = try c.decodeIfPresent(Double.self, forKey: .annualCreditsTotal) ?? 0
+    }
 
     /// What can still be spent on this card, the same as on the iPhone.
     var available: Double {
         isCredit ? max(0, creditLimit - currentBalance) : currentBalance + (overdraftLimit ?? 0)
     }
+
+    var netAnnualValue: Double { annualCreditsTotal - annualFee }
 }
 
 struct BudgetCategory: Identifiable, Hashable, Codable, Sendable {
@@ -501,6 +596,9 @@ struct H2CrossDeviceSyncPacket: Codable, Sendable {
     var sourceDeviceName: String
     /// Quick-log buttons chosen on the iPhone, by profile ID.
     var quickEntries: [String: [WatchQuickEntry]]? = nil
+    var budCoinStyleRaw: String? = nil
+    var activeAppIconRaw: String? = nil
+    var openPasses: [WatchPassCardPayload]? = nil
 }
 
 struct WatchQuickEntry: Codable, Hashable, Sendable {
@@ -593,6 +691,9 @@ final class WatchFinanceStore: NSObject, ObservableObject {
     private var lastSnapshotRequest = Date.distantPast
     @Published var lastSyncAt: Date?
     @Published var quickEntriesByAccount: [String: [WatchQuickEntry]] = [:]
+    @Published var openPasses: [WatchPassCardPayload] = WatchPassBridge.load()
+    @Published var budCoinStyleRaw: String = BudgetSharedBridge.budCoinStyleRaw()
+    @Published var buddyOutfitRaw: String = BudgetSharedBridge.buddyOutfitRaw()
 
     private var container: ModelContainer?
     /// Expenses waiting for the iPhone to confirm them. Kept on disk so nothing is lost if the app quits.
@@ -949,8 +1050,53 @@ final class WatchFinanceStore: NSObject, ObservableObject {
             activeAccountId: activeAccountId,
             lastSyncedAt: Date(),
             sourceDeviceName: "Apple Watch",
-            quickEntries: quickEntriesByAccount
+            quickEntries: quickEntriesByAccount,
+            budCoinStyleRaw: budCoinStyleRaw,
+            activeAppIconRaw: buddyOutfitRaw,
+            openPasses: openPasses
         )
+    }
+
+    private static func buildWatchCardPerks(from cards: [WalletCard]) -> [WidgetCardPerkSummary] {
+        guard !cards.isEmpty else { return [] }
+        let slots: [(cat: String, keywords: [String])] = [
+            ("Groceries", ["cobalt", "grocer", "scene", "scotiabank gold", "koho", "tangerine"]),
+            ("Dining", ["cobalt", "amex", "dining", "restaurant", "scene", "koho"]),
+            ("Gas & EV", ["gas", "fuel", "triangle", "costco", "cibc"]),
+            ("Travel", ["passport", "aeroplan", "avion", "travel", "wealthsimple", "koho"]),
+            ("Everyday", ["rogers", "koho", "wealthsimple"])
+        ]
+        return slots.compactMap { slot in
+            let ranked = cards.max { lhs, rhs in
+                let lScore = perkScore(card: lhs, keywords: slot.keywords)
+                let rScore = perkScore(card: rhs, keywords: slot.keywords)
+                return lScore < rScore
+            }
+            guard let best = ranked else { return nil }
+            let bonus = slot.keywords.contains { kw in
+                "\(best.nickname) \(best.issuer)".lowercased().contains(kw)
+            } ? 2.0 : 0.0
+            return WidgetCardPerkSummary(
+                category: slot.cat,
+                cardName: best.nickname.isEmpty ? best.issuer : best.nickname,
+                last4: best.last4,
+                cashbackPercent: max(best.cashbackPercent, best.cashbackPercent + bonus),
+                rewardsPoints: best.rewardsPoints,
+                colorHex: best.colorStartHex,
+                endColorHex: best.colorEndHex,
+                finishStyleRaw: best.finishStyle,
+                customEmoji: best.customEmoji,
+                customIcon: best.customIcon,
+                accentTagText: best.accentTagText,
+                textColorHex: best.textStyleHex
+            )
+        }
+    }
+
+    private static func perkScore(card: WalletCard, keywords: [String]) -> Double {
+        let hay = "\(card.nickname) \(card.issuer)".lowercased()
+        let bonus = keywords.contains(where: { hay.contains($0) }) ? 20.0 : 0.0
+        return card.cashbackPercent * 10.0 + bonus + (card.isApplePayLinked ? 2.5 : 0)
     }
 
     private func persistLocally() {
@@ -1080,6 +1226,31 @@ final class WatchFinanceStore: NSObject, ObservableObject {
             WidgetQuickEntry(title: $0.title, amount: $0.amount, categoryName: $0.categoryName, icon: $0.icon)
         }
 
+        let walletCardSummaries = sortedAccounts.prefix(8).map { card in
+            WidgetWalletCardSummary(
+                id: card.id,
+                nickname: card.nickname.isEmpty ? card.issuer : card.nickname,
+                issuer: card.issuer,
+                networkRaw: card.network.rawValue,
+                last4: card.last4,
+                isCredit: card.isCredit,
+                available: card.available,
+                currentBalance: card.currentBalance,
+                creditLimit: card.creditLimit,
+                cashbackPercent: card.cashbackPercent,
+                rewardsPoints: card.rewardsPoints,
+                colorStartHex: card.colorStartHex,
+                colorEndHex: card.colorEndHex,
+                finishStyleRaw: card.finishStyle,
+                customEmoji: card.customEmoji,
+                customIcon: card.customIcon,
+                accentTagText: card.accentTagText,
+                textColorHex: card.textStyleHex
+            )
+        }
+        let bestCardPerks = Self.buildWatchCardPerks(from: bundle.cards)
+        let currentPasses = openPasses.isEmpty ? WatchPassBridge.load() : openPasses
+
         let snapshot = WidgetBudgetSnapshot(
             netBalance: netBalance,
             totalIncome: thisMonthIncome,
@@ -1115,7 +1286,12 @@ final class WatchFinanceStore: NSObject, ObservableObject {
             accountCount: bundle.cards.count,
             topAccountName: sortedAccounts.first?.nickname,
             topAccountBalance: sortedAccounts.first?.currentBalance,
-            accountSummaries: accountSummaries
+            accountSummaries: accountSummaries,
+            bestCardPerks: bestCardPerks.isEmpty ? nil : bestCardPerks,
+            walletCards: walletCardSummaries.isEmpty ? nil : walletCardSummaries,
+            openPasses: currentPasses.isEmpty ? nil : currentPasses,
+            budCoinStyleRaw: budCoinStyleRaw,
+            buddyOutfitRaw: buddyOutfitRaw
         )
         BudgetSharedBridge.saveSnapshot(snapshot)
         WidgetCenter.shared.reloadAllTimelines()
@@ -1206,6 +1382,18 @@ final class WatchFinanceStore: NSObject, ObservableObject {
         // Only an iPhone snapshot can confirm delivery; the Watch's own cached copy must not.
         if packet.sourceDeviceName != "Apple Watch" {
             reconcileOutbox(with: packet, allowedIds: allowedIds)
+        }
+        if let style = packet.budCoinStyleRaw, !style.isEmpty {
+            budCoinStyleRaw = style
+            BudgetSharedBridge.setBudCoinStyle(style)
+        }
+        if let outfit = packet.activeAppIconRaw, !outfit.isEmpty {
+            buddyOutfitRaw = outfit
+            BudgetSharedBridge.setBuddyOutfitRaw(outfit)
+        }
+        if let remotePasses = packet.openPasses {
+            openPasses = remotePasses
+            WatchPassBridge.save(remotePasses)
         }
         lastSyncAt = Date()
         syncStatus = "Synced from \(packet.sourceDeviceName)"

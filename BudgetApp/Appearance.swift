@@ -1,3 +1,6 @@
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
@@ -188,6 +191,21 @@ struct LookSection: View {
         } header: {
             Text(store.l("Colours & App Icon"))
         }
+        .onChange(of: budCoinStyle) { _, newStyle in
+            BudgetSharedBridge.setBudCoinStyle(newStyle.rawValue)
+            NSUbiquitousKeyValueStore.default.set(newStyle.rawValue, forKey: BudgetSharedConstants.budCoinStyleKey)
+            NSUbiquitousKeyValueStore.default.synchronize()
+            store.syncExternalSurfaces()
+            store.broadcastCrossDeviceSync()
+        }
+        .onChange(of: accent) { _, _ in
+            store.syncExternalSurfaces()
+            store.broadcastCrossDeviceSync()
+        }
+        .onChange(of: isColourful) { _, _ in
+            store.syncExternalSurfaces()
+            store.broadcastCrossDeviceSync()
+        }
     }
 
     private func swatch(_ choice: H2ThemeAccent) -> some View {
@@ -280,6 +298,13 @@ struct LookSection: View {
                 try await UIApplication.shared.setAlternateIconName(choice == .classic ? nil : "BuddyIcon\(choice.rawValue.capitalized)")
                 icon = choice
                 iconFailed = false
+                let resolvedOutfit = SeasonLook.outfit(choice)
+                BudgetSharedBridge.setBuddyOutfitRaw(resolvedOutfit.rawValue)
+                SharedBuddy.save(resolvedOutfit.buddy, hasLightFace: resolvedOutfit == .white)
+                NSUbiquitousKeyValueStore.default.set(choice.rawValue, forKey: BudgetSharedConstants.buddyOutfitKey)
+                NSUbiquitousKeyValueStore.default.synchronize()
+                store.syncExternalSurfaces()
+                store.broadcastCrossDeviceSync()
             } catch { iconFailed = true }
         }
     }

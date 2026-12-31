@@ -872,6 +872,543 @@ private struct VaultRow: View {
     }
 }
 
+// MARK: - Wallet Passes & Points Tab
+
+enum PassWalletFilter: String, CaseIterable, Identifiable {
+    case all = "All"
+    case points = "Points"
+    case giftCards = "Gift Cards"
+    case tickets = "Tickets"
+    case favorites = "Favourites"
+    case ids = "IDs & Health"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .all: return "wallet.pass.fill"
+        case .points: return "star.circle.fill"
+        case .giftCards: return "gift.fill"
+        case .tickets: return "ticket.fill"
+        case .favorites: return "heart.fill"
+        case .ids: return "person.text.rectangle.fill"
+        }
+    }
+
+    func matches(_ item: VaultItem) -> Bool {
+        switch self {
+        case .all: return true
+        case .points: return item.kind == .membership
+        case .giftCards: return item.kind == .giftCard
+        case .tickets: return item.kind == .ticket
+        case .favorites: return item.isFavorite
+        case .ids:
+            return item.kind == .healthCard || item.kind == .driversLicense || item.kind == .passport || item.kind == .idCard || item.kind == .insurance || item.kind == .other
+        }
+    }
+}
+
+/// Cute, 1-tap Passes & Points experience living directly inside the Wallet tab.
+struct PassesAndPointsWalletView: View {
+    @EnvironmentObject private var store: AppDataStore
+    @ObservedObject private var vault = SecureVaultStore.shared
+    @ObservedObject private var nearby = NearbyCardService.shared
+    @AppStorage(VaultLayout.key) private var layout = VaultLayout.stack
+    @AppStorage(SecureVaultStore.watchSyncDefaultsKey) private var watchPassSync = true
+
+    @State private var selectedFilter: PassWalletFilter = .all
+    @State private var searchText = ""
+    @State private var viewingItem: VaultItem?
+    @State private var editingItem: VaultItem?
+    @State private var showingFullVault = false
+    @State private var importingPasses = false
+    @State private var isUnlocking = false
+
+    private var openAndUnlockedItems: [VaultItem] {
+        vault.visibleItems
+    }
+
+    private var passItemsCount: Int {
+        openAndUnlockedItems.filter { $0.kind == .membership || $0.kind == .giftCard || $0.kind == .ticket }.count
+    }
+
+    private var totalPoints: Int {
+        openAndUnlockedItems.filter { $0.kind == .membership }.reduce(0) { $0 + ($1.pointsNumericBalance ?? 0) }
+    }
+
+    private var totalGiftBalances: Double {
+        openAndUnlockedItems.filter { $0.kind == .giftCard }.reduce(0) { $0 + (SecureVaultStore.parseCurrencyBalance(from: $1.secondaryValue) ?? 0) }
+    }
+
+    private var filteredItems: [VaultItem] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let byFilter = openAndUnlockedItems.filter { selectedFilter.matches($0) }
+        let byQuery: [VaultItem]
+        if query.isEmpty {
+            byQuery = byFilter
+        } else {
+            byQuery = byFilter.filter { item in
+                item.title.localizedCaseInsensitiveContains(query)
+                || item.issuer.localizedCaseInsensitiveContains(query)
+                || item.number.localizedCaseInsensitiveContains(query)
+                || item.secondaryValue.localizedCaseInsensitiveContains(query)
+                || item.notes.localizedCaseInsensitiveContains(query)
+                || item.linkedPlaces.contains { $0.localizedCaseInsensitiveContains(query) }
+            }
+        }
+        return byQuery.sorted { lhs, rhs in
+            if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite && !rhs.isFavorite }
+            if lhs.useCount != rhs.useCount { return lhs.useCount > rhs.useCount }
+            return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+        }
+    }
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 18) {
+                passesHeroCard
+                quickAddPresetStrip
+                searchAndFilterSection
+
+                if !vault.expiringSoonItems.isEmpty {
+                    passesExpiringCard
+                }
+
+                if !nearby.suggestions.isEmpty {
+                    passesNearbyCard
+                }
+
+                passesMainSection
+
+                if !vault.isUnlocked {
+                    unlockProtectedIDsCard
+                }
+
+                watchAndTipsFooterCard
+
+                Color.clear.frame(height: 80)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+        }
+        .background(Color.clear)
+        .onAppear { vault.loadOpenItems() }
+        .modifier(PassImporter(isPresented: $importingPasses))
+        .sheet(item: $editingItem) { item in
+            VaultItemEditor(item: item)
+                .h2Sheet(store)
+        }
+        .sheet(item: $viewingItem) { item in
+            VaultItemDetailView(itemId: item.id) { toEdit in
+                viewingItem = nil
+                Task {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    editingItem = toEdit
+                }
+            }
+            .h2Sheet(store)
+        }
+        .sheet(isPresented: $showingFullVault) {
+            CardVaultView()
+                .h2Sheet(store)
+        }
+    }
+
+    private var passesHeroCard: some View {
+        BuddyHero(
+            label: store.l("Passes & Points"),
+            amount: "\(passItemsCount)",
+            note: store.l("Loyalty cards, gift cards & tickets — ready in 1 tap."),
+            place: .wallet,
+            isShort: true
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    HeroAmount(label: store.l("Total Points"), amount: totalPoints.formatted())
+                    HeroAmount(label: store.l("Gift Balances"), amount: store.money(totalGiftBalances))
+                }
+                HStack(spacing: 10) {
+                    Menu {
+                        ForEach(VaultPassPreset.all) { preset in
+                            Button {
+                                H2Haptic.tap()
+                                editingItem = preset.makeVaultItem()
+                            } label: {
+                                Label("\(preset.emoji) \(preset.title)", systemImage: preset.symbol)
+                            }
+                        }
+                        Divider()
+                        Button {
+                            H2Haptic.tap()
+                            editingItem = VaultItem(kind: .membership, title: "")
+                        } label: {
+                            Label(store.l("Custom / Scan Barcode"), systemImage: "barcode.viewfinder")
+                        }
+                        Button {
+                            Task {
+                                if !vault.isUnlocked { _ = await vault.unlock() }
+                                if vault.isUnlocked { importingPasses = true }
+                            }
+                        } label: {
+                            Label(store.l("Import .pkpass / JSON"), systemImage: "square.and.arrow.down")
+                        }
+                    } label: {
+                        Label(store.l("Add Pass"), systemImage: "plus.circle.fill")
+                            .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 9)
+                            .background(.white, in: Capsule())
+                            .foregroundStyle(.black)
+                    }
+
+                    Button {
+                        H2Haptic.tap()
+                        showingFullVault = true
+                    } label: {
+                        Label(store.l("Full Vault & IDs"), systemImage: NotificationAndSecurityService.biometrySystemImage())
+                            .font(.system(.caption, design: .rounded, weight: .bold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(.white.opacity(0.18), in: Capsule())
+                            .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    private var quickAddPresetStrip: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(store.l("Quick Add Pass or Brand"))
+                        .h2Heading()
+                    Text(store.l("Tap a brand to add in 1 second"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    Task {
+                        if !vault.isUnlocked { _ = await vault.unlock() }
+                        if vault.isUnlocked { importingPasses = true }
+                    }
+                } label: {
+                    Label(store.l("Import .pkpass / JSON"), systemImage: "square.and.arrow.down")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(store.activeAccent.primary.opacity(0.18), in: Capsule())
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+                .buttonStyle(.plain)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(VaultPassPreset.all) { preset in
+                        Button {
+                            H2Haptic.tap()
+                            editingItem = preset.makeVaultItem()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(preset.emoji)
+                                        .font(.title2)
+                                        .frame(width: 34, height: 34)
+                                        .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    Spacer(minLength: 4)
+                                    Text(preset.badge)
+                                        .font(.system(size: 9, weight: .black, design: .rounded))
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(.white.opacity(0.2), in: Capsule())
+                                }
+                                Spacer(minLength: 2)
+                                Text(preset.title)
+                                    .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                                    .lineLimit(1)
+                                Text("+ \(store.l("Add"))")
+                                    .font(.caption2.bold())
+                                    .opacity(0.85)
+                            }
+                            .foregroundStyle(Color(hex: preset.textHex) ?? .white)
+                            .padding(12)
+                            .frame(width: 132, height: 104, alignment: .leading)
+                            .background(
+                                LinearGradient(
+                                    colors: [Color(hex: preset.startHex) ?? .purple, Color(hex: preset.endHex) ?? .black],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                    .stroke(.white.opacity(0.22), lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.h2Press)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
+    private var searchAndFilterSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField(store.l("Search passes, points, or gift cards..."), text: $searchText)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                if !searchText.isEmpty {
+                    Button { searchText = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .h2ObsidianCard(cornerRadius: 14, accent: store.activeAccent)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(PassWalletFilter.allCases) { filter in
+                        let isSelected = selectedFilter == filter
+                        let count = openAndUnlockedItems.filter { filter.matches($0) }.count
+                        Button {
+                            H2Haptic.tap()
+                            withAnimation(.snappy) { selectedFilter = filter }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: filter.icon)
+                                    .font(.caption.bold())
+                                Text(store.l(filter.rawValue))
+                                    .font(.caption.bold())
+                                if count > 0 {
+                                    Text("\(count)")
+                                        .font(.caption2.monospacedDigit().bold())
+                                        .opacity(0.8)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(isSelected ? store.activeAccent.primary : H2Theme.obsidianElevated, in: Capsule())
+                            .foregroundStyle(isSelected ? .white : H2Theme.primaryText)
+                            .overlay(Capsule().stroke(isSelected ? Color.clear : H2Theme.subtleStroke, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            HStack(spacing: 8) {
+                ForEach(VaultLayout.allCases) { choice in
+                    let isOn = choice == layout
+                    Button {
+                        H2Haptic.tap()
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) { layout = choice }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: choice.icon)
+                            Text(store.l(choice.title))
+                        }
+                        .font(.caption.bold())
+                        .foregroundStyle(isOn ? H2Theme.obsidianBlack : H2Theme.primaryText)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(isOn ? H2Theme.primaryText : H2Theme.obsidianElevated, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var passesExpiringCard: some View {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                Text(store.l("Expiring Soon"))
+                    .font(.subheadline.bold())
+                    .foregroundStyle(H2Theme.primaryText)
+                Spacer()
+                Text("\(vault.expiringSoonItems.count)")
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.orange.opacity(0.22), in: Capsule())
+                    .foregroundStyle(.orange)
+            }
+            ForEach(vault.expiringSoonItems.prefix(3)) { item in
+                let exp = item.expiryDate ?? Date()
+                let days = cal.dateComponents([.day], from: today, to: cal.startOfDay(for: exp)).day ?? 0
+                Button { viewingItem = item } label: {
+                    HStack {
+                        Text(item.customEmoji?.isEmpty == false ? (item.customEmoji ?? "") : "🏷️")
+                        Text(item.title.isEmpty ? store.l(item.kind.rawValue) : item.title)
+                            .font(.subheadline.bold())
+                            .foregroundStyle(H2Theme.primaryText)
+                        Spacer()
+                        Text(days < 0 ? store.l("Expired") : String(format: store.l("Expires in %d days"), days))
+                            .font(.caption2.bold())
+                            .foregroundStyle(days < 0 ? .red : .orange)
+                    }
+                    .padding(10)
+                    .background(H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+    }
+
+    private var passesNearbyCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(store.l("You're close by"))
+                .font(.subheadline.bold())
+                .foregroundStyle(H2Theme.primaryText)
+            ForEach(nearby.suggestions) { suggestion in
+                if let item = vault.visibleItems.first(where: { $0.id == suggestion.itemId }) {
+                    Button { viewingItem = item } label: {
+                        HStack {
+                            Text(item.customEmoji?.isEmpty == false ? (item.customEmoji ?? "") : "⭐️")
+                            Text("\(store.l("Tap to show your")) \(item.title)")
+                                .font(.subheadline.bold())
+                                .foregroundStyle(H2Theme.primaryText)
+                            Spacer()
+                            Text("\(Int(suggestion.distanceMeters)) m")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(10)
+                        .background(Color.green.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+    }
+
+    @ViewBuilder
+    private var passesMainSection: some View {
+        if filteredItems.isEmpty {
+            VStack(spacing: 12) {
+                Text("🍿 ⭐️ 🎁 🎟️")
+                    .font(.largeTitle)
+                Text(store.l("Add a pass or points card"))
+                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                    .foregroundStyle(H2Theme.primaryText)
+                Text(store.l("Tap any brand above to add your loyalty points, gift cards, or event tickets in 1 second — or import a .pkpass file."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                HStack(spacing: 10) {
+                    Button {
+                        H2Haptic.tap()
+                        editingItem = VaultPassPreset.all.first?.makeVaultItem() ?? VaultItem(kind: .membership, title: "")
+                    } label: {
+                        Label(store.l("Add Pass"), systemImage: "plus.circle.fill")
+                            .font(.subheadline.bold())
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(store.activeAccent.primary, in: Capsule())
+                            .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        H2Haptic.tap()
+                        editingItem = VaultItem(kind: .membership, title: "")
+                    } label: {
+                        Label(store.l("Scan Barcode"), systemImage: "barcode.viewfinder")
+                            .font(.subheadline.bold())
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(H2Theme.obsidianElevated, in: Capsule())
+                            .foregroundStyle(H2Theme.primaryText)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(22)
+            .h2ObsidianCard(cornerRadius: 24, accent: store.activeAccent)
+        } else {
+            VaultCards(items: filteredItems, layout: layout) { viewingItem = $0 }
+        }
+    }
+
+    private var unlockProtectedIDsCard: some View {
+        Button {
+            Task {
+                guard !isUnlocking else { return }
+                isUnlocking = true
+                defer { isUnlocking = false }
+                _ = await vault.unlock()
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: NotificationAndSecurityService.biometrySystemImage())
+                    .font(.title3.bold())
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+                    .frame(width: 38, height: 38)
+                    .background(store.activeAccent.primary.opacity(0.18), in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(store.l("Show my IDs & payment cards"))
+                        .font(.subheadline.bold())
+                        .foregroundStyle(H2Theme.primaryText)
+                    Text(store.l("Passes & gift cards open freely; IDs require Face ID."))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if isUnlocking { ProgressView() } else {
+                    Image(systemName: "lock.open.fill")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+            }
+            .padding(14)
+            .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+        }
+        .buttonStyle(.plain)
+        .disabled(isUnlocking)
+    }
+
+    private var watchAndTipsFooterCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: $watchPassSync) {
+                Label(store.l("Sync Checkout Barcodes to Apple Watch"), systemImage: "applewatch.radiowaves.left.and.right")
+                    .font(.system(.subheadline, design: .rounded, weight: .bold))
+            }
+            .tint(store.activeAccent.primary)
+            .onChange(of: watchPassSync) { _, enabled in
+                vault.syncWatchPasses(enabled: enabled)
+            }
+            Text(store.l("Tap ★ on any pass to pin it to Apple Watch & Home Screen Widgets, or import .pkpass files saved from Mail or Safari."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+    }
+}
+
 // MARK: - Vault on Home
 
 /// The passes & health card, right on Home. Everything else still waits for Face ID.
@@ -880,6 +1417,7 @@ struct HomeVault: View {
     @ObservedObject private var vault = SecureVaultStore.shared
     @AppStorage(VaultLayout.key) private var layout = VaultLayout.stack
     @State private var shown: VaultItem?
+    @State private var editingItem: VaultItem?
     @State private var showingVault = false
 
     /// The health card is always first, so it's easy to find in an emergency.
@@ -892,42 +1430,107 @@ struct HomeVault: View {
     var body: some View {
         if !store.isKidRestrictedMode {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text(store.l("Cards & IDs")).h2Heading()
+                HStack(spacing: 8) {
+                    Text(store.l("Passes & IDs")).h2Heading()
                     Spacer()
+                    Menu {
+                        ForEach(VaultPassPreset.all) { preset in
+                            Button {
+                                H2Haptic.tap()
+                                editingItem = preset.makeVaultItem()
+                            } label: {
+                                Label("\(preset.emoji) \(preset.title)", systemImage: preset.symbol)
+                            }
+                        }
+                        Divider()
+                        Button {
+                            editingItem = VaultItem(kind: .membership, title: "")
+                        } label: {
+                            Label(store.l("Custom / Scan Barcode"), systemImage: "barcode.viewfinder")
+                        }
+                    } label: {
+                        Label(store.l("Add Pass"), systemImage: "plus.circle.fill")
+                            .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 40)
+                            .background(store.activeAccent.primary.opacity(0.18), in: .capsule)
+                    }
                     Button { showingVault = true } label: {
                         Label(store.l("Open"), systemImage: NotificationAndSecurityService.biometrySystemImage())
-                            .font(.system(.headline, design: .rounded, weight: .heavy))
+                            .font(.system(.subheadline, design: .rounded, weight: .heavy))
                             .foregroundStyle(H2Theme.primaryText)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 44)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 40)
                             .background(H2Theme.primaryText.opacity(0.1), in: .capsule)
                             .contentShape(.capsule)
                     }
                     .buttonStyle(.plain)
                 }
                 if cards.isEmpty {
-                    Button { showingVault = true } label: {
-                        HStack(spacing: 14) {
-                            Image(systemName: "creditcard.fill").font(.system(size: 26, weight: .bold))
-                            Text(store.l("Keep your cards & IDs here"))
-                                .font(.system(.title3, design: .rounded, weight: .heavy))
-                                .multilineTextAlignment(.leading)
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "wallet.pass.fill").font(.system(size: 24, weight: .bold))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(store.l("Keep your passes, points & IDs here"))
+                                    .font(.system(.headline, design: .rounded, weight: .heavy))
+                                Text(store.l("Tap a brand to add in 1 second"))
+                                    .font(.caption)
+                                    .opacity(0.85)
+                            }
                             Spacer(minLength: 0)
                         }
                         .foregroundStyle(.white)
-                        .padding(24)
-                        .frame(maxWidth: .infinity, minHeight: 112)
-                        .background(Color(red: 0.26, green: 0.22, blue: 0.79), in: .rect(cornerRadius: 38, style: .continuous))
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(VaultPassPreset.all.prefix(5)) { preset in
+                                    Button {
+                                        H2Haptic.tap()
+                                        editingItem = preset.makeVaultItem()
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            Text(preset.emoji)
+                                            Text(preset.title)
+                                                .font(.caption.bold())
+                                        }
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(.white.opacity(0.22), in: Capsule())
+                                        .foregroundStyle(.white)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
                     }
-                    .buttonStyle(.plain)
+                    .padding(20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(red: 0.34, green: 0.23, blue: 0.85), Color(red: 0.16, green: 0.11, blue: 0.45)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        in: .rect(cornerRadius: 34, style: .continuous)
+                    )
                 } else {
                     VaultCards(items: cards, layout: layout) { shown = $0 }
                 }
             }
             .padding(.horizontal)
             .onAppear { vault.loadOpenItems() }
-            .sheet(item: $shown) { VaultItemDetailView(itemId: $0.id).h2Sheet(store) }
+            .sheet(item: $editingItem) { VaultItemEditor(item: $0).h2Sheet(store) }
+            .sheet(item: $shown) { item in
+                VaultItemDetailView(itemId: item.id) { toEdit in
+                    shown = nil
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(400))
+                        editingItem = toEdit
+                    }
+                }
+                .h2Sheet(store)
+            }
             .sheet(isPresented: $showingVault) { CardVaultView().h2Sheet(store) }
         }
     }
@@ -1091,6 +1694,10 @@ struct VaultItemDetailView: View {
     @State private var copiedField: String?
     @State private var showingDeleteConfirm = false
     @State private var actionError: String?
+    @State private var lastGiftCardSpendAmount: Double = 0
+    @State private var loggedGiftExpenseFeedback = false
+    @State private var redeemedGoalFeedback = false
+    @State private var shareCardURL: URL?
     /// The driver's licence, passport & ID ask for the documents PIN every time they're opened.
     @State private var enteredPIN = false
     @State private var showingPINSetup = false
@@ -1132,6 +1739,9 @@ struct VaultItemDetailView: View {
                             if item.kind == .membership {
                                 membershipPointsPanel(item)
                             }
+                            if item.kind == .giftCard {
+                                giftCardSpendPanel(item)
+                            }
                             if let onEdit {
                                 Button {
                                     onEdit(item)
@@ -1145,8 +1755,53 @@ struct VaultItemDetailView: View {
                                 }
                                 .buttonStyle(.plain)
                             }
+                            HStack(spacing: 8) {
+                                Button {
+                                    H2Haptic.tap()
+                                    var copy = item
+                                    copy.isFavorite.toggle()
+                                    change { try vault.upsert(copy) }
+                                } label: {
+                                    Label(
+                                        store.l(item.isFavorite ? "Pinned to Watch & Widgets" : "Pin to Watch & Widgets"),
+                                        systemImage: item.isFavorite ? "star.fill" : "star"
+                                    )
+                                    .font(.caption.bold())
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                                    .padding(.horizontal, 10)
+                                    .background(item.isFavorite ? Color.yellow.opacity(0.2) : H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .foregroundStyle(item.isFavorite ? .yellow : H2Theme.primaryText)
+                                }
+                                .buttonStyle(.plain)
+
+                                #if canImport(UIKit) && os(iOS)
+                                if item.kind.opensFreely && item.kind != .healthCard, let shareCardURL {
+                                    ShareLink(item: shareCardURL, preview: SharePreview(item.title)) {
+                                        Label(store.l("Share Card"), systemImage: "square.and.arrow.up")
+                                            .font(.caption.bold())
+                                            .lineLimit(1)
+                                            .padding(.vertical, 10)
+                                            .padding(.horizontal, 14)
+                                            .background(store.activeAccent.primary.opacity(0.2), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                            .foregroundStyle(store.activeAccent.inkHighlight)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                #endif
+                            }
                             if let cg = VaultBarcodeService.image(for: item.barcodeValue, format: item.barcodeFormat) {
                                 VStack(spacing: 8) {
+                                    #if canImport(UIKit) && os(iOS)
+                                    Label(store.l("Max Brightness Active for Scanner"), systemImage: "sun.max.fill")
+                                        .font(.caption2.bold())
+                                        .foregroundStyle(.black)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(Color.yellow, in: Capsule())
+                                    #endif
                                     Image(decorative: cg, scale: 1)
                                         .interpolation(.none)
                                         .resizable()
@@ -1220,6 +1875,14 @@ struct VaultItemDetailView: View {
                     previousBrightness = currentScreen?.brightness
                     currentScreen?.brightness = 1.0
                 }
+                if let item {
+                    shareCardURL = renderShareCardURL(for: item)
+                }
+            }
+            .onChange(of: item?.updatedAt) { _, _ in
+                if let item {
+                    shareCardURL = renderShareCardURL(for: item)
+                }
             }
             .onDisappear {
                 if let previousBrightness { currentScreen?.brightness = previousBrightness }
@@ -1249,6 +1912,42 @@ struct VaultItemDetailView: View {
     private var currentScreen: UIScreen? {
         (UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene)?.screen
     }
+
+    private func renderShareCardURL(for item: VaultItem) -> URL? {
+        guard item.kind.opensFreely && item.kind != .healthCard else { return nil }
+        let content = VStack(spacing: 14) {
+            VaultCardFace(item: item, compact: false, isRevealed: true)
+            if let cg = VaultBarcodeService.image(for: item.barcodeValue, format: item.barcodeFormat) {
+                VStack(spacing: 6) {
+                    Image(decorative: cg, scale: 1)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxHeight: item.barcodeFormat == .qr || item.barcodeFormat == .aztec ? 180 : 100)
+                    Text(item.barcodeValue)
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.black.opacity(0.75))
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity)
+                .background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+        }
+        .padding(18)
+        .frame(width: 390)
+        .background(Color(red: 0.06, green: 0.05, blue: 0.11))
+
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = 3
+        guard let png = renderer.uiImage?.pngData() else { return nil }
+        let safeName = item.title
+            .replacingOccurrences(of: "/", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(safeName.isEmpty ? "Pass" : safeName)-pass.png")
+        try? png.write(to: url)
+        return url
+    }
     #endif
 
     /// A pass can be looked at without Face ID, but not changed.
@@ -1273,13 +1972,42 @@ struct VaultItemDetailView: View {
             }
             if let goal = item.pointsGoal, goal > 0 {
                 let frac = min(max(Double(currentPts) / Double(goal), 0), 1)
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
                     ProgressView(value: frac)
-                        .tint(.yellow)
+                        .tint(currentPts >= goal ? .green : .yellow)
                     Text("\(currentPts) / \(goal) pts (\(Int((frac * 100).rounded()))%)")
                         .font(.caption2.bold())
                         .foregroundStyle(.secondary)
+                    if currentPts >= goal {
+                        HStack(spacing: 8) {
+                            Label(store.l("Goal Reached! 🎉"), systemImage: "sparkles")
+                                .font(.caption.bold())
+                                .foregroundStyle(.green)
+                            Spacer()
+                            Button(store.l("Redeem Goal")) {
+                                H2Haptic.success()
+                                change {
+                                    if try vault.redeemMembershipGoal(id: item.id) {
+                                        redeemedGoalFeedback = true
+                                    }
+                                }
+                            }
+                            .font(.caption.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.green.opacity(0.22), in: Capsule())
+                            .foregroundStyle(.green)
+                            .buttonStyle(.plain)
+                        }
+                        .padding(8)
+                        .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
                 }
+            }
+            if redeemedGoalFeedback {
+                Label(store.l("Goal Redeemed"), systemImage: "checkmark.circle.fill")
+                    .font(.caption2.bold())
+                    .foregroundStyle(.green)
             }
             HStack(spacing: 8) {
                 ForEach([("−250", -250), ("+50", 50), ("+250", 250), ("+1,000", 1000)], id: \.0) { label, delta in
@@ -1294,6 +2022,72 @@ struct VaultItemDetailView: View {
                     .foregroundStyle(delta < 0 ? .red : .yellow)
                     .buttonStyle(.plain)
                 }
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+
+    private func giftCardSpendPanel(_ item: VaultItem) -> some View {
+        let balance = SecureVaultStore.parseCurrencyBalance(from: item.secondaryValue) ?? 0
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label(store.l("Gift Card Balance"), systemImage: "giftcard.fill")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.mint)
+                Spacer()
+                Text(store.money(balance))
+                    .font(.headline.bold().monospacedDigit())
+                    .foregroundStyle(H2Theme.primaryText)
+            }
+            HStack(spacing: 8) {
+                ForEach([("−$5", -5.0), ("−$10", -10.0), ("−$25", -25.0), ("+$25", 25.0)], id: \.0) { label, delta in
+                    Button(label) {
+                        H2Haptic.tap()
+                        change {
+                            _ = try vault.adjustGiftCardBalance(id: item.id, delta: delta)
+                            if delta < 0 {
+                                lastGiftCardSpendAmount = abs(delta)
+                                loggedGiftExpenseFeedback = false
+                            }
+                        }
+                    }
+                    .font(.caption.bold())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(delta < 0 ? Color.orange.opacity(0.18) : Color.mint.opacity(0.18), in: Capsule())
+                    .foregroundStyle(delta < 0 ? .orange : .mint)
+                    .buttonStyle(.plain)
+                }
+            }
+            if lastGiftCardSpendAmount > 0 {
+                Button {
+                    let catId = store.suggestedCategory(forTitle: item.title)?.id ?? store.categories.first?.id ?? UUID()
+                    let tx = AppTransaction(
+                        title: "\(item.title) \(store.l("Gift Card"))",
+                        amount: lastGiftCardSpendAmount,
+                        type: .expense,
+                        categoryId: catId,
+                        notes: store.l("Logged from Vault Gift Card"),
+                        paymentMethod: .card
+                    )
+                    store.addTransaction(tx)
+                    lastGiftCardSpendAmount = 0
+                    loggedGiftExpenseFeedback = true
+                    H2Haptic.success()
+                } label: {
+                    Label("\(store.l("Log as Expense")) (\(store.money(lastGiftCardSpendAmount)))", systemImage: "plus.circle.fill")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(store.activeAccent.primary.opacity(0.22), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+                .buttonStyle(.plain)
+            } else if loggedGiftExpenseFeedback {
+                Label(store.l("Expense Logged"), systemImage: "checkmark.circle.fill")
+                    .font(.caption2.bold())
+                    .foregroundStyle(.green)
             }
         }
         .padding(14)
@@ -2158,29 +2952,48 @@ struct NearbyFeelPicker: View {
 struct NearbyCardBanner: View {
     @EnvironmentObject var store: AppDataStore
     @ObservedObject private var nearby = NearbyCardService.shared
+    @ObservedObject private var vault = SecureVaultStore.shared
     @State private var showingVault = false
 
     var body: some View {
         if let suggestion = nearby.suggestions.first, !store.isKidRestrictedMode {
+            let matchedItem = vault.visibleItems.first(where: { $0.id == suggestion.itemId })
+            let bestCard = CardRewardsOptimizer.bestCardForPlace(suggestion.placeName, in: store.cards)
+            let bannerTint = Color(hex: matchedItem?.colorHex ?? "22C55E") ?? .green
             Button { showingVault = true } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "wallet.pass.fill")
-                        .font(.title3)
-                        .foregroundStyle(.green)
+                    Group {
+                        if let emoji = matchedItem?.customEmoji, !emoji.isEmpty {
+                            Text(emoji).font(.title3)
+                        } else {
+                            Image(systemName: matchedItem?.kind.icon ?? "wallet.pass.fill")
+                                .font(.title3)
+                                .foregroundStyle(bannerTint)
+                        }
+                    }
+                    .frame(width: 34, height: 34)
+                    .background(bannerTint.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("You're near \(suggestion.placeName)")
+                        Text("\(store.l("You're near")) \(suggestion.placeName)")
                             .font(.system(.subheadline, design: .rounded, weight: .bold))
                             .foregroundStyle(H2Theme.primaryText)
-                        Text("Tap to show your \(suggestion.cardTitle) card")
+                        Text("\(store.l("Tap to show your")) \(suggestion.cardTitle)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        if let bestCard {
+                            Text("\(store.l("Best swipe")): \(bestCard.card.nickname) (\(String(format: "%.1f", bestCard.effectiveRate))%)")
+                                .font(.caption2.bold())
+                                .foregroundStyle(bannerTint)
+                        }
                     }
                     Spacer()
                     Image(systemName: "chevron.right").foregroundStyle(.secondary)
                 }
                 .padding(14)
-                .background(Color.green.opacity(0.14))
+                .background(bannerTint.opacity(0.14))
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(bannerTint.opacity(0.28), lineWidth: 1))
             }
             .buttonStyle(.plain)
             .sheet(isPresented: $showingVault) {

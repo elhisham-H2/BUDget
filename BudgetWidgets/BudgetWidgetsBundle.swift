@@ -36,6 +36,7 @@ struct ProUpgradeWidgets: WidgetBundle {
         PasswordVaultWidget()
         LunarHijriWidget()
         SpendingPulseWidget()
+        WalletAndPassesShowcaseWidget()
     }
 }
 

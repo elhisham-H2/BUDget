@@ -1230,14 +1230,20 @@ private struct WatchCardPerksView: View {
         Group {
             if let pick {
                 let pct = String(format: "%.1f%%", pick.cashbackPercent)
+                let tint = pick.color
+                let badgeEmoji = (pick.customEmoji?.isEmpty == false) ? pick.customEmoji : nil
                 switch family {
                 case .accessoryCircular:
                     ZStack {
                         AccessoryWidgetBackground()
                         VStack(spacing: 0) {
-                            Image(systemName: "creditcard.fill")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(.green)
+                            if let badgeEmoji {
+                                Text(badgeEmoji).font(.system(size: 11))
+                            } else {
+                                Image(systemName: pick.customIcon ?? "creditcard.fill")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(tint)
+                            }
                             Text(pct)
                                 .font(.system(size: 13, weight: .heavy, design: .rounded))
                             Text(pick.last4.isEmpty ? "Card" : "•\(pick.last4)")
@@ -1250,19 +1256,32 @@ private struct WatchCardPerksView: View {
                 case .accessoryCorner:
                     ZStack {
                         AccessoryWidgetBackground()
-                        Image(systemName: "creditcard.fill")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.green)
-                            .widgetAccentable()
+                        if let badgeEmoji {
+                            Text(badgeEmoji).font(.system(size: 15))
+                        } else {
+                            Image(systemName: pick.customIcon ?? "creditcard.fill")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(tint)
+                                .widgetAccentable()
+                        }
                     }
                     .widgetLabel {
                         Text("\(pick.cardName) \(pct)")
                     }
                 case .accessoryRectangular:
                     VStack(alignment: .leading, spacing: 2) {
-                        Label("BEST · \(entry.category.rawValue.uppercased())", systemImage: "sparkles")
-                            .font(.system(size: 9.5, weight: .black, design: .rounded))
-                            .foregroundStyle(.green)
+                        HStack(spacing: 4) {
+                            if let badgeEmoji { Text(badgeEmoji).font(.caption2) }
+                            Text("BEST · \(entry.category.rawValue.uppercased())")
+                                .font(.system(size: 9.5, weight: .black, design: .rounded))
+                                .foregroundStyle(tint)
+                            Spacer()
+                            if let tag = pick.accentTagText, !tag.isEmpty {
+                                Text(tag)
+                                    .font(.system(size: 8.5, weight: .black, design: .rounded))
+                                    .foregroundStyle(tint)
+                            }
+                        }
                         Text(pick.cardName)
                             .font(.system(size: 14, weight: .heavy, design: .rounded))
                             .lineLimit(1)
@@ -1272,7 +1291,7 @@ private struct WatchCardPerksView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 case .accessoryInline:
-                    Label("\(pick.cardName) (\(pct))", systemImage: "creditcard.fill")
+                    Label("\(pick.cardName) (\(pct))", systemImage: pick.customIcon ?? "creditcard.fill")
                 @unknown default:
                     Text(pct)
                 }
@@ -1602,4 +1621,135 @@ private struct WatchHealthStepsView: View {
         .widgetURL(URL(string: "budgetapp://watch/today"))
     }
 }
+
+// MARK: - 18. Watch Quick Passes & Loyalty Points Complication
+
+struct WatchPassesPointsComplication: Widget {
+    let kind = "WatchPassesPointsComplication"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: WatchSnapshotProvider()) { entry in
+            WatchPassesPointsView(entry: entry)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName("Passes & Points")
+        .description("Loyalty points progress, gift card balances, and top customized passes right on your watch face.")
+        .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+private struct WatchPassesPointsView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: WatchSnapshotEntry
+
+    private var snap: WidgetBudgetSnapshot { entry.snapshot }
+    private var hidden: Bool { entry.isPrivacyMode }
+    private var topPass: WatchPassCardPayload? {
+        let list = snap.openPasses ?? []
+        return list.first(where: { $0.pointsProgressFraction != nil }) ?? list.first
+    }
+
+    var body: some View {
+        Group {
+            if let pass = topPass {
+                let tint = Color(hexString: pass.colorHex) ?? .purple
+                switch family {
+                case .accessoryCircular:
+                    if let frac = pass.pointsProgressFraction {
+                        Gauge(value: frac) {
+                            Text(pass.customEmoji?.isEmpty == false ? (pass.customEmoji ?? "★") : "★")
+                                .font(.system(size: 11))
+                        } currentValueLabel: {
+                            Text("\(Int((frac * 100).rounded()))%")
+                                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        }
+                        .gaugeStyle(.accessoryCircularCapacity)
+                        .tint(tint)
+                        .widgetAccentable()
+                    } else {
+                        ZStack {
+                            AccessoryWidgetBackground()
+                            VStack(spacing: 0) {
+                                Text(pass.customEmoji?.isEmpty == false ? (pass.customEmoji ?? "🎟️") : "🎟️")
+                                    .font(.system(size: 12))
+                                Text(hidden ? "••••" : (pass.secondaryValue ?? pass.label))
+                                    .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.55)
+                            }
+                            .padding(3)
+                        }
+                        .widgetAccentable()
+                    }
+                case .accessoryCorner:
+                    ZStack {
+                        AccessoryWidgetBackground()
+                        if let e = pass.customEmoji, !e.isEmpty {
+                            Text(e).font(.system(size: 15))
+                        } else {
+                            Image(systemName: pass.customIcon ?? "wallet.pass.fill")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(tint)
+                                .widgetAccentable()
+                        }
+                    }
+                    .widgetLabel {
+                        if let frac = pass.pointsProgressFraction {
+                            Gauge(value: frac, in: 0...1) {
+                                Text(pass.label)
+                            } currentValueLabel: {
+                                Text("\(Int((frac * 100).rounded()))%")
+                            }
+                            .tint(tint)
+                        } else {
+                            Text("\(pass.label) \(hidden ? "••••" : (pass.secondaryValue ?? ""))")
+                        }
+                    }
+                case .accessoryRectangular:
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 4) {
+                            if let e = pass.customEmoji, !e.isEmpty { Text(e).font(.caption2) }
+                            Text(pass.label.uppercased())
+                                .font(.system(size: 9.5, weight: .black, design: .rounded))
+                                .foregroundStyle(tint)
+                                .lineLimit(1)
+                            Spacer()
+                            if let tier = pass.tierBadge, !tier.isEmpty {
+                                Text(tier)
+                                    .font(.system(size: 8.5, weight: .black, design: .rounded))
+                                    .foregroundStyle(tint)
+                            }
+                        }
+                        Text(hidden ? "••••" : (pass.secondaryValue ?? (pass.issuer.isEmpty ? "Pass Ready" : pass.issuer)))
+                            .font(.system(size: 14, weight: .heavy, design: .rounded))
+                            .lineLimit(1)
+                        if let frac = pass.pointsProgressFraction, let goal = pass.pointsGoal {
+                            ProgressView(value: frac)
+                                .tint(tint)
+                            Text("Goal \(goal.formatted()) pts · \(Int((frac * 100).rounded()))%")
+                                .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text(pass.issuer.isEmpty ? "Tap to scan" : pass.issuer)
+                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                case .accessoryInline:
+                    Label("\(pass.label) · \(hidden ? "••••" : (pass.secondaryValue ?? "Ready"))", systemImage: pass.customIcon ?? "wallet.pass.fill")
+                @unknown default:
+                    Text(pass.label)
+                }
+            } else {
+                Label("Add Pass", systemImage: "wallet.pass")
+                    .font(.caption.bold())
+            }
+        }
+        .privacySensitive()
+        .widgetURL(URL(string: "budgetapp://watch/cards"))
+    }
+}
+
 

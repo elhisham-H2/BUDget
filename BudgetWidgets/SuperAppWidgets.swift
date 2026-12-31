@@ -2195,23 +2195,64 @@ private struct CardPerksOptimizerWidgetView: View {
             #endif
             case .systemMedium:
                 HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        BuddyHeroEyebrow(title: "BEST FOR \(entry.category.rawValue.uppercased())", systemImage: "sparkles", tint: .purple)
-                        if let pick = selectedPick {
-                            Text(pick.cardName)
-                                .font(.system(size: 20, weight: .heavy, design: .rounded))
-                                .foregroundStyle(.white)
-                                .lineLimit(2)
-                                .minimumScaleFactor(0.75)
-                            Text("\(String(format: "%.1f", pick.cashbackPercent))% rewards · ••\(pick.last4)")
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
-                                .foregroundStyle(.green)
-                        } else {
-                            Text("Add a Wallet Card")
-                                .font(.system(size: 16, weight: .heavy, design: .rounded))
-                                .foregroundStyle(.white)
+                    if let pick = selectedPick {
+                        WidgetMiniCardSurface(
+                            startHex: pick.colorHex,
+                            endHex: pick.endColorHex ?? "1E0B38",
+                            finishRaw: pick.finishStyleRaw,
+                            customEmoji: pick.customEmoji,
+                            customIcon: pick.customIcon,
+                            textColorHex: pick.textColorHex,
+                            cornerRadius: 16
+                        ) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 5) {
+                                    Text(entry.category.rawValue.uppercased())
+                                        .font(.system(size: 8.5, weight: .black, design: .rounded))
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(.white.opacity(0.20), in: Capsule())
+                                    Spacer()
+                                    if let tag = pick.accentTagText, !tag.isEmpty {
+                                        Text(tag)
+                                            .font(.system(size: 8.5, weight: .black, design: .rounded))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(.black.opacity(0.28), in: Capsule())
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                                Text(pick.cardName)
+                                    .font(.system(size: 16, weight: .heavy, design: .rounded))
+                                    .lineLimit(2)
+                                    .minimumScaleFactor(0.75)
+                                HStack(spacing: 4) {
+                                    Text("\(String(format: "%.1f", pick.cashbackPercent))% BACK")
+                                        .font(.system(size: 11, weight: .black, design: .rounded))
+                                    if !pick.last4.isEmpty {
+                                        Text("••\(pick.last4)")
+                                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                                            .opacity(0.8)
+                                    }
+                                }
+                                if let reason = pick.reason, !reason.isEmpty {
+                                    Text(reason)
+                                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                                        .opacity(0.82)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .padding(10)
                         }
-                        Spacer(minLength: 0)
+                    } else {
+                        BuddyHeroCard(cornerRadius: 16) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                BuddyHeroEyebrow(title: "BEST FOR \(entry.category.rawValue.uppercased())", systemImage: "sparkles", tint: .purple)
+                                Text("Add a Wallet Card")
+                                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                                    .foregroundStyle(.white)
+                            }
+                        }
                     }
                     BuddyHeroCard(cornerRadius: 14) {
                         VStack(alignment: .leading, spacing: 5) {
@@ -2223,16 +2264,18 @@ private struct CardPerksOptimizerWidgetView: View {
                                     .font(.system(size: 11, weight: .medium, design: .rounded))
                                     .foregroundStyle(.white.opacity(0.7))
                             } else {
-                                ForEach(entry.perks.prefix(3)) { item in
-                                    HStack {
+                                ForEach(entry.perks.prefix(4)) { item in
+                                    HStack(spacing: 4) {
+                                        Circle()
+                                            .fill(item.color)
+                                            .frame(width: 6, height: 6)
                                         Text(item.category)
-                                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
                                             .foregroundStyle(.white.opacity(0.78))
                                         Spacer()
-                                        Text("\(item.cardName) \(String(format: "%.1f", item.cashbackPercent))%")
+                                        Text("\(String(format: "%.1f", item.cashbackPercent))%")
                                             .font(.system(size: 10, weight: .heavy, design: .rounded))
-                                            .foregroundStyle(.white)
-                                            .lineLimit(1)
+                                            .foregroundStyle(.green)
                                     }
                                 }
                             }
@@ -2241,28 +2284,48 @@ private struct CardPerksOptimizerWidgetView: View {
                     }
                 }
             default:
-                VStack(alignment: .leading, spacing: 6) {
-                    BuddyHeroEyebrow(title: entry.category.rawValue.uppercased(), systemImage: "creditcard.fill", tint: .purple)
-                    if let pick = selectedPick {
-                        Text("\(String(format: "%.1f", pick.cashbackPercent))%")
-                            .font(.system(size: 28, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.green)
-                        Text(pick.cardName)
-                            .font(.system(size: 14, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white)
-                            .lineLimit(2)
-                        Spacer(minLength: 0)
-                        Text("Swipe •••• \(pick.last4)")
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.75))
-                    } else {
+                if let pick = selectedPick {
+                    WidgetMiniCardSurface(
+                        startHex: pick.colorHex,
+                        endHex: pick.endColorHex ?? "1E0B38",
+                        finishRaw: pick.finishStyleRaw,
+                        customEmoji: pick.customEmoji,
+                        customIcon: pick.customIcon,
+                        textColorHex: pick.textColorHex,
+                        cornerRadius: 16
+                    ) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(entry.category.rawValue.uppercased())
+                                    .font(.system(size: 8.5, weight: .black, design: .rounded))
+                                    .opacity(0.85)
+                                Spacer()
+                                if let emoji = pick.customEmoji, !emoji.isEmpty {
+                                    Text(emoji).font(.caption)
+                                }
+                            }
+                            Text("\(String(format: "%.1f", pick.cashbackPercent))%")
+                                .font(.system(size: 27, weight: .heavy, design: .rounded))
+                            Text(pick.cardName)
+                                .font(.system(size: 13.5, weight: .heavy, design: .rounded))
+                                .lineLimit(2)
+                            Spacer(minLength: 0)
+                            Text("Swipe •••• \(pick.last4)")
+                                .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                .opacity(0.85)
+                        }
+                        .padding(11)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        BuddyHeroEyebrow(title: entry.category.rawValue.uppercased(), systemImage: "creditcard.fill", tint: .purple)
                         Text("Add Card")
                             .font(.system(size: 16, weight: .heavy, design: .rounded))
                             .foregroundStyle(.white)
                         Spacer(minLength: 0)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .widgetURL(URL(string: "budgetapp://tab/wallet"))
@@ -2956,4 +3019,320 @@ private struct SuperHubCommandWidgetView: View {
         }
     }
 }
+
+// MARK: - 11. Wallet Cards, Loyalty Points & Gift Passes Showcase Widget
+
+struct WalletAndPassesShowcaseWidget: Widget {
+    let kind = "WalletAndPassesShowcaseWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: SuperSnapshotProvider()) { entry in
+            WalletAndPassesShowcaseView(entry: entry)
+        }
+        .configurationDisplayName("Cards & Passes Studio")
+        .description("Showcase your customized Wallet cards, loyalty points progress, and gift card balances.")
+        .supportedFamilies(superAppFamilies(
+            [.systemSmall, .systemMedium, .systemLarge],
+            lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]
+        ))
+    }
+}
+
+private struct WalletAndPassesShowcaseView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: SuperWidgetEntry
+
+    private var snap: WidgetBudgetSnapshot { entry.snapshot }
+    private var hidden: Bool { entry.isPrivacyMode }
+    private var cards: [WidgetWalletCardSummary] { snap.walletCards ?? [] }
+    private var passes: [WatchPassCardPayload] { snap.openPasses ?? [] }
+    private var isHome: Bool { family == .systemSmall || family == .systemMedium || family == .systemLarge }
+
+    private var topPointsPass: WatchPassCardPayload? {
+        passes.first(where: { $0.pointsNumericBalance != nil || $0.pointsGoal != nil }) ?? passes.first
+    }
+
+    var body: some View {
+        Group {
+            switch family {
+            #if os(iOS)
+            case .accessoryCircular:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    if let p = topPointsPass, let frac = p.pointsProgressFraction {
+                        Gauge(value: frac) {
+                            Text(p.customEmoji?.isEmpty == false ? (p.customEmoji ?? "★") : "★")
+                                .font(.system(size: 11))
+                        } currentValueLabel: {
+                            Text("\(Int((frac * 100).rounded()))%")
+                                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        }
+                        .gaugeStyle(.accessoryCircularCapacity)
+                        .tint(.purple)
+                    } else if let c = cards.first {
+                        VStack(spacing: 0) {
+                            Text(c.customEmoji?.isEmpty == false ? (c.customEmoji ?? "💳") : "💳")
+                                .font(.system(size: 11))
+                            Text(BudgetSharedBridge.formatLockScreenCurrency(c.available, privacyHidden: hidden))
+                                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                                .minimumScaleFactor(0.6)
+                        }
+                    } else {
+                        Image(systemName: "wallet.pass.fill")
+                    }
+                }
+            case .accessoryRectangular:
+                if let p = topPointsPass {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 4) {
+                            if let e = p.customEmoji, !e.isEmpty { Text(e) }
+                            Text(p.label)
+                                .font(.system(size: 11.5, weight: .heavy, design: .rounded))
+                                .lineLimit(1)
+                            Spacer()
+                            if let tier = p.tierBadge, !tier.isEmpty {
+                                Text(tier)
+                                    .font(.system(size: 8.5, weight: .black, design: .rounded))
+                            }
+                        }
+                        if let sec = p.secondaryValue, !sec.isEmpty {
+                            Text(hidden ? "••••" : sec)
+                                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        }
+                        if let frac = p.pointsProgressFraction {
+                            ProgressView(value: frac)
+                                .tint(.purple)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else if let c = cards.first {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(c.customEmoji ?? "💳") \(c.nickname) ••\(c.last4)")
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                            .lineLimit(1)
+                        Text(BudgetSharedBridge.formatCurrency(c.available, privacyHidden: hidden))
+                            .font(.system(size: 14, weight: .black, design: .rounded))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Label("Add Cards & Passes", systemImage: "wallet.pass")
+                }
+            case .accessoryInline:
+                if let p = topPointsPass, let sec = p.secondaryValue, !sec.isEmpty {
+                    Label("\(p.label) · \(hidden ? "••••" : sec)", systemImage: "wallet.pass.fill")
+                } else if let c = cards.first {
+                    Label("\(c.nickname) \(BudgetSharedBridge.formatLockScreenCurrency(c.available, privacyHidden: hidden))", systemImage: "creditcard.fill")
+                } else {
+                    Label("Cards & Passes", systemImage: "wallet.pass.fill")
+                }
+            #endif
+            case .systemLarge:
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        BuddyHeroEyebrow(title: "CARDS & PASSES STUDIO", systemImage: "wallet.pass.fill", tint: WidgetLook.glow)
+                        Spacer()
+                        WidgetBudBronzeCoin(size: 26, styleRaw: snap.budCoinStyleRaw, outfitRaw: snap.buddyOutfitRaw)
+                    }
+
+                    if !cards.isEmpty {
+                        HStack(spacing: 8) {
+                            ForEach(cards.prefix(2)) { card in
+                                showcaseCardTile(card)
+                            }
+                        }
+                        .frame(height: 112)
+                    }
+
+                    Text("PASSES & REWARDS")
+                        .font(.system(size: 9.5, weight: .black, design: .rounded))
+                        .foregroundStyle(WidgetLook.glow)
+
+                    if passes.isEmpty {
+                        BuddyHeroCard {
+                            Text("Customize passes, gift cards & points in BUDget Vault.")
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.75))
+                        }
+                    } else {
+                        VStack(spacing: 7) {
+                            ForEach(passes.prefix(3)) { pass in
+                                showcasePassRow(pass)
+                            }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+            case .systemMedium:
+                HStack(spacing: 10) {
+                    if let card = cards.first {
+                        showcaseCardTile(card)
+                    } else {
+                        BuddyHeroCard {
+                            VStack(alignment: .leading, spacing: 4) {
+                                BuddyHeroEyebrow(title: "WALLET", systemImage: "creditcard.fill", tint: WidgetLook.glow)
+                                Text("Add Card")
+                                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white)
+                                Spacer()
+                            }
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("PASSES")
+                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                .foregroundStyle(WidgetLook.glow)
+                            Spacer()
+                            WidgetBudBronzeCoin(size: 20, styleRaw: snap.budCoinStyleRaw, outfitRaw: snap.buddyOutfitRaw)
+                        }
+                        if passes.isEmpty {
+                            BuddyHeroCard {
+                                Text("No passes yet")
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(.white.opacity(0.7))
+                            }
+                        } else {
+                            ForEach(passes.prefix(2)) { pass in
+                                showcasePassRow(pass)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+            default:
+                if let card = cards.first {
+                    showcaseCardTile(card)
+                } else if let pass = topPointsPass {
+                    showcasePassRow(pass)
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            BuddyHeroEyebrow(title: "WALLET", systemImage: "wallet.pass.fill", tint: WidgetLook.glow)
+                            Spacer()
+                            WidgetBudBronzeCoin(size: 22, styleRaw: snap.budCoinStyleRaw, outfitRaw: snap.buddyOutfitRaw)
+                        }
+                        Text("Design a Card")
+                            .font(.system(size: 15, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
+                        Spacer()
+                    }
+                }
+            }
+        }
+        .privacySensitive()
+        .widgetURL(URL(string: "budgetapp://tab/wallet"))
+        .containerBackground(for: .widget) {
+            if isHome {
+                BuddyHeroBackdrop(place: .wallet, buddyOpacity: 0.14, orbOpacity: 0.22)
+            } else {
+                Color.clear
+            }
+        }
+    }
+
+    private func showcaseCardTile(_ card: WidgetWalletCardSummary) -> some View {
+        WidgetMiniCardSurface(
+            startHex: card.colorStartHex,
+            endHex: card.colorEndHex,
+            finishRaw: card.finishStyleRaw,
+            customEmoji: card.customEmoji,
+            customIcon: card.customIcon,
+            textColorHex: card.textColorHex,
+            cornerRadius: 16
+        ) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 4) {
+                    if let emoji = card.customEmoji, !emoji.isEmpty {
+                        Text(emoji).font(.caption)
+                    } else if let icon = card.customIcon, !icon.isEmpty {
+                        Image(systemName: icon).font(.system(size: 10, weight: .bold))
+                    }
+                    Text(card.nickname)
+                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if let tag = card.accentTagText, !tag.isEmpty {
+                        Text(tag)
+                            .font(.system(size: 8, weight: .black, design: .rounded))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(.black.opacity(0.28), in: Capsule())
+                    }
+                }
+                Spacer(minLength: 0)
+                Text(BudgetSharedBridge.formatCurrency(card.available, privacyHidden: hidden, compact: true))
+                    .font(.system(size: 18, weight: .black, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                HStack {
+                    Text("\(card.networkRaw) ••\(card.last4)")
+                    Spacer()
+                    if card.cashbackPercent > 0 {
+                        Text(String(format: "%.1f%%", card.cashbackPercent))
+                    }
+                }
+                .font(.system(size: 9, weight: .bold, design: .rounded))
+                .opacity(0.85)
+            }
+            .padding(10)
+        }
+    }
+
+    private func showcasePassRow(_ pass: WatchPassCardPayload) -> some View {
+        WidgetMiniCardSurface(
+            startHex: pass.colorHex,
+            endHex: pass.secondaryColorHex ?? "1E0B38",
+            finishRaw: pass.finishStyleRaw,
+            customEmoji: pass.customEmoji,
+            customIcon: pass.customIcon,
+            textColorHex: pass.textColorHex,
+            cornerRadius: 12
+        ) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    if let e = pass.customEmoji, !e.isEmpty {
+                        Text(e).font(.caption2)
+                    } else if let icon = pass.customIcon, !icon.isEmpty {
+                        Image(systemName: icon).font(.system(size: 10, weight: .bold))
+                    }
+                    Text(pass.label)
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .lineLimit(1)
+                    Spacer(minLength: 2)
+                    if let tier = pass.tierBadge, !tier.isEmpty {
+                        Text(tier)
+                            .font(.system(size: 7.5, weight: .black, design: .rounded))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1.5)
+                            .background(.black.opacity(0.28), in: Capsule())
+                    }
+                }
+                HStack {
+                    if let val = pass.secondaryValue, !val.isEmpty {
+                        Text(hidden ? "••••" : val)
+                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                    } else if !pass.issuer.isEmpty {
+                        Text(pass.issuer)
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .opacity(0.8)
+                    }
+                    Spacer()
+                    if let frac = pass.pointsProgressFraction {
+                        Text("\(Int((frac * 100).rounded()))%")
+                            .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                    }
+                }
+                if let frac = pass.pointsProgressFraction {
+                    ProgressView(value: frac)
+                        .tint(.white)
+                        .scaleEffect(x: 1, y: 0.75, anchor: .center)
+                }
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+        }
+    }
+}
+
 

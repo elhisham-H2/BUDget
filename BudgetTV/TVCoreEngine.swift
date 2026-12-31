@@ -91,6 +91,8 @@ enum H2Theme {
 enum TVSharedConstants {
     static let appGroupID = "group.ca.sheridancollege.BudgetApp"
     static let icloudKey = "h2_icloud_sync_packet_v1"
+    static let icloudBudStyleKey = "h2_bud_coin_style_v1"
+    static let icloudBuddyOutfitKey = "h2_active_outfit_raw_v1"
     static let appGroupPacketKey = "h2_shared_sync_packet_v1"
     static let bonjourType = "_h2finance-sync._tcp"
 }
@@ -272,11 +274,53 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
     var colorStartHex: String
     var colorEndHex: String
     var dueDayOfMonth: Int
+    var rewardsPoints: Int = 0
+    var finishStyle: String? = nil
+    var customIcon: String? = nil
+    var customEmoji: String? = nil
+    var accentTagText: String? = nil
+    var textStyleHex: String? = nil
+    var annualFee: Double = 0
+    var annualCreditsUsed: Double = 0
+    var annualCreditsTotal: Double = 0
+
+    enum CodingKeys: String, CodingKey {
+        case id, nickname, issuer, network, last4, isCredit, creditLimit, currentBalance, apr, cashbackPercent, isApplePayLinked, colorStartHex, colorEndHex, dueDayOfMonth, rewardsPoints, finishStyle, customIcon, customEmoji, accentTagText, textStyleHex, annualFee, annualCreditsUsed, annualCreditsTotal
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        nickname = try c.decodeIfPresent(String.self, forKey: .nickname) ?? "Card"
+        issuer = try c.decodeIfPresent(String.self, forKey: .issuer) ?? ""
+        network = try c.decodeIfPresent(CardNetwork.self, forKey: .network) ?? .visa
+        last4 = try c.decodeIfPresent(String.self, forKey: .last4) ?? "0000"
+        isCredit = try c.decodeIfPresent(Bool.self, forKey: .isCredit) ?? true
+        creditLimit = try c.decodeIfPresent(Double.self, forKey: .creditLimit) ?? 0
+        currentBalance = try c.decodeIfPresent(Double.self, forKey: .currentBalance) ?? 0
+        apr = try c.decodeIfPresent(Double.self, forKey: .apr) ?? 0
+        cashbackPercent = try c.decodeIfPresent(Double.self, forKey: .cashbackPercent) ?? 0
+        isApplePayLinked = try c.decodeIfPresent(Bool.self, forKey: .isApplePayLinked) ?? false
+        colorStartHex = try c.decodeIfPresent(String.self, forKey: .colorStartHex) ?? "7C3AED"
+        colorEndHex = try c.decodeIfPresent(String.self, forKey: .colorEndHex) ?? "1E0B38"
+        dueDayOfMonth = try c.decodeIfPresent(Int.self, forKey: .dueDayOfMonth) ?? 15
+        rewardsPoints = try c.decodeIfPresent(Int.self, forKey: .rewardsPoints) ?? 0
+        finishStyle = try c.decodeIfPresent(String.self, forKey: .finishStyle)
+        customIcon = try c.decodeIfPresent(String.self, forKey: .customIcon)
+        customEmoji = try c.decodeIfPresent(String.self, forKey: .customEmoji)
+        accentTagText = try c.decodeIfPresent(String.self, forKey: .accentTagText)
+        textStyleHex = try c.decodeIfPresent(String.self, forKey: .textStyleHex)
+        annualFee = try c.decodeIfPresent(Double.self, forKey: .annualFee) ?? 0
+        annualCreditsUsed = try c.decodeIfPresent(Double.self, forKey: .annualCreditsUsed) ?? 0
+        annualCreditsTotal = try c.decodeIfPresent(Double.self, forKey: .annualCreditsTotal) ?? 0
+    }
 
     var utilization: Double {
         guard isCredit, creditLimit > 0 else { return 0 }
         return min(max(currentBalance / creditLimit, 0), 1.0)
     }
+
+    var netAnnualValue: Double { annualCreditsTotal - annualFee }
 }
 
 struct BudgetCategory: Identifiable, Hashable, Codable, Sendable {
@@ -421,12 +465,45 @@ struct AccountLedgerBundle: Codable, Sendable {
     var updatedAt: Date
 }
 
+struct TVOpenPassPayload: Codable, Identifiable, Hashable, Sendable {
+    var id: UUID
+    var label: String
+    var issuer: String
+    var number: String
+    var formatRaw: String
+    var colorHex: String
+    var expiresAt: Date? = nil
+    var kindRaw: String? = nil
+    var secondaryColorHex: String? = nil
+    var finishStyleRaw: String? = nil
+    var customEmoji: String? = nil
+    var customIcon: String? = nil
+    var tierBadge: String? = nil
+    var secondaryValue: String? = nil
+    var pointsGoal: Int? = nil
+    var textColorHex: String? = nil
+
+    var pointsNumericBalance: Int? {
+        guard let secondaryValue else { return nil }
+        let digits = secondaryValue.filter(\.isNumber)
+        return digits.isEmpty ? nil : Int(digits)
+    }
+
+    var pointsProgressFraction: Double? {
+        guard let goal = pointsGoal, goal > 0, let pts = pointsNumericBalance else { return nil }
+        return min(max(Double(pts) / Double(goal), 0), 1)
+    }
+}
+
 struct H2CrossDeviceSyncPacket: Codable, Sendable {
     var profiles: [UserAccountProfile]
     var bundles: [AccountLedgerBundle]
     var activeAccountId: UUID?
     var lastSyncedAt: Date
     var sourceDeviceName: String
+    var budCoinStyleRaw: String? = nil
+    var activeAppIconRaw: String? = nil
+    var openPasses: [TVOpenPassPayload]? = nil
 }
 
 struct TVSpendDayPoint: Identifiable {
@@ -515,6 +592,9 @@ final class TVFinanceStore: ObservableObject {
     @Published var isP2PSyncActive: Bool = false
     @Published var connectedPeers: [String] = []
     @Published var syncStatus: String = "iCloud KVS"
+    @Published var openPasses: [TVOpenPassPayload] = []
+    @Published var budCoinStyleRaw: String = UserDefaults.standard.string(forKey: TVSharedConstants.icloudBudStyleKey) ?? "Bronze Cent"
+    @Published var buddyOutfitRaw: String = UserDefaults.standard.string(forKey: TVSharedConstants.icloudBuddyOutfitKey) ?? "classic"
 
     private var container: ModelContainer?
     private var listener: NWListener?
@@ -644,6 +724,14 @@ final class TVFinanceStore: ObservableObject {
 
     func pullRemoteSync() {
         NSUbiquitousKeyValueStore.default.synchronize()
+        if let style = NSUbiquitousKeyValueStore.default.string(forKey: TVSharedConstants.icloudBudStyleKey), !style.isEmpty {
+            budCoinStyleRaw = style
+            UserDefaults.standard.set(style, forKey: TVSharedConstants.icloudBudStyleKey)
+        }
+        if let outfit = NSUbiquitousKeyValueStore.default.string(forKey: TVSharedConstants.icloudBuddyOutfitKey), !outfit.isEmpty {
+            buddyOutfitRaw = outfit
+            UserDefaults.standard.set(outfit, forKey: TVSharedConstants.icloudBuddyOutfitKey)
+        }
         if let cloud = NSUbiquitousKeyValueStore.default.data(forKey: TVSharedConstants.icloudKey),
            let packet = decodePacket(cloud) {
             mergeRemotePacket(packet)
@@ -682,7 +770,10 @@ final class TVFinanceStore: ObservableObject {
             bundles: bundles,
             activeAccountId: activeAccountId,
             lastSyncedAt: Date(),
-            sourceDeviceName: "Apple TV"
+            sourceDeviceName: "Apple TV",
+            budCoinStyleRaw: budCoinStyleRaw,
+            activeAppIconRaw: buddyOutfitRaw,
+            openPasses: openPasses
         )
     }
 
@@ -737,6 +828,17 @@ final class TVFinanceStore: ObservableObject {
         }
         if activeAccountId == nil || !allowedIds.contains(activeAccountId ?? UUID()) {
             activeAccountId = packet.activeAccountId.flatMap { allowedIds.contains($0) ? $0 : nil } ?? profiles.first?.id
+        }
+        if let style = packet.budCoinStyleRaw, !style.isEmpty {
+            budCoinStyleRaw = style
+            UserDefaults.standard.set(style, forKey: TVSharedConstants.icloudBudStyleKey)
+        }
+        if let outfit = packet.activeAppIconRaw, !outfit.isEmpty {
+            buddyOutfitRaw = outfit
+            UserDefaults.standard.set(outfit, forKey: TVSharedConstants.icloudBuddyOutfitKey)
+        }
+        if let passes = packet.openPasses {
+            openPasses = passes
         }
         syncStatus = "Synced from \(packet.sourceDeviceName)"
         persistLocally()

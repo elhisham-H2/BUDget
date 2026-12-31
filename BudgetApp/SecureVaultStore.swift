@@ -104,7 +104,7 @@ enum VaultItemKind: String, CaseIterable, Identifiable, Codable, Sendable {
         case .passport: return "Nationality"
         case .driversLicense: return "Class"
         case .insurance: return "Group number"
-        case .giftCard: return "PIN"
+        case .giftCard: return "Balance"
         case .membership: return "Points balance"
         default: return nil
         }
@@ -250,6 +250,215 @@ enum VaultPlacePresets {
     }
 }
 
+/// Cute 1-tap pass & points card presets so adding cards to Wallet feels effortless.
+struct VaultPassPreset: Identifiable, Hashable, Sendable {
+    let id: String
+    let title: String
+    let issuer: String
+    let emoji: String
+    let symbol: String
+    let startHex: String
+    let endHex: String
+    let finish: CardVisualFinish
+    let textHex: String
+    let badge: String
+    let kind: VaultItemKind
+    let barcodeFormat: VaultBarcodeFormat
+    let pointsGoal: Int?
+    let linkedPlaces: [String]
+    let defaultSecondaryValue: String
+
+    func makeVaultItem() -> VaultItem {
+        var item = VaultItem(kind: kind, title: title)
+        item.issuer = issuer
+        item.colorHex = startHex
+        item.secondaryColorHex = endHex
+        item.finishStyle = finish
+        item.textColorHex = textHex
+        item.customEmoji = emoji
+        item.customIcon = symbol
+        item.tierBadge = badge
+        item.barcodeFormat = barcodeFormat
+        item.pointsGoal = pointsGoal
+        item.linkedPlaces = linkedPlaces
+        item.secondaryValue = defaultSecondaryValue
+        return item
+    }
+
+    static let all: [VaultPassPreset] = [
+        VaultPassPreset(
+            id: "scene-plus",
+            title: "Scene+",
+            issuer: "Cineplex & Empire",
+            emoji: "🍿",
+            symbol: "popcorn.fill",
+            startHex: "27272A",
+            endHex: "09090B",
+            finish: .metallic,
+            textHex: "FDE68A",
+            badge: "POINTS",
+            kind: .membership,
+            barcodeFormat: .code128,
+            pointsGoal: 1000,
+            linkedPlaces: VaultPlacePresets.suggestions(for: "Scene+"),
+            defaultSecondaryValue: "0 pts"
+        ),
+        VaultPassPreset(
+            id: "pc-optimum",
+            title: "PC Optimum",
+            issuer: "Loblaws & Shoppers",
+            emoji: "🛒",
+            symbol: "cart.fill",
+            startHex: "DC2626",
+            endHex: "7F1D1D",
+            finish: .gloss,
+            textHex: "FFFFFF",
+            badge: "OPTIMUM",
+            kind: .membership,
+            barcodeFormat: .code128,
+            pointsGoal: 10000,
+            linkedPlaces: VaultPlacePresets.suggestions(for: "PC Optimum"),
+            defaultSecondaryValue: "0 pts"
+        ),
+        VaultPassPreset(
+            id: "tim-hortons",
+            title: "Tims Rewards",
+            issuer: "Tim Hortons",
+            emoji: "☕️",
+            symbol: "cup.and.saucer.fill",
+            startHex: "991B1B",
+            endHex: "450A0A",
+            finish: .matte,
+            textHex: "FEF3C7",
+            badge: "TIMS",
+            kind: .membership,
+            barcodeFormat: .qr,
+            pointsGoal: 400,
+            linkedPlaces: VaultPlacePresets.suggestions(for: "Tim Hortons"),
+            defaultSecondaryValue: "0 pts"
+        ),
+        VaultPassPreset(
+            id: "starbucks",
+            title: "Starbucks",
+            issuer: "Starbucks Rewards",
+            emoji: "💚",
+            symbol: "cup.and.saucer.fill",
+            startHex: "047857",
+            endHex: "022C22",
+            finish: .matte,
+            textHex: "FFFFFF",
+            badge: "STARS",
+            kind: .membership,
+            barcodeFormat: .code128,
+            pointsGoal: 200,
+            linkedPlaces: VaultPlacePresets.suggestions(for: "Starbucks"),
+            defaultSecondaryValue: "0 pts"
+        ),
+        VaultPassPreset(
+            id: "aeroplan",
+            title: "Aeroplan",
+            issuer: "Air Canada",
+            emoji: "✈️",
+            symbol: "airplane",
+            startHex: "0284C7",
+            endHex: "0C4A6E",
+            finish: .metallic,
+            textHex: "FFFFFF",
+            badge: "MILES",
+            kind: .membership,
+            barcodeFormat: .code128,
+            pointsGoal: 25000,
+            linkedPlaces: VaultPlacePresets.suggestions(for: "Aeroplan"),
+            defaultSecondaryValue: "0 pts"
+        ),
+        VaultPassPreset(
+            id: "triangle",
+            title: "Triangle",
+            issuer: "Canadian Tire",
+            emoji: "🔴",
+            symbol: "wrench.and.screwdriver.fill",
+            startHex: "B91C1C",
+            endHex: "450A0A",
+            finish: .gloss,
+            textHex: "FFFFFF",
+            badge: "CT MONEY",
+            kind: .membership,
+            barcodeFormat: .code128,
+            pointsGoal: 5000,
+            linkedPlaces: VaultPlacePresets.suggestions(for: "Triangle"),
+            defaultSecondaryValue: "0 pts"
+        ),
+        VaultPassPreset(
+            id: "costco",
+            title: "Costco",
+            issuer: "Costco Wholesale",
+            emoji: "🏷️",
+            symbol: "bag.fill",
+            startHex: "1D4ED8",
+            endHex: "1E3A8A",
+            finish: .gloss,
+            textHex: "FFFFFF",
+            badge: "MEMBER",
+            kind: .membership,
+            barcodeFormat: .code128,
+            pointsGoal: nil,
+            linkedPlaces: VaultPlacePresets.suggestions(for: "Costco"),
+            defaultSecondaryValue: ""
+        ),
+        VaultPassPreset(
+            id: "air-miles",
+            title: "Air Miles",
+            issuer: "BMO Air Miles",
+            emoji: "💙",
+            symbol: "sparkles",
+            startHex: "0369A1",
+            endHex: "0F172A",
+            finish: .aurora,
+            textHex: "FFFFFF",
+            badge: "REWARDS",
+            kind: .membership,
+            barcodeFormat: .code128,
+            pointsGoal: 95,
+            linkedPlaces: VaultPlacePresets.suggestions(for: "Air Miles"),
+            defaultSecondaryValue: "0 pts"
+        ),
+        VaultPassPreset(
+            id: "gift-card",
+            title: "Gift Card",
+            issuer: "Store Credit",
+            emoji: "🎁",
+            symbol: "gift.fill",
+            startHex: "0D9488",
+            endHex: "134E4A",
+            finish: .aurora,
+            textHex: "FFFFFF",
+            badge: "GIFT",
+            kind: .giftCard,
+            barcodeFormat: .code128,
+            pointsGoal: nil,
+            linkedPlaces: [],
+            defaultSecondaryValue: "$25.00"
+        ),
+        VaultPassPreset(
+            id: "event-pass",
+            title: "Ticket & Pass",
+            issuer: "Transit & Events",
+            emoji: "🎟️",
+            symbol: "ticket.fill",
+            startHex: "7C3AED",
+            endHex: "3B0764",
+            finish: .holographic,
+            textHex: "FFFFFF",
+            badge: "PASS",
+            kind: .ticket,
+            barcodeFormat: .qr,
+            pointsGoal: nil,
+            linkedPlaces: [],
+            defaultSecondaryValue: ""
+        )
+    ]
+}
+
 // MARK: - Encrypted Vault Store
 
 enum VaultError: LocalizedError {
@@ -282,6 +491,7 @@ final class SecureVaultStore: ObservableObject {
     private let keychainService = "ca.sheridancollege.BudgetApp.vault"
     private let keychainAccount = "vault-key-v1"
     static let watchSyncDefaultsKey = "h2_watch_pass_sync"
+    var onOpenPassesChanged: (() -> Void)?
     private var autoLockTask: Task<Void, Never>?
 
     private var vaultURL: URL {
@@ -307,16 +517,10 @@ final class SecureVaultStore: ObservableObject {
         .sorted { ($0.expiryDate ?? .distantFuture) < ($1.expiryDate ?? .distantFuture) }
     }
 
-    /// Syncs non-sensitive open passes (Memberships, Gift Cards, Tickets) to the paired Apple Watch bridge.
-    func syncWatchPasses(enabled: Bool = true) {
-        guard enabled else {
-            WatchPassBridge.clear()
-            return
-        }
-        let source = (isUnlocked ? items : openItems).filter {
-            ($0.kind == .membership || $0.kind == .giftCard || $0.kind == .ticket) && !$0.barcodeValue.isEmpty
-        }
-        let payloads = source.prefix(12).map { item in
+    /// Builds lightweight open passes (Memberships, Gift Cards, Tickets, Health) for Widgets, Watch, and TV.
+    func openPassPayloadsForSync(limit: Int = 12) -> [WatchPassCardPayload] {
+        let source = (isUnlocked ? items : openItems).filter { $0.kind.opensFreely }
+        return source.prefix(limit).map { item in
             WatchPassCardPayload(
                 id: item.id,
                 label: item.title,
@@ -324,13 +528,35 @@ final class SecureVaultStore: ObservableObject {
                 number: item.barcodeValue,
                 formatRaw: item.barcodeFormat.rawValue,
                 colorHex: item.colorHex,
-                expiresAt: item.expiryDate
+                expiresAt: item.expiryDate,
+                kindRaw: item.kind.rawValue,
+                secondaryColorHex: item.secondaryColorHex,
+                finishStyleRaw: item.finishStyle.rawValue,
+                customEmoji: item.customEmoji,
+                customIcon: item.customIcon,
+                tierBadge: item.tierBadge,
+                secondaryValue: item.secondaryValue,
+                pointsGoal: item.pointsGoal,
+                textColorHex: item.textColorHex
             )
         }
-        WatchPassBridge.save(payloads)
     }
 
-    /// Schedules local 30-day and 60-day reminders for Vault items with expiry dates.
+    /// Syncs non-sensitive open passes (Memberships, Gift Cards, Tickets) to the paired Apple Watch bridge.
+    func syncWatchPasses(enabled: Bool = true) {
+        guard enabled else {
+            WatchPassBridge.clear()
+            onOpenPassesChanged?()
+            return
+        }
+        let payloads = openPassPayloadsForSync().filter {
+            ($0.kindRaw == VaultItemKind.membership.rawValue || $0.kindRaw == VaultItemKind.giftCard.rawValue || $0.kindRaw == VaultItemKind.ticket.rawValue) && !$0.number.isEmpty
+        }
+        WatchPassBridge.save(payloads)
+        onOpenPassesChanged?()
+    }
+
+    /// Schedules local 60-day, 30-day, and 7-day reminders for Vault items with expiry dates.
     func scheduleExpiryReminders() async {
         let center = UNUserNotificationCenter.current()
         let prefix = "h2_vault_expiry_"
@@ -342,7 +568,7 @@ final class SecureVaultStore: ObservableObject {
         var count = 0
         for item in source {
             guard let exp = item.expiryDate else { continue }
-            for daysBefore in [60, 30] {
+            for daysBefore in [60, 30, 7] {
                 guard let fireDay = cal.date(byAdding: .day, value: -daysBefore, to: cal.startOfDay(for: exp)),
                       let fireDate = cal.date(bySettingHour: 10, minute: 0, second: 0, of: fireDay),
                       fireDate > now else { continue }
@@ -358,7 +584,7 @@ final class SecureVaultStore: ObservableObject {
                 )
                 try? await center.add(req)
                 count += 1
-                if count >= 12 { return }
+                if count >= 18 { return }
             }
         }
     }
@@ -380,6 +606,7 @@ final class SecureVaultStore: ObservableObject {
         }
         load()
         isUnlocked = true
+        openItems = items.filter(\.kind.opensFreely)
         scheduleAutoLock()
         return true
     }
@@ -479,6 +706,40 @@ final class SecureVaultStore: ObservableObject {
         try upsert(copy)
     }
 
+    @discardableResult
+    func redeemMembershipGoal(id: UUID) throws -> Bool {
+        guard isUnlocked else { throw VaultError.locked }
+        guard let idx = items.firstIndex(where: { $0.id == id }),
+              let goal = items[idx].pointsGoal, goal > 0 else { return false }
+        let current = items[idx].pointsNumericBalance ?? 0
+        guard current >= goal else { return false }
+        let next = max(0, current - goal)
+        var copy = items[idx]
+        copy.secondaryValue = "\(next) pts"
+        copy.updatedAt = Date()
+        try upsert(copy)
+        return true
+    }
+
+    /// Parses the numeric dollar balance from a gift card's `secondaryValue` (or notes fallback), adds `delta`, and stores a clean formatted currency balance.
+    @discardableResult
+    func adjustGiftCardBalance(id: UUID, delta: Double) throws -> Double {
+        guard isUnlocked else { throw VaultError.locked }
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return 0 }
+        let current = Self.parseCurrencyBalance(from: items[idx].secondaryValue) ?? 0
+        let next = max(0, current + delta)
+        var copy = items[idx]
+        copy.secondaryValue = String(format: "$%.2f", next)
+        copy.updatedAt = Date()
+        try upsert(copy)
+        return next
+    }
+
+    nonisolated static func parseCurrencyBalance(from text: String) -> Double? {
+        let filtered = text.filter { $0.isNumber || $0 == "." }
+        return filtered.isEmpty ? nil : Double(filtered)
+    }
+
     /// Deletes the encrypted file, then its key, so nothing can be recovered. The next item gets a new key.
     func eraseAll() throws {
         lock()
@@ -543,6 +804,7 @@ final class SecureVaultStore: ObservableObject {
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
             try? url.setResourceValues(values)
+            openItems = items.filter(\.kind.opensFreely)
             let watchEnabled = UserDefaults.standard.object(forKey: Self.watchSyncDefaultsKey) as? Bool ?? true
             syncWatchPasses(enabled: watchEnabled)
             Task { await scheduleExpiryReminders() }

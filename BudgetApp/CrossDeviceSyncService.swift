@@ -20,6 +20,8 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
     @Published var isWatchAppInstalled: Bool = false
 
     private let icloudKey = "h2_icloud_sync_packet_v1"
+    private let icloudBudStyleKey = BudgetSharedConstants.budCoinStyleKey
+    private let icloudBuddyOutfitKey = BudgetSharedConstants.buddyOutfitKey
     private let appGroupPacketKey = "h2_shared_sync_packet_v1"
     private let bonjourType = "_h2finance-sync._tcp"
     // iCloud KVS becomes a live channel as soon as the target carries the
@@ -109,9 +111,19 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
         let compressed = (try? (rawData as NSData).compressed(using: .lzfse) as Data) ?? rawData
         lastOutgoingPayload = compressed
 
+        if isICloudKVSEnabled {
+            if let style = packet.budCoinStyleRaw, !style.isEmpty {
+                NSUbiquitousKeyValueStore.default.set(style, forKey: icloudBudStyleKey)
+            }
+            if let outfit = packet.activeAppIconRaw, !outfit.isEmpty {
+                NSUbiquitousKeyValueStore.default.set(outfit, forKey: icloudBuddyOutfitKey)
+            }
+        }
         if isICloudKVSEnabled, let raw = try? encoder.encode(iCloudPacket),
            case let shared = (try? (raw as NSData).compressed(using: .lzfse) as Data) ?? raw, shared.count < 900_000 {
             NSUbiquitousKeyValueStore.default.set(shared, forKey: icloudKey)
+            NSUbiquitousKeyValueStore.default.synchronize()
+        } else if isICloudKVSEnabled {
             NSUbiquitousKeyValueStore.default.synchronize()
         }
 
@@ -205,6 +217,14 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
     }
 
     @objc private func handleICloudChange(_ notification: Notification) {
+        if let style = NSUbiquitousKeyValueStore.default.string(forKey: icloudBudStyleKey), !style.isEmpty {
+            UserDefaults.standard.set(style, forKey: BudgetSharedConstants.budCoinStyleKey)
+            BudgetSharedBridge.setBudCoinStyle(style)
+        }
+        if let outfit = NSUbiquitousKeyValueStore.default.string(forKey: icloudBuddyOutfitKey), !outfit.isEmpty {
+            BudgetSharedBridge.setBuddyOutfitRaw(outfit)
+            UserDefaults.standard.set(outfit, forKey: "appIcon")
+        }
         if let data = NSUbiquitousKeyValueStore.default.data(forKey: icloudKey),
            let packet = decodePossiblyCompressedPacket(data) {
             Task { @MainActor in

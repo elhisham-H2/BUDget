@@ -15,6 +15,7 @@ struct ContentView: View {
 
     @State private var selectedTab = 0
     @AppStorage(AppIconChoice.key) private var buddyIcon = AppIconChoice.classic
+    @AppStorage(BudCoinStyle.key) private var budCoinStyleRawStorage = BudCoinStyle.bronzeCoin.rawValue
     @State private var showSplashScreen = true
     @AppStorage(SimpleHomeView.enabledKey) private var usesSimpleView = false
     @AppStorage(WelcomeGuide.pendingKey) private var isGuidePending = false
@@ -174,7 +175,20 @@ struct ContentView: View {
         #if os(iOS)
         .task { await SeasonLook.matchIcon() }
         #endif
-        .task(id: buddyIcon) { SharedBuddy.save(SeasonLook.outfit(buddyIcon).buddy, hasLightFace: SeasonLook.outfit(buddyIcon) == .white) }
+        .task(id: buddyIcon) {
+            let resolved = SeasonLook.outfit(buddyIcon)
+            SharedBuddy.save(resolved.buddy, hasLightFace: resolved == .white)
+            BudgetSharedBridge.setBuddyOutfitRaw(resolved.rawValue)
+            store.syncExternalSurfaces()
+        }
+        .onChange(of: budCoinStyleRawStorage) { _, newStyle in
+            guard !newStyle.isEmpty, BudgetSharedBridge.budCoinStyleRaw() != newStyle else { return }
+            BudgetSharedBridge.setBudCoinStyle(newStyle)
+            NSUbiquitousKeyValueStore.default.set(newStyle, forKey: BudgetSharedConstants.budCoinStyleKey)
+            NSUbiquitousKeyValueStore.default.synchronize()
+            store.syncExternalSurfaces()
+            store.broadcastCrossDeviceSync()
+        }
         .task(id: "\(store.activeProfileId?.uuidString ?? "")\(scenePhase == .active)") {
             guard scenePhase == .active else { return }
             await MoneyTools.refreshTrialAlerts(for: store)

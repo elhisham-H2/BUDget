@@ -113,47 +113,67 @@ struct WatchBuddyBadge: View {
     }
 }
 
-/// Crisp vector Bud (`¢`) sidekick badge for Watch savings goals & celebration complications.
+/// Crisp vector Bud (`¢`) clay sidekick badge for Watch savings goals & celebration complications.
 struct WatchBudBadge: View {
     enum Mood { case cheer, hype }
     let mood: Mood
     var tint: Color = .mint
+    var styleRaw: String? = nil
+    var outfitRaw: String? = nil
 
     var body: some View {
+        let hexes = BudgetSharedBridge.budPaletteHexes(styleRaw: styleRaw, outfitRaw: outfitRaw)
+        let topCol = Color(hexString: hexes.top) ?? tint
+        let midCol = Color(hexString: hexes.mid) ?? tint
+        let deepCol = Color(hexString: hexes.deep) ?? tint
+        let ink = hexes.darkInk ? Color(red: 0.08, green: 0.05, blue: 0.04) : Color.white
+
         Canvas { context, size in
             let rect = CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2)
-            context.fill(Path(ellipseIn: rect), with: .color(tint.opacity(0.24)))
-            context.stroke(Path(ellipseIn: rect), with: .color(tint), lineWidth: 2)
+            context.fill(
+                Path(ellipseIn: rect),
+                with: .radialGradient(
+                    Gradient(colors: [topCol, midCol, deepCol]),
+                    center: CGPoint(x: rect.minX + rect.width * 0.34, y: rect.minY + rect.height * 0.30),
+                    startRadius: 1,
+                    endRadius: rect.width * 0.65
+                )
+            )
+            context.stroke(Path(ellipseIn: rect), with: .color(topCol.opacity(0.9)), lineWidth: 1.8)
 
             let cx = rect.midX
             let cy = rect.midY
             let r = rect.width * 0.5
-            let ink = Color.white
 
-            for dx in [-r * 0.28, r * 0.28] {
+            // Vertical stem caps of ¢
+            let stemW = max(3, rect.width * 0.16)
+            context.fill(Path(roundedRect: CGRect(x: cx - stemW * 0.5, y: rect.minY - 1, width: stemW, height: rect.height * 0.22), cornerRadius: stemW * 0.5), with: .color(midCol))
+            context.fill(Path(roundedRect: CGRect(x: cx - stemW * 0.5, y: rect.maxY - rect.height * 0.20, width: stemW, height: rect.height * 0.22), cornerRadius: stemW * 0.5), with: .color(deepCol))
+
+            for dx in [-r * 0.26, r * 0.26] {
                 if mood == .hype {
                     var arc = Path()
-                    arc.move(to: CGPoint(x: cx + dx - r * 0.13, y: cy - r * 0.14))
+                    arc.move(to: CGPoint(x: cx + dx - r * 0.13, y: cy - r * 0.12))
                     arc.addQuadCurve(
-                        to: CGPoint(x: cx + dx + r * 0.13, y: cy - r * 0.14),
-                        control: CGPoint(x: cx + dx, y: cy - r * 0.30)
+                        to: CGPoint(x: cx + dx + r * 0.13, y: cy - r * 0.12),
+                        control: CGPoint(x: cx + dx, y: cy - r * 0.28)
                     )
                     context.stroke(arc, with: .color(ink), style: StrokeStyle(lineWidth: 2, lineCap: .round))
                 } else {
                     context.fill(
-                        Path(ellipseIn: CGRect(x: cx + dx - r * 0.10, y: cy - r * 0.24, width: r * 0.20, height: r * 0.26)),
+                        Path(roundedRect: CGRect(x: cx + dx - r * 0.10, y: cy - r * 0.22, width: r * 0.20, height: r * 0.28), cornerRadius: r * 0.10),
                         with: .color(ink)
                     )
                 }
             }
 
             var smile = Path()
-            smile.move(to: CGPoint(x: cx - r * 0.28, y: cy + r * 0.16))
+            smile.move(to: CGPoint(x: cx - r * 0.26, y: cy + r * 0.16))
             smile.addQuadCurve(
-                to: CGPoint(x: cx + r * 0.28, y: cy + r * 0.16),
-                control: CGPoint(x: cx, y: cy + (mood == .hype ? r * 0.46 : r * 0.38))
+                to: CGPoint(x: cx + r * 0.26, y: cy + r * 0.16),
+                control: CGPoint(x: cx, y: cy + (mood == .hype ? r * 0.44 : r * 0.36))
             )
-            context.stroke(smile, with: .color(ink), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+            context.stroke(smile, with: .color(ink), style: StrokeStyle(lineWidth: 2.1, lineCap: .round))
         }
         .accessibilityHidden(true)
     }

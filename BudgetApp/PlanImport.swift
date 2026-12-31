@@ -1,6 +1,9 @@
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
+#if canImport(PassKit)
+import PassKit
+#endif
 
 /// A plan file: categories with budgets, bills, income, debts, merchant rules and paydays.
 /// Importing adds to what's there. Items with the same name are updated, never doubled.
@@ -233,31 +236,53 @@ extension SecureVaultStore {
 
     /// Adds the passes that aren't in the vault yet. Returns how many were added.
     func importPasses(_ data: Data) throws -> Int {
-        let file = try JSONDecoder().decode(PassFile.self, from: data)
-        var added = 0
-        for pass in file.passes.reversed() {
-            let barcode = pass.barcode ?? ""
-            let kind = pass.kind ?? .membership
-            let known = items.contains {
-                barcode.isEmpty ? $0.kind == kind && $0.title == pass.title && $0.number == (pass.number ?? "") : $0.barcodeValue == barcode
+        if let file = try? JSONDecoder().decode(PassFile.self, from: data) {
+            var added = 0
+            for pass in file.passes.reversed() {
+                let barcode = pass.barcode ?? ""
+                let kind = pass.kind ?? .membership
+                let known = items.contains {
+                    barcode.isEmpty ? $0.kind == kind && $0.title == pass.title && $0.number == (pass.number ?? "") : $0.barcodeValue == barcode
+                }
+                guard !known else { continue }
+                var item = VaultItem(kind: kind, title: pass.title)
+                item.issuer = pass.issuer ?? ""
+                item.number = pass.number ?? ""
+                item.holderName = pass.holder ?? ""
+                item.barcodeValue = barcode
+                item.barcodeFormat = barcode.isEmpty ? .none : pass.format ?? .code128
+                item.linkedPlaces = pass.places ?? []
+                item.issueDate = pass.issued.flatMap(Self.day)
+                item.expiryDate = pass.expires.flatMap(Self.day)
+                item.notes = pass.notes ?? ""
+                item.frontImageData = pass.photo
+                if let color = pass.color { item.colorHex = color }
+                try upsert(item)
+                added += 1
             }
-            guard !known else { continue }
-            var item = VaultItem(kind: kind, title: pass.title)
-            item.issuer = pass.issuer ?? ""
-            item.number = pass.number ?? ""
-            item.holderName = pass.holder ?? ""
-            item.barcodeValue = barcode
-            item.barcodeFormat = barcode.isEmpty ? .none : pass.format ?? .code128
-            item.linkedPlaces = pass.places ?? []
-            item.issueDate = pass.issued.flatMap(Self.day)
-            item.expiryDate = pass.expires.flatMap(Self.day)
-            item.notes = pass.notes ?? ""
-            item.frontImageData = pass.photo
-            if let color = pass.color { item.colorHex = color }
-            try upsert(item)
-            added += 1
+            return added
         }
-        return added
+        #if canImport(PassKit) && (os(iOS) || os(macOS) || os(visionOS))
+        let pkPass = try PKPass(data: data)
+        let title = pkPass.organizationName.isEmpty ? pkPass.localizedDescription : pkPass.organizationName
+        let number = pkPass.serialNumber
+        let known = items.contains { $0.title == title && $0.number == number }
+        guard !known else { return 0 }
+        let kind: VaultItemKind = (pkPass.localizedName.localizedCaseInsensitiveContains("ticket") || pkPass.localizedName.localizedCaseInsensitiveContains("boarding")) ? .ticket : .membership
+        var item = VaultItem(kind: kind, title: title.isEmpty ? "Wallet Pass" : title)
+        item.issuer = pkPass.organizationName
+        item.number = number
+        item.barcodeValue = number
+        item.barcodeFormat = number.isEmpty ? .none : .qr
+        item.notes = pkPass.localizedDescription
+        item.customEmoji = kind == .ticket ? "🎟️" : "⭐️"
+        item.tierBadge = "PASS"
+        try upsert(item)
+        return 1
+        #else
+        _ = try JSONDecoder().decode(PassFile.self, from: data)
+        return 0
+        #endif
     }
 }
 
@@ -268,8 +293,9 @@ struct PassImporter: ViewModifier {
     @State private var message: String?
 
     func body(content: Content) -> some View {
+        let pkpassType = UTType(filenameExtension: "pkpass") ?? .data
         content
-            .fileImporter(isPresented: $isPresented, allowedContentTypes: [.json]) { result in
+            .fileImporter(isPresented: $isPresented, allowedContentTypes: [.json, pkpassType]) { result in
                 guard case .success(let url) = result else { return }
                 let accessing = url.startAccessingSecurityScopedResource()
                 defer { if accessing { url.stopAccessingSecurityScopedResource() } }
