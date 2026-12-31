@@ -178,6 +178,7 @@ struct MomentsStage: View {
     let moments: [BuddyMoment]
     var onAction: (BuddyMoment.Action) -> Void
     var onBuddy: () -> Void
+    var onBud: () -> Void = {}
     var onTalk: () -> Void
     var onSettings: () -> Void
     var onMoney: () -> Void = {}
@@ -192,6 +193,8 @@ struct MomentsStage: View {
     @AppStorage(Faith.christian.key) private var christian = false
     @State private var current: String?
     @State private var tapCount = 0
+    @State private var budFlipCount = 0
+    @State private var budSparkleCount = 0
     @State private var sceneHeight: CGFloat = 300
 
     private var index: Int { moments.firstIndex { $0.id == current } ?? 0 }
@@ -322,15 +325,23 @@ struct MomentsStage: View {
                     VStack(spacing: 0) {
                         words(item, world)
                         Spacer(minLength: 0)
-                        Button { tapCount += 1; reactor.poke(); onBuddy() } label: {
-                            BuddySceneView(place: place, picture: Image(SeasonLook.outfit(icon).buddy), globe: world.globe, ground: world.ground, isDark: world.isDark, showsGlobe: world.showsGlobe, hasLightFace: SeasonLook.outfit(icon) == .white, isAlive: item.id == moments[index].id, isTuckedIn: true, mood: item.place == .night ? nil : reactor.mood, growth: store.buddyStage, wear: wear(place))
-                                .modifier(BuddyJump())
-                                .modifier(Shiver(isOn: wear(place) == .chilly))
-                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sceneHeight = $0 }
+                        ZStack(alignment: .bottomTrailing) {
+                            Button { tapCount += 1; reactor.poke(); onBuddy() } label: {
+                                BuddySceneView(place: place, picture: Image(SeasonLook.outfit(icon).buddy), globe: world.globe, ground: world.ground, isDark: world.isDark, showsGlobe: world.showsGlobe, hasLightFace: SeasonLook.outfit(icon) == .white, isAlive: item.id == moments[index].id, isTuckedIn: true, mood: item.place == .night ? nil : reactor.mood, growth: store.buddyStage, wear: wear(place))
+                                    .modifier(BuddyJump())
+                                    .modifier(Shiver(isOn: wear(place) == .chilly))
+                                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sceneHeight = $0 }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(store.l("What do you need?"))
+
+                            if item.place != .night {
+                                budPeekButton(for: item, compact: false)
+                                    .padding(.trailing, 18)
+                                    .padding(.bottom, 12)
+                            }
                         }
-                        .buttonStyle(.plain)
                         .frame(maxWidth: 520)
-                        .accessibilityLabel(store.l("What do you need?"))
                     }
                     .containerRelativeFrame(.horizontal)
                     .background { AirAround(place: air(item), ink: world.ink, isOn: item.id == moments[index].id) }
@@ -353,15 +364,23 @@ struct MomentsStage: View {
                     HStack(alignment: .bottom, spacing: 14) {
                         words(item, world, compact: true)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        Button { tapCount += 1; reactor.poke(); onBuddy() } label: {
-                            BuddySceneView(place: place, picture: Image(SeasonLook.outfit(icon).buddy), globe: world.globe, ground: world.ground, isDark: world.isDark, showsGlobe: world.showsGlobe, hasLightFace: SeasonLook.outfit(icon) == .white, isAlive: item.id == moments[index].id, isTuckedIn: true, mood: item.place == .night ? nil : reactor.mood, growth: store.buddyStage, wear: wear(place))
-                                .modifier(BuddyJump())
-                                .modifier(Shiver(isOn: wear(place) == .chilly))
-                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sceneHeight = $0 }
+                        ZStack(alignment: .bottomTrailing) {
+                            Button { tapCount += 1; reactor.poke(); onBuddy() } label: {
+                                BuddySceneView(place: place, picture: Image(SeasonLook.outfit(icon).buddy), globe: world.globe, ground: world.ground, isDark: world.isDark, showsGlobe: world.showsGlobe, hasLightFace: SeasonLook.outfit(icon) == .white, isAlive: item.id == moments[index].id, isTuckedIn: true, mood: item.place == .night ? nil : reactor.mood, growth: store.buddyStage, wear: wear(place))
+                                    .modifier(BuddyJump())
+                                    .modifier(Shiver(isOn: wear(place) == .chilly))
+                                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sceneHeight = $0 }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(store.l("What do you need?"))
+
+                            if item.place != .night {
+                                budPeekButton(for: item, compact: true)
+                                    .padding(.trailing, 4)
+                                    .padding(.bottom, 6)
+                            }
                         }
-                        .buttonStyle(.plain)
                         .frame(maxWidth: 180)
-                        .accessibilityLabel(store.l("What do you need?"))
                     }
                     .padding(.trailing, 18)
                     .containerRelativeFrame(.horizontal)
@@ -381,6 +400,44 @@ struct MomentsStage: View {
         withAnimation(reducesMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85)) {
             current = moments[(index + step + moments.count) % moments.count].id
         }
+    }
+
+    @ViewBuilder
+    private func budPeekButton(for item: BuddyMoment, compact: Bool) -> some View {
+        let brief = store.buddyBudBrief
+        let mood: BudMood = item.place == .slow ? .comfort : item.place == .birthday || item.place == .grow ? .hype : brief.budMood
+        let chipText: String = brief.isOverBudget ? store.l("Plan?") : brief.canTreatYourself ? store.l("Treat!") : "¢"
+
+        Button {
+            tapCount += 1
+            budFlipCount += 1
+            budSparkleCount += 1
+            onBud()
+        } label: {
+            VStack(spacing: 2) {
+                Text(chipText)
+                    .font(.system(size: compact ? 10 : 11, weight: .black, design: .rounded))
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color(red: 0.98, green: 0.78, blue: 0.24), in: Capsule())
+                    .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
+
+                ZStack {
+                    BudSparkleBurst(trigger: budSparkleCount)
+                        .frame(width: compact ? 56 : 74, height: compact ? 56 : 74)
+                    LivingBud(
+                        mood: mood,
+                        isAlive: item.id == moments[index].id,
+                        size: compact ? 42 : 58,
+                        flipTrigger: budFlipCount
+                    )
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.h2Press)
+        .accessibilityLabel(store.l("Buddy & Bud"))
     }
 
     private func topRow(_ world: MomentWorld, compact: Bool = false) -> some View {
@@ -452,7 +509,7 @@ struct MomentsStage: View {
             .foregroundStyle(world.buttonInk)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.h2Press)
         .frame(maxWidth: compact ? nil : 520)
         .padding(.horizontal, compact ? 0 : 26)
     }

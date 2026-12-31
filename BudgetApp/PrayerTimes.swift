@@ -220,8 +220,8 @@ enum PrayerReminders {
     static let qiblaKey = "h2_qibla_v1"
     static let methodKey = "h2_prayer_method_v1"
     static let hanafiKey = "h2_prayer_hanafi_v1"
-    static let highLatitudeKey = "h2_prayer_high_lat_v1"
-    static let customNamesKey = "h2_prayer_custom_names_v1"
+    nonisolated static let highLatitudeKey = "h2_prayer_high_lat_v1"
+    nonisolated static let customNamesKey = "h2_prayer_custom_names_v1"
     static let mutedKey = "h2_prayer_muted_v1"
     /// Minutes added to each prayer, like "fajr:2,isha:-3", to match a mosque.
     nonisolated static let adjustKey = "h2_prayer_adjust_v1"

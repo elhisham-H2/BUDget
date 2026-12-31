@@ -54,23 +54,45 @@ struct PlaceSearchResult: Identifiable {
     let latitude: Double
     let longitude: Double
     let distance: CLLocationDistance?
+    let relevanceScore: Double
+    let isSavedSpot: Bool
+
+    init(
+        name: String,
+        address: String,
+        latitude: Double,
+        longitude: Double,
+        distance: CLLocationDistance?,
+        relevanceScore: Double = 1.0,
+        isSavedSpot: Bool = false
+    ) {
+        self.name = name
+        self.address = address
+        self.latitude = latitude
+        self.longitude = longitude
+        self.distance = distance
+        self.relevanceScore = relevanceScore
+        self.isSavedSpot = isSavedSpot
+    }
 
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
     var selection: PlaceSelection { PlaceSelection(name: name, latitude: latitude, longitude: longitude) }
 }
 
-/// Live place suggestions (MKLocalSearchCompleter) plus resolved, distance-sorted results (MKLocalSearch).
+/// Live place suggestions (MKLocalSearchCompleter) plus typo-tolerant fuzzy spot search (MKLocalSearch + visited spots).
 @MainActor
 @Observable
 final class PlaceSearchModel: NSObject, MKLocalSearchCompleterDelegate {
     private(set) var results: [PlaceSearchResult] = []
     private(set) var suggestions: [MKLocalSearchCompletion] = []
+    private(set) var correctedQueryLabel: String?
     private(set) var isSearching = false
     private(set) var errorMessage: String?
 
     @ObservationIgnored private let completer = MKLocalSearchCompleter()
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var origin: CLLocation?
+    @ObservationIgnored private var knownSpots: [VisitedPlace] = []
     @ObservationIgnored private var currentQuery = ""
 
     /// Search radius used to bias results toward where you are.
@@ -80,6 +102,7 @@ final class PlaceSearchModel: NSObject, MKLocalSearchCompleterDelegate {
         super.init()
         completer.delegate = self
         completer.resultTypes = [.pointOfInterest, .address]
+        completer.pointOfInterestFilter = .includingAll
     }
 
     /// Completer suggestions that aren't already shown as a resolved result.
@@ -88,29 +111,43 @@ final class PlaceSearchModel: NSObject, MKLocalSearchCompleterDelegate {
         return Array(suggestions.filter { !names.contains($0.title.lowercased()) }.prefix(6))
     }
 
-    func update(query: String, near location: CLLocation?) {
+    func update(query: String, near location: CLLocation?, knownSpots: [VisitedPlace] = []) {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         currentQuery = trimmed
         origin = location
+        self.knownSpots = knownSpots
         searchTask?.cancel()
 
         guard !trimmed.isEmpty else {
             completer.cancel()
             results = []
             suggestions = []
+            correctedQueryLabel = nil
             errorMessage = nil
             isSearching = false
             return
         }
 
+        let plan = SmartPlaceSearchEngine.suggestionPlan(
+            for: trimmed,
+            customSpotNames: knownSpots.map(\.name)
+        )
+        correctedQueryLabel = plan.correctedLabel
+
         if let region = searchRegion { completer.region = region }
-        completer.queryFragment = trimmed
+        completer.queryFragment = plan.correctedLabel ?? trimmed
+
+        // Surface matching local visited spots immediately while MapKit resolves
+        let localMatches = matchedVisitedSpots(for: trimmed, plan: plan)
+        if !localMatches.isEmpty {
+            results = localMatches
+        }
 
         // Debounce the full search so typing doesn't flood MapKit with requests.
         searchTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(350))
+            try? await Task.sleep(for: .milliseconds(320))
             guard !Task.isCancelled else { return }
-            await self?.runSearch(trimmed)
+            await self?.runSearch(trimmed, plan: plan)
         }
     }
 
@@ -121,7 +158,7 @@ final class PlaceSearchModel: NSObject, MKLocalSearchCompleterDelegate {
         do {
             let response = try await MKLocalSearch(request: request).start()
             errorMessage = nil
-            return sortedResults(from: response.mapItems)
+            return sortedResults(from: response.mapItems, query: completion.title, expandedQueries: [completion.title])
         } catch {
             errorMessage = Self.offlineMessage
             return []
@@ -143,49 +180,118 @@ final class PlaceSearchModel: NSObject, MKLocalSearchCompleterDelegate {
         return MKCoordinateRegion(center: origin.coordinate, latitudinalMeters: searchRadius, longitudinalMeters: searchRadius)
     }
 
-    private func runSearch(_ query: String) async {
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = query
-        request.resultTypes = [.pointOfInterest, .address]
-        if let region = searchRegion { request.region = region }
+    private func matchedVisitedSpots(
+        for rawQuery: String,
+        plan: (correctedLabel: String?, expandedQueries: [String])
+    ) -> [PlaceSearchResult] {
+        knownSpots.compactMap { spot in
+            let score = max(
+                SmartPlaceSearchEngine.fuzzyScore(query: rawQuery, candidate: spot.name),
+                plan.correctedLabel.map { SmartPlaceSearchEngine.fuzzyScore(query: $0, candidate: spot.name) } ?? 0
+            )
+            guard score >= 0.58 else { return nil }
+            let loc = CLLocation(latitude: spot.latitude, longitude: spot.longitude)
+            let dist = origin.map { $0.distance(from: loc) }
+            return PlaceSearchResult(
+                name: spot.name,
+                address: "Visited \(spot.visits)× before",
+                latitude: spot.latitude,
+                longitude: spot.longitude,
+                distance: dist,
+                relevanceScore: score + 0.08,
+                isSavedSpot: true
+            )
+        }
+        .sorted { ($0.relevanceScore, -($0.distance ?? 99_999)) > ($1.relevanceScore, -($1.distance ?? 99_999)) }
+    }
 
+    private func runSearch(_ query: String, plan: (correctedLabel: String?, expandedQueries: [String])) async {
         isSearching = true
-        do {
-            let response = try await MKLocalSearch(request: request).start()
-            guard query == currentQuery else { return }
-            results = sortedResults(from: response.mapItems)
-            errorMessage = nil
-        } catch {
-            guard query == currentQuery else { return }
+        let queries = Array(plan.expandedQueries.prefix(2))
+        var collectedItems: [MKMapItem] = []
+        var lastError: Error?
+
+        for candidateQuery in queries {
+            let request = MKLocalSearch.Request()
+            request.naturalLanguageQuery = candidateQuery
+            request.resultTypes = [.pointOfInterest, .address]
+            request.pointOfInterestFilter = .includingAll
+            if let region = searchRegion { request.region = region }
+
+            do {
+                let response = try await MKLocalSearch(request: request).start()
+                collectedItems.append(contentsOf: response.mapItems)
+                if collectedItems.count >= 12 { break }
+            } catch {
+                lastError = error
+            }
+        }
+
+        guard query == currentQuery else { return }
+        let localMatches = matchedVisitedSpots(for: query, plan: plan)
+        let remoteMatches = sortedResults(from: collectedItems, query: query, expandedQueries: queries)
+
+        if remoteMatches.isEmpty && localMatches.isEmpty {
             results = []
-            errorMessage = Self.offlineMessage
+            errorMessage = lastError != nil ? Self.offlineMessage : nil
+        } else {
+            results = mergeAndDedupe(local: localMatches, remote: remoteMatches)
+            errorMessage = nil
         }
         isSearching = false
     }
 
-    private func sortedResults(from items: [MKMapItem]) -> [PlaceSearchResult] {
+    private func mergeAndDedupe(local: [PlaceSearchResult], remote: [PlaceSearchResult]) -> [PlaceSearchResult] {
+        var combined = local
+        for item in remote {
+            let itemLoc = CLLocation(latitude: item.latitude, longitude: item.longitude)
+            let isDup = combined.contains { existing in
+                let sameName = SmartPlaceSearchEngine.normalize(existing.name) == SmartPlaceSearchEngine.normalize(item.name)
+                let dist = CLLocation(latitude: existing.latitude, longitude: existing.longitude).distance(from: itemLoc)
+                return sameName && dist < 120
+            }
+            if !isDup {
+                combined.append(item)
+            }
+        }
+        return Array(combined.sorted { lhs, rhs in
+            let lRank = lhs.relevanceScore - min((lhs.distance ?? 5_000) / 80_000, 0.35)
+            let rRank = rhs.relevanceScore - min((rhs.distance ?? 5_000) / 80_000, 0.35)
+            if abs(lRank - rRank) > 0.08 {
+                return lRank > rRank
+            }
+            return (lhs.distance ?? .greatestFiniteMagnitude) < (rhs.distance ?? .greatestFiniteMagnitude)
+        }.prefix(20))
+    }
+
+    private func sortedResults(from items: [MKMapItem], query: String, expandedQueries: [String]) -> [PlaceSearchResult] {
         let mapped = items.map { item -> PlaceSearchResult in
             let location = item.location
             let address = item.addressRepresentations?.fullAddress(includingRegion: false, singleLine: true)
                 ?? item.address?.shortAddress
                 ?? ""
+            let name = item.name ?? address
+            var score = SmartPlaceSearchEngine.fuzzyScore(query: query, candidate: name)
+            for expanded in expandedQueries {
+                score = max(score, SmartPlaceSearchEngine.fuzzyScore(query: expanded, candidate: name) * 0.98)
+            }
             return PlaceSearchResult(
-                name: item.name ?? address,
+                name: name,
                 address: address,
                 latitude: location.coordinate.latitude,
                 longitude: location.coordinate.longitude,
-                distance: origin.map { $0.distance(from: location) }
+                distance: origin.map { $0.distance(from: location) },
+                relevanceScore: score
             )
         }
-        // Nearest first; results without a known distance keep MapKit's order at the end.
-        return mapped.enumerated().sorted { lhs, rhs in
-            switch (lhs.element.distance, rhs.element.distance) {
-            case let (l?, r?): return l < r
-            case (.some, .none): return true
-            case (.none, .some): return false
-            case (.none, .none): return lhs.offset < rhs.offset
+        return mapped.sorted { lhs, rhs in
+            let lRank = lhs.relevanceScore - min((lhs.distance ?? 5_000) / 80_000, 0.35)
+            let rRank = rhs.relevanceScore - min((rhs.distance ?? 5_000) / 80_000, 0.35)
+            if abs(lRank - rRank) > 0.08 {
+                return lRank > rRank
             }
-        }.map(\.element)
+            return (lhs.distance ?? .greatestFiniteMagnitude) < (rhs.distance ?? .greatestFiniteMagnitude)
+        }
     }
 
     // MARK: MKLocalSearchCompleterDelegate
@@ -339,7 +445,11 @@ struct PlacePickerSheet: View {
                 }
             }
             .onChange(of: query) { _, newValue in
-                search.update(query: newValue, near: locationService.currentLocation)
+                search.update(
+                    query: newValue,
+                    near: locationService.currentLocation,
+                    knownSpots: VisitedPlace.from(store.transactions)
+                )
             }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -447,8 +557,17 @@ struct PlacePickerSheet: View {
         }
         .listRowBackground(H2Theme.obsidianSurface)
 
+        if let corrected = search.correctedQueryLabel {
+            Section {
+                Label("Showing spots for “\(corrected)”", systemImage: "wand.and.stars")
+                    .font(.caption.bold())
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+            }
+            .listRowBackground(H2Theme.obsidianSurface)
+        }
+
         if !search.results.isEmpty {
-            Section(locationService.currentLocation != nil ? "Nearest Matches" : "Matches") {
+            Section(locationService.currentLocation != nil ? "Nearest & Best Matches" : "Matches") {
                 ForEach(search.results) { result in
                     Button { choose(result) } label: { resultRow(result) }
                         .buttonStyle(.plain)
@@ -507,13 +626,24 @@ struct PlacePickerSheet: View {
 
     private func resultRow(_ result: PlaceSearchResult) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "mappin.circle.fill")
-                .foregroundStyle(store.activeAccent.inkHighlight)
+            Image(systemName: result.isSavedSpot ? "clock.arrow.circlepath" : "mappin.circle.fill")
+                .foregroundStyle(result.isSavedSpot ? .orange : store.activeAccent.inkHighlight)
                 .font(.title3)
             VStack(alignment: .leading, spacing: 2) {
-                Text(result.name)
-                    .font(.system(.body, design: .rounded, weight: .semibold))
-                    .foregroundStyle(H2Theme.primaryText)
+                HStack(spacing: 6) {
+                    Text(result.name)
+                        .font(.system(.body, design: .rounded, weight: .semibold))
+                        .foregroundStyle(H2Theme.primaryText)
+                    if result.isSavedSpot {
+                        Text("Your Spot")
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.orange.opacity(0.2))
+                            .foregroundStyle(.orange)
+                            .clipShape(Capsule())
+                    }
+                }
                 if !result.address.isEmpty {
                     Text(result.address)
                         .font(.caption)

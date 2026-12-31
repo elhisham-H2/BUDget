@@ -63,6 +63,8 @@ struct PlacesView: View {
     @State private var results: [MKMapItem] = []
     @State private var isSearching = false
     @State private var message = ""
+    @State private var correctedLabel: String?
+    @State private var spotToLog: PlaceSelection?
 
     var body: some View {
         ToolPage(title: "Places") {
@@ -79,18 +81,46 @@ struct PlacesView: View {
             }
             if kind == .back { visited } else { nearby }
         }
+        .sheet(item: Binding(
+            get: { spotToLog.map { IdentifiedPlaceSelection(place: $0) } },
+            set: { spotToLog = $0?.place }
+        )) { wrapped in
+            AddTransactionView(
+                selectedTab: .constant(2),
+                isPresentedAsSheet: true,
+                initialPlace: wrapped.place
+            )
+            .h2Sheet(store)
+        }
         .task(id: kind) {
             results = []
+            correctedLabel = nil
             query = kind.searches.first ?? ""
             if !query.isEmpty { await search(query) }
         }
     }
 
+    private struct IdentifiedPlaceSelection: Identifiable {
+        let id = UUID()
+        let place: PlaceSelection
+    }
+
     private var visited: some View {
         HalalCard {
-            let places = VisitedPlace.from(store.transactions)
+            let allPlaces = VisitedPlace.from(store.transactions)
+            TextField(store.l("Filter visited spots (typo-friendly)"), text: $query)
+                .textFieldStyle(.roundedBorder)
+            let places: [VisitedPlace] = {
+                let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !q.isEmpty else { return allPlaces }
+                return allPlaces
+                    .map { ($0, SmartPlaceSearchEngine.fuzzyScore(query: q, candidate: $0.name)) }
+                    .filter { $0.1 >= 0.55 }
+                    .sorted { $0.1 > $1.1 }
+                    .map(\.0)
+            }()
             if places.isEmpty {
-                Text(store.l("Places show up here after you log purchases with a location. Turn on Auto-Tag GPS in Settings.")).font(.subheadline).foregroundStyle(.secondary)
+                Text(store.l(allPlaces.isEmpty ? "Places show up here after you log purchases with a location. Turn on Auto-Tag GPS in Settings." : "No visited spots matched that search.")).font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(places.prefix(30)) { place in
                 let item = MKMapItem(location: CLLocation(latitude: place.latitude, longitude: place.longitude), address: nil)
@@ -111,7 +141,7 @@ struct PlacesView: View {
             }
             .padding(.horizontal)
         }
-        TextField(store.l("Search nearby"), text: $query)
+        TextField(store.l("Search any place, cafe, store…"), text: $query)
             .textFieldStyle(.roundedBorder)
             .submitLabel(.search)
             .onSubmit { Task { await search(query) } }
@@ -119,6 +149,11 @@ struct PlacesView: View {
         HalalCard {
             let left = store.safeToSpendToday
             if left > 0 { Pair("Safe to spend today", store.money(left)).font(.subheadline.bold()).foregroundStyle(.green) }
+            if let correctedLabel {
+                Label("Showing spots for “\(correctedLabel)”", systemImage: "wand.and.stars")
+                    .font(.caption.bold())
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+            }
             if let compare = kind.compare, let url = URL(string: compare.url) {
                 Link(destination: url) { Label(store.l(compare.title), systemImage: "arrow.up.right.square").font(.subheadline.bold()) }.tint(store.activeAccent.inkHighlight)
             }
@@ -141,6 +176,16 @@ struct PlacesView: View {
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
+            Button {
+                spotToLog = PlaceSelection(name: title, latitude: latitude, longitude: longitude)
+            } label: {
+                Image(systemName: "plus.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(.green)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(store.l("Log Spend")) \(title)")
+
             Menu {
                 Button(store.l("Apple Maps"), systemImage: "map.fill", action: open)
                 if let url = URL(string: "https://www.google.com/maps/dir/?api=1&destination=\(latitude),\(longitude)") {
@@ -169,25 +214,55 @@ struct PlacesView: View {
     }
 
     private func search(_ text: String) async {
-        let text = text.trimmingCharacters(in: .whitespaces)
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        (isSearching, message, results) = (true, "", [])
+        (isSearching, message, results, correctedLabel) = (true, "", [], nil)
         defer { isSearching = false }
         if location.currentLocation == nil { _ = await location.captureCurrentPlace() }
         guard let here = location.currentLocation else {
             message = store.l("Allow location for BUDget in iPhone Settings to see what's near you.")
             return
         }
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = text
-        request.region = MKCoordinateRegion(center: here.coordinate, latitudinalMeters: 15_000, longitudinalMeters: 15_000)
-        do {
-            let found = try await MKLocalSearch(request: request).start().mapItems
-            guard !Task.isCancelled, text == query.trimmingCharacters(in: .whitespaces) else { return }
-            results = Array(found.sorted { $0.location.distance(from: here) < $1.location.distance(from: here) }.prefix(15))
-            if results.isEmpty { message = store.l("Nothing found nearby.") }
-        } catch {
-            message = store.l("Nothing found nearby.")
+        let knownNames = VisitedPlace.from(store.transactions).map(\.name)
+        let plan = SmartPlaceSearchEngine.suggestionPlan(for: text, customSpotNames: knownNames)
+        correctedLabel = plan.correctedLabel
+
+        var foundItems: [MKMapItem] = []
+        for candidate in plan.expandedQueries.prefix(2) {
+            let request = MKLocalSearch.Request()
+            request.naturalLanguageQuery = candidate
+            request.resultTypes = [.pointOfInterest, .address]
+            request.pointOfInterestFilter = .includingAll
+            request.region = MKCoordinateRegion(center: here.coordinate, latitudinalMeters: 18_000, longitudinalMeters: 18_000)
+            if let items = try? await MKLocalSearch(request: request).start().mapItems {
+                foundItems.append(contentsOf: items)
+                if foundItems.count >= 12 { break }
+            }
         }
+        guard !Task.isCancelled, text == query.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+        // Deduplicate close/same-name results and score by fuzzy relevance + distance
+        var unique: [MKMapItem] = []
+        for item in foundItems {
+            let isDup = unique.contains { existing in
+                let sameName = SmartPlaceSearchEngine.normalize(existing.name ?? "") == SmartPlaceSearchEngine.normalize(item.name ?? "")
+                return sameName && existing.location.distance(from: item.location) < 120
+            }
+            if !isDup { unique.append(item) }
+        }
+        results = Array(unique.sorted { lhs, rhs in
+            let lScore = max(
+                SmartPlaceSearchEngine.fuzzyScore(query: text, candidate: lhs.name ?? ""),
+                plan.correctedLabel.map { SmartPlaceSearchEngine.fuzzyScore(query: $0, candidate: lhs.name ?? "") } ?? 0
+            )
+            let rScore = max(
+                SmartPlaceSearchEngine.fuzzyScore(query: text, candidate: rhs.name ?? ""),
+                plan.correctedLabel.map { SmartPlaceSearchEngine.fuzzyScore(query: $0, candidate: rhs.name ?? "") } ?? 0
+            )
+            let lRank = lScore - min(lhs.location.distance(from: here) / 60_000, 0.3)
+            let rRank = rScore - min(rhs.location.distance(from: here) / 60_000, 0.3)
+            if abs(lRank - rRank) > 0.08 { return lRank > rRank }
+            return lhs.location.distance(from: here) < rhs.location.distance(from: here)
+        }.prefix(15))
+        if results.isEmpty { message = store.l("Nothing found nearby.") }
     }
 }

@@ -71,7 +71,7 @@ enum CoachActionEngine {
         let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
         let topic = BuddyKnowledge.topic(of: trimmed)
         if topic == .crisis || topic == .emergency || topic == .eating, let turn = await BuddyKnowledge.answer(trimmed, store: store) { return turn }
-        if let turn = help(with: trimmed, store: store) ?? logEverything(in: trimmed, store: store) { return turn }
+        if let turn = help(with: trimmed, store: store) ?? logEverything(in: trimmed, store: store) ?? budCheckIn(with: trimmed, store: store) { return turn }
         if let turn = await BuddyKnowledge.answer(trimmed, store: store) { return turn }
         let plan = await understand(trimmed, store: store)
         if let turn = executePlan(plan, question: trimmed, store: store) {
@@ -90,6 +90,33 @@ enum CoachActionEngine {
             question: question,
             reply: CoachChatReply(answer: steps, suggestedAction: store.l("There's more in Settings, under Tips & How-To.")),
             actions: guide.tool.map { [CoachAction(title: "\(store.l("Open")) \(store.l($0.title))", icon: $0.icon, kind: .openTool($0))] } ?? []
+        )
+    }
+
+    @MainActor
+    private static func budCheckIn(with question: String, store: AppDataStore) -> CoachTurn? {
+        let lower = question.lowercased()
+        let asksTreat = lower.contains("treat myself") || lower.contains("treat today") || lower.contains("reward myself") || lower.contains("أكافئ نفسي")
+        let asksCheerOrBounce = lower.contains("cheer me up") || lower.contains("plan ahead") || lower.contains("bounce back") || lower.contains("شجعني") || lower.contains("التخطيط المسبق")
+        guard asksTreat || asksCheerOrBounce else { return nil }
+
+        let brief = store.buddyBudBrief
+        let answer = """
+        $ \(store.l("Buddy")): \(brief.buddyHeadline) — \(brief.buddyDetail)
+
+        ¢ \(store.l("Bud")): \(brief.budHeadline)
+        \(brief.budDetail)
+        """
+        let nextMove = brief.planSteps.map { "• \($0.title): \($0.detail)" }.joined(separator: "\n")
+        var actions: [CoachAction] = []
+        if brief.canTreatYourself, let goal = store.savingsGoals.first {
+            let boost = 10.0
+            actions.append(CoachAction(title: "\(store.l("Save Instead:")) +\(store.money(boost)) → \(goal.name)", icon: "leaf.fill", kind: .boostGoal(goalId: goal.id, amount: boost)))
+        }
+        return CoachTurn(
+            question: question,
+            reply: CoachChatReply(answer: answer, suggestedAction: nextMove),
+            actions: actions
         )
     }
 

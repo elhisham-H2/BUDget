@@ -97,6 +97,6 @@ struct HowToView: View {
                 }
             }
         }
-        .sheet(item: $tool) { PowerToolDestination(tool: $0) }
+        .sheet(item: $tool) { PowerToolDestination(tool: $0).h2Sheet(store) }
     }
 }

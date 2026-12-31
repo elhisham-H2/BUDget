@@ -3,6 +3,10 @@ import SwiftUI
 /// Every advanced tool in one place. Shown as a strip on the Plan tab and as a full hub from Settings.
 enum PowerTool: String, CaseIterable, Identifiable {
     case vault
+    case clock
+    case calendar
+    case notes
+    case calculator
     case weather
     case lists
     case business
@@ -33,6 +37,10 @@ enum PowerTool: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .vault: return "Card & ID Vault"
+        case .clock: return "Clock & Timers"
+        case .calendar: return "Calendar & Reminders"
+        case .notes: return "Notes Studio"
+        case .calculator: return "Calculator Pro"
         case .weather: return "Weather"
         case .lists: return "School & Lists"
         case .business: return "My Business"
@@ -63,6 +71,10 @@ enum PowerTool: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .vault: return "Scene+, licence, health card, passport"
+        case .clock: return "World clocks, alarms, stopwatch & timers"
+        case .calendar: return "Month grid, time-blocking & smart tasks"
+        case .notes: return "Folders, checklists, math & locked notes"
+        case .calculator: return "Scientific, programmer, graphing & finance"
         case .places: return "Go back, gas, food & fun"
         case .weather: return "Today, by the hour & this week"
         case .lists: return "To-dos, marks, shopping & expiry"
@@ -93,6 +105,10 @@ enum PowerTool: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .vault: return "wallet.pass.fill"
+        case .clock: return "clock.fill"
+        case .calendar: return "calendar.badge.clock"
+        case .notes: return "note.text"
+        case .calculator: return "function"
         case .weather: return "cloud.sun.fill"
         case .lists: return "checklist"
         case .business: return "storefront.fill"
@@ -123,6 +139,10 @@ enum PowerTool: String, CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .vault: return .green
+        case .clock: return .orange
+        case .calendar: return .red
+        case .notes: return .yellow
+        case .calculator: return Color(red: 0.48, green: 0.52, blue: 1.0)
         case .weather: return .cyan
         case .lists: return .mint
         case .business: return .orange
@@ -163,7 +183,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
     var isRestrictedHidden: Bool {
         switch self {
         case .vault, .business, .places, .receipts, .hajj, .faith, .work, .car, .health, .payday, .dates, .trials, .friends, .rules, .report, .security, .passwords, .vpn, .mailSync: return true
-        case .coach, .weather, .lists, .subscriptions, .afford, .recap: return false
+        case .clock, .calendar, .notes, .calculator, .coach, .weather, .lists, .subscriptions, .afford, .recap: return false
         }
     }
 }
@@ -176,6 +196,10 @@ struct PowerToolDestination: View {
         Group {
             switch tool {
             case .vault: CardVaultView()
+            case .clock: ClockStudioView()
+            case .calendar: PlannerCalendarView()
+            case .notes: NotesStudioView()
+            case .calculator: CalculatorProView()
             case .weather: WeatherView()
             case .lists: ListsView()
             case .business: BusinessView()
@@ -260,6 +284,7 @@ struct PowerToolsStrip: View {
         }
         .sheet(item: $activeTool) { tool in
             PowerToolDestination(tool: tool)
+                .h2Sheet(store)
         }
     }
 }
@@ -317,12 +342,16 @@ struct PowerToolsHubView: View {
             .navigationTitle(store.l("Tools"))
             .h2InlineNavigationTitle()
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    VoiceMicButton()
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
             .sheet(item: $activeTool) { tool in
                 PowerToolDestination(tool: tool)
+                    .h2Sheet(store)
             }
         }
         .preferredColorScheme(store.preferredColorScheme)

@@ -35,11 +35,11 @@ final class BuddyReactor: ObservableObject {
 
     static let words: [Kind: [String]] = [
         .spent: ["Got it.", "Logged. Quick one!", "Noted.", "All written down."],
-        .over: ["That's past the plan. We'll sort it out.", "A bit over. One quiet day helps."],
-        .income: ["Money in! I can feel my leaves.", "Payday feels good.", "Ooh, hello money."],
-        .paid: ["One less thing to worry about.", "Paid. High five!", "Done and dusted."],
-        .saved: ["Watch me grow!", "Future you says thanks.", "My roots like that."],
-        .done: ["Nice one!", "Look at you go.", "Off the list!"]
+        .over: ["Bud ¢: Hey, one bumpy day won't wreck us — let's plan ahead!", "Bud ¢: Deep breath! One quiet day gets the pace right back.", "That's past the plan. We'll sort it out."],
+        .income: ["Bud ¢: Payday party! Treat yourself smartly today!", "Money in! I can feel my leaves.", "Payday feels good."],
+        .paid: ["Bud ¢: Paid & shining! Take a breath and enjoy the win.", "One less thing to worry about.", "Paid. High five!"],
+        .saved: ["Bud ¢: Future-you is cheering! You deserve a mini treat.", "Watch me grow!", "Future you says thanks."],
+        .done: ["Bud ¢: Crushed it! Treat yourself!", "Nice one!", "Look at you go."]
     ]
 
     /// A statement import adds hundreds at once, so only the first one gets a reaction.
@@ -74,22 +74,32 @@ struct BuddyPeek: View {
     var body: some View {
         if isOn, let reaction = reactor.reaction {
             let outfit = SeasonLook.outfit(icon)
-            HStack(alignment: .bottom, spacing: 4) {
-                ZStack {
-                    if [.income, .saved, .paid, .done].contains(reaction.kind) { Burst(kind: reaction.kind).frame(width: 150, height: 150) }
+            let isCelebration = [.income, .saved, .paid, .done].contains(reaction.kind)
+            HStack(alignment: .bottom, spacing: 6) {
+                ZStack(alignment: .bottomTrailing) {
+                    if isCelebration { Burst(kind: reaction.kind).frame(width: 150, height: 150) }
                     LivingBuddy(picture: Image(outfit.buddy), mood: reaction.kind == .over ? .worried : .happy, hasLightFace: outfit == .white, growth: store.buddyStage)
-                        .frame(height: 118).rotationEffect(.degrees(-6))
+                        .frame(height: 112).rotationEffect(.degrees(-6))
+                    LivingBud(
+                        mood: reaction.kind == .over ? .comfort : isCelebration ? .hype : .cheer,
+                        size: 52,
+                        flipTrigger: reactor.jumps
+                    )
+                    .offset(x: 10, y: 2)
                 }
-                .frame(width: 88, height: 118)
+                .frame(width: 96, height: 116)
                 Text(store.l(reaction.words))
-                    .font(.system(.headline, design: .rounded, weight: .heavy)).foregroundStyle(.black)
-                    .padding(.horizontal, 18).padding(.vertical, 13)
+                    .font(.system(.subheadline, design: .rounded, weight: .heavy)).foregroundStyle(.black)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.85)
+                    .padding(.horizontal, 16).padding(.vertical, 12)
                     .background(.white, in: UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: 6, bottomTrailingRadius: 24, topTrailingRadius: 24, style: .continuous))
                     .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
-                    .padding(.bottom, 46)
+                    .padding(.bottom, 42)
                 Spacer(minLength: 0)
             }
             .padding(.leading, 18)
+            .padding(.trailing, 18)
             .transition(reducesMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             .allowsHitTesting(false)
             .accessibilityElement(children: .combine)

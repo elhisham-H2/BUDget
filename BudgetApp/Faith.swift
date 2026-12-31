@@ -363,7 +363,7 @@ struct FaithView: View {
                 nearby
             }
         }
-        .sheet(item: $tool) { PowerToolDestination(tool: $0) }
+        .sheet(item: $tool) { PowerToolDestination(tool: $0).h2Sheet(store) }
     }
 
     @ViewBuilder private var christian: some View {

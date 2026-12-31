@@ -39,13 +39,14 @@ struct BuddyHero<Extra: View>: View {
                             .font(.system(.subheadline, design: .rounded, weight: .bold))
                             .opacity(0.85)
                             .lineLimit(2)
-                            .frame(maxWidth: isShort ? 190 : .infinity, alignment: .leading)
+                            .minimumScaleFactor(0.82)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     Spacer(minLength: 0)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .padding(.leading, 22)
-                .padding(.trailing, isShort ? 130 : 20)
+                .padding(.trailing, isShort ? 136 : 20)
                 .padding(.top, 18)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)

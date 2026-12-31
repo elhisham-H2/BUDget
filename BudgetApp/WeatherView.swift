@@ -77,6 +77,9 @@ final class WeatherCenter: ObservableObject {
             self.savedPlaces = Array(SavedWeatherPlace.presets.prefix(3))
         }
         self.selectedPlaceID = UserDefaults.standard.string(forKey: Self.selectedPlaceKey)
+        if UserDefaults(suiteName: BudgetSharedConstants.appGroupID)?.data(forKey: Self.savedPlacesKey) == nil {
+            persistPlaces()
+        }
         applyCachedSelectionMetadata()
     }
 
@@ -182,6 +185,9 @@ final class WeatherCenter: ObservableObject {
         guard let data = try? JSONEncoder().encode(savedPlaces) else { return }
         UserDefaults.standard.set(data, forKey: Self.savedPlacesKey)
         UserDefaults(suiteName: BudgetSharedConstants.appGroupID)?.set(data, forKey: Self.savedPlacesKey)
+        #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadTimelines(ofKind: "WeatherWidget")
+        #endif
     }
 
     func refresh() async {
