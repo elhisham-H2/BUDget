@@ -424,7 +424,7 @@ struct WeatherDetailSheet: View {
             .navigationTitle(store.l(selectedMetric.title))
             .h2InlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .h2Leading) {
                     if !placeName.isEmpty {
                         Text(placeName)
                             .font(.caption.bold())

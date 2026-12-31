@@ -522,7 +522,7 @@ struct WeatherView: View {
             }
         }
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .h2Trailing) {
                 Button {
                     H2Haptic.tap()
                     showingUnits = true

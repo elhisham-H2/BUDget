@@ -33,17 +33,12 @@ struct ListsWidget: Widget {
         StaticConfiguration(kind: "ListsWidget", provider: ListsProvider()) { ListsWidgetView(entry: $0) }
             .configurationDisplayName("School & Lists")
             .description("What's due next, what expires & how much is on the shopping list.")
-            .supportedFamilies(everydayFamilies([.systemSmall, .systemMedium], lock: [.accessoryRectangular, .accessoryInline]))
+            #if os(iOS)
+            .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
+            #else
+            .supportedFamilies([.systemSmall, .systemMedium])
+            #endif
     }
-}
-
-/// Lock Screen sizes only exist on iPhone & iPad.
-private func everydayFamilies(_ home: [WidgetFamily], lock: [WidgetFamily]) -> [WidgetFamily] {
-    #if os(iOS)
-    home + lock
-    #else
-    home
-    #endif
 }
 
 struct ListsWidgetView: View {
@@ -128,7 +123,11 @@ struct BuddyPlantWidget: Widget {
         StaticConfiguration(kind: "BuddyPlantWidget", provider: PlantProvider()) { PlantWidgetView(entry: $0) }
             .configurationDisplayName("Buddy's Plant")
             .description("It grows as you put money aside. No amounts are shown.")
-            .supportedFamilies(everydayFamilies([.systemSmall], lock: [.accessoryCircular, .accessoryRectangular]))
+            #if os(iOS)
+            .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular])
+            #else
+            .supportedFamilies([.systemSmall])
+            #endif
     }
 }
 
@@ -233,7 +232,11 @@ struct ClassesWidget: Widget {
         StaticConfiguration(kind: "ClassesWidget", provider: ClassesProvider()) { ClassesWidgetView(entry: $0) }
             .configurationDisplayName("Classes")
             .description("Your next class, the time & the room. Add your timetable in School & Lists.")
-            .supportedFamilies(everydayFamilies([.systemSmall, .systemMedium], lock: [.accessoryRectangular, .accessoryInline, .accessoryCircular]))
+            #if os(iOS)
+            .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline, .accessoryCircular])
+            #else
+            .supportedFamilies([.systemSmall, .systemMedium])
+            #endif
     }
 }
 
@@ -361,7 +364,11 @@ struct BodyWidget: Widget {
         StaticConfiguration(kind: "BodyWidget", provider: BodyProvider()) { BodyWidgetView(entry: $0) }
             .configurationDisplayName("Activity")
             .description("Buddy's vines for move, exercise & stand. Turn it on in Health. It updates when you open Health.")
-            .supportedFamilies(everydayFamilies([.systemSmall, .systemMedium], lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]))
+            #if os(iOS)
+            .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+            #else
+            .supportedFamilies([.systemSmall, .systemMedium])
+            #endif
     }
 }
 

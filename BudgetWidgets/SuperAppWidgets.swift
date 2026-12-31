@@ -2,14 +2,6 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-private func superAppFamilies(_ home: [WidgetFamily], lock: [WidgetFamily]) -> [WidgetFamily] {
-    #if os(iOS)
-    return home + lock
-    #else
-    return home
-    #endif
-}
-
 // MARK: - 1. All-Account Money, Debt & Recent Transactions Widget (Configurable)
 
 struct MoneyDebtTimelineEntry: TimelineEntry {
@@ -64,10 +56,11 @@ struct MoneyDebtTransactionsWidget: Widget {
         }
         .configurationDisplayName("Money, Debt & Activity")
         .description("Total cash, debt, net worth, or a specific bank card balance & latest transactions. Long-press and tap Edit Widget to customize.")
-        .supportedFamilies(superAppFamilies(
-            [.systemSmall, .systemMedium, .systemLarge],
-            lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]
-        ))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        #endif
     }
 }
 
@@ -548,10 +541,11 @@ struct ClockProWidget: Widget {
         }
         .configurationDisplayName("Clock, World & Timers")
         .description("Analog clock dial, world cities, next alarm, and 1-tap focus timers. Long-press and tap Edit Widget to pick a city.")
-        .supportedFamilies(superAppFamilies(
-            [.systemSmall, .systemMedium, .systemLarge],
-            lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]
-        ))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        #endif
     }
 }
 
@@ -1031,7 +1025,11 @@ struct ObsidianAnalogClockWidget: Widget {
         }
         .configurationDisplayName("Themed Analog Clock")
         .description("Minimalist obsidian analog dial in your active BUDget theme, Roman Bronze Luxe, or Neon style.")
-        .supportedFamilies(superAppFamilies([.systemSmall, .systemMedium], lock: [.accessoryCircular, .accessoryRectangular]))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -1184,7 +1182,11 @@ struct DualWorldClockWidget: Widget {
         }
         .configurationDisplayName("World Clock Split")
         .description("Side-by-side world time zones with day/night indicators and live GMT offsets in your BUDget theme.")
-        .supportedFamilies(superAppFamilies([.systemSmall, .systemMedium, .systemLarge], lock: [.accessoryRectangular]))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        #endif
     }
 }
 
@@ -1489,7 +1491,11 @@ struct FocusStandByClockWidget: Widget {
         }
         .configurationDisplayName("Focus & StandBy Desk Clock")
         .description("Themed night/focus desk clock with active countdown timer, next alarm, and 1-tap Pomodoro starts.")
-        .supportedFamilies(superAppFamilies([.systemSmall, .systemMedium], lock: [.accessoryRectangular]))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -1628,10 +1634,11 @@ struct PlannerNotesWidget: Widget {
         }
         .configurationDisplayName("Reminders, Calendar & Notes")
         .description("Interactive reminders with 1-tap check-off, urgent schedule count, and your pinned note.")
-        .supportedFamilies(superAppFamilies(
-            [.systemSmall, .systemMedium, .systemLarge],
-            lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]
-        ))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        #endif
     }
 }
 
@@ -1988,10 +1995,11 @@ struct StreakAndChallengeWidget: Widget {
         }
         .configurationDisplayName("Streaks & Badges")
         .description("Track your No-Spend days, active streak, and unlocked BUDget milestone badges.")
-        .supportedFamilies(superAppFamilies(
-            [.systemSmall, .systemMedium],
-            lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]
-        ))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -2132,10 +2140,11 @@ struct CardPerksOptimizerWidget: Widget {
         }
         .configurationDisplayName("Best Card to Swipe")
         .description("See your highest-rewards card for Groceries, Dining, Gas, Travel or Everyday spend.")
-        .supportedFamilies(superAppFamilies(
-            [.systemSmall, .systemMedium],
-            lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]
-        ))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -2350,10 +2359,11 @@ struct SubscriptionsRadarWidget: Widget {
         }
         .configurationDisplayName("Subscription Radar")
         .description("Monthly recurring burn, price hikes, duplicate alerts, and trials ending soon.")
-        .supportedFamilies(superAppFamilies(
-            [.systemSmall, .systemMedium],
-            lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]
-        ))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -2485,10 +2495,11 @@ struct CarAndFuelWidget: Widget {
         }
         .configurationDisplayName("My Car & Fuel")
         .description("Latest gas fill-up, upcoming service interval, and work kilometres driven.")
-        .supportedFamilies(superAppFamilies(
-            [.systemSmall, .systemMedium],
-            lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]
-        ))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -2608,10 +2619,11 @@ struct TaxAndWorkEstimatorWidget: Widget {
         }
         .configurationDisplayName("Work & Tax Reserve")
         .description("Year-to-date job & gig earnings, suggested CRA tax set-aside, and business km.")
-        .supportedFamilies(superAppFamilies(
-            [.systemSmall, .systemMedium],
-            lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]
-        ))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -2763,10 +2775,11 @@ struct CalculatorAndFXWidget: Widget {
         }
         .configurationDisplayName("Live Currency & FX")
         .description("Instant currency conversion cheat-sheet with configurable base and target pairs.")
-        .supportedFamilies(superAppFamilies(
-            [.systemSmall, .systemMedium],
-            lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]
-        ))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -3031,10 +3044,11 @@ struct WalletAndPassesShowcaseWidget: Widget {
         }
         .configurationDisplayName("Cards & Passes Studio")
         .description("Showcase your customized Wallet cards, loyalty points progress, and gift card balances.")
-        .supportedFamilies(superAppFamilies(
-            [.systemSmall, .systemMedium, .systemLarge],
-            lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]
-        ))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        #endif
     }
 }
 

@@ -2,14 +2,6 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-private func proWidgetFamilies(_ home: [WidgetFamily], lock: [WidgetFamily]) -> [WidgetFamily] {
-    #if os(iOS)
-    return home + lock
-    #else
-    return home
-    #endif
-}
-
 private struct ProUpgradeProvider: TimelineProvider {
     private func snapshotFor(_ isPreview: Bool) -> WidgetBudgetSnapshot {
         let saved = BudgetSharedBridge.loadSnapshot()
@@ -97,7 +89,11 @@ struct WalletCoverWidget: Widget {
         }
         .configurationDisplayName("Wallet, Cover & Card Balance")
         .description("KOHO spendable balance, overdraft Cover, total cash, debt, or any specific card. Long-press and tap Edit Widget to choose.")
-        .supportedFamilies(proWidgetFamilies([.systemSmall, .systemMedium], lock: [.accessoryRectangular, .accessoryCircular, .accessoryInline]))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular, .accessoryInline])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -316,7 +312,11 @@ struct FriendsSplitsWidget: Widget {
         }
         .configurationDisplayName("Friends & IOUs")
         .description("See money friends owe you, loans you owe, and your net split balance.")
-        .supportedFamilies(proWidgetFamilies([.systemSmall, .systemMedium], lock: [.accessoryRectangular]))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -436,7 +436,11 @@ struct TasbeehQuickWidget: Widget {
         }
         .configurationDisplayName("Tasbih & Dhikr (+1)")
         .description("Count dhikr right from your Home Screen or Lock Screen without opening the app.")
-        .supportedFamilies(proWidgetFamilies([.systemSmall, .systemMedium], lock: [.accessoryCircular, .accessoryRectangular]))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -559,7 +563,11 @@ struct SecurityVPNWidget: Widget {
         }
         .configurationDisplayName("Security Vault & VPN Shield")
         .description("Password health score, encrypted vault count, and interactive VPN / DNS Shield toggle.")
-        .supportedFamilies(proWidgetFamilies([.systemSmall, .systemMedium], lock: [.accessoryRectangular, .accessoryInline]))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -672,7 +680,11 @@ struct InvestWealthWidget: Widget {
         }
         .configurationDisplayName("Monthly Cashflow & Savings")
         .description("Track planned savings, fixed bills vs income, and 7-day spend velocity.")
-        .supportedFamilies(proWidgetFamilies([.systemSmall, .systemMedium], lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -797,7 +809,11 @@ struct DebtPayoffWidget: Widget {
         }
         .configurationDisplayName("Debt Payoff Tracker")
         .description("Total remaining debt, monthly obligation, and highest-balance debt card in H² Obsidian.")
-        .supportedFamilies(proWidgetFamilies([.systemSmall, .systemMedium], lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -970,7 +986,11 @@ struct PasswordVaultWidget: Widget {
         }
         .configurationDisplayName("Password Vault & 2FA")
         .description("Vault health score, saved credentials, and one-tap launch into BUDget Passwords.")
-        .supportedFamilies(proWidgetFamilies([.systemSmall, .systemMedium], lock: [.accessoryCircular, .accessoryRectangular]))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -1208,7 +1228,11 @@ struct LunarHijriWidget: Widget {
         }
         .configurationDisplayName("Lunar Phase & Hijri")
         .description("Live moon illumination, Islamic Hijri calendar date, and Sunnah fasting days.")
-        .supportedFamilies(proWidgetFamilies([.systemSmall, .systemMedium], lock: [.accessoryRectangular, .accessoryCircular]))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -1327,7 +1351,11 @@ struct SpendingPulseWidget: Widget {
         }
         .configurationDisplayName("7-Day Spending Pulse")
         .description("Daily spend sparkline vs your safe daily limit in H² Obsidian.")
-        .supportedFamilies(proWidgetFamilies([.systemSmall, .systemMedium], lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]))
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 

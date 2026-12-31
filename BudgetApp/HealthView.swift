@@ -56,7 +56,7 @@ struct HealthView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .h2Trailing) {
                 Button {
                     H2Haptic.tap()
                     showingUnits = true

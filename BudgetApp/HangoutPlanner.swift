@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 
 /// A plan with friends: when, where, who & how much.

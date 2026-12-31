@@ -14,7 +14,7 @@
 		73CFF95030E67123009939C7 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 734EC00730DAEB6F008D9815 /* WidgetKit.framework */; };
 		73CFF95130E67123009939C7 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 734EC00930DAEB6F008D9815 /* SwiftUI.framework */; };
 		73CFF95E30E67125009939C7 /* BudgetWatchWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 73CFF94F30E67123009939C7 /* BudgetWatchWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		73CFF98230E679AE009939C7 /* BudgetShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 73CFF97830E679AE009939C7 /* BudgetShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		73CFF98230E679AE009939C7 /* BudgetShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 73CFF97830E679AE009939C7 /* BudgetShareExtension.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C10D00013100000000000001 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = C10D00013100000000000002 /* FirebaseAuth */; };
 		C10D00013100000000000004 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = C10D00013100000000000005 /* FirebaseFirestore */; };
 /* End PBXBuildFile section */
@@ -590,6 +590,7 @@
 		};
 		73CFF98130E679AE009939C7 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
+			platformFilter = ios;
 			target = 73CFF97730E679AE009939C7 /* BudgetShareExtension */;
 			targetProxy = 73CFF98030E679AE009939C7 /* PBXContainerItemProxy */;
 		};

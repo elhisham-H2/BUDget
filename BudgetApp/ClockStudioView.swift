@@ -981,17 +981,17 @@ struct ClockStudioView: View {
                         Picker("H", selection: $customHours) {
                             ForEach(0..<24, id: \.self) { Text("\($0)h").tag($0) }
                         }
-                        .pickerStyle(.wheel)
+                        .h2WheelPickerStyle()
                         .frame(height: 92)
                         Picker("M", selection: $customMinutes) {
                             ForEach(0..<60, id: \.self) { Text("\($0)m").tag($0) }
                         }
-                        .pickerStyle(.wheel)
+                        .h2WheelPickerStyle()
                         .frame(height: 92)
                         Picker("S", selection: $customSeconds) {
                             ForEach(0..<60, id: \.self) { Text("\($0)s").tag($0) }
                         }
-                        .pickerStyle(.wheel)
+                        .h2WheelPickerStyle()
                         .frame(height: 92)
                     }
                     Button {
@@ -1479,7 +1479,7 @@ struct StandByClockView: View {
                 showControls.toggle()
             }
         }
-        .statusBarHidden(true)
+        .h2StatusBarHidden(true)
         .onAppear {
             #if os(iOS)
             UIApplication.shared.isIdleTimerDisabled = true

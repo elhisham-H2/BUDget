@@ -293,7 +293,7 @@ struct VPNShieldView: View {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
                     TextField(store.l("Search country, city, or code (e.g. Tokyo, ZRH)..."), text: $locationSearch)
-                        .textInputAutocapitalization(.never)
+                        .h2Autocap(.never)
                         .autocorrectionDisabled()
                     if !locationSearch.isEmpty {
                         Button { locationSearch = "" } label: {

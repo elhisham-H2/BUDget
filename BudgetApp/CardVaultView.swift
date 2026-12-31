@@ -1186,7 +1186,7 @@ struct PassesAndPointsWalletView: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
                 TextField(store.l("Search passes, points, or gift cards..."), text: $searchText)
-                    .textInputAutocapitalization(.never)
+                    .h2Autocap(.never)
                     .autocorrectionDisabled()
                 if !searchText.isEmpty {
                     Button { searchText = "" } label: {
@@ -2370,7 +2370,7 @@ struct VaultItemEditor: View {
                                 .h2DecimalKeyboard()
                         }
                         TextField(store.l("Billing Postal / ZIP"), text: $cardBillingPostal)
-                            .textInputAutocapitalization(.characters)
+                            .h2Autocap(.characters)
                         TextField(store.l("Support Phone"), text: $cardSupportPhone)
                             .h2DecimalKeyboard()
                         Text(store.l("Full card number, CVV & PIN stay on-device in Apple Keychain and require Face ID to reveal."))
@@ -2560,7 +2560,7 @@ struct VaultItemEditor: View {
                         get: { item.tierBadge ?? "" },
                         set: { item.tierBadge = $0.trimmingCharacters(in: .newlines).isEmpty ? nil : $0 }
                     ))
-                    .textInputAutocapitalization(.characters)
+                    .h2Autocap(.characters)
 
                     if item.kind == .membership {
                         TextField(store.l("Reward Points Goal (e.g. 10000)"), text: Binding(

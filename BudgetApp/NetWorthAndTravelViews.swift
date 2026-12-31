@@ -1320,7 +1320,7 @@ struct TravelModeView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(store.l("FROM")).font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
                     TextField("YYZ", text: $flightQuery.originIATA)
-                        .textInputAutocapitalization(.characters)
+                        .h2Autocap(.characters)
                         .font(.headline.monospaced().bold())
                         .padding(8)
                         .background(H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 10))
@@ -1331,7 +1331,7 @@ struct TravelModeView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(store.l("TO")).font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
                     TextField("MCT", text: $flightQuery.destinationIATA)
-                        .textInputAutocapitalization(.characters)
+                        .h2Autocap(.characters)
                         .font(.headline.monospaced().bold())
                         .padding(8)
                         .background(H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 10))
@@ -1610,15 +1610,15 @@ struct TravelModeView: View {
                 Section(store.l("Flight Details")) {
                     HStack {
                         TextField("Airline (QR, AC)", text: $draftAirline)
-                            .textInputAutocapitalization(.characters)
+                            .h2Autocap(.characters)
                         TextField("Flight # (764)", text: $draftFlightNum)
                             .h2DecimalKeyboard()
                     }
                     HStack {
                         TextField("From IATA", text: $draftFrom)
-                            .textInputAutocapitalization(.characters)
+                            .h2Autocap(.characters)
                         TextField("To IATA", text: $draftTo)
-                            .textInputAutocapitalization(.characters)
+                            .h2Autocap(.characters)
                     }
                     DatePicker(store.l("Departure"), selection: $draftDep)
                     DatePicker(store.l("Arrival"), selection: $draftArr, in: draftDep...)
@@ -1626,7 +1626,7 @@ struct TravelModeView: View {
                 Section(store.l("Boarding Pass Info (Optional)")) {
                     TextField(store.l("Passenger Name"), text: $draftPassenger)
                     TextField(store.l("Confirmation / PNR"), text: $draftPNR)
-                        .textInputAutocapitalization(.characters)
+                        .h2Autocap(.characters)
                     HStack {
                         TextField(store.l("Terminal"), text: $draftTerminal)
                         TextField(store.l("Gate"), text: $draftGate)

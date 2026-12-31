@@ -219,6 +219,28 @@ struct H2Columns<Leading: View, Trailing: View>: View {
     }
 }
 
+enum H2TextAutocapitalization {
+    case never, words, sentences, characters
+}
+
+extension ToolbarItemPlacement {
+    static var h2Leading: ToolbarItemPlacement {
+        #if os(iOS) || os(visionOS)
+        .topBarLeading
+        #else
+        .navigation
+        #endif
+    }
+
+    static var h2Trailing: ToolbarItemPlacement {
+        #if os(iOS) || os(visionOS)
+        .topBarTrailing
+        #else
+        .automatic
+        #endif
+    }
+}
+
 extension View {
     /// Keeps a single column comfortable to read on a big screen.
     func h2ReadableWidth(_ width: CGFloat = 760) -> some View {
@@ -272,6 +294,20 @@ extension View {
     }
 
     @ViewBuilder
+    func h2Autocap(_ mode: H2TextAutocapitalization) -> some View {
+        #if os(iOS)
+        switch mode {
+        case .never: self.textInputAutocapitalization(.never)
+        case .words: self.textInputAutocapitalization(.words)
+        case .sentences: self.textInputAutocapitalization(.sentences)
+        case .characters: self.textInputAutocapitalization(.characters)
+        }
+        #else
+        self
+        #endif
+    }
+
+    @ViewBuilder
     func h2HideScrollBackground() -> some View {
         #if os(iOS) || os(macOS) || os(visionOS)
         self.scrollContentBackground(.hidden)
@@ -284,6 +320,24 @@ extension View {
     func h2InteractiveKeyboardDismiss() -> some View {
         #if os(iOS) || os(visionOS)
         self.scrollDismissesKeyboard(.interactively)
+        #else
+        self
+        #endif
+    }
+
+    @ViewBuilder
+    func h2WheelPickerStyle() -> some View {
+        #if os(iOS)
+        self.pickerStyle(.wheel)
+        #else
+        self.pickerStyle(.menu)
+        #endif
+    }
+
+    @ViewBuilder
+    func h2StatusBarHidden(_ hidden: Bool) -> some View {
+        #if os(iOS)
+        self.statusBarHidden(hidden)
         #else
         self
         #endif
@@ -785,7 +839,7 @@ struct H2CurrencyPickerSheet: View {
             .navigationTitle("Select Currency")
             .h2InlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .h2Leading) {
                     Button {
                         Task {
                             isRefreshingFX = true

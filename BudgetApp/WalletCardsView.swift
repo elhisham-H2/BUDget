@@ -194,7 +194,7 @@ struct WalletCardsView: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
                 TextField(store.l("Search cards, wallets, banks, or last 4..."), text: $searchText)
-                    .textInputAutocapitalization(.never)
+                    .h2Autocap(.never)
                     .autocorrectionDisabled()
                 if !searchText.isEmpty {
                     Button {
@@ -1238,260 +1238,12 @@ struct AddEditWalletCardSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    WalletCardSurfaceView(
-                        card: livePreviewCard,
-                        compact: false,
-                        formattedBalance: store.money(livePreviewCard.isCredit ? livePreviewCard.currentBalance : livePreviewCard.available)
-                    )
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                }
-
-                Section {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(CardDesignPreset.presets) { preset in
-                                let isSelected = colorStartHex.uppercased() == preset.startHex && colorEndHex.uppercased() == preset.endHex && finishStyle == preset.finish
-                                Button {
-                                    H2Haptic.tap()
-                                    withAnimation(.snappy) {
-                                        colorStartHex = preset.startHex
-                                        colorEndHex = preset.endHex
-                                        finishStyle = preset.finish
-                                        textStyleHex = preset.textHex
-                                    }
-                                } label: {
-                                    VStack(spacing: 5) {
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .fill(LinearGradient(
-                                                colors: [Color(hex: preset.startHex) ?? .purple, Color(hex: preset.endHex) ?? .black],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            ))
-                                            .frame(width: 62, height: 40)
-                                            .overlay {
-                                                if isSelected {
-                                                    Image(systemName: "checkmark.circle.fill")
-                                                        .font(.caption.bold())
-                                                        .foregroundStyle(.white)
-                                                }
-                                            }
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                    .stroke(isSelected ? .white : .white.opacity(0.2), lineWidth: isSelected ? 2 : 1)
-                                            )
-                                        Text(store.l(preset.name))
-                                            .font(.caption2.bold())
-                                            .foregroundStyle(isSelected ? store.activeAccent.inkHighlight : .secondary)
-                                            .lineLimit(1)
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
-
-                    HStack(spacing: 14) {
-                        ColorPicker(store.l("Primary Color"), selection: Binding(
-                            get: { Color(hex: colorStartHex) ?? .purple },
-                            set: { colorStartHex = $0.toHex() ?? colorStartHex }
-                        ), supportsOpacity: false)
-                        ColorPicker(store.l("End Color"), selection: Binding(
-                            get: { Color(hex: colorEndHex) ?? .black },
-                            set: { colorEndHex = $0.toHex() ?? colorEndHex }
-                        ), supportsOpacity: false)
-                    }
-
-                    Picker(store.l("Card Finish"), selection: $finishStyle) {
-                        ForEach(CardVisualFinish.allCases) { finish in
-                            Label(store.l(finish.rawValue), systemImage: finish.icon).tag(finish)
-                        }
-                    }
-
-                    Picker(store.l("Card Font"), selection: $fontStyle) {
-                        ForEach(CardFontStyle.allCases) { style in
-                            Label(store.l(style.rawValue), systemImage: style.icon).tag(style)
-                        }
-                    }
-
-                    Picker(store.l("EMV Chip"), selection: $chipStyle) {
-                        ForEach(CardChipStyle.allCases) { chip in
-                            Label(store.l(chip.rawValue), systemImage: chip.icon).tag(chip)
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(store.l("Foil Text Ink"))
-                            .font(.subheadline)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach([
-                                    ("White", "FFFFFF"),
-                                    ("Gold Foil", "FDE68A"),
-                                    ("Platinum", "E2E8F0"),
-                                    ("Rose Foil", "FBCFE8"),
-                                    ("Mint Foil", "A7F3D0"),
-                                    ("Sky Ice", "BAE6FD"),
-                                    ("Copper", "FDBA74"),
-                                    ("Obsidian", "0F172A")
-                                ], id: \.1) { name, hex in
-                                    let selected = textStyleHex.uppercased() == hex
-                                    Button {
-                                        H2Haptic.tap()
-                                        textStyleHex = hex
-                                    } label: {
-                                        Circle()
-                                            .fill(Color(hex: hex) ?? .white)
-                                            .frame(width: 26, height: 26)
-                                            .overlay(Circle().stroke(selected ? store.activeAccent.inkHighlight : .gray.opacity(0.5), lineWidth: selected ? 2.5 : 1))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel(store.l(name))
-                                }
-                            }
-                            .padding(.vertical, 2)
-                        }
-                    }
-
-                    TextField(store.l("Card Tag Badge (e.g. PRIMARY, TRAVEL, VIP)"), text: $accentTagText)
-                        .textInputAutocapitalization(.characters)
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text(store.l("Custom Icon / Emoji"))
-                                .font(.caption.bold())
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            if !customIcon.isEmpty || !customEmoji.isEmpty {
-                                Button(store.l("Reset")) {
-                                    customIcon = ""
-                                    customEmoji = ""
-                                }
-                                .font(.caption.bold())
-                            }
-                        }
-
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(CardDesignPreset.emojiChoices, id: \.self) { emoji in
-                                    let selected = customEmoji == emoji
-                                    Button {
-                                        customEmoji = selected ? "" : emoji
-                                        if !customEmoji.isEmpty { customIcon = "" }
-                                    } label: {
-                                        Text(emoji)
-                                            .font(.title3)
-                                            .frame(width: 38, height: 38)
-                                            .background(selected ? store.activeAccent.primary.opacity(0.35) : H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(selected ? store.activeAccent.inkHighlight : .clear, lineWidth: 1.5))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(CardDesignPreset.symbolChoices, id: \.self) { symbol in
-                                    let selected = customIcon == symbol && customEmoji.isEmpty
-                                    Button {
-                                        customIcon = selected ? "" : symbol
-                                        customEmoji = ""
-                                    } label: {
-                                        Image(systemName: symbol)
-                                            .font(.subheadline.bold())
-                                            .foregroundStyle(selected ? .white : .secondary)
-                                            .frame(width: 38, height: 38)
-                                            .background(selected ? store.activeAccent.primary : H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-                    }
-                } header: {
-                    Text(store.l("Customize Card Look"))
-                }
-
-                Section("Card Details") {
-                    TextField("Nickname (e.g. Royal Visa)", text: $nickname)
-                    TextField("Bank / Issuer (e.g. RBC, Apple)", text: $issuer)
-                    Picker("Network", selection: $network) {
-                        ForEach(CardNetwork.allCases) { net in
-                            Label(H2L10n.t(net.rawValue), systemImage: net.iconName).tag(net)
-                        }
-                    }
-                    TextField("Last 4 Digits", text: $last4)
-                        .h2DecimalKeyboard()
-                    Toggle("Credit Card (Uncheck for Debit/Cash)", isOn: $isCredit)
-                        .tint(store.activeAccent.primary)
-                    Toggle("Linked to Apple Pay", isOn: $isApplePayLinked)
-                        .tint(store.activeAccent.primary)
-                    Toggle(store.l("Pin to Top of Wallet"), isOn: $isPinned)
-                        .tint(store.activeAccent.primary)
-                }
-
-                Section {
-                    TextField(store.l("Cardholder Name"), text: $cardholderName)
-                        .textContentType(.name)
-                    TextField(store.l("Full Card Number (16 digits)"), text: $fullCardNumber)
-                        .h2DecimalKeyboard()
-                        .autocorrectionDisabled()
-                        .onChange(of: fullCardNumber) { _, newVal in
-                            let digits = newVal.filter(\.isNumber)
-                            if digits.count >= 4 {
-                                last4 = String(digits.suffix(4))
-                            }
-                        }
-                    HStack(spacing: 12) {
-                        TextField(store.l("Exp MM"), text: $expiryMonthText)
-                            .h2DecimalKeyboard()
-                        Text("/")
-                            .foregroundStyle(.secondary)
-                        TextField(store.l("YY (or YYYY)"), text: $expiryYearText)
-                            .h2DecimalKeyboard()
-                    }
-                    HStack(spacing: 12) {
-                        SecureField(store.l("CVV / Security Code"), text: $cvvText)
-                            .h2DecimalKeyboard()
-                        SecureField(store.l("Card PIN"), text: $pinText)
-                            .h2DecimalKeyboard()
-                    }
-                    TextField(store.l("Billing Postal / ZIP"), text: $billingPostalCode)
-                        .textInputAutocapitalization(.characters)
-                    TextField(store.l("Bank Support Phone"), text: $supportPhone)
-                        .h2DecimalKeyboard()
-                    TextField(store.l("Card Notes (optional)"), text: $notes, axis: .vertical)
-                } header: {
-                    Text(store.l("Secure Card Info (Face ID Protected)"))
-                } footer: {
-                    Text(store.l("Full card number, CVV & PIN stay on-device in Apple Keychain and require Face ID every time you reveal them."))
-                }
-
-                Section("Balances & Rewards") {
-                    AmountRow(isCredit ? "Balance owed" : "Cash balance", text: $currentBalance)
-                    if isCredit {
-                        AmountRow("Credit limit", text: $creditLimit)
-                        AmountRow("Interest rate (APR %)", text: $apr)
-                        Stepper(value: $dueDay, in: 1...31) { Pair("Payment due day", "\(dueDay)") }
-                    } else {
-                        AmountRow("Overdraft / KOHO Cover limit", text: $overdraft)
-                    }
-                    AmountRow("Cashback (%)", text: $cashback)
-                    AmountRow("Cashback vault balance", text: $cashbackAvailable)
-                    AmountRow("Rewards points (e.g. Scene+)", text: $rewardsPoints)
-                }
-
-                Section {
-                    AmountRow(store.l("Annual Fee"), text: $annualFeeText)
-                    AmountRow(store.l("Annual Credits Total"), text: $annualCreditsTotalText)
-                    AmountRow(store.l("Credits Used So Far"), text: $annualCreditsUsedText)
-                    TextField(store.l("Perks Notes (lounge, insurance, credits)"), text: $perksNotes, axis: .vertical)
-                } header: {
-                    Text(store.l("Perks & Annual Fee"))
-                }
+                previewSection
+                customizeCardLookSection
+                cardDetailsSection
+                secureCardInfoSection
+                balancesAndRewardsSection
+                perksAndAnnualFeeSection
             }
             .h2HideScrollBackground()
             .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
@@ -1508,56 +1260,353 @@ struct AddEditWalletCardSheet: View {
                     .disabled(nickname.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
-            .onAppear {
-                if let card = cardToEdit {
-                    nickname = card.nickname
-                    issuer = card.issuer
-                    network = card.network
-                    last4 = card.last4
-                    isCredit = card.isCredit
-                    creditLimit = String(format: "%.2f", card.creditLimit)
-                    currentBalance = String(format: "%.2f", card.currentBalance)
-                    overdraft = String(format: "%.2f", card.overdraftLimit ?? 0)
-                    apr = String(format: "%.2f", card.apr)
-                    cashback = String(format: "%.1f", card.cashbackPercent)
-                    cashbackAvailable = card.cashbackAvailable > 0 ? String(format: "%.2f", card.cashbackAvailable) : "0"
-                    rewardsPoints = card.rewardsPoints > 0 ? String(card.rewardsPoints) : "0"
-                    isApplePayLinked = card.isApplePayLinked
-                    isPinned = card.isPinned
-                    dueDay = card.dueDayOfMonth
-                    colorStartHex = card.colorStartHex
-                    colorEndHex = card.colorEndHex
-                    finishStyle = card.finishStyle
-                    customIcon = card.customIcon ?? ""
-                    customEmoji = card.customEmoji ?? ""
-                    accentTagText = card.accentTagText ?? ""
-                    textStyleHex = card.textStyleHex ?? "FFFFFF"
-                    fontStyle = card.fontStyle
-                    chipStyle = card.chipStyle
-                    cardholderName = card.cardholderName ?? ""
-                    if let m = card.expiryMonth { expiryMonthText = String(format: "%02d", m) }
-                    if let y = card.expiryYear { expiryYearText = String(y) }
-                    billingPostalCode = card.billingPostalCode ?? ""
-                    supportPhone = card.supportPhone ?? ""
-                    notes = card.notes ?? ""
-                    annualFeeText = card.annualFee > 0 ? String(format: "%.2f", card.annualFee) : "0"
-                    annualCreditsUsedText = card.annualCreditsUsed > 0 ? String(format: "%.2f", card.annualCreditsUsed) : "0"
-                    annualCreditsTotalText = card.annualCreditsTotal > 0 ? String(format: "%.2f", card.annualCreditsTotal) : "0"
-                    perksNotes = card.perksNotes ?? ""
-                    if let secret = CardSecretVault.load(for: card.id) {
-                        if !secret.fullNumber.isEmpty { fullCardNumber = secret.fullNumber }
-                        if !secret.cvv.isEmpty { cvvText = secret.cvv }
-                        if !secret.pin.isEmpty { pinText = secret.pin }
-                        if cardholderName.isEmpty { cardholderName = secret.cardholderName }
-                        if billingPostalCode.isEmpty { billingPostalCode = secret.billingPostalCode }
-                        if supportPhone.isEmpty { supportPhone = secret.supportPhone }
-                    }
-                }
-            }
+            .onAppear { populateInitialValuesIfEditing() }
         }
         .preferredColorScheme(store.preferredColorScheme)
         .environment(\.locale, store.activeAppLocale)
         .environment(\.layoutDirection, store.activeLayoutDirection)
+    }
+
+    @ViewBuilder
+    private var previewSection: some View {
+        Section {
+            WalletCardSurfaceView(
+                card: livePreviewCard,
+                compact: false,
+                formattedBalance: store.money(livePreviewCard.isCredit ? livePreviewCard.currentBalance : livePreviewCard.available)
+            )
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    @ViewBuilder
+    private var customizeCardLookSection: some View {
+        Section {
+            presetPickerRow
+
+            HStack(spacing: 14) {
+                ColorPicker(store.l("Primary Color"), selection: Binding(
+                    get: { Color(hex: colorStartHex) ?? .purple },
+                    set: { colorStartHex = $0.toHex() ?? colorStartHex }
+                ), supportsOpacity: false)
+                ColorPicker(store.l("End Color"), selection: Binding(
+                    get: { Color(hex: colorEndHex) ?? .black },
+                    set: { colorEndHex = $0.toHex() ?? colorEndHex }
+                ), supportsOpacity: false)
+            }
+
+            Picker(store.l("Card Finish"), selection: $finishStyle) {
+                ForEach(CardVisualFinish.allCases) { finish in
+                    Label(store.l(finish.rawValue), systemImage: finish.icon).tag(finish)
+                }
+            }
+
+            Picker(store.l("Card Font"), selection: $fontStyle) {
+                ForEach(CardFontStyle.allCases) { style in
+                    Label(store.l(style.rawValue), systemImage: style.icon).tag(style)
+                }
+            }
+
+            Picker(store.l("EMV Chip"), selection: $chipStyle) {
+                ForEach(CardChipStyle.allCases) { chip in
+                    Label(store.l(chip.rawValue), systemImage: chip.icon).tag(chip)
+                }
+            }
+
+            foilInkPicker
+
+            TextField(store.l("Card Tag Badge (e.g. PRIMARY, TRAVEL, VIP)"), text: $accentTagText)
+                .h2Autocap(.characters)
+
+            emojiAndSymbolPicker
+        } header: {
+            Text(store.l("Customize Card Look"))
+        }
+    }
+
+    @ViewBuilder
+    private var presetPickerRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(CardDesignPreset.presets) { preset in
+                    presetTile(preset)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    @ViewBuilder
+    private func presetTile(_ preset: CardDesignPreset) -> some View {
+        let isSelected = colorStartHex.uppercased() == preset.startHex && colorEndHex.uppercased() == preset.endHex && finishStyle == preset.finish
+        Button {
+            H2Haptic.tap()
+            withAnimation(.snappy) {
+                colorStartHex = preset.startHex
+                colorEndHex = preset.endHex
+                finishStyle = preset.finish
+                textStyleHex = preset.textHex
+            }
+        } label: {
+            VStack(spacing: 5) {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(LinearGradient(
+                        colors: [Color(hex: preset.startHex) ?? .purple, Color(hex: preset.endHex) ?? .black],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ))
+                    .frame(width: 62, height: 40)
+                    .overlay {
+                        if isSelected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.caption.bold())
+                                .foregroundStyle(.white)
+                        }
+                    }
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(isSelected ? .white : .white.opacity(0.2), lineWidth: isSelected ? 2 : 1)
+                    )
+                Text(store.l(preset.name))
+                    .font(.caption2.bold())
+                    .foregroundStyle(isSelected ? store.activeAccent.inkHighlight : .secondary)
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private static let foilInkSwatches: [(name: String, hex: String)] = [
+        ("White", "FFFFFF"),
+        ("Gold Foil", "FDE68A"),
+        ("Platinum", "E2E8F0"),
+        ("Rose Foil", "FBCFE8"),
+        ("Mint Foil", "A7F3D0"),
+        ("Sky Ice", "BAE6FD"),
+        ("Copper", "FDBA74"),
+        ("Obsidian", "0F172A")
+    ]
+
+    @ViewBuilder
+    private var foilInkPicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(store.l("Foil Text Ink"))
+                .font(.subheadline)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(Self.foilInkSwatches, id: \.hex) { swatch in
+                        let selected = textStyleHex.uppercased() == swatch.hex
+                        Button {
+                            H2Haptic.tap()
+                            textStyleHex = swatch.hex
+                        } label: {
+                            Circle()
+                                .fill(Color(hex: swatch.hex) ?? .white)
+                                .frame(width: 26, height: 26)
+                                .overlay(Circle().stroke(selected ? store.activeAccent.inkHighlight : .gray.opacity(0.5), lineWidth: selected ? 2.5 : 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(store.l(swatch.name))
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var emojiAndSymbolPicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(store.l("Custom Icon / Emoji"))
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if !customIcon.isEmpty || !customEmoji.isEmpty {
+                    Button(store.l("Reset")) {
+                        customIcon = ""
+                        customEmoji = ""
+                    }
+                    .font(.caption.bold())
+                }
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(CardDesignPreset.emojiChoices, id: \.self) { emoji in
+                        let selected = customEmoji == emoji
+                        Button {
+                            customEmoji = selected ? "" : emoji
+                            if !customEmoji.isEmpty { customIcon = "" }
+                        } label: {
+                            Text(emoji)
+                                .font(.title3)
+                                .frame(width: 38, height: 38)
+                                .background(selected ? store.activeAccent.primary.opacity(0.35) : H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(selected ? store.activeAccent.inkHighlight : .clear, lineWidth: 1.5))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(CardDesignPreset.symbolChoices, id: \.self) { symbol in
+                        let selected = customIcon == symbol && customEmoji.isEmpty
+                        Button {
+                            customIcon = selected ? "" : symbol
+                            customEmoji = ""
+                        } label: {
+                            Image(systemName: symbol)
+                                .font(.subheadline.bold())
+                                .foregroundStyle(selected ? .white : .secondary)
+                                .frame(width: 38, height: 38)
+                                .background(selected ? store.activeAccent.primary : H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var cardDetailsSection: some View {
+        Section("Card Details") {
+            TextField("Nickname (e.g. Royal Visa)", text: $nickname)
+            TextField("Bank / Issuer (e.g. RBC, Apple)", text: $issuer)
+            Picker("Network", selection: $network) {
+                ForEach(CardNetwork.allCases) { net in
+                    Label(H2L10n.t(net.rawValue), systemImage: net.iconName).tag(net)
+                }
+            }
+            TextField("Last 4 Digits", text: $last4)
+                .h2DecimalKeyboard()
+            Toggle("Credit Card (Uncheck for Debit/Cash)", isOn: $isCredit)
+                .tint(store.activeAccent.primary)
+            Toggle("Linked to Apple Pay", isOn: $isApplePayLinked)
+                .tint(store.activeAccent.primary)
+            Toggle(store.l("Pin to Top of Wallet"), isOn: $isPinned)
+                .tint(store.activeAccent.primary)
+        }
+    }
+
+    @ViewBuilder
+    private var secureCardInfoSection: some View {
+        Section {
+            TextField(store.l("Cardholder Name"), text: $cardholderName)
+                .textContentType(.name)
+            TextField(store.l("Full Card Number (16 digits)"), text: $fullCardNumber)
+                .h2DecimalKeyboard()
+                .autocorrectionDisabled()
+                .onChange(of: fullCardNumber) { _, newVal in
+                    let digits = newVal.filter(\.isNumber)
+                    if digits.count >= 4 {
+                        last4 = String(digits.suffix(4))
+                    }
+                }
+            HStack(spacing: 12) {
+                TextField(store.l("Exp MM"), text: $expiryMonthText)
+                    .h2DecimalKeyboard()
+                Text("/")
+                    .foregroundStyle(.secondary)
+                TextField(store.l("YY (or YYYY)"), text: $expiryYearText)
+                    .h2DecimalKeyboard()
+            }
+            HStack(spacing: 12) {
+                SecureField(store.l("CVV / Security Code"), text: $cvvText)
+                    .h2DecimalKeyboard()
+                SecureField(store.l("Card PIN"), text: $pinText)
+                    .h2DecimalKeyboard()
+            }
+            TextField(store.l("Billing Postal / ZIP"), text: $billingPostalCode)
+                .h2Autocap(.characters)
+            TextField(store.l("Bank Support Phone"), text: $supportPhone)
+                .h2DecimalKeyboard()
+            TextField(store.l("Card Notes (optional)"), text: $notes, axis: .vertical)
+        } header: {
+            Text(store.l("Secure Card Info (Face ID Protected)"))
+        } footer: {
+            Text(store.l("Full card number, CVV & PIN stay on-device in Apple Keychain and require Face ID every time you reveal them."))
+        }
+    }
+
+    @ViewBuilder
+    private var balancesAndRewardsSection: some View {
+        Section("Balances & Rewards") {
+            AmountRow(isCredit ? "Balance owed" : "Cash balance", text: $currentBalance)
+            if isCredit {
+                AmountRow("Credit limit", text: $creditLimit)
+                AmountRow("Interest rate (APR %)", text: $apr)
+                Stepper(value: $dueDay, in: 1...31) { Pair("Payment due day", "\(dueDay)") }
+            } else {
+                AmountRow("Overdraft / KOHO Cover limit", text: $overdraft)
+            }
+            AmountRow("Cashback (%)", text: $cashback)
+            AmountRow("Cashback vault balance", text: $cashbackAvailable)
+            AmountRow("Rewards points (e.g. Scene+)", text: $rewardsPoints)
+        }
+    }
+
+    @ViewBuilder
+    private var perksAndAnnualFeeSection: some View {
+        Section {
+            AmountRow(store.l("Annual Fee"), text: $annualFeeText)
+            AmountRow(store.l("Annual Credits Total"), text: $annualCreditsTotalText)
+            AmountRow(store.l("Credits Used So Far"), text: $annualCreditsUsedText)
+            TextField(store.l("Perks Notes (lounge, insurance, credits)"), text: $perksNotes, axis: .vertical)
+        } header: {
+            Text(store.l("Perks & Annual Fee"))
+        }
+    }
+
+    private func populateInitialValuesIfEditing() {
+        if let card = cardToEdit {
+            nickname = card.nickname
+            issuer = card.issuer
+            network = card.network
+            last4 = card.last4
+            isCredit = card.isCredit
+            creditLimit = String(format: "%.2f", card.creditLimit)
+            currentBalance = String(format: "%.2f", card.currentBalance)
+            overdraft = String(format: "%.2f", card.overdraftLimit ?? 0)
+            apr = String(format: "%.2f", card.apr)
+            cashback = String(format: "%.1f", card.cashbackPercent)
+            cashbackAvailable = card.cashbackAvailable > 0 ? String(format: "%.2f", card.cashbackAvailable) : "0"
+            rewardsPoints = card.rewardsPoints > 0 ? String(card.rewardsPoints) : "0"
+            isApplePayLinked = card.isApplePayLinked
+            isPinned = card.isPinned
+            dueDay = card.dueDayOfMonth
+            colorStartHex = card.colorStartHex
+            colorEndHex = card.colorEndHex
+            finishStyle = card.finishStyle
+            customIcon = card.customIcon ?? ""
+            customEmoji = card.customEmoji ?? ""
+            accentTagText = card.accentTagText ?? ""
+            textStyleHex = card.textStyleHex ?? "FFFFFF"
+            fontStyle = card.fontStyle
+            chipStyle = card.chipStyle
+            cardholderName = card.cardholderName ?? ""
+            if let m = card.expiryMonth { expiryMonthText = String(format: "%02d", m) }
+            if let y = card.expiryYear { expiryYearText = String(y) }
+            billingPostalCode = card.billingPostalCode ?? ""
+            supportPhone = card.supportPhone ?? ""
+            notes = card.notes ?? ""
+            annualFeeText = card.annualFee > 0 ? String(format: "%.2f", card.annualFee) : "0"
+            annualCreditsUsedText = card.annualCreditsUsed > 0 ? String(format: "%.2f", card.annualCreditsUsed) : "0"
+            annualCreditsTotalText = card.annualCreditsTotal > 0 ? String(format: "%.2f", card.annualCreditsTotal) : "0"
+            perksNotes = card.perksNotes ?? ""
+            if let secret = CardSecretVault.load(for: card.id) {
+                if !secret.fullNumber.isEmpty { fullCardNumber = secret.fullNumber }
+                if !secret.cvv.isEmpty { cvvText = secret.cvv }
+                if !secret.pin.isEmpty { pinText = secret.pin }
+                if cardholderName.isEmpty { cardholderName = secret.cardholderName }
+                if billingPostalCode.isEmpty { billingPostalCode = secret.billingPostalCode }
+                if supportPhone.isEmpty { supportPhone = secret.supportPhone }
+            }
+        }
     }
 
     private func save() {

@@ -586,7 +586,7 @@ struct AthanPrayerDashboardView: View {
             .navigationTitle(store.l("Prayer Studio"))
             .h2InlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .h2Leading) {
                     Button {
                         toggleMute()
                     } label: {
