@@ -301,6 +301,11 @@ struct WalletCardsView: View {
                         Label(store.l("View Card Info (Face ID)"), systemImage: NotificationAndSecurityService.biometrySystemImage())
                     }
                     Button {
+                        cardToEdit = card
+                    } label: {
+                        Label(store.l("Customize Look & Edit"), systemImage: "paintpalette.fill")
+                    }
+                    Button {
                         store.togglePinCard(id: card.id)
                     } label: {
                         Label(card.isPinned ? store.l("Unpin Card") : store.l("Pin to Top"), systemImage: card.isPinned ? "pin.slash" : "pin.fill")
@@ -310,11 +315,6 @@ struct WalletCardsView: View {
                         showingApplePayQuickCharge = true
                     } label: {
                         Label("Quick Charge with Apple Pay", systemImage: "wave.3.right")
-                    }
-                    Button {
-                        cardToEdit = card
-                    } label: {
-                        Label("Edit Card", systemImage: "pencil")
                     }
                     Button(role: .destructive) {
                         store.deleteCard(id: card.id)
@@ -652,12 +652,19 @@ struct WalletCardsView: View {
             ForEach(filteredCards) { card in
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 12) {
-                        Image(systemName: card.network.iconName)
-                            .font(.title3)
-                            .foregroundStyle(store.activeAccent.inkHighlight)
-                            .frame(width: 38, height: 38)
-                            .background(store.activeAccent.primary.opacity(0.18))
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        Group {
+                            if let emoji = card.customEmoji, !emoji.isEmpty {
+                                Text(emoji)
+                                    .font(.title3)
+                            } else {
+                                Image(systemName: card.resolvedSymbolName)
+                                    .font(.title3)
+                                    .foregroundStyle(card.effectiveTextColor)
+                            }
+                        }
+                        .frame(width: 38, height: 38)
+                        .background(card.gradient)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 5) {
@@ -669,6 +676,14 @@ struct WalletCardsView: View {
                                 Text("\(card.nickname) (••\(card.last4))")
                                     .font(.system(.subheadline, design: .rounded, weight: .bold))
                                     .foregroundStyle(H2Theme.primaryText)
+                                if let tag = card.accentTagText, !tag.isEmpty {
+                                    Text(tag)
+                                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(store.activeAccent.primary.opacity(0.18), in: Capsule())
+                                        .foregroundStyle(store.activeAccent.inkHighlight)
+                                }
                             }
                             Text(card.isCredit ? "APR \(String(format: "%.2f", card.apr))% • Due Day \(card.dueDayOfMonth)" : "\(card.network.rawValue) • \(String(format: "%.1f", card.cashbackPercent))% rewards")
                                 .font(.caption)
@@ -937,6 +952,15 @@ struct AddEditWalletCardSheet: View {
     @State private var isPinned = false
     @State private var dueDay = 15
 
+    // Card Visual Customization
+    @State private var colorStartHex = "7C3AED"
+    @State private var colorEndHex = "1E0B38"
+    @State private var finishStyle: CardVisualFinish = .gloss
+    @State private var customIcon: String = ""
+    @State private var customEmoji: String = ""
+    @State private var accentTagText: String = ""
+    @State private var textStyleHex: String = "FFFFFF"
+
     // Full Card Details (sensitive numbers encrypted locally in Keychain via CardSecretVault)
     @State private var cardholderName = ""
     @State private var fullCardNumber = ""
@@ -948,9 +972,198 @@ struct AddEditWalletCardSheet: View {
     @State private var supportPhone = ""
     @State private var notes = ""
 
+    private var livePreviewCard: WalletCard {
+        let bal = HalalMath.amount(currentBalance.replacingOccurrences(of: "-", with: "")) ?? 0
+        let sign: Double = currentBalance.trimmingCharacters(in: .whitespaces).hasPrefix("-") ? -1 : 1
+        return WalletCard(
+            id: cardToEdit?.id ?? UUID(),
+            nickname: nickname.trimmingCharacters(in: .whitespaces).isEmpty ? store.l("My Card") : nickname.trimmingCharacters(in: .whitespaces),
+            issuer: issuer.trimmingCharacters(in: .whitespaces).isEmpty ? network.rawValue : issuer.trimmingCharacters(in: .whitespaces),
+            network: network,
+            last4: last4.isEmpty ? "8888" : String(last4.filter(\.isNumber).suffix(4)),
+            isCredit: isCredit,
+            creditLimit: HalalMath.amount(creditLimit) ?? 0,
+            currentBalance: bal * sign,
+            apr: HalalMath.amount(apr) ?? 0,
+            cashbackPercent: HalalMath.amount(cashback) ?? 0,
+            isApplePayLinked: isApplePayLinked,
+            colorStartHex: colorStartHex,
+            colorEndHex: colorEndHex,
+            dueDayOfMonth: dueDay,
+            overdraftLimit: isCredit ? nil : HalalMath.amount(overdraft),
+            rewardsPoints: Int(rewardsPoints.filter(\.isNumber)) ?? 0,
+            cashbackAvailable: HalalMath.amount(cashbackAvailable) ?? 0,
+            cardholderName: cardholderName.isEmpty ? nil : cardholderName,
+            expiryMonth: Int(expiryMonthText),
+            expiryYear: Int(expiryYearText),
+            isPinned: isPinned,
+            finishStyle: finishStyle,
+            customIcon: customIcon.isEmpty ? nil : customIcon,
+            customEmoji: customEmoji.isEmpty ? nil : customEmoji,
+            accentTagText: accentTagText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : accentTagText.trimmingCharacters(in: .whitespacesAndNewlines),
+            textStyleHex: textStyleHex
+        )
+    }
+
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    WalletCardSurfaceView(
+                        card: livePreviewCard,
+                        compact: false,
+                        formattedBalance: store.money(livePreviewCard.isCredit ? livePreviewCard.currentBalance : livePreviewCard.available)
+                    )
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                }
+
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(CardDesignPreset.presets) { preset in
+                                let isSelected = colorStartHex.uppercased() == preset.startHex && colorEndHex.uppercased() == preset.endHex && finishStyle == preset.finish
+                                Button {
+                                    H2Haptic.tap()
+                                    withAnimation(.snappy) {
+                                        colorStartHex = preset.startHex
+                                        colorEndHex = preset.endHex
+                                        finishStyle = preset.finish
+                                        textStyleHex = preset.textHex
+                                    }
+                                } label: {
+                                    VStack(spacing: 5) {
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .fill(LinearGradient(
+                                                colors: [Color(hex: preset.startHex) ?? .purple, Color(hex: preset.endHex) ?? .black],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            ))
+                                            .frame(width: 62, height: 40)
+                                            .overlay {
+                                                if isSelected {
+                                                    Image(systemName: "checkmark.circle.fill")
+                                                        .font(.caption.bold())
+                                                        .foregroundStyle(.white)
+                                                }
+                                            }
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                    .stroke(isSelected ? .white : .white.opacity(0.2), lineWidth: isSelected ? 2 : 1)
+                                            )
+                                        Text(store.l(preset.name))
+                                            .font(.caption2.bold())
+                                            .foregroundStyle(isSelected ? store.activeAccent.inkHighlight : .secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+
+                    HStack(spacing: 14) {
+                        ColorPicker(store.l("Primary Color"), selection: Binding(
+                            get: { Color(hex: colorStartHex) ?? .purple },
+                            set: { colorStartHex = $0.toHex() ?? colorStartHex }
+                        ), supportsOpacity: false)
+                        ColorPicker(store.l("End Color"), selection: Binding(
+                            get: { Color(hex: colorEndHex) ?? .black },
+                            set: { colorEndHex = $0.toHex() ?? colorEndHex }
+                        ), supportsOpacity: false)
+                    }
+
+                    Picker(store.l("Card Finish"), selection: $finishStyle) {
+                        ForEach(CardVisualFinish.allCases) { finish in
+                            Label(store.l(finish.rawValue), systemImage: finish.icon).tag(finish)
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        Text(store.l("Text Ink"))
+                            .font(.subheadline)
+                        Spacer()
+                        ForEach([
+                            ("White", "FFFFFF"),
+                            ("Gold", "FDE68A"),
+                            ("Mint", "A7F3D0"),
+                            ("Dark", "0F172A")
+                        ], id: \.1) { name, hex in
+                            let selected = textStyleHex.uppercased() == hex
+                            Button {
+                                textStyleHex = hex
+                            } label: {
+                                Circle()
+                                    .fill(Color(hex: hex) ?? .white)
+                                    .frame(width: 24, height: 24)
+                                    .overlay(Circle().stroke(selected ? store.activeAccent.inkHighlight : .gray.opacity(0.5), lineWidth: selected ? 2.5 : 1))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(store.l(name))
+                        }
+                    }
+
+                    TextField(store.l("Card Tag Badge (e.g. PRIMARY, TRAVEL, VIP)"), text: $accentTagText)
+                        .textInputAutocapitalization(.characters)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(store.l("Custom Icon / Emoji"))
+                                .font(.caption.bold())
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if !customIcon.isEmpty || !customEmoji.isEmpty {
+                                Button(store.l("Reset")) {
+                                    customIcon = ""
+                                    customEmoji = ""
+                                }
+                                .font(.caption.bold())
+                            }
+                        }
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(CardDesignPreset.emojiChoices, id: \.self) { emoji in
+                                    let selected = customEmoji == emoji
+                                    Button {
+                                        customEmoji = selected ? "" : emoji
+                                        if !customEmoji.isEmpty { customIcon = "" }
+                                    } label: {
+                                        Text(emoji)
+                                            .font(.title3)
+                                            .frame(width: 38, height: 38)
+                                            .background(selected ? store.activeAccent.primary.opacity(0.35) : H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(selected ? store.activeAccent.inkHighlight : .clear, lineWidth: 1.5))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(CardDesignPreset.symbolChoices, id: \.self) { symbol in
+                                    let selected = customIcon == symbol && customEmoji.isEmpty
+                                    Button {
+                                        customIcon = selected ? "" : symbol
+                                        customEmoji = ""
+                                    } label: {
+                                        Image(systemName: symbol)
+                                            .font(.subheadline.bold())
+                                            .foregroundStyle(selected ? .white : .secondary)
+                                            .frame(width: 38, height: 38)
+                                            .background(selected ? store.activeAccent.primary : H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text(store.l("Customize Card Look"))
+                }
+
                 Section("Card Details") {
                     TextField("Nickname (e.g. Royal Visa)", text: $nickname)
                     TextField("Bank / Issuer (e.g. RBC, Apple)", text: $issuer)
@@ -1052,6 +1265,13 @@ struct AddEditWalletCardSheet: View {
                     isApplePayLinked = card.isApplePayLinked
                     isPinned = card.isPinned
                     dueDay = card.dueDayOfMonth
+                    colorStartHex = card.colorStartHex
+                    colorEndHex = card.colorEndHex
+                    finishStyle = card.finishStyle
+                    customIcon = card.customIcon ?? ""
+                    customEmoji = card.customEmoji ?? ""
+                    accentTagText = card.accentTagText ?? ""
+                    textStyleHex = card.textStyleHex ?? "FFFFFF"
                     cardholderName = card.cardholderName ?? ""
                     if let m = card.expiryMonth { expiryMonthText = String(format: "%02d", m) }
                     if let y = card.expiryYear { expiryYearText = String(y) }
@@ -1100,8 +1320,8 @@ struct AddEditWalletCardSheet: View {
             apr: HalalMath.amount(apr) ?? 0,
             cashbackPercent: HalalMath.amount(cashback) ?? 0,
             isApplePayLinked: isApplePayLinked,
-            colorStartHex: cardToEdit?.colorStartHex ?? "7C3AED",
-            colorEndHex: cardToEdit?.colorEndHex ?? "140726",
+            colorStartHex: colorStartHex,
+            colorEndHex: colorEndHex,
             dueDayOfMonth: dueDay,
             overdraftLimit: isCredit ? nil : HalalMath.amount(overdraft),
             rewardsPoints: Int(rewardsPoints.filter(\.isNumber)) ?? 0,
@@ -1114,7 +1334,12 @@ struct AddEditWalletCardSheet: View {
             supportPhone: supportPhone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : supportPhone.trimmingCharacters(in: .whitespacesAndNewlines),
             isPinned: isPinned,
             useCount: cardToEdit?.useCount ?? 0,
-            lastUsedAt: cardToEdit?.lastUsedAt
+            lastUsedAt: cardToEdit?.lastUsedAt,
+            finishStyle: finishStyle,
+            customIcon: customIcon.isEmpty ? nil : customIcon,
+            customEmoji: customEmoji.isEmpty ? nil : customEmoji,
+            accentTagText: accentTagText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : accentTagText.trimmingCharacters(in: .whitespacesAndNewlines),
+            textStyleHex: textStyleHex
         )
 
         var secrets = CardSensitiveDetails(
@@ -1210,16 +1435,49 @@ struct WalletCardDetailSheet: View {
     }
 
     private func cardPreviewHeader(_ card: WalletCard) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let start = Color(hex: card.colorStartHex) ?? H2Theme.royalPurple
+        let end = Color(hex: card.colorEndHex) ?? H2Theme.obsidianSurface
+        return VStack(alignment: .leading, spacing: 14) {
             HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(card.nickname)
-                        .font(.system(.title2, design: .rounded, weight: .heavy))
-                    Text("\(card.issuer) • \(card.network.rawValue)")
-                        .font(.caption.bold())
-                        .opacity(0.85)
+                HStack(spacing: 10) {
+                    if let emoji = card.customEmoji, !emoji.isEmpty {
+                        Text(emoji)
+                            .font(.title2)
+                    } else {
+                        Image(systemName: card.resolvedSymbolName)
+                            .font(.headline.bold())
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(card.nickname)
+                                .font(.system(.title2, design: .rounded, weight: .heavy))
+                            if let tag = card.accentTagText, !tag.isEmpty {
+                                Text(tag)
+                                    .font(.system(size: 10, weight: .black, design: .rounded))
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(.white.opacity(0.22), in: Capsule())
+                            }
+                        }
+                        Text("\(card.issuer) • \(card.network.rawValue)")
+                            .font(.caption.bold())
+                            .opacity(0.85)
+                    }
                 }
                 Spacer()
+                Button {
+                    H2Haptic.tap()
+                    lockSecrets()
+                    onEdit(card)
+                } label: {
+                    Image(systemName: "paintpalette.fill")
+                        .font(.caption.bold())
+                        .padding(8)
+                        .background(.white.opacity(0.18), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(store.l("Customize Look"))
+
                 Button {
                     H2Haptic.tap()
                     store.togglePinCard(id: card.id)
@@ -1257,10 +1515,18 @@ struct WalletCardDetailSheet: View {
                 }
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(card.effectiveTextColor)
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(card.gradient, in: .rect(cornerRadius: 24, style: .continuous))
+        .background {
+            CardSurfaceArt(
+                colors: [start, end],
+                finish: card.finishStyle,
+                watermarkSymbol: card.resolvedSymbolName,
+                watermarkEmoji: card.customEmoji
+            )
+            .clipShape(.rect(cornerRadius: 24, style: .continuous))
+        }
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(.white.opacity(0.18), lineWidth: 1))
     }
 

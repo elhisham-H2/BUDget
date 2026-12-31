@@ -1145,6 +1145,67 @@ enum WalletSortMode: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
+enum CardVisualFinish: String, CaseIterable, Identifiable, Codable, Sendable {
+    case gloss = "Gloss"
+    case matte = "Matte"
+    case metallic = "Brushed Metal"
+    case holographic = "Holographic"
+    case aurora = "Aurora Mesh"
+    case carbon = "Carbon"
+    case minimal = "Minimal"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .gloss: return "sparkles"
+        case .matte: return "square.fill"
+        case .metallic: return "rectangle.fill.on.rectangle.angled.fill"
+        case .holographic: return "rainbow"
+        case .aurora: return "circle.hexagongrid.fill"
+        case .carbon: return "checkerboard.rectangle"
+        case .minimal: return "minus.square"
+        }
+    }
+}
+
+struct CardDesignPreset: Identifiable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let startHex: String
+    let endHex: String
+    let finish: CardVisualFinish
+    let textHex: String
+
+    static let presets: [CardDesignPreset] = [
+        CardDesignPreset(id: "royal", name: "Royal Purple", startHex: "7C3AED", endHex: "1E0B38", finish: .gloss, textHex: "FFFFFF"),
+        CardDesignPreset(id: "obsidian", name: "Obsidian Matte", startHex: "27272A", endHex: "09090B", finish: .matte, textHex: "FFFFFF"),
+        CardDesignPreset(id: "titanium", name: "Titanium", startHex: "94A3B8", endHex: "334155", finish: .metallic, textHex: "FFFFFF"),
+        CardDesignPreset(id: "gold", name: "Champagne Gold", startHex: "EAB308", endHex: "78350F", finish: .metallic, textHex: "FEF3C7"),
+        CardDesignPreset(id: "bronze", name: "Bronze Cent", startHex: "C27849", endHex: "4A2511", finish: .metallic, textHex: "FFF7ED"),
+        CardDesignPreset(id: "cobalt", name: "Cobalt Ocean", startHex: "2563EB", endHex: "0F172A", finish: .aurora, textHex: "FFFFFF"),
+        CardDesignPreset(id: "emerald", name: "Emerald Mint", startHex: "10B981", endHex: "064E3B", finish: .gloss, textHex: "FFFFFF"),
+        CardDesignPreset(id: "crimson", name: "Crimson Red", startHex: "E11D48", endHex: "4C0519", finish: .gloss, textHex: "FFFFFF"),
+        CardDesignPreset(id: "holo", name: "Cyber Holo", startHex: "8B5CF6", endHex: "06B6D4", finish: .holographic, textHex: "FFFFFF"),
+        CardDesignPreset(id: "sunset", name: "Sunset Coral", startHex: "F97316", endHex: "7C2D12", finish: .aurora, textHex: "FFFFFF"),
+        CardDesignPreset(id: "rose", name: "Rose Quartz", startHex: "EC4899", endHex: "500724", finish: .gloss, textHex: "FFFFFF"),
+        CardDesignPreset(id: "carbon", name: "Carbon Stealth", startHex: "3F3F46", endHex: "18181B", finish: .carbon, textHex: "FFFFFF"),
+        CardDesignPreset(id: "frost", name: "Silver Frost", startHex: "E2E8F0", endHex: "94A3B8", finish: .minimal, textHex: "0F172A")
+    ]
+
+    static let symbolChoices: [String] = [
+        "creditcard.fill", "sparkles", "airplane", "star.fill", "bolt.fill",
+        "crown.fill", "leaf.fill", "flame.fill", "cart.fill", "cup.and.saucer.fill",
+        "popcorn.fill", "fuelpump.fill", "gamecontroller.fill", "dumbbell.fill",
+        "gift.fill", "ticket.fill", "cross.case.fill", "shield.fill"
+    ]
+
+    static let emojiChoices: [String] = [
+        "💳", "✨", "✈️", "☕️", "🍿", "🛒", "⛽️", "🎁",
+        "🎟️", "👑", "🔥", "🌿", "💎", "🏋️", "🎮", "🐾"
+    ]
+}
+
 struct WalletCard: Identifiable, Hashable, Codable, Sendable {
     var id: UUID
     var nickname: String
@@ -1175,9 +1236,14 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
     var isPinned: Bool
     var useCount: Int
     var lastUsedAt: Date?
+    var finishStyle: CardVisualFinish
+    var customIcon: String?
+    var customEmoji: String?
+    var accentTagText: String?
+    var textStyleHex: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, nickname, issuer, network, last4, isCredit, creditLimit, currentBalance, apr, cashbackPercent, isApplePayLinked, colorStartHex, colorEndHex, dueDayOfMonth, overdraftLimit, rewardsPoints, cashbackAvailable, notes, cardholderName, expiryMonth, expiryYear, billingPostalCode, supportPhone, isPinned, useCount, lastUsedAt
+        case id, nickname, issuer, network, last4, isCredit, creditLimit, currentBalance, apr, cashbackPercent, isApplePayLinked, colorStartHex, colorEndHex, dueDayOfMonth, overdraftLimit, rewardsPoints, cashbackAvailable, notes, cardholderName, expiryMonth, expiryYear, billingPostalCode, supportPhone, isPinned, useCount, lastUsedAt, finishStyle, customIcon, customEmoji, accentTagText, textStyleHex
     }
 
     init(
@@ -1206,7 +1272,12 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
         supportPhone: String? = nil,
         isPinned: Bool = false,
         useCount: Int = 0,
-        lastUsedAt: Date? = nil
+        lastUsedAt: Date? = nil,
+        finishStyle: CardVisualFinish = .gloss,
+        customIcon: String? = nil,
+        customEmoji: String? = nil,
+        accentTagText: String? = nil,
+        textStyleHex: String? = nil
     ) {
         self.id = id
         self.nickname = nickname
@@ -1234,6 +1305,11 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
         self.isPinned = isPinned
         self.useCount = useCount
         self.lastUsedAt = lastUsedAt
+        self.finishStyle = finishStyle
+        self.customIcon = customIcon
+        self.customEmoji = customEmoji
+        self.accentTagText = accentTagText
+        self.textStyleHex = textStyleHex
     }
 
     init(from decoder: Decoder) throws {
@@ -1264,6 +1340,23 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
         isPinned = try c.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
         useCount = try c.decodeIfPresent(Int.self, forKey: .useCount) ?? 0
         lastUsedAt = try c.decodeIfPresent(Date.self, forKey: .lastUsedAt)
+        finishStyle = try c.decodeIfPresent(CardVisualFinish.self, forKey: .finishStyle) ?? .gloss
+        customIcon = try c.decodeIfPresent(String.self, forKey: .customIcon)
+        customEmoji = try c.decodeIfPresent(String.self, forKey: .customEmoji)
+        accentTagText = try c.decodeIfPresent(String.self, forKey: .accentTagText)
+        textStyleHex = try c.decodeIfPresent(String.self, forKey: .textStyleHex)
+    }
+
+    var effectiveTextColor: Color {
+        if let hex = textStyleHex, !hex.isEmpty, let col = Color(hex: hex) {
+            return col
+        }
+        return .white
+    }
+
+    var resolvedSymbolName: String {
+        if let customIcon, !customIcon.isEmpty { return customIcon }
+        return network.iconName
     }
 
     var formattedExpiry: String? {

@@ -141,6 +141,13 @@ struct VaultItem: Identifiable, Hashable, Codable, Sendable {
     var frontImageData: Data?
     var backImageData: Data?
     var colorHex: String
+    var secondaryColorHex: String? = nil
+    var finishStyle: CardVisualFinish = .gloss
+    var customIcon: String? = nil
+    var customEmoji: String? = nil
+    var tierBadge: String? = nil
+    var pointsGoal: Int? = nil
+    var textColorHex: String? = nil
     /// Place keywords (e.g. "Cineplex", "Rec Room") that trigger a "use this card" suggestion nearby.
     var linkedPlaces: [String] = []
     var isFavorite: Bool = false
@@ -150,7 +157,7 @@ struct VaultItem: Identifiable, Hashable, Codable, Sendable {
     var updatedAt: Date = Date()
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, title, issuer, holderName, number, secondaryValue, issueDate, expiryDate, notes, barcodeValue, barcodeFormat, frontImageData, backImageData, colorHex, linkedPlaces, isFavorite, useCount, lastUsedAt, createdAt, updatedAt
+        case id, kind, title, issuer, holderName, number, secondaryValue, issueDate, expiryDate, notes, barcodeValue, barcodeFormat, frontImageData, backImageData, colorHex, secondaryColorHex, finishStyle, customIcon, customEmoji, tierBadge, pointsGoal, textColorHex, linkedPlaces, isFavorite, useCount, lastUsedAt, createdAt, updatedAt
     }
 
     init(kind: VaultItemKind, title: String) {
@@ -176,12 +183,37 @@ struct VaultItem: Identifiable, Hashable, Codable, Sendable {
         frontImageData = try c.decodeIfPresent(Data.self, forKey: .frontImageData)
         backImageData = try c.decodeIfPresent(Data.self, forKey: .backImageData)
         colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? kind.defaultColorHex
+        secondaryColorHex = try c.decodeIfPresent(String.self, forKey: .secondaryColorHex)
+        finishStyle = try c.decodeIfPresent(CardVisualFinish.self, forKey: .finishStyle) ?? .gloss
+        customIcon = try c.decodeIfPresent(String.self, forKey: .customIcon)
+        customEmoji = try c.decodeIfPresent(String.self, forKey: .customEmoji)
+        tierBadge = try c.decodeIfPresent(String.self, forKey: .tierBadge)
+        pointsGoal = try c.decodeIfPresent(Int.self, forKey: .pointsGoal)
+        textColorHex = try c.decodeIfPresent(String.self, forKey: .textColorHex)
         linkedPlaces = try c.decodeIfPresent([String].self, forKey: .linkedPlaces) ?? []
         isFavorite = try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
         useCount = try c.decodeIfPresent(Int.self, forKey: .useCount) ?? 0
         lastUsedAt = try c.decodeIfPresent(Date.self, forKey: .lastUsedAt)
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
+    }
+
+    var effectiveTextColor: Color {
+        if let textColorHex, !textColorHex.isEmpty, let col = Color(hex: textColorHex) {
+            return col
+        }
+        return .white
+    }
+
+    /// Parses numeric points balance (e.g. "4,250" or "4250 pts") for loyalty cards & passes.
+    var pointsNumericBalance: Int? {
+        let digits = secondaryValue.filter(\.isNumber)
+        return digits.isEmpty ? nil : Int(digits)
+    }
+
+    var pointsProgressFraction: Double? {
+        guard let goal = pointsGoal, goal > 0, let pts = pointsNumericBalance else { return nil }
+        return min(max(Double(pts) / Double(goal), 0), 1)
     }
 
     var maskedNumber: String {
@@ -434,6 +466,17 @@ final class SecureVaultStore: ObservableObject {
             openItems[idx].useCount += 1
             openItems[idx].lastUsedAt = Date()
         }
+    }
+
+    func adjustMembershipPoints(id: UUID, delta: Int) throws {
+        guard isUnlocked else { throw VaultError.locked }
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        let current = items[idx].pointsNumericBalance ?? 0
+        let next = max(0, current + delta)
+        var copy = items[idx]
+        copy.secondaryValue = "\(next) pts"
+        copy.updatedAt = Date()
+        try upsert(copy)
     }
 
     /// Deletes the encrypted file, then its key, so nothing can be recovered. The next item gets a new key.

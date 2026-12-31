@@ -2,13 +2,69 @@ import SwiftUI
 
 // MARK: - Bud (¢), Buddy's Fun Cent Sidekick
 
-/// Visual style for Bud (`¢`): sculpted Hammered Bronze Cent Coin (default) or Classic Gold.
+/// Visual style for Bud (`¢`): sculpted 3D Bronze Cent clay (default), Classic Gold, or Match Buddy's outfit.
 enum BudCoinStyle: String, CaseIterable, Identifiable, Sendable {
     case bronzeCoin = "Bronze Cent"
     case classicGold = "Classic Gold"
+    case matchBuddy = "Match Buddy"
 
     static let key = "h2_bud_coin_style_v1"
     var id: String { rawValue }
+
+    var shortLabel: String {
+        switch self {
+        case .bronzeCoin: return "Bronze"
+        case .classicGold: return "Gold"
+        case .matchBuddy: return "Match"
+        }
+    }
+
+    static func palette(for style: BudCoinStyle, outfit: AppIconChoice) -> (top: Color, mid: Color, deep: Color, isDarkInk: Bool) {
+        switch style {
+        case .bronzeCoin:
+            // Sculpted clay warm bronze matching BuddyBronze
+            return (
+                Color(red: 0.96, green: 0.78, blue: 0.62),
+                Color(red: 0.78, green: 0.52, blue: 0.31),
+                Color(red: 0.42, green: 0.21, blue: 0.08),
+                true
+            )
+        case .classicGold:
+            return (
+                Color(red: 1.0, green: 0.92, blue: 0.55),
+                Color(red: 0.96, green: 0.71, blue: 0.18),
+                Color(red: 0.60, green: 0.36, blue: 0.04),
+                true
+            )
+        case .matchBuddy:
+            switch outfit {
+            case .black, .midnight, .slate:
+                return (Color(white: 0.38), Color(white: 0.18), Color(white: 0.06), false)
+            case .white, .cream:
+                return (Color.white, Color(white: 0.88), Color(white: 0.68), true)
+            case .emerald, .forest, .mint, .lime, .olive, .christmas, .stpatricks, .earthday, .ramadan, .eidaladha:
+                return (Color(red: 0.60, green: 0.96, blue: 0.76), Color(red: 0.22, green: 0.72, blue: 0.46), Color(red: 0.08, green: 0.38, blue: 0.22), true)
+            case .ocean, .teal, .sky, .cyan, .turquoise, .sapphire, .navy, .winter, .hanukkah, .passover:
+                return (Color(red: 0.64, green: 0.90, blue: 1.0), Color(red: 0.22, green: 0.60, blue: 0.92), Color(red: 0.08, green: 0.28, blue: 0.58), true)
+            case .rose, .bubblegum, .magenta, .orchid, .cottoncandy, .valentines, .spring, .easter, .cherryblossom:
+                return (Color(red: 1.0, green: 0.78, blue: 0.88), Color(red: 0.94, green: 0.45, blue: 0.68), Color(red: 0.58, green: 0.16, blue: 0.38), true)
+            case .sunset, .orange, .peach, .coral, .halloween, .autumn:
+                return (Color(red: 1.0, green: 0.80, blue: 0.58), Color(red: 0.96, green: 0.48, blue: 0.22), Color(red: 0.60, green: 0.22, blue: 0.06), true)
+            case .cherry, .ruby, .burgundy, .canadaday:
+                return (Color(red: 1.0, green: 0.66, blue: 0.68), Color(red: 0.86, green: 0.22, blue: 0.28), Color(red: 0.46, green: 0.08, blue: 0.12), true)
+            case .gold, .amber, .lemon, .bronze, .chocolate, .eid, .newyear, .newyearseve, .summer:
+                return (Color(red: 0.96, green: 0.78, blue: 0.62), Color(red: 0.78, green: 0.52, blue: 0.31), Color(red: 0.42, green: 0.21, blue: 0.08), true)
+            default:
+                // BuddyClassic signature clay lilac-violet (.classic, .lavender, .violet, .amethyst, .aurora, .rainbow, etc.)
+                return (
+                    Color(red: 0.86, green: 0.74, blue: 1.0),
+                    Color(red: 0.58, green: 0.36, blue: 0.94),
+                    Color(red: 0.30, green: 0.14, blue: 0.64),
+                    true
+                )
+            }
+        }
+    }
 }
 
 /// How Bud feels right now.
@@ -19,272 +75,299 @@ enum BudMood: Equatable, Sendable {
     case wink
 }
 
-/// Miniature minted Bronze Cent (`¢`) coin badge used beside Bud's voice & compact chips.
+/// Miniature 3D-sculpted Cent (`¢`) badge matching Bud's active clay style & Buddy's outfit.
 struct BudCoinBadge: View {
     var size: CGFloat = 20
     @AppStorage(BudCoinStyle.key) private var coinStyle = BudCoinStyle.bronzeCoin
+    @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.classic
 
     var body: some View {
-        let isBronze = coinStyle == .bronzeCoin
-        let topColor = isBronze ? Color(red: 0.95, green: 0.69, blue: 0.45) : Color(red: 1.0, green: 0.91, blue: 0.52)
-        let midColor = isBronze ? Color(red: 0.76, green: 0.44, blue: 0.20) : Color(red: 0.98, green: 0.76, blue: 0.22)
-        let deepColor = isBronze ? Color(red: 0.42, green: 0.19, blue: 0.06) : Color(red: 0.65, green: 0.42, blue: 0.06)
+        let palette = BudCoinStyle.palette(for: coinStyle, outfit: SeasonLook.outfit(icon))
         ZStack {
             Circle()
                 .fill(
                     RadialGradient(
-                        colors: [topColor, midColor, deepColor],
-                        center: UnitPoint(x: 0.34, y: 0.28),
+                        colors: [palette.top, palette.mid, palette.deep],
+                        center: UnitPoint(x: 0.32, y: 0.26),
                         startRadius: 1,
-                        endRadius: size * 0.58
+                        endRadius: size * 0.62
                     )
                 )
             Circle()
                 .strokeBorder(
-                    LinearGradient(colors: [topColor, deepColor], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    lineWidth: max(1.2, size * 0.09)
+                    LinearGradient(colors: [palette.top.opacity(0.95), palette.deep], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: max(1.2, size * 0.085)
                 )
             Text("¢")
-                .font(.system(size: size * 0.60, weight: .black, design: .rounded))
-                .foregroundStyle(isBronze ? Color(red: 0.15, green: 0.06, blue: 0.02) : .black)
+                .font(.system(size: size * 0.62, weight: .black, design: .rounded))
+                .foregroundStyle(palette.isDarkInk ? Color(red: 0.09, green: 0.06, blue: 0.05) : .white)
+                .shadow(color: palette.top.opacity(0.45), radius: 0.8, y: 0.5)
         }
         .frame(width: size, height: size)
-        .shadow(color: .black.opacity(0.28), radius: 2, y: 1)
+        .shadow(color: .black.opacity(0.28), radius: 2.5, y: 1.5)
     }
 }
 
-/// Sculpted 3D-styled Bronze Cent (`¢`) coin mascot matching Buddy's (`$`) visual language.
+/// Sculpted 3D Clay Cent (`¢`) Mascot — Buddy Dollar's twin sibling with matching clay shading, twin sprout leaves & expressive face.
 struct BudGlyphView: View {
     var mood: BudMood = .cheer
     var isBlinking: Bool = false
     var accent: Color = Color(red: 0.78, green: 0.45, blue: 0.21)
     @AppStorage(BudCoinStyle.key) private var coinStyle = BudCoinStyle.bronzeCoin
+    @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.classic
 
     var body: some View {
+        let outfit = SeasonLook.outfit(icon)
+        let palette = BudCoinStyle.palette(for: coinStyle, outfit: outfit)
         Canvas { context, size in
             let s = min(size.width, size.height)
             let cx = size.width * 0.5
-            let cy = size.height * 0.54
-            let unit = s / 120.0
+            let cy = size.height * 0.57
+            let unit = s / 124.0
 
             func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
                 CGPoint(x: cx + x * unit, y: cy + y * unit)
             }
 
-            // Soft ground shadow beneath Bud
-            let shadowRect = CGRect(x: cx - 26 * unit, y: cy + 40 * unit, width: 52 * unit, height: 10 * unit)
-            context.fill(Path(ellipseIn: shadowRect), with: .color(.black.opacity(0.22)))
+            // Soft ground contact shadow right under Bud's lower stem (matches Buddy's grounding)
+            let shadowRect = CGRect(x: cx - 22 * unit, y: cy + 43 * unit, width: 44 * unit, height: 8 * unit)
+            context.fill(Path(ellipseIn: shadowRect), with: .color(.black.opacity(0.24)))
 
-            let isBronze = coinStyle == .bronzeCoin
-            // Palette: hammered warm bronze-copper coin (default) or bright sunny classic gold
-            let coinTop = isBronze
-                ? Color(red: 0.96, green: 0.72, blue: 0.50)
-                : Color(red: 1.0, green: 0.88, blue: 0.45)
-            let coinMid = isBronze
-                ? Color(red: 0.78, green: 0.45, blue: 0.21)
-                : Color(red: 0.98, green: 0.72, blue: 0.22)
-            let coinDeep = isBronze
-                ? Color(red: 0.42, green: 0.19, blue: 0.06)
-                : Color(red: 0.62, green: 0.36, blue: 0.05)
+            let topCol = palette.top
+            let midCol = palette.mid
+            let deepCol = palette.deep
 
-            if isBronze {
-                // 3D Minted Bronze Cent Coin Disc
-                let coinRadius = 43.0 * unit
-                var dropCoin = context
-                dropCoin.translateBy(x: 0, y: 3.0 * unit)
-                dropCoin.fill(
-                    Path(ellipseIn: CGRect(x: cx - coinRadius, y: cy - coinRadius, width: coinRadius * 2, height: coinRadius * 2)),
-                    with: .color(coinDeep.mix(with: .black, by: 0.35, in: .device))
-                )
+            // 1. Plump vertical stem caps peeking top & bottom (same 3D clay capsule aesthetic as Buddy's '$' stems)
+            let stemWidth = 15.0 * unit
+            let topCap = Path(roundedRect: CGRect(x: cx - stemWidth * 0.5, y: cy - 45.0 * unit, width: stemWidth, height: 24 * unit), cornerRadius: stemWidth * 0.5)
+            let botCap = Path(roundedRect: CGRect(x: cx - stemWidth * 0.5, y: cy + 21.0 * unit, width: stemWidth, height: 24 * unit), cornerRadius: stemWidth * 0.5)
+            for cap in [topCap, botCap] {
+                var drop = context
+                drop.translateBy(x: 1.5 * unit, y: 2.6 * unit)
+                drop.fill(cap, with: .color(deepCol.mix(with: .black, by: 0.35, in: .device).opacity(0.75)))
 
-                let discRect = CGRect(x: cx - coinRadius, y: cy - coinRadius, width: coinRadius * 2, height: coinRadius * 2)
                 context.fill(
-                    Path(ellipseIn: discRect),
-                    with: .radialGradient(
-                        Gradient(colors: [coinTop, coinMid, coinDeep]),
-                        center: pt(-14, -16),
-                        startRadius: 4 * unit,
-                        endRadius: 48 * unit
+                    cap,
+                    with: .linearGradient(
+                        Gradient(colors: [topCol, midCol, deepCol]),
+                        startPoint: pt(-10, -45),
+                        endPoint: pt(12, 46)
+                    )
+                )
+            }
+
+            // Full inner vertical rib through center belly
+            let stemPath = Path(roundedRect: CGRect(x: cx - stemWidth * 0.44, y: cy - 42 * unit, width: stemWidth * 0.88, height: 84 * unit), cornerRadius: stemWidth * 0.44)
+            context.fill(
+                stemPath,
+                with: .linearGradient(
+                    Gradient(colors: [topCol, midCol, deepCol]),
+                    startPoint: pt(-12, -42),
+                    endPoint: pt(14, 42)
+                )
+            )
+
+            // 2. Plump 3D sculpted C-curve body (Buddy's inflated smooth clay geometry)
+            let cRadius = 27.5 * unit
+            let cStroke = 23.5 * unit
+            var cArc = Path()
+            cArc.addArc(
+                center: CGPoint(x: cx + 1.5 * unit, y: cy),
+                radius: cRadius,
+                startAngle: .degrees(44),
+                endAngle: .degrees(316),
+                clockwise: false
+            )
+            let chunkyC = cArc.strokedPath(StrokeStyle(lineWidth: cStroke, lineCap: .round, lineJoin: .round))
+
+            // 3D base underside ambient shadow
+            var underShadow = context
+            underShadow.translateBy(x: 1.6 * unit, y: 3.6 * unit)
+            underShadow.fill(chunkyC, with: .color(deepCol.mix(with: .black, by: 0.42, in: .device).opacity(0.82)))
+
+            // Main sculpted clay gradient fill
+            context.fill(
+                chunkyC,
+                with: .radialGradient(
+                    Gradient(colors: [topCol, midCol, deepCol]),
+                    center: pt(-16, -22),
+                    startRadius: 4 * unit,
+                    endRadius: 56 * unit
+                )
+            )
+
+            // Subtle bright clay edge highlight along upper-left arch (matches Buddy's glossy clay bounce light)
+            var rimGlow = Path()
+            rimGlow.addArc(
+                center: CGPoint(x: cx + 1.5 * unit, y: cy),
+                radius: cRadius + 4.5 * unit,
+                startAngle: .degrees(188),
+                endAngle: .degrees(262),
+                clockwise: false
+            )
+            context.stroke(
+                rimGlow,
+                with: .color(topCol.mix(with: .white, by: 0.48, in: .device).opacity(0.68)),
+                style: StrokeStyle(lineWidth: 4.0 * unit, lineCap: .round)
+            )
+
+            // Lower-right soft warm/deep clay bounce highlight
+            var lowerRim = Path()
+            lowerRim.addArc(
+                center: CGPoint(x: cx + 1.5 * unit, y: cy),
+                radius: cRadius + 3.2 * unit,
+                startAngle: .degrees(55),
+                endAngle: .degrees(115),
+                clockwise: false
+            )
+            context.stroke(
+                lowerRim,
+                with: .color(topCol.opacity(0.28)),
+                style: StrokeStyle(lineWidth: 2.8 * unit, lineCap: .round)
+            )
+
+            // 3. Smooth sculpted center bridge so Bud's Buddy-matched face sits cleanly just like Buddy's center curve
+            let facePlate = CGRect(x: cx - 22.0 * unit, y: cy - 17.5 * unit, width: 44.0 * unit, height: 35.0 * unit)
+            context.fill(
+                Path(ellipseIn: facePlate),
+                with: .radialGradient(
+                    Gradient(colors: [topCol.mix(with: .white, by: 0.14, in: .device), midCol]),
+                    center: pt(-8, -8),
+                    startRadius: 2 * unit,
+                    endRadius: 30 * unit
+                )
+            )
+
+            // Top cap glossy highlight dot (identical touch to BuddyClassic / BuddyBronze!)
+            context.fill(
+                Path(ellipseIn: CGRect(x: cx - 3.6 * unit, y: cy - 42.5 * unit, width: 7.2 * unit, height: 4.6 * unit)),
+                with: .color(.white.opacity(0.55))
+            )
+
+            // 4. Twin Sculpted Almond Sprout Leaves on Top Stem (just like Buddy Dollar!)
+            let stemNeck = CGRect(x: cx - 1.8 * unit, y: cy - 51.0 * unit, width: 3.6 * unit, height: 7.5 * unit)
+            context.fill(Path(roundedRect: stemNeck, cornerRadius: 1.8 * unit), with: .color(midCol))
+
+            func drawClayLeaf(side: CGFloat) {
+                var leafCtx = context
+                leafCtx.translateBy(x: cx + side * 1.0 * unit, y: cy - 49.5 * unit)
+                leafCtx.rotate(by: .degrees(side * 40))
+
+                var leafPath = Path()
+                let len = 21.0 * unit
+                let wid = 9.2 * unit
+                leafPath.move(to: .zero)
+                leafPath.addQuadCurve(to: CGPoint(x: 0, y: -len), control: CGPoint(x: side * wid, y: -len * 0.55))
+                leafPath.addQuadCurve(to: .zero, control: CGPoint(x: -side * wid * 0.85, y: -len * 0.45))
+                leafPath.closeSubpath()
+
+                var leafShadow = leafCtx
+                leafShadow.translateBy(x: 0.8 * unit, y: 1.6 * unit)
+                leafShadow.fill(leafPath, with: .color(deepCol.opacity(0.55)))
+
+                leafCtx.fill(
+                    leafPath,
+                    with: .linearGradient(
+                        Gradient(colors: [topCol.mix(with: .white, by: 0.30, in: .device), midCol, deepCol]),
+                        startPoint: CGPoint(x: side * -4 * unit, y: -len),
+                        endPoint: CGPoint(x: side * 4 * unit, y: 0)
                     )
                 )
 
-                // Delicate milled coin notches around rim
-                let notchCount = 24
-                for i in 0..<notchCount {
-                    let angle = Double(i) * (2.0 * .pi / Double(notchCount))
-                    let p1 = CGPoint(x: cx + cos(angle) * 39.2 * unit, y: cy + sin(angle) * 39.2 * unit)
-                    let p2 = CGPoint(x: cx + cos(angle) * 42.6 * unit, y: cy + sin(angle) * 42.6 * unit)
-                    var tick = Path()
-                    tick.move(to: p1)
-                    tick.addLine(to: p2)
-                    context.stroke(tick, with: .color(coinTop.opacity(0.45)), style: StrokeStyle(lineWidth: 1.5 * unit, lineCap: .round))
-                }
-
-                // Engraved inner coin rim bevel
-                let innerRimRect = CGRect(x: cx - 36 * unit, y: cy - 36 * unit, width: 72 * unit, height: 72 * unit)
-                context.stroke(
-                    Path(ellipseIn: innerRimRect),
-                    with: .linearGradient(
-                        Gradient(colors: [coinTop.opacity(0.8), coinDeep.opacity(0.9)]),
-                        startPoint: pt(-36, -36),
-                        endPoint: pt(36, 36)
-                    ),
-                    style: StrokeStyle(lineWidth: 2.2 * unit)
-                )
+                // Soft central leaf specular vein
+                var vein = Path()
+                vein.move(to: CGPoint(x: 0, y: -3 * unit))
+                vein.addLine(to: CGPoint(x: 0, y: -len * 0.72))
+                leafCtx.stroke(vein, with: .color(.white.opacity(0.45)), style: StrokeStyle(lineWidth: 1.4 * unit, lineCap: .round))
             }
+            drawClayLeaf(side: -1)
+            drawClayLeaf(side: 1)
 
-            // Vertical cent bar protruding cleanly above and below
-            var stem = Path()
-            let stemRect = CGRect(x: cx - 5.8 * unit, y: cy - (isBronze ? 47 : 49) * unit, width: 11.6 * unit, height: (isBronze ? 92 : 96) * unit)
-            stem.addRoundedRect(in: stemRect, cornerSize: CGSize(width: 5.8 * unit, height: 5.8 * unit))
-            context.fill(
-                stem,
-                with: .linearGradient(
-                    Gradient(colors: [coinTop.mix(with: .white, by: 0.25, in: .device), coinMid, coinDeep]),
-                    startPoint: pt(-6, -49),
-                    endPoint: pt(6, 47)
-                )
-            )
+            // 5. Buddy Dollar-Style Bold Expressive Face (`BuddyFace` geometry scaled for Bud)
+            let ink = palette.isDarkInk ? Color(red: 0.04, green: 0.04, blue: 0.05) : Color(white: 0.97)
+            let glint = palette.isDarkInk ? Color.white : Color(white: 0.10)
+            let cheek = Color(red: 1.0, green: 0.45, blue: 0.56).opacity(mood == .comfort ? 0.38 : 0.48)
 
-            // Embossed "C" cent arc
-            let bodyRadius = (isBronze ? 29.0 : 33.5) * unit
-            let ringWidth = (isBronze ? 13.0 : 22.0) * unit
-            var cPath = Path()
-            cPath.addArc(
-                center: CGPoint(x: cx + 1.2 * unit, y: cy),
-                radius: bodyRadius - ringWidth * 0.28,
-                startAngle: .degrees(40),
-                endAngle: .degrees(320),
-                clockwise: false
-            )
-            let strokedBody = cPath.strokedPath(StrokeStyle(lineWidth: ringWidth, lineCap: .round, lineJoin: .round))
-
-            var rimContext = context
-            rimContext.translateBy(x: 0, y: 2.2 * unit)
-            rimContext.fill(strokedBody, with: .color(coinDeep.opacity(0.88)))
-
-            context.fill(
-                strokedBody,
-                with: .linearGradient(
-                    Gradient(colors: [coinTop.mix(with: .white, by: 0.22, in: .device), coinMid, coinDeep]),
-                    startPoint: pt(-28, -30),
-                    endPoint: pt(28, 32)
-                )
-            )
-
-            // Inner glossy center face medallion so expressions always have clean contrast
-            let medallion = CGRect(x: cx - 22.0 * unit, y: cy - 22.0 * unit, width: 44 * unit, height: 44 * unit)
-            context.fill(
-                Path(ellipseIn: medallion),
-                with: .radialGradient(
-                    Gradient(colors: [coinTop.mix(with: .white, by: isBronze ? 0.36 : 0.45, in: .device), coinMid]),
-                    center: pt(-6, -8),
-                    startRadius: 2 * unit,
-                    endRadius: 26 * unit
-                )
-            )
-
-            // Specular highlight crescent along top-left
-            var shine = Path()
-            shine.addArc(
-                center: CGPoint(x: cx, y: cy),
-                radius: 28 * unit,
-                startAngle: .degrees(205),
-                endAngle: .degrees(252),
-                clockwise: false
-            )
-            context.stroke(shine, with: .color(.white.opacity(0.55)), style: StrokeStyle(lineWidth: 3.5 * unit, lineCap: .round))
-
-            // Cute little celebratory star/sprout tuft on top of Bud's upper stem
-            let starCenter = pt(0, -54)
-            var star = Path()
-            let outerR = 7.5 * unit, innerR = 3.2 * unit
-            for i in 0..<8 {
-                let angle = Double(i) * .pi / 4.0 - .pi / 2.0
-                let r = i % 2 == 0 ? outerR : innerR
-                let p = CGPoint(x: starCenter.x + cos(angle) * r, y: starCenter.y + sin(angle) * r)
-                if i == 0 { star.move(to: p) } else { star.addLine(to: p) }
-            }
-            star.closeSubpath()
-            let starColor = mood == .comfort ? Color(red: 0.52, green: 0.88, blue: 0.98) : Color(red: 0.45, green: 0.94, blue: 0.68)
-            context.fill(star, with: .color(starColor))
-
-            // Expressive face (dark rounded ink + white eye glint + rosy cheeks)
-            let ink = Color(red: 0.08, green: 0.07, blue: 0.11)
-            let cheek = Color(red: 1.0, green: 0.48, blue: 0.56).opacity(mood == .comfort ? 0.55 : 0.7)
-
-            // Rosy cheeks
+            // Subtle warm cheek glow
             for dx in [-14.0, 14.0] {
-                let cheekRect = CGRect(x: cx + (dx - 4.5) * unit, y: cy + 3.5 * unit, width: 9 * unit, height: 5.5 * unit)
+                let cheekRect = CGRect(x: cx + (dx - 4.0) * unit, y: cy + 3.2 * unit, width: 8 * unit, height: 4.6 * unit)
                 context.fill(Path(ellipseIn: cheekRect), with: .color(cheek))
             }
 
-            func drawEye(xOffset: CGFloat, forceArc: Bool = false) {
+            func drawBuddyEye(xOffset: CGFloat, happyArch: Bool = false) {
                 let ex = cx + xOffset * unit
-                let ey = cy - 5.0 * unit
+                let ey = cy - 5.2 * unit
                 if isBlinking {
-                    var p = Path()
-                    p.move(to: CGPoint(x: ex - 4.5 * unit, y: ey))
-                    p.addQuadCurve(to: CGPoint(x: ex + 4.5 * unit, y: ey), control: CGPoint(x: ex, y: ey + 2.2 * unit))
-                    context.stroke(p, with: .color(ink), style: StrokeStyle(lineWidth: 2.6 * unit, lineCap: .round))
-                } else if forceArc {
-                    var p = Path()
-                    p.move(to: CGPoint(x: ex - 5.0 * unit, y: ey + 1.5 * unit))
-                    p.addQuadCurve(to: CGPoint(x: ex + 5.0 * unit, y: ey + 1.5 * unit), control: CGPoint(x: ex, y: ey - 5.5 * unit))
-                    context.stroke(p, with: .color(ink), style: StrokeStyle(lineWidth: 2.8 * unit, lineCap: .round))
+                    var blink = Path()
+                    blink.move(to: CGPoint(x: ex - 4.5 * unit, y: ey + 0.6 * unit))
+                    blink.addQuadCurve(to: CGPoint(x: ex + 4.5 * unit, y: ey + 0.6 * unit), control: CGPoint(x: ex, y: ey + 3.0 * unit))
+                    context.stroke(blink, with: .color(ink), style: StrokeStyle(lineWidth: 2.8 * unit, lineCap: .round))
+                } else if happyArch {
+                    var arch = Path()
+                    arch.move(to: CGPoint(x: ex - 5.0 * unit, y: ey + 2.2 * unit))
+                    arch.addQuadCurve(to: CGPoint(x: ex + 5.0 * unit, y: ey + 2.2 * unit), control: CGPoint(x: ex, y: ey - 5.4 * unit))
+                    context.stroke(arch, with: .color(ink), style: StrokeStyle(lineWidth: 3.1 * unit, lineCap: .round))
                 } else {
-                    let eyeRect = CGRect(x: ex - 4.2 * unit, y: ey - 6.0 * unit, width: 8.4 * unit, height: 11.5 * unit)
-                    context.fill(Path(roundedRect: eyeRect, cornerRadius: 4.2 * unit), with: .color(ink))
-                    let glintRect = CGRect(x: ex - 0.6 * unit, y: ey - 4.5 * unit, width: 3.4 * unit, height: 3.4 * unit)
-                    context.fill(Path(ellipseIn: glintRect), with: .color(.white))
+                    // Exact tall rounded Buddy eye + crisp upper-right glint
+                    let eyeW = 8.4 * unit
+                    let eyeH = 13.0 * unit
+                    let eyeRect = CGRect(x: ex - eyeW * 0.5, y: ey - eyeH * 0.5, width: eyeW, height: eyeH)
+                    context.fill(Path(roundedRect: eyeRect, cornerRadius: eyeW * 0.5), with: .color(ink))
+                    let glintRect = CGRect(x: ex - 0.5 * unit, y: ey - 4.6 * unit, width: 3.6 * unit, height: 3.6 * unit)
+                    context.fill(Path(ellipseIn: glintRect), with: .color(glint))
                 }
             }
 
             switch mood {
             case .cheer:
-                drawEye(xOffset: -8.5)
-                drawEye(xOffset: 8.5)
+                drawBuddyEye(xOffset: -8.6)
+                drawBuddyEye(xOffset: 8.6)
                 var smile = Path()
-                smile.move(to: pt(-7.5, 5.5))
-                smile.addQuadCurve(to: pt(7.5, 5.5), control: pt(0, 14.5))
-                context.stroke(smile, with: .color(ink), style: StrokeStyle(lineWidth: 3.0 * unit, lineCap: .round))
+                smile.move(to: pt(-6.6, 5.4))
+                smile.addQuadCurve(to: pt(6.6, 5.4), control: pt(0, 12.2))
+                context.stroke(smile, with: .color(ink), style: StrokeStyle(lineWidth: 3.1 * unit, lineCap: .round))
 
             case .hype:
-                drawEye(xOffset: -8.5, forceArc: true)
-                drawEye(xOffset: 8.5, forceArc: true)
+                // Exact Buddy .happy arched eyes + filled D-mouth with emerald/mint tongue
+                drawBuddyEye(xOffset: -8.6, happyArch: true)
+                drawBuddyEye(xOffset: 8.6, happyArch: true)
                 var mouth = Path()
-                mouth.move(to: pt(-7.5, 4.5))
-                mouth.addLine(to: pt(7.5, 4.5))
-                mouth.addQuadCurve(to: pt(0, 14.5), control: pt(6.5, 14.5))
-                mouth.addQuadCurve(to: pt(-7.5, 4.5), control: pt(-6.5, 14.5))
+                mouth.move(to: pt(-6.4, 3.6))
+                mouth.addLine(to: pt(6.4, 3.6))
+                mouth.addQuadCurve(to: pt(0, 11.4), control: pt(5.6, 11.4))
+                mouth.addQuadCurve(to: pt(-6.4, 3.6), control: pt(-5.6, 11.4))
                 context.fill(mouth, with: .color(ink))
-                context.fill(Path(ellipseIn: CGRect(x: cx - 3.5 * unit, y: cy + 9.5 * unit, width: 7 * unit, height: 3.5 * unit)), with: .color(Color(red: 1, green: 0.45, blue: 0.58)))
+                context.stroke(mouth, with: .color(ink), style: StrokeStyle(lineWidth: 1.5 * unit, lineJoin: .round))
+                context.fill(
+                    Path(ellipseIn: CGRect(x: cx - 3.0 * unit, y: cy + 8.4 * unit, width: 6.0 * unit, height: 2.8 * unit)),
+                    with: .color(Color(red: 0.48, green: 0.91, blue: 0.64))
+                )
 
             case .wink:
-                drawEye(xOffset: -8.5)
-                drawEye(xOffset: 8.5, forceArc: true)
+                drawBuddyEye(xOffset: -8.6)
+                drawBuddyEye(xOffset: 8.6, happyArch: true)
                 var smile = Path()
-                smile.move(to: pt(-7.0, 5.5))
-                smile.addQuadCurve(to: pt(8.0, 4.5), control: pt(0.5, 14.0))
-                context.stroke(smile, with: .color(ink), style: StrokeStyle(lineWidth: 3.0 * unit, lineCap: .round))
+                smile.move(to: pt(-6.4, 5.0))
+                smile.addQuadCurve(to: pt(7.2, 4.0), control: pt(0.5, 12.2))
+                context.stroke(smile, with: .color(ink), style: StrokeStyle(lineWidth: 3.1 * unit, lineCap: .round))
 
             case .comfort:
-                drawEye(xOffset: -8.5)
-                drawEye(xOffset: 8.5)
-                // Gentle raised comforting brows
+                drawBuddyEye(xOffset: -8.6)
+                drawBuddyEye(xOffset: 8.6)
+                // Buddy's gentle angled brows + soothing smile
                 var lb = Path()
-                lb.move(to: pt(-13.5, -14.0))
-                lb.addQuadCurve(to: pt(-5.0, -16.0), control: pt(-9.5, -16.5))
-                context.stroke(lb, with: .color(ink), style: StrokeStyle(lineWidth: 2.3 * unit, lineCap: .round))
+                lb.move(to: pt(-13.8, -13.4))
+                lb.addLine(to: pt(-6.2, -16.8))
+                context.stroke(lb, with: .color(ink), style: StrokeStyle(lineWidth: 2.4 * unit, lineCap: .round))
                 var rb = Path()
-                rb.move(to: pt(13.5, -14.0))
-                rb.addQuadCurve(to: pt(5.0, -16.0), control: pt(9.5, -16.5))
-                context.stroke(rb, with: .color(ink), style: StrokeStyle(lineWidth: 2.3 * unit, lineCap: .round))
-                // Warm reassuring smile
+                rb.move(to: pt(13.8, -13.4))
+                rb.addLine(to: pt(6.2, -16.8))
+                context.stroke(rb, with: .color(ink), style: StrokeStyle(lineWidth: 2.4 * unit, lineCap: .round))
+
                 var smile = Path()
-                smile.move(to: pt(-6.5, 6.5))
-                smile.addQuadCurve(to: pt(6.5, 6.5), control: pt(0, 12.2))
-                context.stroke(smile, with: .color(ink), style: StrokeStyle(lineWidth: 2.8 * unit, lineCap: .round))
+                smile.move(to: pt(-5.8, 6.2))
+                smile.addQuadCurve(to: pt(5.8, 6.2), control: pt(0, 10.8))
+                context.stroke(smile, with: .color(ink), style: StrokeStyle(lineWidth: 2.9 * unit, lineCap: .round))
             }
         }
         .aspectRatio(1, contentMode: .fit)
@@ -1122,11 +1205,11 @@ struct BuddyAndBudSheet: View {
 
                 Picker(store.l("Coin Style"), selection: $coinStyle) {
                     ForEach(BudCoinStyle.allCases) { style in
-                        Text(store.l(style.rawValue)).tag(style)
+                        Text(store.l(style.shortLabel)).tag(style)
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(maxWidth: 210)
+                .frame(maxWidth: 230)
             }
             .padding(.horizontal, 12)
         }

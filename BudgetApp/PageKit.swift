@@ -154,6 +154,117 @@ extension View {
     }
 }
 
+/// Reusable customizable card surface used in `CardStack`, live editor previews & card details.
+struct WalletCardSurfaceView: View {
+    let card: WalletCard
+    var compact: Bool = true
+    var formattedBalance: String
+
+    var body: some View {
+        let start = Color(hex: card.colorStartHex) ?? H2Theme.royalPurple
+        let end = Color(hex: card.colorEndHex) ?? H2Theme.obsidianSurface
+        let ink = card.effectiveTextColor
+
+        VStack(alignment: .leading, spacing: compact ? 8 : 16) {
+            HStack(alignment: .top, spacing: 10) {
+                if let emoji = card.customEmoji, !emoji.isEmpty {
+                    Text(emoji)
+                        .font(.system(size: compact ? 22 : 28))
+                        .frame(width: compact ? 34 : 42, height: compact ? 34 : 42)
+                        .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                } else {
+                    Image(systemName: card.resolvedSymbolName)
+                        .font(.system(size: compact ? 15 : 19, weight: .bold))
+                        .foregroundStyle(ink)
+                        .frame(width: compact ? 34 : 42, height: compact ? 34 : 42)
+                        .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(card.nickname)
+                            .font(.system(compact ? .title3 : .title2, design: .rounded, weight: .heavy))
+                            .lineLimit(1)
+                        if card.isPinned {
+                            Image(systemName: "pin.fill")
+                                .font(.caption2.bold())
+                                .opacity(0.85)
+                        }
+                    }
+                    HStack(spacing: 6) {
+                        Text(card.isCredit ? "\(card.issuer) ••\(card.last4)" : "\(card.network.rawValue) ••\(card.last4)")
+                            .font(.system(.subheadline, design: .rounded, weight: .bold))
+                            .opacity(0.86)
+                            .lineLimit(1)
+                        if let tag = card.accentTagText, !tag.isEmpty {
+                            Text(tag.uppercased())
+                                .font(.system(size: 9.5, weight: .black, design: .rounded))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(.white.opacity(0.22), in: Capsule())
+                        }
+                    }
+                }
+                Spacer(minLength: 8)
+                Text(formattedBalance)
+                    .font(.system(size: compact ? 28 : 32, weight: .heavy, design: .rounded))
+                    .tracking(-0.8)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.55)
+            }
+
+            if !compact {
+                Spacer(minLength: 8)
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let holder = card.cardholderName, !holder.isEmpty {
+                            Text(holder.uppercased())
+                                .font(.system(.caption, design: .rounded, weight: .bold))
+                                .opacity(0.85)
+                        }
+                        if let exp = card.formattedExpiry {
+                            Text("EXP \(exp)")
+                                .font(.system(.caption2, design: .monospaced, weight: .bold))
+                                .opacity(0.75)
+                        }
+                    }
+                    Spacer()
+                    if card.rewardsPoints > 0 {
+                        Label("\(card.rewardsPoints) pts", systemImage: "star.fill")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(.black.opacity(0.22), in: Capsule())
+                    }
+                    if card.isApplePayLinked {
+                        Image(systemName: "wave.3.right")
+                            .font(.headline.bold())
+                            .opacity(0.85)
+                    }
+                }
+            }
+        }
+        .foregroundStyle(ink)
+        .padding(.horizontal, 22)
+        .padding(.top, 20)
+        .padding(.bottom, compact ? 18 : 20)
+        .frame(maxWidth: .infinity, minHeight: compact ? 108 : 176, alignment: .topLeading)
+        .background {
+            CardSurfaceArt(
+                colors: [start, end],
+                finish: card.finishStyle,
+                watermarkSymbol: card.resolvedSymbolName,
+                watermarkEmoji: card.customEmoji
+            )
+            .clipShape(.rect(cornerRadius: 34, style: .continuous))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 34, style: .continuous)
+                .stroke(.white.opacity(0.18), lineWidth: 1)
+        }
+    }
+}
+
 /// The cards, one behind the other in their own colours. Tap one to open it.
 struct CardStack<Menu: View>: View {
     @EnvironmentObject private var store: AppDataStore
@@ -162,32 +273,16 @@ struct CardStack<Menu: View>: View {
     @ViewBuilder var menu: (WalletCard) -> Menu
 
     var body: some View {
-        VStack(spacing: -40) {
+        VStack(spacing: -36) {
             ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
                 Button { onOpen(card) } label: {
-                    HStack(alignment: .top, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(card.nickname)
-                                .font(.system(.title3, design: .rounded, weight: .heavy))
-                                .lineLimit(1)
-                            Text(card.isCredit ? "\(store.l("You owe")) ••\(card.last4)" : "••\(card.last4)")
-                                .font(.system(.subheadline, design: .rounded, weight: .bold))
-                                .opacity(0.85)
-                        }
-                        Spacer(minLength: 8)
-                        Text(store.money(card.isCredit ? card.currentBalance : card.available))
-                            .font(.system(size: 32, weight: .heavy, design: .rounded))
-                            .tracking(-0.8)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.55)
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 24)
-                    .padding(.top, 24)
-                    .frame(maxWidth: .infinity, minHeight: index == cards.count - 1 ? 108 : 138, alignment: .top)
-                    .background(card.gradient, in: .rect(cornerRadius: 38, style: .continuous))
-                    .overlay(alignment: .top) { RoundedRectangle(cornerRadius: 38, style: .continuous).stroke(.white.opacity(0.14), lineWidth: 1) }
-                    .contentShape(.rect(cornerRadius: 38))
+                    WalletCardSurfaceView(
+                        card: card,
+                        compact: true,
+                        formattedBalance: store.money(card.isCredit ? card.currentBalance : card.available)
+                    )
+                    .frame(minHeight: index == cards.count - 1 ? 108 : 136, alignment: .top)
+                    .contentShape(.rect(cornerRadius: 34))
                 }
                 .buttonStyle(.plain)
                 .contextMenu { menu(card) }

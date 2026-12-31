@@ -1675,4 +1675,71 @@ struct Upgrade2026Tests {
         #expect(decoded.vpnRegion == .london)
         #expect(decoded.favoriteRegionRaws.isEmpty == false)
     }
+
+    // MARK: - 13. Sculpted Bud Match-Buddy Palettes & Custom Wallet/Pass Cards
+
+    @Test func budMatchBuddyStyleAndCardAndPassCustomization() throws {
+        // Bud styles including Match Buddy follow active Buddy outfits cleanly
+        #expect(BudCoinStyle.bronzeCoin.rawValue == "Bronze Cent")
+        #expect(BudCoinStyle.matchBuddy.shortLabel == "Match")
+        let bronzePal = BudCoinStyle.palette(for: .bronzeCoin, outfit: .classic)
+        let matchEmerald = BudCoinStyle.palette(for: .matchBuddy, outfit: .emerald)
+        let matchWhite = BudCoinStyle.palette(for: .matchBuddy, outfit: .white)
+        #expect(bronzePal.isDarkInk == true)
+        #expect(matchEmerald.isDarkInk == true)
+        #expect(matchWhite.isDarkInk == true)
+        #expect(BudCoinStyle.palette(for: .matchBuddy, outfit: .black).isDarkInk == false)
+
+        // WalletCard visual customization + backward-compatible decode
+        let customWalletCard = WalletCard(
+            nickname: "Metal Travel",
+            issuer: "Amex",
+            network: .amex,
+            last4: "9001",
+            colorStartHex: "94A3B8",
+            colorEndHex: "334155",
+            finishStyle: .holographic,
+            customIcon: "airplane",
+            customEmoji: "✈️",
+            accentTagText: "VIP TRAVEL",
+            textStyleHex: "FDE68A"
+        )
+        let encodedCard = try JSONEncoder().encode(customWalletCard)
+        let decodedCard = try JSONDecoder().decode(WalletCard.self, from: encodedCard)
+        #expect(decodedCard.finishStyle == .holographic)
+        #expect(decodedCard.customIcon == "airplane")
+        #expect(decodedCard.customEmoji == "✈️")
+        #expect(decodedCard.accentTagText == "VIP TRAVEL")
+        #expect(decodedCard.textStyleHex == "FDE68A")
+        #expect(decodedCard.resolvedSymbolName == "airplane")
+
+        let legacyWalletJSON = #"{"id":"11111111-1111-1111-1111-111111111111","nickname":"Old Card","last4":"1234"}"#
+        let decodedLegacyCard = try JSONDecoder().decode(WalletCard.self, from: Data(legacyWalletJSON.utf8))
+        #expect(decodedLegacyCard.finishStyle == .gloss)
+        #expect(decodedLegacyCard.customEmoji == nil)
+
+        // VaultItem pass & points card customization + points goal tracking
+        var pass = VaultItem(kind: .membership, title: "Scene+ Cineplex")
+        pass.secondaryValue = "4,250 pts"
+        pass.colorHex = "27272A"
+        pass.secondaryColorHex = "09090B"
+        pass.finishStyle = .metallic
+        pass.customEmoji = "🍿"
+        pass.customIcon = "popcorn.fill"
+        pass.tierBadge = "BLACK VIP"
+        pass.pointsGoal = 10000
+        pass.textColorHex = "FDE68A"
+
+        let encodedPass = try JSONEncoder().encode(pass)
+        let decodedPass = try JSONDecoder().decode(VaultItem.self, from: encodedPass)
+        #expect(decodedPass.finishStyle == .metallic)
+        #expect(decodedPass.secondaryColorHex == "09090B")
+        #expect(decodedPass.customEmoji == "🍿")
+        #expect(decodedPass.tierBadge == "BLACK VIP")
+        #expect(decodedPass.pointsGoal == 10000)
+        #expect(decodedPass.pointsNumericBalance == 4250)
+        #expect(abs((decodedPass.pointsProgressFraction ?? 0) - 0.425) < 0.001)
+        #expect(CardStyle.colors(decodedPass).count == 2)
+        #expect(CardStyle.icon(decodedPass) == "popcorn.fill")
+    }
 }

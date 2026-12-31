@@ -156,16 +156,16 @@ struct LookSection: View {
                 }
                 HStack(spacing: 10) {
                     BudCoinBadge(size: 22)
-                    Text(store.l("Bud Coin Style"))
+                    Text(store.l("Bud Style"))
                         .font(.system(.subheadline, design: .rounded, weight: .semibold))
                     Spacer()
                     Picker(store.l("Bud Coin Style"), selection: $budCoinStyle) {
                         ForEach(BudCoinStyle.allCases) { style in
-                            Text(store.l(style.rawValue)).tag(style)
+                            Text(store.l(style.shortLabel)).tag(style)
                         }
                     }
                     .pickerStyle(.segmented)
-                    .frame(maxWidth: 195)
+                    .frame(maxWidth: 225)
                 }
             }
             .padding(.vertical, 4)

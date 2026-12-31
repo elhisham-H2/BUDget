@@ -174,21 +174,156 @@ struct CardStyle: Equatable {
 
     /// A colour someone picked themselves always wins.
     static func colors(_ item: VaultItem) -> [Color] {
+        if let second = item.secondaryColorHex, !second.isEmpty,
+           let c1 = Color(hex: item.colorHex), let c2 = Color(hex: second) {
+            return [c1, c2]
+        }
         if item.colorHex == item.kind.defaultColorHex, let style = of(item), let top = Color(hex: style.top), let bottom = Color(hex: style.bottom) { return [top, bottom] }
         let base = Color(hex: item.colorHex) ?? .gray
         return [base, base.mix(with: .black, by: 0.28)]
     }
-    static func icon(_ item: VaultItem) -> String { of(item)?.icon ?? item.kind.icon }
+    static func icon(_ item: VaultItem) -> String {
+        if let custom = item.customIcon, !custom.isEmpty { return custom }
+        return of(item)?.icon ?? item.kind.icon
+    }
+}
+
+/// Shared custom card background supporting gradients, finishes (matte, metal, holo, carbon, aurora), watermark icon or emoji.
+struct CardSurfaceArt: View {
+    let colors: [Color]
+    var finish: CardVisualFinish = .gloss
+    var watermarkSymbol: String? = nil
+    var watermarkEmoji: String? = nil
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: colors.isEmpty ? [H2Theme.royalPurple, H2Theme.obsidianSurface] : colors,
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            finishOverlay
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if let emoji = watermarkEmoji, !emoji.isEmpty {
+                Text(emoji)
+                    .font(.system(size: 112))
+                    .opacity(0.18)
+                    .rotationEffect(.degrees(-12))
+                    .offset(x: 18, y: 24)
+            } else if let icon = watermarkSymbol, !icon.isEmpty {
+                Image(systemName: icon)
+                    .font(.system(size: 144, weight: .black))
+                    .foregroundStyle(.white.opacity(0.13))
+                    .rotationEffect(.degrees(-14))
+                    .offset(x: 34, y: 42)
+            }
+        }
+        .clipped()
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var finishOverlay: some View {
+        switch finish {
+        case .gloss:
+            ZStack {
+                Circle()
+                    .fill(.white.opacity(0.10))
+                    .frame(width: 210)
+                    .offset(x: 68, y: -102)
+                LinearGradient(
+                    colors: [.white.opacity(0.16), .clear, .black.opacity(0.18)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            }
+        case .matte:
+            Color.black.opacity(0.14)
+                .overlay(
+                    LinearGradient(
+                        colors: [.white.opacity(0.04), .clear, .black.opacity(0.22)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+        case .metallic:
+            Canvas { context, size in
+                let step: CGFloat = 5
+                var y: CGFloat = -size.width
+                while y < size.height + size.width {
+                    var line = Path()
+                    line.move(to: CGPoint(x: 0, y: y))
+                    line.addLine(to: CGPoint(x: size.width, y: y - size.width * 0.25))
+                    context.stroke(line, with: .color(.white.opacity(0.06)), lineWidth: 1)
+                    y += step
+                }
+            }
+            .overlay(
+                LinearGradient(
+                    colors: [.white.opacity(0.20), .clear, .white.opacity(0.10), .black.opacity(0.18)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        case .holographic:
+            LinearGradient(
+                colors: [
+                    Color(red: 0.45, green: 0.95, blue: 1.0).opacity(0.28),
+                    Color(red: 0.95, green: 0.48, blue: 0.96).opacity(0.24),
+                    Color(red: 1.0, green: 0.92, blue: 0.45).opacity(0.22),
+                    Color(red: 0.42, green: 0.98, blue: 0.72).opacity(0.26)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .blendMode(.plusLighter)
+        case .aurora:
+            ZStack {
+                RadialGradient(
+                    colors: [.white.opacity(0.24), .clear],
+                    center: .topTrailing,
+                    startRadius: 8,
+                    endRadius: 190
+                )
+                RadialGradient(
+                    colors: [.cyan.opacity(0.22), .clear],
+                    center: .bottomLeading,
+                    startRadius: 10,
+                    endRadius: 170
+                )
+            }
+        case .carbon:
+            Canvas { context, size in
+                let cell: CGFloat = 10
+                var x: CGFloat = 0
+                while x < size.width {
+                    var y: CGFloat = 0
+                    while y < size.height {
+                        let rect = CGRect(x: x, y: y, width: cell * 0.5, height: cell * 0.5)
+                        context.fill(Path(rect), with: .color(.black.opacity(0.16)))
+                        let rect2 = CGRect(x: x + cell * 0.5, y: y + cell * 0.5, width: cell * 0.5, height: cell * 0.5)
+                        context.fill(Path(rect2), with: .color(.white.opacity(0.05)))
+                        y += cell
+                    }
+                    x += cell
+                }
+            }
+        case .minimal:
+            EmptyView()
+        }
+    }
 }
 
 struct CardArt: View {
     let item: VaultItem
     var body: some View {
-        let icon = CardStyle.icon(item)
-        LinearGradient(colors: CardStyle.colors(item), startPoint: .topLeading, endPoint: .bottomTrailing)
-            .overlay(alignment: .bottomTrailing) { Image(systemName: icon).font(.system(size: 150, weight: .black)).foregroundStyle(.white.opacity(0.13)).rotationEffect(.degrees(-14)).offset(x: 34, y: 44) }
-            .overlay(alignment: .topTrailing) { Circle().fill(.white.opacity(0.07)).frame(width: 190).offset(x: 40, y: -110) }
-            .clipped()
-            .accessibilityHidden(true)
+        CardSurfaceArt(
+            colors: CardStyle.colors(item),
+            finish: item.finishStyle,
+            watermarkSymbol: CardStyle.icon(item),
+            watermarkEmoji: item.customEmoji
+        )
     }
 }

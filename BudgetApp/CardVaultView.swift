@@ -776,24 +776,44 @@ private struct VaultTile: View {
     let item: VaultItem
 
     var body: some View {
+        let ink = item.effectiveTextColor
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Image(systemName: CardStyle.icon(item)).font(.system(size: 26, weight: .bold))
+                if let emoji = item.customEmoji, !emoji.isEmpty {
+                    Text(emoji).font(.system(size: 24))
+                } else {
+                    Image(systemName: CardStyle.icon(item)).font(.system(size: 24, weight: .bold))
+                }
                 Spacer()
-                if item.isFavorite { Image(systemName: "star.fill").font(.system(size: 15, weight: .bold)) }
+                if let badge = item.tierBadge, !badge.isEmpty {
+                    Text(badge.uppercased())
+                        .font(.system(size: 9, weight: .black, design: .rounded))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.white.opacity(0.22), in: Capsule())
+                }
+                if item.isFavorite { Image(systemName: "star.fill").font(.system(size: 14, weight: .bold)) }
             }
-            Spacer(minLength: 24)
+            Spacer(minLength: 20)
             Text(item.title.isEmpty ? H2L10n.t(item.kind.rawValue) : item.title)
                 .font(.system(.title3, design: .rounded, weight: .heavy))
                 .lineLimit(2)
                 .minimumScaleFactor(0.75)
                 .multilineTextAlignment(.leading)
-            Text(item.kind.needsPIN ? H2L10n.t("PIN") : item.maskedNumber)
-                .font(.system(.footnote, design: .rounded, weight: .bold))
-                .opacity(0.85)
-                .lineLimit(1)
+            HStack(spacing: 6) {
+                Text(item.kind.needsPIN ? H2L10n.t("PIN") : item.maskedNumber)
+                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                    .opacity(0.85)
+                    .lineLimit(1)
+                if item.kind == .membership, !item.secondaryValue.isEmpty {
+                    Spacer(minLength: 2)
+                    Text(item.secondaryValue)
+                        .font(.system(size: 11, weight: .black, design: .rounded))
+                        .lineLimit(1)
+                }
+            }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(ink)
         .padding(18)
         .frame(maxWidth: .infinity, minHeight: 148, alignment: .leading)
         .background { CardArt(item: item).clipShape(.rect(cornerRadius: 34, style: .continuous)) }
@@ -805,20 +825,44 @@ private struct VaultRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: CardStyle.icon(item))
-                .font(.system(size: 21, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 54, height: 54)
-                .background(LinearGradient(colors: CardStyle.colors(item), startPoint: .top, endPoint: .bottom), in: .circle)
+            Group {
+                if let emoji = item.customEmoji, !emoji.isEmpty {
+                    Text(emoji).font(.system(size: 23))
+                } else {
+                    Image(systemName: CardStyle.icon(item))
+                        .font(.system(size: 21, weight: .bold))
+                        .foregroundStyle(item.effectiveTextColor)
+                }
+            }
+            .frame(width: 54, height: 54)
+            .background(LinearGradient(colors: CardStyle.colors(item), startPoint: .topLeading, endPoint: .bottomTrailing), in: .circle)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.title.isEmpty ? H2L10n.t(item.kind.rawValue) : item.title)
-                    .font(.system(.title3, design: .rounded, weight: .heavy))
-                    .foregroundStyle(H2Theme.primaryText)
-                    .lineLimit(1)
-                Text(item.kind.needsPIN ? H2L10n.t("PIN") : item.maskedNumber)
-                    .font(.system(.subheadline, design: .rounded, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(item.title.isEmpty ? H2L10n.t(item.kind.rawValue) : item.title)
+                        .font(.system(.title3, design: .rounded, weight: .heavy))
+                        .foregroundStyle(H2Theme.primaryText)
+                        .lineLimit(1)
+                    if let badge = item.tierBadge, !badge.isEmpty {
+                        Text(badge.uppercased())
+                            .font(.system(size: 9.5, weight: .black, design: .rounded))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(H2Theme.obsidianElevated, in: Capsule())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                HStack(spacing: 8) {
+                    Text(item.kind.needsPIN ? H2L10n.t("PIN") : item.maskedNumber)
+                        .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    if (item.kind == .membership || item.kind == .giftCard), !item.secondaryValue.isEmpty {
+                        Text("• \(item.secondaryValue)")
+                            .font(.system(.caption, design: .rounded, weight: .bold))
+                            .foregroundStyle(.yellow)
+                            .lineLimit(1)
+                    }
+                }
             }
             Spacer(minLength: 0)
             if item.isFavorite { Image(systemName: "star.fill").foregroundStyle(H2Theme.pop(BuddyPlace.travel.tint)) }
@@ -950,15 +994,31 @@ struct VaultCardFace: View {
     }
 
     private var drawn: some View {
-        ZStack(alignment: .topLeading) {
+        let ink = item.effectiveTextColor
+        return ZStack(alignment: .topLeading) {
             CardArt(item: item)
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 12) {
+                    if let emoji = item.customEmoji, !emoji.isEmpty {
+                        Text(emoji)
+                            .font(.system(size: compact ? 24 : 30))
+                            .frame(width: compact ? 38 : 46, height: compact ? 38 : 46)
+                            .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.title.isEmpty ? item.kind.rawValue : item.title)
-                            .font(.system(compact ? .title2 : .title, design: .rounded, weight: .heavy))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+                        HStack(spacing: 6) {
+                            Text(item.title.isEmpty ? item.kind.rawValue : item.title)
+                                .font(.system(compact ? .title2 : .title, design: .rounded, weight: .heavy))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                            if let badge = item.tierBadge, !badge.isEmpty {
+                                Text(badge.uppercased())
+                                    .font(.system(size: 10, weight: .black, design: .rounded))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(.white.opacity(0.22), in: Capsule())
+                            }
+                        }
                         HStack(spacing: 8) {
                             if item.kind.needsPIN {
                                 Label(H2L10n.t("PIN"), systemImage: "lock.fill").labelStyle(.titleAndIcon)
@@ -971,19 +1031,45 @@ struct VaultCardFace: View {
                         .opacity(0.9)
                     }
                     Spacer(minLength: 0)
-                    if item.isFavorite { Image(systemName: "star.fill") }
+                    if item.isFavorite { Image(systemName: "star.fill").font(.system(size: 20, weight: .bold)) }
                     Image(systemName: item.barcodeFormat == .none ? CardStyle.icon(item) : item.barcodeFormat == .qr ? "qrcode" : "barcode")
+                        .font(.system(size: 24, weight: .bold))
                 }
-                .font(.system(size: 26, weight: .bold))
                 Spacer(minLength: 0)
+                if !compact && (item.kind == .membership || item.kind == .giftCard || item.pointsProgressFraction != nil) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            if !item.secondaryValue.isEmpty {
+                                Text(item.kind == .membership ? item.secondaryValue : "\(H2L10n.t(item.kind.secondaryLabel ?? "Balance")): \(item.secondaryValue)")
+                                    .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                            }
+                            Spacer()
+                            if let goal = item.pointsGoal, goal > 0 {
+                                Text("/ \(goal) pts")
+                                    .font(.caption.bold())
+                                    .opacity(0.8)
+                            }
+                        }
+                        if let frac = item.pointsProgressFraction {
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(.white.opacity(0.22))
+                                    Capsule().fill(.white.opacity(0.92))
+                                        .frame(width: geo.size.width * frac)
+                                }
+                            }
+                            .frame(height: 6)
+                        }
+                    }
+                }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(ink)
             .padding(22)
         }
         .frame(height: compact ? 132 : 210)
         .frame(maxWidth: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 38, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 38, style: .continuous).stroke(.white.opacity(0.15)))
+        .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 34, style: .continuous).stroke(.white.opacity(0.18), lineWidth: 1))
     }
 }
 
@@ -1043,6 +1129,22 @@ struct VaultItemDetailView: View {
                     ScrollView {
                         VStack(spacing: 16) {
                             photoOrFace(item)
+                            if item.kind == .membership {
+                                membershipPointsPanel(item)
+                            }
+                            if let onEdit {
+                                Button {
+                                    onEdit(item)
+                                } label: {
+                                    Label(store.l("Customize Pass & Edit Details"), systemImage: "paintpalette.fill")
+                                        .font(.caption.bold())
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 10)
+                                        .background(H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        .foregroundStyle(store.activeAccent.inkHighlight)
+                                }
+                                .buttonStyle(.plain)
+                            }
                             if let cg = VaultBarcodeService.image(for: item.barcodeValue, format: item.barcodeFormat) {
                                 VStack(spacing: 8) {
                                     Image(decorative: cg, scale: 1)
@@ -1155,6 +1257,47 @@ struct VaultItemDetailView: View {
             if !vault.isUnlocked { guard await vault.unlock() else { return } }
             do { try action() } catch { actionError = error.localizedDescription }
         }
+    }
+
+    private func membershipPointsPanel(_ item: VaultItem) -> some View {
+        let currentPts = item.pointsNumericBalance ?? 0
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label(store.l("Points & Rewards Tracker"), systemImage: "star.circle.fill")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.yellow)
+                Spacer()
+                Text(item.secondaryValue.isEmpty ? "0 pts" : item.secondaryValue)
+                    .font(.headline.bold().monospacedDigit())
+                    .foregroundStyle(H2Theme.primaryText)
+            }
+            if let goal = item.pointsGoal, goal > 0 {
+                let frac = min(max(Double(currentPts) / Double(goal), 0), 1)
+                VStack(alignment: .leading, spacing: 4) {
+                    ProgressView(value: frac)
+                        .tint(.yellow)
+                    Text("\(currentPts) / \(goal) pts (\(Int((frac * 100).rounded()))%)")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            HStack(spacing: 8) {
+                ForEach([("−250", -250), ("+50", 50), ("+250", 250), ("+1,000", 1000)], id: \.0) { label, delta in
+                    Button(label) {
+                        H2Haptic.tap()
+                        change { try vault.adjustMembershipPoints(id: item.id, delta: delta) }
+                    }
+                    .font(.caption.bold())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(delta < 0 ? Color.red.opacity(0.16) : Color.yellow.opacity(0.18), in: Capsule())
+                    .foregroundStyle(delta < 0 ? .red : .yellow)
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
     }
 
     @ViewBuilder
@@ -1325,7 +1468,7 @@ struct VaultItemEditor: View {
                 }
 
                 Section {
-                    VaultCardFace(item: item, compact: true)
+                    VaultCardFace(item: item, compact: false)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                 }
@@ -1472,13 +1615,165 @@ struct VaultItemEditor: View {
                 }
                 .listRowBackground(H2Theme.obsidianSurface)
 
-                Section("Style & Notes") {
-                    ColorPicker("Card colour", selection: Binding(
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(CardDesignPreset.presets) { preset in
+                                let selected = item.colorHex.uppercased() == preset.startHex && (item.secondaryColorHex ?? "").uppercased() == preset.endHex && item.finishStyle == preset.finish
+                                Button {
+                                    H2Haptic.tap()
+                                    withAnimation(.snappy) {
+                                        item.colorHex = preset.startHex
+                                        item.secondaryColorHex = preset.endHex
+                                        item.finishStyle = preset.finish
+                                        item.textColorHex = preset.textHex
+                                    }
+                                } label: {
+                                    VStack(spacing: 4) {
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(LinearGradient(
+                                                colors: [Color(hex: preset.startHex) ?? .purple, Color(hex: preset.endHex) ?? .black],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            ))
+                                            .frame(width: 58, height: 36)
+                                            .overlay {
+                                                if selected {
+                                                    Image(systemName: "checkmark.circle.fill")
+                                                        .font(.caption.bold())
+                                                        .foregroundStyle(.white)
+                                                }
+                                            }
+                                        Text(store.l(preset.name))
+                                            .font(.caption2.bold())
+                                            .foregroundStyle(selected ? store.activeAccent.inkHighlight : .secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+
+                    ColorPicker("Primary colour", selection: Binding(
                         get: { Color(hex: item.colorHex) ?? .gray },
-                        set: { item.colorHex = $0.toHex() ?? item.colorHex }
+                        set: {
+                            item.colorHex = $0.toHex() ?? item.colorHex
+                            if item.secondaryColorHex == nil {
+                                item.secondaryColorHex = ($0.mix(with: .black, by: 0.35)).toHex()
+                            }
+                        }
                     ), supportsOpacity: false)
+
+                    ColorPicker("Gradient end colour", selection: Binding(
+                        get: {
+                            if let sec = item.secondaryColorHex, let c = Color(hex: sec) { return c }
+                            return (Color(hex: item.colorHex) ?? .gray).mix(with: .black, by: 0.3)
+                        },
+                        set: { item.secondaryColorHex = $0.toHex() }
+                    ), supportsOpacity: false)
+
+                    Picker(store.l("Card Finish"), selection: $item.finishStyle) {
+                        ForEach(CardVisualFinish.allCases) { finish in
+                            Label(store.l(finish.rawValue), systemImage: finish.icon).tag(finish)
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        Text(store.l("Text Ink"))
+                        Spacer()
+                        ForEach([
+                            ("White", "FFFFFF"),
+                            ("Gold", "FDE68A"),
+                            ("Mint", "A7F3D0"),
+                            ("Dark", "0F172A")
+                        ], id: \.1) { name, hex in
+                            let selected = (item.textColorHex ?? "FFFFFF").uppercased() == hex
+                            Button {
+                                item.textColorHex = hex
+                            } label: {
+                                Circle()
+                                    .fill(Color(hex: hex) ?? .white)
+                                    .frame(width: 24, height: 24)
+                                    .overlay(Circle().stroke(selected ? store.activeAccent.inkHighlight : .gray.opacity(0.5), lineWidth: selected ? 2.5 : 1))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(store.l(name))
+                        }
+                    }
+
+                    TextField(store.l("Tier / Seat / Pass Badge (e.g. Gold VIP, Gate 4)"), text: Binding(
+                        get: { item.tierBadge ?? "" },
+                        set: { item.tierBadge = $0.trimmingCharacters(in: .newlines).isEmpty ? nil : $0 }
+                    ))
+                    .textInputAutocapitalization(.characters)
+
+                    if item.kind == .membership {
+                        TextField(store.l("Reward Points Goal (e.g. 10000)"), text: Binding(
+                            get: { item.pointsGoal.map(String.init) ?? "" },
+                            set: { item.pointsGoal = Int($0.filter(\.isNumber)) }
+                        ))
+                        .h2DecimalKeyboard()
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(store.l("Custom Icon / Emoji"))
+                                .font(.caption.bold())
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if item.customIcon != nil || item.customEmoji != nil {
+                                Button(store.l("Reset")) {
+                                    item.customIcon = nil
+                                    item.customEmoji = nil
+                                }
+                                .font(.caption.bold())
+                            }
+                        }
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(CardDesignPreset.emojiChoices, id: \.self) { emoji in
+                                    let selected = item.customEmoji == emoji
+                                    Button {
+                                        item.customEmoji = selected ? nil : emoji
+                                        if item.customEmoji != nil { item.customIcon = nil }
+                                    } label: {
+                                        Text(emoji)
+                                            .font(.title3)
+                                            .frame(width: 36, height: 36)
+                                            .background(selected ? store.activeAccent.primary.opacity(0.35) : H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(CardDesignPreset.symbolChoices, id: \.self) { sym in
+                                    let selected = item.customIcon == sym && item.customEmoji == nil
+                                    Button {
+                                        item.customIcon = selected ? nil : sym
+                                        item.customEmoji = nil
+                                    } label: {
+                                        Image(systemName: sym)
+                                            .font(.subheadline.bold())
+                                            .foregroundStyle(selected ? .white : .secondary)
+                                            .frame(width: 36, height: 36)
+                                            .background(selected ? store.activeAccent.primary : H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+
                     Toggle("Favourite", isOn: $item.isFavorite)
                     TextField("Notes", text: $item.notes, axis: .vertical)
+                } header: {
+                    Text(store.l("Customize Pass & Card Look"))
                 }
                 .listRowBackground(H2Theme.obsidianSurface)
             }
