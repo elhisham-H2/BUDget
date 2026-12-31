@@ -332,7 +332,7 @@ struct StartQuickTimerWidgetIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         BudgetSharedBridge.enqueueAction(WidgetPendingAction(kind: .startQuickTimer, title: label, amount: seconds))
-        WidgetCenter.shared.reloadTimelines(ofKind: "ClockProWidget")
+        WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
 }
@@ -343,7 +343,7 @@ struct CycleClockCityWidgetIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         BudgetSharedBridge.enqueueAction(WidgetPendingAction(kind: .cycleClockCity))
-        WidgetCenter.shared.reloadTimelines(ofKind: "ClockProWidget")
+        WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
 }
@@ -514,6 +514,62 @@ struct ClockProWidgetConfigIntent: WidgetConfigurationIntent {
 
     @Parameter(title: "Show Timer & Alarm", default: true)
     var showTimerAndAlarm: Bool
+}
+
+enum WidgetClockDialTheme: String, AppEnum, Sendable {
+    case appTheme = "appTheme"
+    case obsidianMinimal = "obsidianMinimal"
+    case romanLuxe = "romanLuxe"
+    case solarNeon = "solarNeon"
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Dial Theme"
+    static var caseDisplayRepresentations: [WidgetClockDialTheme: DisplayRepresentation] = [
+        .appTheme: "Active BUDget Theme",
+        .obsidianMinimal: "Obsidian Minimal",
+        .romanLuxe: "Roman Bronze Luxe",
+        .solarNeon: "Neon Chronograph"
+    ]
+}
+
+struct ObsidianAnalogClockConfigIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Analog Clock Settings"
+    static var description = IntentDescription("Customize your themed analog clock face, city time zone, and digital readout.")
+
+    @Parameter(title: "City")
+    var city: WidgetClockCityEntity?
+
+    @Parameter(title: "Dial Style", default: .appTheme)
+    var dialTheme: WidgetClockDialTheme
+
+    @Parameter(title: "Show Digital Time", default: true)
+    var showDigital: Bool
+}
+
+struct DualWorldClockConfigIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "World Clock Grid Settings"
+    static var description = IntentDescription("Display your local clock side-by-side with your saved world clock cities.")
+
+    @Parameter(title: "Show GMT Offset", default: true)
+    var showOffset: Bool
+}
+
+struct TypographyDigitalClockConfigIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Editorial Digital Clock Settings"
+    static var description = IntentDescription("Bold themed digital clock with Buddy & Bud coin cameo and quick status pill.")
+
+    @Parameter(title: "City")
+    var city: WidgetClockCityEntity?
+
+    @Parameter(title: "Show Buddy & Bud", default: true)
+    var showMascots: Bool
+}
+
+struct FocusStandByClockConfigIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Focus & StandBy Clock Settings"
+    static var description = IntentDescription("Obsidian desk clock with next alarm, countdown timer, and 1-tap focus presets.")
+
+    @Parameter(title: "Show Focus Buttons", default: true)
+    var showPresets: Bool
 }
 
 // MARK: - Configurable Wallet / Cash / Debt / Card Intents

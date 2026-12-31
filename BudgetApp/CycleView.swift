@@ -1,6 +1,35 @@
 import Charts
+import CoreTransferable
 import SwiftUI
+import UniformTypeIdentifiers
 import UserNotifications
+
+enum CervicalMucusQuality: String, Codable, CaseIterable, Identifiable, Sendable {
+    case dry = "Dry"
+    case sticky = "Sticky"
+    case creamy = "Creamy"
+    case watery = "Watery"
+    case eggWhite = "Egg-white"
+
+    var id: String { rawValue }
+    var isFertile: Bool { self == .watery || self == .eggWhite }
+}
+
+enum OPKResult: String, Codable, CaseIterable, Identifiable, Sendable {
+    case negative = "Negative"
+    case high = "High"
+    case peak = "Peak Surge"
+
+    var id: String { rawValue }
+}
+
+enum IntimacyLog: String, Codable, CaseIterable, Identifiable, Sendable {
+    case none = "None"
+    case protected = "Protected"
+    case unprotected = "Unprotected"
+
+    var id: String { rawValue }
+}
 
 /// How one day felt. Kept with the other health details: encrypted & only on this device.
 struct CycleNote: Codable, Equatable, Sendable, Identifiable {
@@ -9,12 +38,29 @@ struct CycleNote: Codable, Equatable, Sendable, Identifiable {
     var flow = 0
     var signs: Set<String> = []
     var note = ""
+    var bbtCelsius: Double? = nil
+    var cervicalMucus: CervicalMucusQuality? = nil
+    var opkResult: OPKResult? = nil
+    var painLevel: Int? = nil
+    var intimacy: IntimacyLog? = nil
+
     var id: Date { day }
-    var isEmpty: Bool { flow == 0 && signs.isEmpty && note.isEmpty }
+    var isEmpty: Bool {
+        flow == 0 && signs.isEmpty && note.isEmpty
+            && bbtCelsius == nil && cervicalMucus == nil && opkResult == nil
+            && (painLevel ?? 0) == 0 && (intimacy == nil || intimacy == IntimacyLog.none)
+    }
 
     static let flows = ["None", "Spotting", "Light", "Medium", "Heavy"]
-    static let body = ["Cramps", "Headache", "Bloating", "Tender chest", "Back pain", "Acne", "Tired", "Nausea", "Cravings", "Poor sleep"]
-    static let moods = ["Happy", "Calm", "Energetic", "Low", "Anxious", "Irritable", "Sensitive"]
+    static let body = [
+        "Cramps", "Headache", "Bloating", "Tender chest", "Back pain",
+        "Ovulation pain", "Pelvic pain", "Hot flashes", "Acne", "Tired",
+        "Nausea", "Cravings", "Poor sleep", "Joint pain", "High libido", "Breast swelling"
+    ]
+    static let moods = [
+        "Happy", "Calm", "Energetic", "Focused", "Motivated",
+        "Low", "Anxious", "Irritable", "Sensitive", "Tearful", "Brain fog"
+    ]
 }
 
 enum CyclePhase: String, CaseIterable {
@@ -189,12 +235,112 @@ enum CycleMath {
     /// Plain words to show a doctor.
     static func report(_ data: HealthData, calendar: Calendar = .current) -> String {
         let records = records(data, calendar: calendar)
+        let notes = data.cycleNotes ?? []
         var lines = ["Cycle history"]
-        if let s = summary(records, calendar: calendar) { lines.append("Average cycle: \(s.average) days (shortest \(s.shortest), longest \(s.longest)). Average period: \(s.period) days.") }
+        if let goal = data.cycleGoal { lines.append("Goal: \(goal.rawValue)") }
+        if let s = summary(records, calendar: calendar) {
+            lines.append("Average cycle: \(s.average) days (shortest \(s.shortest), longest \(s.longest)). Average period: \(s.period) days.")
+        }
+        if let reg = regularitySummary(records) {
+            lines.append("Regularity: \(reg.label) (±\(reg.varianceDays) days variation).")
+        }
+        if let bbtOv = bbtShiftOvulationDay(records: records, notes: notes, calendar: calendar) {
+            lines.append("BBT thermal shift detected around \(bbtOv.formatted(date: .abbreviated, time: .omitted)).")
+        }
+        let opkPeaks = notes.filter { $0.opkResult == .peak }.map { $0.day.formatted(date: .abbreviated, time: .omitted) }
+        if !opkPeaks.isEmpty { lines.append("OPK peak surge days: \(opkPeaks.prefix(6).joined(separator: ", "))") }
         lines += records.map { "\($0.start.formatted(date: .abbreviated, time: .omitted)): cycle \($0.length.map { "\($0) days" } ?? "now"), period \($0.periodDays(calendar).map { "\($0) days" } ?? "not logged")" }
-        let signs = common(data.cycleNotes ?? []).prefix(8).map { "\($0.name) (\($0.count))" }
+        let signs = common(notes).prefix(8).map { "\($0.name) (\($0.count))" }
         if !signs.isEmpty { lines.append("Most logged: " + signs.joined(separator: ", ")) }
         return lines.joined(separator: "\n")
+    }
+
+    static func fertileWindow(cycleLength: Int, lutealDays: Int = 14) -> (startDay: Int, ovulationDay: Int, endDay: Int) {
+        let len = max(15, cycleLength)
+        let ovulation = max(6, len - max(10, min(18, lutealDays)))
+        return (startDay: max(1, ovulation - 5), ovulationDay: ovulation, endDay: min(len, ovulation + 1))
+    }
+
+    static func fertileStatus(on day: Date, records: [Record], notes: [CycleNote] = [], lutealDays: Int = 14, calendar: Calendar = .current) -> (fertile: Bool, peak: Bool) {
+        let dayStart = calendar.startOfDay(for: day)
+        if let note = notes.first(where: { calendar.isDate($0.day, inSameDayAs: dayStart) }) {
+            if note.opkResult == .peak { return (true, true) }
+            if note.opkResult == .high || note.cervicalMucus?.isFertile == true { return (true, false) }
+        }
+        guard let info = phase(on: dayStart, records, calendar: calendar) else { return (false, false) }
+        let len = summary(records, calendar: calendar)?.average ?? 28
+        let fw = fertileWindow(cycleLength: len, lutealDays: lutealDays)
+        return ((fw.startDay...fw.endDay).contains(info.dayNumber), info.dayNumber == fw.ovulationDay)
+    }
+
+    /// Detects ovulation via classic 3-over-6 Basal Body Temperature thermal shift (>= +0.2°C for 3 days).
+    static func bbtShiftOvulationDay(records: [Record], notes: [CycleNote], calendar: Calendar = .current) -> Date? {
+        guard let start = records.first?.start else { return nil }
+        let sortedBBT = notes
+            .compactMap { note -> (day: Date, temp: Double)? in
+                guard let t = note.bbtCelsius, note.day >= start else { return nil }
+                return (calendar.startOfDay(for: note.day), t)
+            }
+            .sorted { $0.day < $1.day }
+        guard sortedBBT.count >= 9 else { return nil }
+        for idx in 6...(sortedBBT.count - 3) {
+            let baseline = sortedBBT[(idx - 6)..<idx].map(\.temp)
+            let baselineMax = baseline.max() ?? 36.5
+            let after3 = sortedBBT[idx..<(idx + 3)].map(\.temp)
+            if after3.allSatisfy({ $0 >= baselineMax + 0.18 }) {
+                return sortedBBT[idx - 1].day
+            }
+        }
+        return nil
+    }
+
+    static func bbtCoverline(records: [Record], notes: [CycleNote], calendar: Calendar = .current) -> Double? {
+        guard let start = records.first?.start else { return nil }
+        let temps = notes.filter { $0.day >= start }.compactMap(\.bbtCelsius).sorted()
+        guard temps.count >= 6 else { return nil }
+        let lowerHalf = Array(temps.prefix(min(6, temps.count)))
+        return (lowerHalf.reduce(0, +) / Double(lowerHalf.count)) + 0.05
+    }
+
+    static func regularitySummary(_ records: [Record]) -> (label: String, varianceDays: Int, isRegular: Bool)? {
+        let lengths = records.prefix(6).compactMap(\.length).filter { (15...90).contains($0) }
+        guard lengths.count >= 2, let minL = lengths.min(), let maxL = lengths.max() else { return nil }
+        let diff = maxL - minL
+        if diff <= 4 { return ("Very Regular", diff, true) }
+        if diff <= 7 { return ("Regular", diff, true) }
+        return ("Varies", diff, false)
+    }
+
+    static func csvExport(data: HealthData, calendar: Calendar = .current) -> CycleCSVExport {
+        let records = records(data, calendar: calendar)
+        let notes = (data.cycleNotes ?? []).sorted { $0.day < $1.day }
+        let iso = Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day()
+        var rows = ["Date,Flow,Phase,CycleDay,BBT_C,CervicalMucus,OPK,Pain,Intimacy,Signs,Note"]
+        for note in notes {
+            let phaseInfo = phase(on: note.day, records, calendar: calendar)
+            let dateStr = note.day.formatted(iso)
+            let flowStr = CycleNote.flows[min(max(0, note.flow), 4)]
+            let phaseStr = phaseInfo?.phase.title ?? ""
+            let dayStr = phaseInfo.map { String($0.dayNumber) } ?? ""
+            let bbtStr = note.bbtCelsius.map { String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? ""
+            let mucusStr = note.cervicalMucus?.rawValue ?? ""
+            let opkStr = note.opkResult?.rawValue ?? ""
+            let painStr = note.painLevel.map { String($0) } ?? ""
+            let intimacyStr = note.intimacy?.rawValue ?? ""
+            let signsStr = "\"" + note.signs.sorted().joined(separator: "; ") + "\""
+            let noteStr = "\"" + note.note.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+            let cols = [dateStr, flowStr, phaseStr, dayStr, bbtStr, mucusStr, opkStr, painStr, intimacyStr, signsStr, noteStr]
+            rows.append(cols.joined(separator: ","))
+        }
+        return CycleCSVExport(csv: rows.joined(separator: "\r\n") + "\r\n")
+    }
+}
+
+nonisolated struct CycleCSVExport: Transferable, Sendable {
+    let csv: String
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .commaSeparatedText) { (export: CycleCSVExport) in Data(export.csv.utf8) }
+            .suggestedFileName { _ in "BUDget cycle history.csv" }
     }
 }
 
@@ -227,11 +373,13 @@ struct CycleCard: View {
 
     var body: some View {
         let records = CycleMath.records(vault.data)
+        let notes = vault.data.cycleNotes ?? []
         let today = Calendar.current.startOfDay(for: Date())
         let activePeriodOpen = records.first.map { r in
             r.end == nil && CycleMath.days(r.start, today, .current) >= 0 && CycleMath.days(r.start, today, .current) < 12
         } ?? false
         let currentPhase = CycleMath.phase(on: today, records)?.phase
+        let fertileNow = CycleMath.fertileStatus(on: today, records: records, notes: notes, lutealDays: vault.data.lutealLength ?? 14)
 
         HalalCard {
             HStack {
@@ -245,6 +393,14 @@ struct CycleCard: View {
                             .background(currentPhase.tint.opacity(0.2), in: .capsule)
                             .foregroundStyle(currentPhase.tint)
                     }
+                    if vault.data.hidesFertility != true && fertileNow.fertile {
+                        Text(store.l(fertileNow.peak ? "Peak Ovulation" : "Fertile"))
+                            .font(.caption2.weight(.heavy))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(CyclePhase.ovulation.tint.opacity(0.22), in: .capsule)
+                            .foregroundStyle(CyclePhase.ovulation.tint)
+                    }
                 }
                 Spacer()
                 Button { logging = CycleDay(day: today) } label: { Label(store.l("Log today"), systemImage: "plus.circle.fill").font(.subheadline.bold()) }
@@ -252,10 +408,16 @@ struct CycleCard: View {
             }
             if records.isEmpty {
                 Text(store.l("Add the first day of your last period to begin. Two dates are enough to guess the next one.")).font(.subheadline).foregroundStyle(.secondary)
-                BringDataButton()
             } else {
-                CycleRing(records: records)
+                CycleRing(
+                    records: records,
+                    notes: notes,
+                    hidesFertility: vault.data.hidesFertility == true,
+                    lutealDays: vault.data.lutealLength ?? 14
+                )
             }
+            BringDataButton(title: "Import from Apple Health or Any App")
+                .foregroundStyle(store.activeAccent.inkHighlight)
             Button {
                 vault.change { _ = CycleMath.quickToggleToday(data: &$0) }
                 Task { _ = await vault.remind() }
@@ -286,18 +448,25 @@ struct CycleDay: Identifiable { var day: Date; var id: Date { day } }
 private struct CycleRing: View {
     @EnvironmentObject private var store: AppDataStore
     let records: [CycleMath.Record]
+    var notes: [CycleNote] = []
+    var hidesFertility: Bool = false
+    var lutealDays: Int = 14
 
     var body: some View {
         let calendar = Calendar.current, today = CycleMath.phase(on: Date(), records)
         let summary = CycleMath.summary(records), length = max(summary?.average ?? 28, 1), number = today?.dayNumber ?? 1
         let start = records.first?.start ?? Date()
+        let fw = CycleMath.fertileWindow(cycleLength: length, lutealDays: lutealDays)
         VStack(spacing: 14) {
             ZStack {
                 ForEach(0..<length, id: \.self) { index in
-                    let phase = calendar.date(byAdding: .day, value: index, to: start).flatMap { CycleMath.phase(on: $0, records, now: .distantFuture)?.phase } ?? .follicular
+                    let dayNum = index + 1
+                    let basePhase = calendar.date(byAdding: .day, value: index, to: start).flatMap { CycleMath.phase(on: $0, records, now: .distantFuture)?.phase } ?? .follicular
+                    let isFertileDay = !hidesFertility && (fw.startDay...fw.endDay).contains(dayNum)
+                    let phase = (isFertileDay && basePhase != .period) ? .ovulation : basePhase
                     Capsule()
-                        .fill(phase.tint.opacity(index < number ? 1 : 0.28))
-                        .frame(width: index + 1 == number ? 12 : 7, height: index + 1 == number ? 30 : 20)
+                        .fill(phase.tint.opacity(index < number ? 1 : isFertileDay ? 0.52 : 0.28))
+                        .frame(width: dayNum == number ? 12 : (isFertileDay && dayNum == fw.ovulationDay ? 9 : 7), height: dayNum == number ? 30 : (isFertileDay ? 23 : 20))
                         .offset(y: -96)
                         .rotationEffect(.degrees(Double(index) / Double(length) * 360))
                 }
@@ -332,10 +501,42 @@ struct CycleView: View {
         let records = CycleMath.records(vault.data), notes = vault.data.cycleNotes ?? []
         let todayInfo = CycleMath.phase(on: Date(), records)
         let summary = CycleMath.summary(records)
+        let bbtNotes = notes.filter { $0.bbtCelsius != nil }.sorted { $0.day < $1.day }.suffix(35)
+        let reg = CycleMath.regularitySummary(records)
+
         ToolPage(title: "Cycle") {
+            HalalCard {
+                Text(store.l("Cycle Goal Mode")).h2Heading()
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(CycleGoalMode.allCases) { mode in
+                            let selected = (vault.data.cycleGoal ?? .track) == mode
+                            Button {
+                                H2Haptic.tap()
+                                vault.change { $0.cycleGoal = mode }
+                            } label: {
+                                Label(store.l(mode.rawValue), systemImage: mode.icon)
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .foregroundStyle(selected ? .black : H2Theme.primaryText)
+                                    .background(selected ? CyclePhase.period.tint : H2Theme.obsidianElevated, in: Capsule())
+                            }
+                            .buttonStyle(.h2Press)
+                        }
+                    }
+                }
+                BringDataButton(title: "Import from Apple Health or Any App")
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+            }
             if !records.isEmpty {
                 HalalCard {
-                    CycleRing(records: records)
+                    CycleRing(
+                        records: records,
+                        notes: notes,
+                        hidesFertility: vault.data.hidesFertility == true,
+                        lutealDays: vault.data.lutealLength ?? 14
+                    )
                     if let phase = todayInfo?.phase { Text(store.l(phase.about)).font(.subheadline).foregroundStyle(.secondary) }
                 }
             }
@@ -343,12 +544,26 @@ struct CycleView: View {
             if !records.isEmpty {
                 phaseBreakdownCard(windows: CycleMath.phaseWindows(for: summary), currentPhase: todayInfo?.phase)
             }
+            if !bbtNotes.isEmpty {
+                bbtChartCard(notes: Array(bbtNotes), records: records, allNotes: notes)
+            }
             if let words = CycleMath.worthAsking(records) {
                 HalalCard { Label(store.l(words), systemImage: "stethoscope").font(.subheadline.bold()) }
             }
             if let summary {
                 HalalCard {
-                    Text(store.l("Your cycles")).h2Heading()
+                    HStack {
+                        Text(store.l("Your cycles")).h2Heading()
+                        Spacer()
+                        if let reg {
+                            Text("\(store.l(reg.label)) (±\(reg.varianceDays)d)")
+                                .font(.caption2.weight(.heavy))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background((reg.isRegular ? Color.green : Color.orange).opacity(0.2), in: .capsule)
+                                .foregroundStyle(reg.isRegular ? .green : .orange)
+                        }
+                    }
                     HStack { HealthNumber("Average", "\(summary.average) \(store.l("days"))"); HealthNumber("Period", "\(summary.period) \(store.l("days"))") }
                     HStack { HealthNumber("Shortest", "\(summary.shortest) \(store.l("days"))"); HealthNumber("Longest", "\(summary.longest) \(store.l("days"))") }
                     if summary.count >= 2 {
@@ -417,7 +632,10 @@ struct CycleView: View {
                 }
             }
             HalalCard {
-                Toggle(store.l("Show ovulation"), isOn: Binding(get: { vault.data.hidesFertility != true }, set: { shows in vault.change { $0.hidesFertility = !shows } })).tint(CyclePhase.period.tint)
+                Toggle(store.l("Show ovulation & fertile window"), isOn: Binding(get: { vault.data.hidesFertility != true }, set: { shows in vault.change { $0.hidesFertility = !shows } })).tint(CyclePhase.period.tint)
+                Stepper(value: Binding(get: { vault.data.lutealLength ?? 14 }, set: { val in vault.change { $0.lutealLength = val } }), in: 10...18) {
+                    Pair("Luteal phase", "\(vault.data.lutealLength ?? 14) \(store.l("days"))").font(.subheadline)
+                }
                 Picker(store.l("Remind me"), selection: Binding(get: { vault.data.cycleReminderDays ?? -1 }, set: { days in
                     vault.change { $0.cycleReminderDays = days < 0 ? nil : days }
                     Task { _ = await vault.remind() }
@@ -429,13 +647,75 @@ struct CycleView: View {
                     Text(store.l("5 days before")).tag(5)
                 }
                 Text(store.l("The reminder never says what it's about.")).font(.caption).foregroundStyle(.secondary)
-                if !records.isEmpty { ShareLink(item: CycleMath.report(vault.data)) { Label(store.l("Share a summary with a doctor"), systemImage: "square.and.arrow.up") }.buttonStyle(.plain).font(.subheadline.bold()) }
+                if !records.isEmpty {
+                    ShareLink(item: CycleMath.report(vault.data)) {
+                        Label(store.l("Share a summary with a doctor"), systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.plain)
+                    .font(.subheadline.bold())
+                }
+                if !notes.isEmpty {
+                    ShareLink(item: CycleMath.csvExport(data: vault.data), preview: SharePreview("BUDget cycle history")) {
+                        Label(store.l("Export Cycle CSV for Doctor"), systemImage: "tablecells.badge.ellipsis")
+                    }
+                    .buttonStyle(.plain)
+                    .font(.subheadline.bold())
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+                }
             }
             Text(store.l("These are estimates from your past dates. Don't use them as birth control or to find out if you're pregnant. If something feels wrong, talk to a doctor."))
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 34)
         }
         .sheet(item: $logging) { CycleDayEditor(day: $0.day).h2Sheet(store) }
         .sheet(item: $inspectingFuture) { futureInspectorSheet($0.day, records: records).h2Sheet(store) }
+    }
+
+    private func bbtChartCard(notes: [CycleNote], records: [CycleMath.Record], allNotes: [CycleNote]) -> some View {
+        let shiftDay = CycleMath.bbtShiftOvulationDay(records: records, notes: allNotes)
+        let coverline = CycleMath.bbtCoverline(records: records, notes: allNotes)
+        let prefs = MeasurementStore.shared.prefs
+        return HalalCard {
+            HStack {
+                Label(store.l("Basal Body Temp (BBT)"), systemImage: "thermometer.medium")
+                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                    .foregroundStyle(CyclePhase.ovulation.tint)
+                Spacer()
+                if let shiftDay {
+                    Text("\(store.l("Shift")) \(shiftDay.formatted(.dateTime.month(.abbreviated).day()))")
+                        .font(.caption2.weight(.heavy))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(CyclePhase.ovulation.tint.opacity(0.22), in: .capsule)
+                        .foregroundStyle(CyclePhase.ovulation.tint)
+                }
+            }
+            let values = notes.compactMap { $0.bbtCelsius.map { prefs.temperature.resolvedUnit == .fahrenheit ? ($0 * 9 / 5 + 32) : $0 } }
+            let minY = (values.min() ?? (prefs.temperature.resolvedUnit == .fahrenheit ? 97.0 : 36.0)) - 0.3
+            let maxY = (values.max() ?? (prefs.temperature.resolvedUnit == .fahrenheit ? 98.8 : 37.2)) + 0.3
+            Chart {
+                ForEach(notes) { n in
+                    if let c = n.bbtCelsius {
+                        let temp = prefs.temperature.resolvedUnit == .fahrenheit ? (c * 9 / 5 + 32) : c
+                        LineMark(x: .value("Day", n.day, unit: .day), y: .value("Temp", temp))
+                            .foregroundStyle(CyclePhase.ovulation.tint)
+                            .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                        PointMark(x: .value("Day", n.day, unit: .day), y: .value("Temp", temp))
+                            .foregroundStyle(n.opkResult == .peak ? Color.pink : CyclePhase.ovulation.tint)
+                    }
+                }
+                if let coverline {
+                    let cover = prefs.temperature.resolvedUnit == .fahrenheit ? (coverline * 9 / 5 + 32) : coverline
+                    RuleMark(y: .value("Coverline", cover))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4]))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .chartYScale(domain: minY...maxY)
+            .frame(height: 155)
+            Text(store.l("A sustained 0.2°C (0.4°F) rise across 3 mornings helps confirm ovulation."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 
     private func phaseBreakdownCard(windows: [CycleMath.PhaseWindow], currentPhase: CyclePhase?) -> some View {
@@ -530,7 +810,8 @@ struct CycleView: View {
                 ForEach(0..<lead, id: \.self) { _ in Color.clear.frame(height: 42) }
                 ForEach(0..<count, id: \.self) { index in
                     let day = calendar.date(byAdding: .day, value: index, to: first) ?? first
-                    cell(day, CycleMath.phase(on: day, records), noteMap[calendar.startOfDay(for: day)])
+                    let fertile = CycleMath.fertileStatus(on: day, records: records, notes: notes, lutealDays: vault.data.lutealLength ?? 14, calendar: calendar)
+                    cell(day, CycleMath.phase(on: day, records), noteMap[calendar.startOfDay(for: day)], fertile: fertile)
                 }
             }
             HStack(spacing: 12) {
@@ -544,11 +825,16 @@ struct CycleView: View {
         }
     }
 
-    private func cell(_ day: Date, _ found: (phase: CyclePhase, dayNumber: Int, isGuess: Bool)?, _ dayNote: CycleNote?) -> some View {
-        let shows = found.map { $0.phase == .period || ($0.phase == .ovulation && vault.data.hidesFertility != true) } ?? false
-        let tint = found?.phase.tint ?? .clear, isGuess = found?.isGuess ?? false
+    private func cell(_ day: Date, _ found: (phase: CyclePhase, dayNumber: Int, isGuess: Bool)?, _ dayNote: CycleNote?, fertile: (fertile: Bool, peak: Bool) = (false, false)) -> some View {
+        let showFertileWindow = vault.data.hidesFertility != true && fertile.fertile
+        let showsPeriod = found?.phase == .period
+        let showsOvulation = (found?.phase == .ovulation || fertile.peak || showFertileWindow) && vault.data.hidesFertility != true
+        let shows = showsPeriod || showsOvulation
+        let tint: Color = showsPeriod ? CyclePhase.period.tint : showsOvulation ? CyclePhase.ovulation.tint : .clear
+        let isGuess = showsPeriod ? (found?.isGuess ?? false) : !fertile.peak
         let isFuture = calendar.startOfDay(for: day) > calendar.startOfDay(for: Date())
         let flowLevel = dayNote?.flow ?? 0
+        let hasBBTOrOPK = dayNote?.bbtCelsius != nil || dayNote?.opkResult != nil
         let hasNote = dayNote.map { !$0.isEmpty } ?? false
         return Button {
             H2Haptic.tap()
@@ -560,9 +846,24 @@ struct CycleView: View {
         } label: {
             Text("\(calendar.component(.day, from: day))")
                 .font(.system(.subheadline, design: .rounded, weight: .heavy))
-                .foregroundStyle(shows && !isGuess ? .black : isFuture && !shows ? .secondary : H2Theme.primaryText)
+                .foregroundStyle((shows && !isGuess) ? .black : isFuture && !shows ? .secondary : H2Theme.primaryText)
                 .frame(maxWidth: .infinity, minHeight: 42)
-                .background { if shows { if isGuess { Circle().stroke(tint, style: StrokeStyle(lineWidth: 2, dash: [4])) } else { Circle().fill(tint) } } }
+                .background {
+                    if showsPeriod {
+                        if found?.isGuess == true {
+                            Circle().stroke(tint, style: StrokeStyle(lineWidth: 2, dash: [4]))
+                        } else {
+                            Circle().fill(tint)
+                        }
+                    } else if showsOvulation {
+                        if fertile.peak || found?.phase == .ovulation && found?.isGuess == false {
+                            Circle().fill(tint.opacity(fertile.peak ? 0.92 : 0.72))
+                        } else {
+                            Circle().fill(tint.opacity(0.22))
+                                .overlay(Circle().stroke(tint.opacity(0.65), style: StrokeStyle(lineWidth: 1.5, dash: [3])))
+                        }
+                    }
+                }
                 .overlay { if calendar.isDateInToday(day) { Circle().stroke(H2Theme.primaryText, lineWidth: 2) } }
                 .overlay(alignment: .bottom) {
                     if flowLevel > 0 {
@@ -574,6 +875,8 @@ struct CycleView: View {
                             }
                         }
                         .offset(y: 2)
+                    } else if hasBBTOrOPK {
+                        Circle().fill(CyclePhase.ovulation.tint).frame(width: 6, height: 6).offset(y: 3)
                     } else if hasNote {
                         Circle().fill(CyclePhase.luteal.tint).frame(width: 6, height: 6).offset(y: 3)
                     }
@@ -593,11 +896,14 @@ private struct CycleDayEditor: View {
     @State private var note: CycleNote
     @State private var starts = false
     @State private var ends = false
+    @State private var bbtText = ""
+    @State private var painSlider = 0.0
 
     init(day: Date) { _note = State(initialValue: CycleNote(day: Calendar.current.startOfDay(for: day))) }
 
     /// The period this day could belong to.
     private var current: CycleMath.Record? { CycleMath.records(HealthVault.shared.data).first { $0.start <= note.day && CycleMath.days($0.start, note.day, .current) < 15 } }
+    private var isFahrenheit: Bool { MeasurementStore.shared.prefs.temperature.resolvedUnit == .fahrenheit }
 
     var body: some View {
         NavigationStack {
@@ -609,6 +915,56 @@ private struct CycleDayEditor: View {
                 .listRowBackground(H2Theme.obsidianSurface)
                 Section(store.l("Flow")) {
                     Picker(store.l("Flow"), selection: $note.flow) { ForEach(0..<CycleNote.flows.count, id: \.self) { Text(store.l(CycleNote.flows[$0])).tag($0) } }.pickerStyle(.segmented)
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+                Section(store.l("Fertility & Basal Body Temp")) {
+                    HStack {
+                        Text(store.l(isFahrenheit ? "Basal Temp (°F)" : "Basal Temp (°C)"))
+                        Spacer()
+                        TextField(isFahrenheit ? "97.8" : "36.55", text: $bbtText)
+                            .h2DecimalKeyboard()
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 90)
+                    }
+                    Picker(store.l("Cervical Mucus"), selection: Binding(
+                        get: { note.cervicalMucus },
+                        set: { note.cervicalMucus = $0 }
+                    )) {
+                        Text(store.l("Not logged")).tag(CervicalMucusQuality?.none)
+                        ForEach(CervicalMucusQuality.allCases) { q in
+                            Text(store.l(q.rawValue)).tag(CervicalMucusQuality?.some(q))
+                        }
+                    }
+                    Picker(store.l("Ovulation Test (OPK)"), selection: Binding(
+                        get: { note.opkResult },
+                        set: { note.opkResult = $0 }
+                    )) {
+                        Text(store.l("Not tested")).tag(OPKResult?.none)
+                        ForEach(OPKResult.allCases) { r in
+                            Text(store.l(r.rawValue)).tag(OPKResult?.some(r))
+                        }
+                    }
+                    Picker(store.l("Intimacy"), selection: Binding(
+                        get: { note.intimacy ?? IntimacyLog.none },
+                        set: { note.intimacy = ($0 == IntimacyLog.none ? nil : $0) }
+                    )) {
+                        ForEach(IntimacyLog.allCases) { i in
+                            Text(store.l(i.rawValue)).tag(i)
+                        }
+                    }
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+                Section(store.l("Pain & Cramps")) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(store.l("Pain intensity"))
+                            Spacer()
+                            Text("\(Int(painSlider))/10")
+                                .font(.caption.bold())
+                                .foregroundStyle(painSlider >= 6 ? .red : CyclePhase.period.tint)
+                        }
+                        Slider(value: $painSlider, in: 0...10, step: 1)
+                    }
                 }
                 .listRowBackground(H2Theme.obsidianSurface)
                 signs("Body", CycleNote.body)
@@ -631,6 +987,11 @@ private struct CycleDayEditor: View {
         .onAppear {
             let data = HealthVault.shared.data
             if let saved = data.cycleNotes?.first(where: { $0.day == note.day }) { note = saved }
+            if let c = note.bbtCelsius {
+                let display = isFahrenheit ? (c * 9 / 5 + 32) : c
+                bbtText = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), display)
+            }
+            painSlider = Double(note.painLevel ?? 0)
             starts = data.periodStarts.contains { Calendar.current.isDate($0, inSameDayAs: note.day) }
             ends = data.periodEnds?.values.contains(note.day) ?? false
         }
@@ -657,6 +1018,15 @@ private struct CycleDayEditor: View {
 
     private func save() {
         let calendar = Calendar.current, day = note.day, record = current
+        if let parsed = Double(bbtText.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) {
+            let celsius = isFahrenheit || parsed > 50 ? ((parsed - 32) * 5 / 9) : parsed
+            note.bbtCelsius = (34.0...41.5).contains(celsius) ? celsius : nil
+        } else {
+            note.bbtCelsius = nil
+        }
+        let painVal = Int(painSlider.rounded())
+        note.painLevel = painVal > 0 ? painVal : nil
+
         HealthVault.shared.change { data in
             data.cycleNotes = (data.cycleNotes ?? []).filter { $0.day != day } + (note.isEmpty ? [] : [note])
             data.periodStarts.removeAll { calendar.isDate($0, inSameDayAs: day) }

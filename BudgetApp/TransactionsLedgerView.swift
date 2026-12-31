@@ -216,6 +216,10 @@ struct TransactionsLedgerView: View {
                 isShort: true
             )
             .padding(.horizontal)
+            if !store.isKidRestrictedMode && !store.isEmployeeRestrictedMode {
+                BuddyBudCompactBanner()
+                    .padding(.horizontal)
+            }
             HStack(spacing: 0) {
                 PillPicker(selection: $selectedTypeFilter, options: typeFilters.map { ($0, H2L10n.t($0)) })
                 filterMenu.padding(.trailing, 16)

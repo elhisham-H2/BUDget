@@ -121,6 +121,14 @@ struct BuddyWidgetScene: View {
                 if family == .systemLarge {
                     WidgetLook.ground.frame(height: 38).offset(y: size.height - 38)
                 }
+                if now.place != .night {
+                    let budSize: CGFloat = family == .systemLarge ? 42 : family == .systemMedium ? 30 : 24
+                    WidgetBudBronzeCoin(size: budSize)
+                        .offset(
+                            x: family == .systemLarge ? (size.width - width) * 0.62 - budSize * 0.45 : size.width - width * (family == .systemMedium ? 1.02 : 0.86) - budSize * 0.55,
+                            y: size.height - budSize - (family == .systemLarge ? 26 : 12)
+                        )
+                }
             }
         }
         .environment(\.layoutDirection, .leftToRight)

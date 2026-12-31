@@ -334,12 +334,17 @@ struct PowerToolsHubView: View {
             ZStack {
                 H2Theme.obsidianBackdrop(accent: store.activeAccent)
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                    VStack(spacing: 14) {
+                        if !store.isKidRestrictedMode && !store.isEmployeeRestrictedMode {
+                            BuddyBudCompactBanner()
+                        }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                         ForEach(PowerTool.allCases.filter(\.isTurnedOn)) { tool in
                             Button { activeTool = tool } label: {
                                 PowerToolTile(tool: tool)
                             }
                             .buttonStyle(.h2Press)
+                        }
                         }
                     }
                     .padding()

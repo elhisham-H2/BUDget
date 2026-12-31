@@ -76,6 +76,15 @@ struct SuperControlWidgets: WidgetBundle {
     }
 }
 
+struct ClockWidgetsBundle: WidgetBundle {
+    var body: some Widget {
+        ObsidianAnalogClockWidget()
+        DualWorldClockWidget()
+        TypographyDigitalClockWidget()
+        FocusStandByClockWidget()
+    }
+}
+
 @main
 struct BudgetWidgetsBundle: WidgetBundle {
     var body: some Widget {
@@ -83,6 +92,7 @@ struct BudgetWidgetsBundle: WidgetBundle {
         EverydayWidgets().body
         ProUpgradeWidgets().body
         SuperAppWidgets().body
+        ClockWidgetsBundle().body
         ControlAndActivityWidgets().body
         SuperControlWidgets().body
     }

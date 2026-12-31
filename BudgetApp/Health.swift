@@ -106,6 +106,23 @@ struct Medicine: Identifiable, Codable, Equatable, Sendable {
     var daysLeft: Int? { left.flatMap { left in times.isEmpty || perDose <= 0 ? nil : left / (times.count * perDose) } }
 }
 
+enum CycleGoalMode: String, Codable, CaseIterable, Identifiable, Sendable {
+    case track = "Track Cycle"
+    case tryingToConceive = "Trying to Conceive"
+    case avoidPregnancy = "Natural Tracking"
+    case perimenopause = "Perimenopause"
+
+    var id: String { rawValue }
+    var icon: String {
+        switch self {
+        case .track: return "calendar.circle.fill"
+        case .tryingToConceive: return "sparkles"
+        case .avoidPregnancy: return "shield.lefthalf.filled"
+        case .perimenopause: return "thermometer.medium"
+        }
+    }
+}
+
 struct HealthData: Codable, Equatable, Sendable {
     var parts: Set<HealthPart> = []
     var foods: [FoodEntry] = []
@@ -121,6 +138,9 @@ struct HealthData: Codable, Equatable, Sendable {
     var cycleNotes: [CycleNote]?
     var hidesFertility: Bool?
     var cycleReminderDays: Int?
+    var cycleGoal: CycleGoalMode?
+    var cycleTargetLength: Int?
+    var lutealLength: Int?
     /// By the name of what it's for. Missing ones use a usual goal.
     var bodyGoals: [String: Double]?
     var showsBodyWidget: Bool?

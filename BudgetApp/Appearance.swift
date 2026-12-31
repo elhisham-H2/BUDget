@@ -130,6 +130,7 @@ struct LookSection: View {
     @Binding var accent: H2ThemeAccent
     @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.classic
     @AppStorage(MomentWorld.colourfulKey) private var isColourful = false
+    @AppStorage(BudCoinStyle.key) private var budCoinStyle = BudCoinStyle.bronzeCoin
     @State private var iconFailed = false
     @State private var showingAllIcons = false
 
@@ -152,6 +153,19 @@ struct LookSection: View {
                 } else {
                     Toggle(store.l("Colours that follow my day"), isOn: $isColourful)
                         .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                }
+                HStack(spacing: 10) {
+                    BudCoinBadge(size: 22)
+                    Text(store.l("Bud Coin Style"))
+                        .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                    Spacer()
+                    Picker(store.l("Bud Coin Style"), selection: $budCoinStyle) {
+                        ForEach(BudCoinStyle.allCases) { style in
+                            Text(store.l(style.rawValue)).tag(style)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 195)
                 }
             }
             .padding(.vertical, 4)

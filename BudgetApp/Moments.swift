@@ -415,12 +415,15 @@ struct MomentsStage: View {
             onBud()
         } label: {
             VStack(spacing: 2) {
-                Text(chipText)
-                    .font(.system(size: compact ? 10 : 11, weight: .black, design: .rounded))
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color(red: 0.98, green: 0.78, blue: 0.24), in: Capsule())
+                HStack(spacing: 4) {
+                    BudCoinBadge(size: compact ? 12 : 14)
+                    if chipText != "¢" { Text(chipText) }
+                }
+                .font(.system(size: compact ? 10 : 11, weight: .black, design: .rounded))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Color(red: 0.56, green: 0.30, blue: 0.12), in: Capsule())
                     .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
 
                 ZStack {

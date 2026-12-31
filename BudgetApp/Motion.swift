@@ -183,3 +183,45 @@ struct AirAround: View {
         }
     }
 }
+
+// MARK: - App-Wide Micro-Animations
+
+/// Soft rhythmic glow pulse that rests cleanly when Reduce Motion is enabled.
+private struct H2BreathGlowModifier: ViewModifier {
+    var isActive: Bool
+    var color: Color
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+    func body(content: Content) -> some View {
+        content.phaseAnimator((isActive && !reducesMotion) ? [false, true] : [false]) { view, pulsing in
+            view.shadow(color: color.opacity(pulsing ? 0.36 : 0.12), radius: pulsing ? 12 : 4, y: 2)
+        } animation: { _ in
+            .easeInOut(duration: 1.8)
+        }
+    }
+}
+
+/// Gentle floating bobbing motion for featured mascots and badges.
+private struct H2FloatingModifier: ViewModifier {
+    var enabled: Bool
+    var distance: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+    func body(content: Content) -> some View {
+        content.phaseAnimator((enabled && !reducesMotion) ? [false, true] : [false]) { view, up in
+            view.offset(y: up ? -distance : distance * 0.4)
+        } animation: { _ in
+            .easeInOut(duration: 2.1)
+        }
+    }
+}
+
+extension View {
+    func h2BreathGlow(isActive: Bool = true, color: Color = .purple) -> some View {
+        modifier(H2BreathGlowModifier(isActive: isActive, color: color))
+    }
+
+    func h2Floating(enabled: Bool = true, distance: CGFloat = 3.5) -> some View {
+        modifier(H2FloatingModifier(enabled: enabled, distance: distance))
+    }
+}

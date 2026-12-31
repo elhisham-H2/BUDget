@@ -20,11 +20,18 @@ nonisolated struct FoundData: Equatable, Sendable {
     var starts: Set<Date> = []
     var ends: [Date: Date] = [:]
     var signs: [Date: Set<String>] = [:]
+    var bbtCelsius: [Date: Double] = [:]
+    var mucus: [Date: CervicalMucusQuality] = [:]
+    var opk: [Date: OPKResult] = [:]
+    var intimacy: [Date: IntimacyLog] = [:]
+    var pain: [Date: Int] = [:]
     var sessions: [Session] = []
     var foods: [Food] = []
     var tasks: [Task] = []
 
-    var hasCycle: Bool { !flow.isEmpty || !starts.isEmpty }
+    var hasCycle: Bool {
+        !flow.isEmpty || !starts.isEmpty || !bbtCelsius.isEmpty || !mucus.isEmpty || !opk.isEmpty || !intimacy.isEmpty || !signs.isEmpty
+    }
     var hasHealth: Bool { hasCycle || !sessions.isEmpty || !foods.isEmpty }
     var isEmpty: Bool { !hasHealth && tasks.isEmpty }
 
@@ -50,10 +57,13 @@ nonisolated struct FoundData: Equatable, Sendable {
 /// Reads JSON, spreadsheets & Apple Health's own export. Apps name things differently, so it goes by the words in each name.
 nonisolated enum DataReader {
     static let signWords: [(String, [String])] = [
-        ("Cramps", ["cramp", "cramps"]), ("Headache", ["headache", "headaches", "migraine"]), ("Bloating", ["bloating", "bloated"]), ("Tender chest", ["breast", "breasts"]),
-        ("Back pain", ["back", "backache"]), ("Acne", ["acne", "pimples"]), ("Tired", ["fatigue", "tired", "exhausted"]), ("Nausea", ["nausea", "nauseous"]), ("Cravings", ["craving", "cravings"]),
-        ("Poor sleep", ["insomnia"]), ("Happy", ["happy"]), ("Calm", ["calm"]), ("Energetic", ["energetic", "energized"]), ("Low", ["sad", "depressed"]), ("Anxious", ["anxious", "anxiety"]),
-        ("Irritable", ["irritable", "irritated", "angry"]), ("Sensitive", ["sensitive"])
+        ("Cramps", ["cramp", "cramps", "abdominal"]), ("Headache", ["headache", "headaches", "migraine"]), ("Bloating", ["bloating", "bloated"]), ("Tender chest", ["breast", "breasts", "tender"]),
+        ("Back pain", ["back", "backache"]), ("Ovulation pain", ["ovulationpain", "mittelschmerz"]), ("Pelvic pain", ["pelvic"]), ("Hot flashes", ["hotflash", "hotflashes", "flashes"]),
+        ("Joint pain", ["joint", "joints"]), ("High libido", ["libido", "sexdrive"]), ("Breast swelling", ["swelling", "swollenbreasts"]),
+        ("Acne", ["acne", "pimples", "blemish"]), ("Tired", ["fatigue", "tired", "exhausted"]), ("Nausea", ["nausea", "nauseous"]), ("Cravings", ["craving", "cravings"]),
+        ("Poor sleep", ["insomnia", "sleepless"]), ("Happy", ["happy", "joyful"]), ("Calm", ["calm", "relaxed"]), ("Energetic", ["energetic", "energized"]),
+        ("Focused", ["focused", "clear"]), ("Motivated", ["motivated", "productive"]), ("Low", ["sad", "depressed", "down"]), ("Anxious", ["anxious", "anxiety"]),
+        ("Irritable", ["irritable", "irritated", "angry"]), ("Sensitive", ["sensitive", "emotional"]), ("Tearful", ["tearful", "crying", "weepy"]), ("Brain fog", ["brainfog", "foggy"])
     ]
 
     static func read(_ data: Data, now: Date = Date(), calendar: Calendar = .current) -> FoundData {
@@ -200,10 +210,46 @@ nonisolated enum DataReader {
             let kind = pick { !Set($0).isDisjoint(with: ["type", "category"]) }.flatMap { $0 as? String }.map(DataReader.words) ?? []
             if !Self.flowWords.isDisjoint(with: kind) { level = DataReader.flow(pick { !Set($0).isDisjoint(with: ["value", "option", "data", "level", "intensity"]) }) ?? level ?? 3 }
             if let level { found.flow[when] = max(level, found.flow[when] ?? 0) }
-            if level != nil || !Self.cycleWords.isDisjoint(with: path + kind) || !Set(named.flatMap { $0.words } + kind).isDisjoint(with: ["symptoms", "symptom", "pain", "mood", "moods", "feelings"]) {
+            if level != nil || !Self.cycleWords.isDisjoint(with: path + kind) || !Set(named.flatMap { $0.words } + kind).isDisjoint(with: ["symptoms", "symptom", "pain", "mood", "moods", "feelings", "mucus", "ovulation", "bbt", "temperature"]) {
                 let said = Set(named.flatMap { strings($0.value) }.flatMap(DataReader.words)).union(named.filter { ($0.value as? Bool) == true }.flatMap { $0.words })
                 let signs = DataReader.signWords.filter { !said.isDisjoint(with: $0.1) }.map { $0.0 }
                 if !signs.isEmpty { found.signs[when, default: []].formUnion(signs) }
+            }
+
+            // Basal Body Temperature (Natural Cycles, Premom, Flo, Clue, Apple Health CSV/JSON)
+            if let rawTemp = pick({ !Set($0).isDisjoint(with: ["bbt", "temperature", "temp", "basal", "bbt_c"]) }).flatMap({ number($0) }),
+               rawTemp > 30 && rawTemp < 108 {
+                let c = rawTemp > 50 ? (rawTemp - 32.0) * 5.0 / 9.0 : rawTemp
+                if (34.0...41.5).contains(c) { found.bbtCelsius[when] = c }
+            }
+
+            // Cervical mucus quality
+            if let rawMucus = pick({ !Set($0).isDisjoint(with: ["mucus", "cervical", "cervicalmucus", "discharge", "fluid"]) }) {
+                let words = strings(rawMucus).flatMap(DataReader.words)
+                if words.contains("eggwhite") || (words.contains("egg") && words.contains("white")) { found.mucus[when] = .eggWhite }
+                else if words.contains("watery") || words.contains("wet") { found.mucus[when] = .watery }
+                else if words.contains("creamy") || words.contains("lotion") { found.mucus[when] = .creamy }
+                else if words.contains("sticky") || words.contains("tacky") { found.mucus[when] = .sticky }
+                else if words.contains("dry") { found.mucus[when] = .dry }
+            }
+
+            // OPK Ovulation test result
+            if let rawOPK = pick({ !Set($0).isDisjoint(with: ["opk", "ovulation", "lh", "lhsurge"]) }) {
+                let words = strings(rawOPK).flatMap(DataReader.words)
+                if words.contains("peak") || words.contains("positive") || words.contains("surge") { found.opk[when] = .peak }
+                else if words.contains("high") { found.opk[when] = .high }
+                else if words.contains("negative") || words.contains("low") { found.opk[when] = .negative }
+            }
+
+            // Intimacy & pain
+            if let rawSex = pick({ !Set($0).isDisjoint(with: ["intimacy", "sex", "intercourse", "sexual"]) }) {
+                let words = strings(rawSex).flatMap(DataReader.words)
+                if words.contains("unprotected") { found.intimacy[when] = .unprotected }
+                else if words.contains("protected") || words.contains("yes") || words.contains("true") || words.contains("1") { found.intimacy[when] = .protected }
+            }
+            if let rawPain = pick({ $0 == ["pain"] || $0.contains("painlevel") }).flatMap({ number($0) }),
+               (1...10).contains(Int(rawPain.rounded())) {
+                found.pain[when] = Int(rawPain.rounded())
             }
 
             // Gym sessions, usually one row for each set.
@@ -285,19 +331,52 @@ nonisolated final class HealthExportReader: NSObject, XMLParserDelegate {
         if name == "Workout" {
             let kind = (attributes["workoutActivityType"] ?? "").replacingOccurrences(of: "HKWorkoutActivityType", with: "")
             found.sessions.append(.init(day: day, name: DataReader.words(kind).joined(separator: " ").capitalized, minutes: max(1, Int(Double(attributes["duration"] ?? "") ?? 30))))
-        } else if let type = attributes["type"], type.hasPrefix("HKCategoryTypeIdentifier"), let value = attributes["value"] {
-            if type.hasSuffix("MenstrualFlow") {
-                let level = value.hasSuffix("Light") ? 2 : value.hasSuffix("Heavy") ? 4 : value.hasSuffix("None") ? 0 : 3
-                if level > 0 { found.flow[day] = max(level, found.flow[day] ?? 0) }
-            } else if let sign = HealthSigns.names[String(type.dropFirst("HKCategoryTypeIdentifier".count))], !value.hasSuffix("NotPresent") {
-                found.signs[day, default: []].insert(sign)
+        } else if let type = attributes["type"], let value = attributes["value"] {
+            if type == "HKQuantityTypeIdentifierBasalBodyTemperature", let raw = Double(value) {
+                let unit = attributes["unit"] ?? "degC"
+                let c = unit.contains("F") || raw > 50 ? (raw - 32.0) * 5.0 / 9.0 : raw
+                if (34.0...41.5).contains(c) { found.bbtCelsius[day] = c }
+            } else if type.hasPrefix("HKCategoryTypeIdentifier") {
+                if type.hasSuffix("MenstrualFlow") {
+                    let level = value.hasSuffix("Light") ? 2 : value.hasSuffix("Heavy") ? 4 : value.hasSuffix("None") ? 0 : 3
+                    if level > 0 { found.flow[day] = max(level, found.flow[day] ?? 0) }
+                } else if type.hasSuffix("IntermenstrualBleeding") && !value.hasSuffix("NotPresent") {
+                    found.flow[day] = max(1, found.flow[day] ?? 0)
+                } else if type.hasSuffix("CervicalMucusQuality") {
+                    if value.contains("EggWhite") { found.mucus[day] = .eggWhite }
+                    else if value.contains("Watery") { found.mucus[day] = .watery }
+                    else if value.contains("Creamy") { found.mucus[day] = .creamy }
+                    else if value.contains("Sticky") { found.mucus[day] = .sticky }
+                    else if value.contains("Dry") { found.mucus[day] = .dry }
+                } else if type.hasSuffix("OvulationTestResult") {
+                    if value.contains("LuteinizingHormoneSurge") || value.contains("Peak") { found.opk[day] = .peak }
+                    else if value.contains("High") { found.opk[day] = .high }
+                    else if value.contains("Negative") { found.opk[day] = .negative }
+                } else if type.hasSuffix("SexualActivity") {
+                    found.intimacy[day] = value.contains("Unspecified") ? .unprotected : .protected
+                } else if let sign = HealthSigns.names[String(type.dropFirst("HKCategoryTypeIdentifier".count))], !value.hasSuffix("NotPresent") {
+                    found.signs[day, default: []].insert(sign)
+                }
             }
         }
     }
 }
 
 nonisolated enum HealthSigns {
-    static let names = ["AbdominalCramps": "Cramps", "Headache": "Headache", "Bloating": "Bloating", "BreastPain": "Tender chest", "LowerBackPain": "Back pain", "Acne": "Acne", "Fatigue": "Tired", "Nausea": "Nausea"]
+    static let names = [
+        "AbdominalCramps": "Cramps",
+        "Headache": "Headache",
+        "Bloating": "Bloating",
+        "BreastPain": "Tender chest",
+        "LowerBackPain": "Back pain",
+        "PelvicPain": "Pelvic pain",
+        "HotFlashes": "Hot flashes",
+        "Acne": "Acne",
+        "Fatigue": "Tired",
+        "Nausea": "Nausea",
+        "SleepChanges": "Poor sleep",
+        "MoodChanges": "Sensitive"
+    ]
 }
 
 // MARK: - Adding it
@@ -319,8 +398,24 @@ extension HealthData {
         }
         var notes = cycleNotes ?? []
         let noted = Set(notes.map { calendar.startOfDay(for: $0.day) })
-        for day in Set(found.flow.keys).union(found.signs.keys).subtracting(noted) where found.hasCycle {
-            notes.append(CycleNote(day: day, flow: found.flow[day] ?? 0, signs: found.signs[day] ?? []))
+        let allDays = Set(found.flow.keys)
+            .union(found.signs.keys)
+            .union(found.bbtCelsius.keys)
+            .union(found.mucus.keys)
+            .union(found.opk.keys)
+            .union(found.intimacy.keys)
+            .union(found.pain.keys)
+        for day in allDays.subtracting(noted) where found.hasCycle {
+            notes.append(CycleNote(
+                day: day,
+                flow: found.flow[day] ?? 0,
+                signs: found.signs[day] ?? [],
+                bbtCelsius: found.bbtCelsius[day],
+                cervicalMucus: found.mucus[day],
+                opkResult: found.opk[day],
+                painLevel: found.pain[day],
+                intimacy: found.intimacy[day]
+            ))
             result.days += 1
         }
         cycleNotes = notes.isEmpty ? cycleNotes : notes
@@ -355,18 +450,60 @@ enum PhoneData {
         let health = HKHealthStore(), calendar = Calendar.current
         let signs = HealthSigns.names.map { (type: HKCategoryType(HKCategoryTypeIdentifier(rawValue: "HKCategoryTypeIdentifier\($0.key)")), name: $0.value) }
         let flow = HKCategoryType(.menstrualFlow)
-        guard (try? await health.requestAuthorization(toShare: [], read: Set(signs.map { $0.type as HKObjectType } + [flow, HKObjectType.workoutType()]))) != nil else { return found }
+        let spotting = HKCategoryType(.intermenstrualBleeding)
+        let mucusType = HKCategoryType(.cervicalMucusQuality)
+        let opkType = HKCategoryType(.ovulationTestResult)
+        let sexType = HKCategoryType(.sexualActivity)
+        let bbtType = HKQuantityType(.basalBodyTemperature)
+        let readTypes: Set<HKObjectType> = Set(
+            signs.map { $0.type as HKObjectType } +
+            [flow, spotting, mucusType, opkType, sexType, bbtType, HKObjectType.workoutType()]
+        )
+        guard (try? await health.requestAuthorization(toShare: [], read: readTypes)) != nil else { return found }
+
         let days = HKSampleQueryDescriptor(predicates: [.categorySample(type: flow)], sortDescriptors: [SortDescriptor(\.startDate)])
         for sample in (try? await days.result(for: health)) ?? [] {
-            // Apple's own numbers: 1 not said, 2 light, 3 medium, 4 heavy, 5 none.
             guard let level = [1: 3, 2: 2, 3: 3, 4: 4][sample.value] else { continue }
             let day = calendar.startOfDay(for: sample.startDate)
             found.flow[day] = max(level, found.flow[day] ?? 0)
         }
+        let spottingDays = HKSampleQueryDescriptor(predicates: [.categorySample(type: spotting)], sortDescriptors: [SortDescriptor(\.startDate)])
+        for sample in (try? await spottingDays.result(for: health)) ?? [] where sample.value != 1 {
+            let day = calendar.startOfDay(for: sample.startDate)
+            found.flow[day] = max(1, found.flow[day] ?? 0)
+        }
+        let bbtQuery = HKSampleQueryDescriptor(predicates: [.quantitySample(type: bbtType)], sortDescriptors: [SortDescriptor(\.startDate)])
+        for sample in (try? await bbtQuery.result(for: health)) ?? [] {
+            let c = sample.quantity.doubleValue(for: .degreeCelsius())
+            if (34.0...41.5).contains(c) {
+                found.bbtCelsius[calendar.startOfDay(for: sample.startDate)] = c
+            }
+        }
+        let mucusQuery = HKSampleQueryDescriptor(predicates: [.categorySample(type: mucusType)], sortDescriptors: [SortDescriptor(\.startDate)])
+        for sample in (try? await mucusQuery.result(for: health)) ?? [] {
+            let day = calendar.startOfDay(for: sample.startDate)
+            switch sample.value {
+            case 1: found.mucus[day] = .dry
+            case 2: found.mucus[day] = .sticky
+            case 3: found.mucus[day] = .creamy
+            case 4: found.mucus[day] = .watery
+            case 5: found.mucus[day] = .eggWhite
+            default: break
+            }
+        }
+        let opkQuery = HKSampleQueryDescriptor(predicates: [.categorySample(type: opkType)], sortDescriptors: [SortDescriptor(\.startDate)])
+        for sample in (try? await opkQuery.result(for: health)) ?? [] {
+            let day = calendar.startOfDay(for: sample.startDate)
+            switch sample.value {
+            case 1: found.opk[day] = .negative
+            case 2, 4: found.opk[day] = .peak
+            case 3: found.opk[day] = .high
+            default: break
+            }
+        }
         if found.hasCycle {
             for sign in signs {
                 let query = HKSampleQueryDescriptor(predicates: [.categorySample(type: sign.type)], sortDescriptors: [SortDescriptor(\.startDate)])
-                // 1 means it was marked as not there.
                 for sample in (try? await query.result(for: health)) ?? [] where sample.value != 1 { found.signs[calendar.startOfDay(for: sample.startDate), default: []].insert(sign.name) }
             }
         }
@@ -406,6 +543,7 @@ struct BringDataView: View {
     @State private var found: FoundData?
     @State private var statement: AppDataStore.StatementImportPreview?
     @State private var message: String?
+    @State private var pastedText = ""
 
     var body: some View {
         ToolPage(title: "Bring your data") {
@@ -414,7 +552,7 @@ struct BringDataView: View {
             if let message { HalalCard { Text(message).font(.system(size: 17, weight: .heavy, design: .rounded)) } }
             if isWorking { ProgressView().controlSize(.large).padding() }
             if PhoneData.hasHealth {
-                source("Apple Health", "Cycle days, symptoms & workouts. Flo, Clue and most gym apps can share with it.", "heart.fill", .pink) {
+                source("Apple Health", "Cycle days, BBT, ovulation tests, mucus, symptoms & workouts. Flo, Clue and most apps sync here.", "heart.fill", .pink) {
                     await show(await PhoneData.health(), empty: "Apple Health didn't share anything. In the Health app, tap your picture, Apps, then BUDget to allow it.")
                 }
             }
@@ -424,7 +562,31 @@ struct BringDataView: View {
                 data.tasks = tasks
                 await show(data, empty: "There's nothing open in Reminders.")
             }
-            source("A file from another app", "Period, gym, food, to-do & bank apps. CSV, JSON & Apple Health's export.xml all work.", "doc.badge.arrow.up.fill", .cyan) { isChoosing = true }
+            source("A file from any app", "Flo, Clue, Natural Cycles, Stardust, Ovia, Garmin, Premom, CSV, JSON & Apple Health export.xml.", "doc.badge.arrow.up.fill", .cyan) { isChoosing = true }
+
+            HalalCard {
+                Text(store.l("Or paste CSV / JSON from any app")).h2Heading()
+                TextEditor(text: $pastedText)
+                    .frame(minHeight: 96)
+                    .font(.system(.caption, design: .monospaced))
+                    .padding(6)
+                    .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 12))
+                Button {
+                    Task {
+                        let data = DataReader.read(Data(pastedText.utf8))
+                        await show(data, empty: "Nothing BUDget can use was in that text. Check column dates like 2026-12-01 and flow/symptom values.")
+                    }
+                } label: {
+                    Text(store.l("Read pasted data"))
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(store.activeAccent.primary)
+                .disabled(pastedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+
             HalalCard {
                 Text(store.l("How to get the file")).h2Heading()
                 ForEach(Self.steps, id: \.0) { app, steps in
@@ -443,10 +605,12 @@ struct BringDataView: View {
     }
 
     static let steps: [(String, String)] = [
-        ("Flo", "In Flo, tap your picture, Help, then Contact us, and ask for your data as a JSON file. It comes by email."),
-        ("Clue", "In Clue, open the menu, Settings, then Download my data. Clue shows a password & emails you a link. Open the ZIP with the password, then pick the JSON file here."),
+        ("Apple Health", "Tap Apple Health above for 1-tap sync, or in the Health app tap your picture → Export All Health Data → pick export.xml."),
+        ("Flo", "In Flo, tap your picture → Help → Contact us to request a JSON export, OR turn on Apple Health sync inside Flo Settings."),
+        ("Clue", "In Clue, open the menu → Settings → Download my data → unzip with your password and pick the JSON/CSV file here."),
+        ("Natural Cycles / Premom", "Export your cycle & BBT CSV history from Settings or web portal, then import it here or paste the CSV."),
+        ("Stardust / Ovia / Garmin", "Enable Apple Health sync inside those apps (or export CSV/JSON) and bring everything into BUDget in seconds."),
         ("Gym & food apps", "Look for Export in the app's settings and choose CSV. Strong, Hevy and most calorie apps have one."),
-        ("Another iPhone", "In the Health app, tap your picture, then Export All Health Data. Open the ZIP in Files, then pick export.xml here."),
         ("Bank & budget apps", "Download your transactions as a CSV from the website, then pick it here.")
     ]
 
@@ -543,9 +707,10 @@ struct BringDataView: View {
 /// The way in, on every page it helps.
 struct BringDataButton: View {
     @EnvironmentObject private var store: AppDataStore
+    var title: String = "Bring data from another app"
     @State private var isOpen = false
     var body: some View {
-        Button { isOpen = true } label: { Label(store.l("Bring data from another app"), systemImage: "square.and.arrow.down").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
+        Button { isOpen = true } label: { Label(store.l(title), systemImage: "square.and.arrow.down").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
             .buttonStyle(.plain)
             .sheet(isPresented: $isOpen) { BringDataView().h2Sheet(store) }
     }

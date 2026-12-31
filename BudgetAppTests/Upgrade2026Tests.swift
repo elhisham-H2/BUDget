@@ -1468,4 +1468,116 @@ struct Upgrade2026Tests {
             #expect(H2L10n.t(key, language: .arabic) != key)
         }
     }
+
+
+    // MARK: - 11. Cycle Tracker Pro, Tax Docs/Refund Estimator, Bronze Cent Bud & Localization
+
+    @Test func cycleMathFertileWindowBBTShiftAndUniversalCSVImport() throws {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let start1 = try #require(cal.date(byAdding: .day, value: -14, to: today))
+        let start0 = try #require(cal.date(byAdding: .day, value: -42, to: today))
+
+        var notes: [CycleNote] = []
+        // 6 low follicular BBT temps (~36.25°C) then 3 raised luteal temps (>= 36.50°C)
+        for offset in 0..<6 {
+            let d = cal.date(byAdding: .day, value: offset + 5, to: start1)!
+            notes.append(CycleNote(day: d, flow: 0, signs: ["Happy"], note: "", bbtCelsius: 36.22))
+        }
+        for offset in 6..<9 {
+            let d = cal.date(byAdding: .day, value: offset + 5, to: start1)!
+            notes.append(CycleNote(day: d, flow: 0, signs: [], note: "", bbtCelsius: 36.58, opkResult: offset == 6 ? .peak : nil))
+        }
+
+        var health = HealthData(parts: [.cycle], periodStarts: [start0, start1], cycleNotes: notes)
+        let records = CycleMath.records(health, calendar: cal)
+        #expect(records.count == 2)
+        #expect(CycleMath.regularitySummary(records)?.isRegular == false || CycleMath.regularitySummary(records) == nil)
+
+        let fw = CycleMath.fertileWindow(cycleLength: 28, lutealDays: 14)
+        #expect(fw.ovulationDay == 14)
+        #expect(fw.startDay == 9)
+        #expect(fw.endDay == 15)
+
+        let shiftDay = try #require(CycleMath.bbtShiftOvulationDay(records: records, notes: notes, calendar: cal))
+        #expect(shiftDay >= start1)
+        #expect(CycleMath.bbtCoverline(records: records, notes: notes, calendar: cal) != nil)
+
+        // Universal CSV import (Flo / Clue / Natural Cycles style)
+        let csv = """
+        Date,Flow,BBT,CervicalMucus,OPK,Pain
+        2026-10-01,Heavy,36.25,Sticky,Negative,5
+        2026-10-14,None,36.60,Egg White,Peak,1
+        """
+        let found = DataReader.read(Data(csv.utf8), now: today, calendar: cal)
+        #expect(found.flow.values.contains(4))
+        #expect(found.bbtCelsius.values.contains(where: { abs($0 - 36.60) < 0.01 }))
+        #expect(found.mucus.values.contains(.eggWhite))
+        #expect(found.opk.values.contains(.peak))
+        #expect(found.pain.values.contains(5))
+
+        health.add(found, calendar: cal)
+        #expect((health.cycleNotes?.count ?? 0) >= 2)
+        let exported = CycleMath.csvExport(data: health, calendar: cal)
+        #expect(exported.csv.contains("BBT_C,CervicalMucus,OPK,Pain"))
+    }
+
+    @Test func taxDocumentParserRefundEstimatorAndLegacyWorkLogDecode() throws {
+        let t4Text = """
+        STATEMENT OF REMUNERATION PAID T4
+        Year 2026
+        ACME CORP CANADA INC.
+        Box 14 Employment Income $62,000.00
+        Box 16 Employee's CPP Contributions $3,700.00
+        Box 18 Employee's EI Premiums $980.00
+        Box 22 Income Tax Deducted $13,500.00
+        Box 44 Union Dues $450.00
+        """
+        let parsedT4 = TaxDocumentParser.parse(text: t4Text, defaultYear: 2026)
+        #expect(parsedT4.slipType == .t4)
+        #expect(parsedT4.taxYear == 2026)
+        #expect(abs(parsedT4.employmentIncome - 62_000) < 0.01)
+        #expect(abs(parsedT4.taxDeducted - 13_500) < 0.01)
+        #expect(abs(parsedT4.cppPaid - 3_700) < 0.01)
+        #expect(abs(parsedT4.eiPaid - 980) < 0.01)
+        #expect(abs(parsedT4.unionDues - 450) < 0.01)
+
+        let t2202 = TaxDocumentParser.parse(text: "T2202 Tuition and Enrolment Certificate 2026\nSheridan College\nBox A Eligible Tuition Fees $4,800.00\nBox C 8", defaultYear: 2026)
+        #expect(t2202.slipType == .t2202)
+        #expect(abs(t2202.tuitionAmount - 4_800) < 0.01)
+        #expect(t2202.fullTimeMonths == 8)
+
+        let rrsp = TaxDocumentRecord(taxYear: 2026, slipType: .rrspReceipt, issuerName: "Wealthsimple", rrspOrFhsaDeduction: 4_000)
+        var log = WorkLog(taxDocuments: [parsedT4, t2202, rrsp], provinceCode: "ON")
+        let refundEst = TaxRefundEstimator.estimate(log: log, year: 2026, province: .on)
+        #expect(abs(refundEst.grossIncome - 62_000) < 0.01)
+        #expect(refundEst.netRefundOrOwing > 0) // High withheld + tuition + RRSP should produce a refund
+        #expect(refundEst.isRefund == true)
+
+        // Unwithheld self-employed income triggers balance owing
+        let gigDoc = TaxDocumentRecord(taxYear: 2026, slipType: .t4a, issuerName: "Contract Client", taxDeducted: 0, selfEmployedOrOtherIncome: 45_000)
+        log = WorkLog(taxDocuments: [gigDoc], provinceCode: "ON")
+        let owingEst = TaxRefundEstimator.estimate(log: log, year: 2026, province: .on)
+        #expect(owingEst.netRefundOrOwing < 0)
+        #expect(owingEst.isRefund == false)
+        #expect(owingEst.selfEmployedCpp > 0)
+
+        // Legacy WorkLog without taxDocuments/provinceCode still decodes cleanly
+        let legacyJSON = #"{"jobs":[],"pay":[],"costs":[],"totalKilometres":{},"setAsidePercent":20}"#
+        let decodedLegacy = try JSONDecoder().decode(WorkLog.self, from: Data(legacyJSON.utf8))
+        #expect(decodedLegacy.isEmpty == true)
+        #expect(decodedLegacy.taxDocuments == nil)
+    }
+
+    @Test func bronzeCentBudDefaultAndExtendedArabicLocalization() {
+        #expect(BudCoinStyle.bronzeCoin.rawValue == "Bronze Cent")
+        for key in [
+            "Cycle Goal Mode", "Import from Apple Health or Any App", "Basal Body Temp (BBT)",
+            "Export Cycle CSV for Doctor", "Bronze Cent", "Toss Bud Coin",
+            "Tax Docs", "Estimated Tax Refund", "Estimated Balance Owing",
+            "Obsidian Analog Clock", "Dual World Clock", "Typography Digital Clock"
+        ] {
+            #expect(H2L10n.t(key, language: .arabic) != key)
+        }
+    }
 }

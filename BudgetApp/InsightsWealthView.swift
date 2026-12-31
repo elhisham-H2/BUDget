@@ -113,6 +113,10 @@ struct InsightsWealthView: View {
 
     private var analyticsSection: some View {
         VStack(spacing: 16) {
+            if !store.isKidRestrictedMode && !store.isEmployeeRestrictedMode {
+                BuddyBudCompactBanner()
+                    .padding(.horizontal)
+            }
             H2Columns(spacing: 16) {
                 MonthChart()
                 WhereItWentChart()

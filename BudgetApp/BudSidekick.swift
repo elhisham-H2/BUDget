@@ -2,6 +2,15 @@ import SwiftUI
 
 // MARK: - Bud (¢), Buddy's Fun Cent Sidekick
 
+/// Visual style for Bud (`¢`): sculpted Hammered Bronze Cent Coin (default) or Classic Gold.
+enum BudCoinStyle: String, CaseIterable, Identifiable, Sendable {
+    case bronzeCoin = "Bronze Cent"
+    case classicGold = "Classic Gold"
+
+    static let key = "h2_bud_coin_style_v1"
+    var id: String { rawValue }
+}
+
 /// How Bud feels right now.
 enum BudMood: Equatable, Sendable {
     case cheer
@@ -10,11 +19,46 @@ enum BudMood: Equatable, Sendable {
     case wink
 }
 
-/// Sculpted 3D-styled Cent (`¢`) mascot matching Buddy's (`$`) visual language.
+/// Miniature minted Bronze Cent (`¢`) coin badge used beside Bud's voice & compact chips.
+struct BudCoinBadge: View {
+    var size: CGFloat = 20
+    @AppStorage(BudCoinStyle.key) private var coinStyle = BudCoinStyle.bronzeCoin
+
+    var body: some View {
+        let isBronze = coinStyle == .bronzeCoin
+        let topColor = isBronze ? Color(red: 0.95, green: 0.69, blue: 0.45) : Color(red: 1.0, green: 0.91, blue: 0.52)
+        let midColor = isBronze ? Color(red: 0.76, green: 0.44, blue: 0.20) : Color(red: 0.98, green: 0.76, blue: 0.22)
+        let deepColor = isBronze ? Color(red: 0.42, green: 0.19, blue: 0.06) : Color(red: 0.65, green: 0.42, blue: 0.06)
+        ZStack {
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [topColor, midColor, deepColor],
+                        center: UnitPoint(x: 0.34, y: 0.28),
+                        startRadius: 1,
+                        endRadius: size * 0.58
+                    )
+                )
+            Circle()
+                .strokeBorder(
+                    LinearGradient(colors: [topColor, deepColor], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: max(1.2, size * 0.09)
+                )
+            Text("¢")
+                .font(.system(size: size * 0.60, weight: .black, design: .rounded))
+                .foregroundStyle(isBronze ? Color(red: 0.15, green: 0.06, blue: 0.02) : .black)
+        }
+        .frame(width: size, height: size)
+        .shadow(color: .black.opacity(0.28), radius: 2, y: 1)
+    }
+}
+
+/// Sculpted 3D-styled Bronze Cent (`¢`) coin mascot matching Buddy's (`$`) visual language.
 struct BudGlyphView: View {
     var mood: BudMood = .cheer
     var isBlinking: Bool = false
-    var accent: Color = Color(red: 0.98, green: 0.72, blue: 0.22)
+    var accent: Color = Color(red: 0.78, green: 0.45, blue: 0.21)
+    @AppStorage(BudCoinStyle.key) private var coinStyle = BudCoinStyle.bronzeCoin
 
     var body: some View {
         Canvas { context, size in
@@ -31,58 +75,109 @@ struct BudGlyphView: View {
             let shadowRect = CGRect(x: cx - 26 * unit, y: cy + 40 * unit, width: 52 * unit, height: 10 * unit)
             context.fill(Path(ellipseIn: shadowRect), with: .color(.black.opacity(0.22)))
 
-            // Cent gradient palette: warm glowing gold-copper rim with bright minty/sunny inner sheen
-            let coinTop = accent.mix(with: .white, by: 0.35, in: .device)
-            let coinMid = accent
-            let coinDeep = accent.mix(with: Color(red: 0.55, green: 0.28, blue: 0.04), by: 0.45, in: .device)
+            let isBronze = coinStyle == .bronzeCoin
+            // Palette: hammered warm bronze-copper coin (default) or bright sunny classic gold
+            let coinTop = isBronze
+                ? Color(red: 0.96, green: 0.72, blue: 0.50)
+                : Color(red: 1.0, green: 0.88, blue: 0.45)
+            let coinMid = isBronze
+                ? Color(red: 0.78, green: 0.45, blue: 0.21)
+                : Color(red: 0.98, green: 0.72, blue: 0.22)
+            let coinDeep = isBronze
+                ? Color(red: 0.42, green: 0.19, blue: 0.06)
+                : Color(red: 0.62, green: 0.36, blue: 0.05)
 
-            // Vertical cent bar protruding cleanly above and below the body
+            if isBronze {
+                // 3D Minted Bronze Cent Coin Disc
+                let coinRadius = 43.0 * unit
+                var dropCoin = context
+                dropCoin.translateBy(x: 0, y: 3.0 * unit)
+                dropCoin.fill(
+                    Path(ellipseIn: CGRect(x: cx - coinRadius, y: cy - coinRadius, width: coinRadius * 2, height: coinRadius * 2)),
+                    with: .color(coinDeep.mix(with: .black, by: 0.35, in: .device))
+                )
+
+                let discRect = CGRect(x: cx - coinRadius, y: cy - coinRadius, width: coinRadius * 2, height: coinRadius * 2)
+                context.fill(
+                    Path(ellipseIn: discRect),
+                    with: .radialGradient(
+                        Gradient(colors: [coinTop, coinMid, coinDeep]),
+                        center: pt(-14, -16),
+                        startRadius: 4 * unit,
+                        endRadius: 48 * unit
+                    )
+                )
+
+                // Delicate milled coin notches around rim
+                let notchCount = 24
+                for i in 0..<notchCount {
+                    let angle = Double(i) * (2.0 * .pi / Double(notchCount))
+                    let p1 = CGPoint(x: cx + cos(angle) * 39.2 * unit, y: cy + sin(angle) * 39.2 * unit)
+                    let p2 = CGPoint(x: cx + cos(angle) * 42.6 * unit, y: cy + sin(angle) * 42.6 * unit)
+                    var tick = Path()
+                    tick.move(to: p1)
+                    tick.addLine(to: p2)
+                    context.stroke(tick, with: .color(coinTop.opacity(0.45)), style: StrokeStyle(lineWidth: 1.5 * unit, lineCap: .round))
+                }
+
+                // Engraved inner coin rim bevel
+                let innerRimRect = CGRect(x: cx - 36 * unit, y: cy - 36 * unit, width: 72 * unit, height: 72 * unit)
+                context.stroke(
+                    Path(ellipseIn: innerRimRect),
+                    with: .linearGradient(
+                        Gradient(colors: [coinTop.opacity(0.8), coinDeep.opacity(0.9)]),
+                        startPoint: pt(-36, -36),
+                        endPoint: pt(36, 36)
+                    ),
+                    style: StrokeStyle(lineWidth: 2.2 * unit)
+                )
+            }
+
+            // Vertical cent bar protruding cleanly above and below
             var stem = Path()
-            let stemRect = CGRect(x: cx - 6.5 * unit, y: cy - 49 * unit, width: 13 * unit, height: 96 * unit)
-            stem.addRoundedRect(in: stemRect, cornerSize: CGSize(width: 6.5 * unit, height: 6.5 * unit))
+            let stemRect = CGRect(x: cx - 5.8 * unit, y: cy - (isBronze ? 47 : 49) * unit, width: 11.6 * unit, height: (isBronze ? 92 : 96) * unit)
+            stem.addRoundedRect(in: stemRect, cornerSize: CGSize(width: 5.8 * unit, height: 5.8 * unit))
             context.fill(
                 stem,
                 with: .linearGradient(
-                    Gradient(colors: [coinTop, coinMid, coinDeep]),
+                    Gradient(colors: [coinTop.mix(with: .white, by: 0.25, in: .device), coinMid, coinDeep]),
                     startPoint: pt(-6, -49),
                     endPoint: pt(6, 47)
                 )
             )
 
-            // Chubby sculpted "C" cent body (drawn as thick rounded C-capsule so face has cozy room inside)
-            let bodyRadius = 33.5 * unit
-            let ringWidth = 22.0 * unit
+            // Embossed "C" cent arc
+            let bodyRadius = (isBronze ? 29.0 : 33.5) * unit
+            let ringWidth = (isBronze ? 13.0 : 22.0) * unit
             var cPath = Path()
             cPath.addArc(
-                center: CGPoint(x: cx + 1.5 * unit, y: cy),
+                center: CGPoint(x: cx + 1.2 * unit, y: cy),
                 radius: bodyRadius - ringWidth * 0.28,
-                startAngle: .degrees(38),
-                endAngle: .degrees(322),
+                startAngle: .degrees(40),
+                endAngle: .degrees(320),
                 clockwise: false
             )
             let strokedBody = cPath.strokedPath(StrokeStyle(lineWidth: ringWidth, lineCap: .round, lineJoin: .round))
 
-            // Subtle 3D rim behind the body
             var rimContext = context
-            rimContext.translateBy(x: 0, y: 2.5 * unit)
-            rimContext.fill(strokedBody, with: .color(coinDeep.opacity(0.85)))
+            rimContext.translateBy(x: 0, y: 2.2 * unit)
+            rimContext.fill(strokedBody, with: .color(coinDeep.opacity(0.88)))
 
-            // Main plump C-body fill
             context.fill(
                 strokedBody,
                 with: .linearGradient(
-                    Gradient(colors: [coinTop, coinMid, coinDeep]),
-                    startPoint: pt(-30, -34),
-                    endPoint: pt(30, 36)
+                    Gradient(colors: [coinTop.mix(with: .white, by: 0.22, in: .device), coinMid, coinDeep]),
+                    startPoint: pt(-28, -30),
+                    endPoint: pt(28, 32)
                 )
             )
 
             // Inner glossy center face medallion so expressions always have clean contrast
-            let medallion = CGRect(x: cx - 22.5 * unit, y: cy - 22.5 * unit, width: 45 * unit, height: 45 * unit)
+            let medallion = CGRect(x: cx - 22.0 * unit, y: cy - 22.0 * unit, width: 44 * unit, height: 44 * unit)
             context.fill(
                 Path(ellipseIn: medallion),
                 with: .radialGradient(
-                    Gradient(colors: [coinTop.mix(with: .white, by: 0.45, in: .device), coinMid]),
+                    Gradient(colors: [coinTop.mix(with: .white, by: isBronze ? 0.36 : 0.45, in: .device), coinMid]),
                     center: pt(-6, -8),
                     startRadius: 2 * unit,
                     endRadius: 26 * unit
@@ -271,7 +366,7 @@ struct LivingBud: View {
 /// Playful coin & star sparkle burst for celebrations and interactive taps.
 struct BudSparkleBurst: View {
     var trigger: Int
-    var tint: Color = Color(red: 0.98, green: 0.78, blue: 0.24)
+    var tint: Color = Color(red: 0.86, green: 0.54, blue: 0.26)
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var isBursting = false
 
@@ -582,6 +677,7 @@ extension AppDataStore {
 struct BuddyAndBudCard: View {
     @EnvironmentObject private var store: AppDataStore
     @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.classic
+    @AppStorage(BudCoinStyle.key) private var coinStyle = BudCoinStyle.bronzeCoin
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var onOpenPlan: () -> Void = {}
@@ -613,7 +709,7 @@ struct BuddyAndBudCard: View {
         "Look at those green numbers! Treat yourself!",
         "Your wallet's doing a happy dance today!",
         "Budget superstar! Coffee or pastry on your pace?",
-        "Coins are sparkling — celebrate responsibly!"
+        "Bronze cents make rich dollars — celebrate wisely!"
     ]
 
     var body: some View {
@@ -720,11 +816,7 @@ struct BuddyAndBudCard: View {
 
                     // Bud (¢) fun/comfort line
                     HStack(alignment: .top, spacing: 6) {
-                        Text("¢")
-                            .font(.system(size: 12, weight: .black, design: .rounded))
-                            .foregroundStyle(.black)
-                            .frame(width: 18, height: 18)
-                            .background(Color(red: 0.98, green: 0.78, blue: 0.24), in: Circle())
+                        BudCoinBadge(size: 19)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(banterIndex > 0 && banterIndex % 2 == 1
                                  ? store.l(brief.isOverBudget ? Self.budComfortQuips[banterIndex % Self.budComfortQuips.count] : Self.budWinQuips[banterIndex % Self.budWinQuips.count])
@@ -866,12 +958,15 @@ struct BuddyBudCompactBanner: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        Text(store.l("Bud ¢"))
-                            .font(.system(size: 11, weight: .black, design: .rounded))
-                            .foregroundStyle(.black)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(Color(red: 0.98, green: 0.78, blue: 0.24), in: Capsule())
+                        HStack(spacing: 4) {
+                            BudCoinBadge(size: 14)
+                            Text(store.l("Bud ¢"))
+                        }
+                        .font(.system(size: 11, weight: .black, design: .rounded))
+                        .foregroundStyle(Color(red: 0.95, green: 0.74, blue: 0.50))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Color(red: 0.76, green: 0.44, blue: 0.20).opacity(0.24), in: Capsule())
                         Text(brief.isOverBudget ? store.l("Comfort & Plan") : brief.canTreatYourself ? store.l("Treat Yourself!") : store.l("Sidekick Note"))
                             .font(.system(size: 11, weight: .bold, design: .rounded))
                             .foregroundStyle(accentTint)
@@ -910,6 +1005,7 @@ struct BuddyAndBudSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: AppDataStore
     @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.classic
+    @AppStorage(BudCoinStyle.key) private var coinStyle = BudCoinStyle.bronzeCoin
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var onOpenPlan: () -> Void = {}
@@ -1008,6 +1104,31 @@ struct BuddyAndBudSheet: View {
             Text(store.l("Tap Buddy ($) or Bud (¢) to bounce!"))
                 .font(.caption.bold())
                 .foregroundStyle(.secondary)
+
+            HStack(spacing: 8) {
+                Button {
+                    budFlip += 1
+                    sparkles += 1
+                    H2Haptic.success()
+                } label: {
+                    Label(store.l("Toss Bud Coin"), systemImage: "centsign.circle.fill")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .foregroundStyle(.black)
+                        .background(Color(red: 0.88, green: 0.57, blue: 0.30), in: Capsule())
+                }
+                .buttonStyle(.h2Press)
+
+                Picker(store.l("Coin Style"), selection: $coinStyle) {
+                    ForEach(BudCoinStyle.allCases) { style in
+                        Text(store.l(style.rawValue)).tag(style)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 210)
+            }
+            .padding(.horizontal, 12)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 14)
@@ -1041,11 +1162,7 @@ struct BuddyAndBudSheet: View {
 
             // Bud (¢)
             HStack(alignment: .top, spacing: 12) {
-                Text("¢")
-                    .font(.system(.title3, design: .rounded, weight: .black))
-                    .foregroundStyle(.black)
-                    .frame(width: 34, height: 34)
-                    .background(Color(red: 0.98, green: 0.78, blue: 0.24), in: Circle())
+                BudCoinBadge(size: 34)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(store.l("Bud's Vibe Check"))
                         .font(.caption.bold())

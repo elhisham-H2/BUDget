@@ -71,7 +71,7 @@ struct BuddyHeroBackdrop: View {
                         .offset(x: -w * 0.225, y: h - dockHeight)
                 }
 
-                // Peeking LivingBuddy mascot
+                // Peeking LivingBuddy + Bronze Cent Bud mascot duo
                 if showBuddy {
                     LivingBuddy(
                         picture: SharedBuddy.picture,
@@ -87,10 +87,55 @@ struct BuddyHeroBackdrop: View {
                         x: w - buddyWidth * 0.84,
                         y: h - buddyHeight * 0.86
                     )
+
+                    let budSize = max(18, min(32, buddyWidth * 0.56))
+                    WidgetBudBronzeCoin(size: budSize)
+                        .opacity(min(1.0, buddyOpacity * 2.15))
+                        .offset(
+                            x: w - buddyWidth * 0.84 - budSize * 0.72,
+                            y: h - budSize - (showBottomGround ? (family == .systemSmall ? 10 : 14) : 6)
+                        )
                 }
             }
         }
         .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+/// Crisp Bronze Cent (`¢`) coin badge for Bud sidekick on Home Screen widgets.
+struct WidgetBudBronzeCoin: View {
+    var size: CGFloat = 24
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [
+                            Color(red: 0.94, green: 0.67, blue: 0.44),
+                            Color(red: 0.76, green: 0.44, blue: 0.21),
+                            Color(red: 0.44, green: 0.21, blue: 0.08)
+                        ],
+                        center: UnitPoint(x: 0.34, y: 0.30),
+                        startRadius: 1,
+                        endRadius: size * 0.58
+                    )
+                )
+            Circle()
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [Color(red: 0.98, green: 0.80, blue: 0.60), Color(red: 0.40, green: 0.18, blue: 0.06)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: max(1.2, size * 0.08)
+                )
+            Text("¢")
+                .font(.system(size: size * 0.58, weight: .black, design: .rounded))
+                .foregroundStyle(Color(red: 0.16, green: 0.07, blue: 0.02))
+        }
+        .frame(width: size, height: size)
+        .shadow(color: .black.opacity(0.32), radius: 2, y: 1)
     }
 }
 
