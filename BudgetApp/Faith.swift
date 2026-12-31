@@ -187,6 +187,7 @@ enum FaithReminders {
             content.title = title
             content.body = body
             content.sound = .default
+            content.userInfo = ["deepLink": "budgetapp://tool/faith"]
             try? await center.add(UNNotificationRequest(identifier: prefix + id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: repeats)))
         }
         if Faith.jewish.isOn, defaults.bool(forKey: shabbatKey), let place = PrayerReminders.place {

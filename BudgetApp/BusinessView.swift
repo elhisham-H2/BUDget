@@ -93,6 +93,7 @@ final class BusinessKeeper: ObservableObject {
             guard let before = calendar.date(byAdding: .day, value: -1, to: day), let at = calendar.date(bySettingHour: 18, minute: 0, second: 0, of: before), at > Date() else { continue }
             let content = UNMutableNotificationContent()
             (content.title, content.body, content.sound) = (H2L10n.t("My Business", language: H2L10n.currentLanguage), "\(H2L10n.t("Due tomorrow", language: H2L10n.currentLanguage)): \(due.count)", .default)
+            content.userInfo = ["deepLink": "budgetapp://tool/business"]
             try? await center.add(UNNotificationRequest(identifier: prefix + String(Int(day.timeIntervalSince1970)), content: content, trigger: UNCalendarNotificationTrigger(dateMatching: calendar.dateComponents([.year, .month, .day, .hour, .minute], from: at), repeats: false)))
         }
     }

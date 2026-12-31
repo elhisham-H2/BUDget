@@ -68,8 +68,8 @@ enum MomentMaker {
             case .snow: (.snow, "Dress warm.", "Snow today")
             case .wet: (.rain, "Take an umbrella.", "Rain today")
             case .thunder: (.rain, "Stay inside.", "Thunderstorms today")
-            case .freezing: (.snow, "Bundle up.", "Very cold today")
-            case .cold: (.snow, "Take a jacket.", "Chilly today")
+            case .freezing: (.money, "Bundle up.", "Very cold today")
+            case .cold: (.money, "Take a jacket.", "Chilly today")
             case .hot, .windy, .good: nil
             }
             if let words { list.append(BuddyMoment(id: "weather", place: words.0, title: l(words.1), note: l(words.2), button: l("Got it"))) }
@@ -261,15 +261,27 @@ struct MomentsStage: View {
     private var outside: HangoutWeather? { weather.hours.first.map { HangoutWeather(hour: $0) } }
     private var isDaytime: Bool { (7..<19).contains(Calendar.current.component(.hour, from: Date())) }
 
-    /// On the money page Buddy stands in the real weather: under an umbrella in the rain, or out in the snow.
+    /// On the money page Buddy stands in real precipitation (snow/sleet/rain), never fake snow on dry cold days.
     private func scene(_ moment: BuddyMoment) -> BuddyPlace {
-        guard moment.place == .money, let advice = outside?.advice else { return moment.place }
-        return switch advice { case .snow: .snow; case .wet, .thunder: .rain; default: .money }
+        guard moment.place == .money, let hour = outside?.hour else { return moment.place }
+        switch hour.atmosphere(isDaytime: isDaytime) {
+        case .snow, .hailSleet: return .snow
+        case .rain, .thunder: return .rain
+        default: return .money
+        }
     }
-    /// Snow & rain fall on every page while it's really coming down.
+    /// Live atmosphere particles around Buddy; keeps birthday/night/grow special effects intact.
     private func air(_ moment: BuddyMoment) -> BuddyPlace {
-        guard moment.place != .birthday, moment.place != .night, let advice = outside?.advice else { return moment.place }
-        return switch advice { case .snow: .snow; case .wet, .thunder: .rain; default: moment.place }
+        guard moment.place != .birthday, moment.place != .night, let hour = outside?.hour else { return moment.place }
+        switch hour.atmosphere(isDaytime: isDaytime) {
+        case .snow, .hailSleet: return .snow
+        case .rain, .thunder: return .rain
+        default: return moment.place
+        }
+    }
+    private func atmosphere(for moment: BuddyMoment) -> WeatherAtmosphere? {
+        guard moment.place != .birthday, moment.place != .night, moment.place != .grow else { return nil }
+        return outside?.hour.atmosphere(isDaytime: isDaytime)
     }
     private func wear(_ place: BuddyPlace) -> BuddyWear? {
         guard place != .night, let outside else { return nil }
@@ -344,7 +356,7 @@ struct MomentsStage: View {
                         .frame(maxWidth: 520)
                     }
                     .containerRelativeFrame(.horizontal)
-                    .background { AirAround(place: air(item), ink: world.ink, isOn: item.id == moments[index].id) }
+                    .background { AirAround(place: air(item), ink: world.ink, isOn: item.id == moments[index].id, atmosphere: atmosphere(for: item)) }
                     .id(item.id)
                 }
             }
@@ -384,7 +396,7 @@ struct MomentsStage: View {
                     }
                     .padding(.trailing, 18)
                     .containerRelativeFrame(.horizontal)
-                    .background { AirAround(place: air(item), ink: world.ink, isOn: item.id == moments[index].id) }
+                    .background { AirAround(place: air(item), ink: world.ink, isOn: item.id == moments[index].id, atmosphere: atmosphere(for: item)) }
                     .id(item.id)
                 }
             }

@@ -139,7 +139,7 @@ struct PlantWidgetView: View {
 
     var body: some View {
         content
-            .widgetURL(URL(string: "budgetapp://tab/dashboard"))
+            .widgetURL(URL(string: "budgetapp://tab/budgets"))
             .containerBackground(for: .widget) {
                 if family == .systemSmall {
                     BuddyHeroBackdrop(place: .grow, showBuddy: false, orbOpacity: 0.28)

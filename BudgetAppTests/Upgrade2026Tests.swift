@@ -1904,4 +1904,232 @@ struct Upgrade2026Tests {
         #expect(giftItem.kind == .giftCard)
         #expect(abs((SecureVaultStore.parseCurrencyBalance(from: giftItem.secondaryValue) ?? 0) - 25.0) < 0.001)
     }
+
+    @Test func weatherAtmosphereNeverFakesSnowOnDryColdDays() {
+        let now = Date()
+        let dryFreezing = HangoutWeather.Hour(
+            time: now,
+            temperature: -15,
+            wind: 14,
+            rain: 0,
+            symbol: "clearsky_day",
+            humidity: 45,
+            dewPoint: -22,
+            pressure: 1024,
+            uv: 1,
+            clouds: 10,
+            fog: 0,
+            gust: 20,
+            windFrom: 270,
+            chance: 0
+        )
+        #expect(dryFreezing.atmosphere(isDaytime: true) == .freezingFrost)
+        #expect(dryFreezing.atmosphere(isDaytime: true) != .snow)
+
+        let activeSnow = HangoutWeather.Hour(
+            time: now,
+            temperature: -3,
+            wind: 18,
+            rain: 2.1,
+            symbol: "snow_day",
+            humidity: 88,
+            dewPoint: -4,
+            pressure: 998,
+            uv: 0,
+            clouds: 95,
+            fog: 0,
+            gust: 30,
+            windFrom: 300,
+            chance: 90
+        )
+        #expect(activeSnow.atmosphere(isDaytime: true) == .snow)
+
+        let hail = HangoutWeather.Hour(
+            time: now,
+            temperature: 1,
+            wind: 25,
+            rain: 3.0,
+            symbol: "heavysleet_day",
+            humidity: 90,
+            dewPoint: 0,
+            pressure: 1001,
+            uv: 0,
+            clouds: 98,
+            fog: 0,
+            gust: 40,
+            windFrom: 240,
+            chance: 95
+        )
+        #expect(hail.atmosphere(isDaytime: true) == .hailSleet)
+
+        let storm = HangoutWeather.Hour(
+            time: now,
+            temperature: 24,
+            wind: 28,
+            rain: 5.5,
+            symbol: "thunderstorm_day",
+            humidity: 82,
+            dewPoint: 20,
+            pressure: 1004,
+            uv: 2,
+            clouds: 100,
+            fog: 0,
+            gust: 50,
+            windFrom: 210,
+            chance: 90
+        )
+        #expect(storm.atmosphere(isDaytime: true) == .thunder)
+
+        let clearSunny = HangoutWeather.Hour(
+            time: now,
+            temperature: 26,
+            wind: 8,
+            rain: 0,
+            symbol: "clearsky_day",
+            humidity: 40,
+            dewPoint: 11,
+            pressure: 1018,
+            uv: 6,
+            clouds: 5,
+            fog: 0,
+            gust: 12,
+            windFrom: 180,
+            chance: 0
+        )
+        #expect(clearSunny.atmosphere(isDaytime: true) == .clearDay)
+
+        var clearNight = clearSunny
+        clearNight.symbol = "clearsky_night"
+        #expect(clearNight.atmosphere(isDaytime: false) == .clearNight)
+    }
+
+    @Test func walletCardFontAndChipCustomizationAndBackwardCompatibleDecode() throws {
+        // Legacy payload without fontStyle / chipStyle must decode gracefully
+        let card = WalletCard(
+            nickname: "Cobalt Reserve",
+            issuer: "Amex",
+            network: .amex,
+            last4: "4242",
+            isCredit: true,
+            creditLimit: 12000,
+            currentBalance: 450,
+            fontStyle: .embossedMono,
+            chipStyle: .obsidianEMV
+        )
+        let encoded = try JSONEncoder().encode(card)
+        let roundtripped = try JSONDecoder().decode(WalletCard.self, from: encoded)
+        #expect(roundtripped.fontStyle == .embossedMono)
+        #expect(roundtripped.chipStyle == .obsidianEMV)
+
+        // Strip fontStyle and chipStyle keys to verify backward compatibility
+        var obj = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        obj.removeValue(forKey: "fontStyle")
+        obj.removeValue(forKey: "chipStyle")
+        let legacyData = try JSONSerialization.data(withJSONObject: obj)
+        let legacyCard = try JSONDecoder().decode(WalletCard.self, from: legacyData)
+        #expect(legacyCard.fontStyle == .rounded)
+        #expect(legacyCard.chipStyle == .goldEMV)
+    }
+
+    @Test func travelFlightAIAndTrackedFlightWorkAccurately() {
+        let cpp = TravelFlightAIService.centsPerPoint(cashPrice: 1400, taxesAndFees: 150, pointsRequired: 50_000)
+        #expect(abs(cpp - 2.5) < 0.001)
+
+        var query = TravelFlightSearchQuery(
+            originIATA: "yyz",
+            destinationIATA: "mct",
+            departDate: Date().addingTimeInterval(40 * 86_400),
+            returnDate: Date().addingTimeInterval(54 * 86_400),
+            isRoundTrip: true,
+            passengers: 1,
+            cabin: .economy,
+            cashPrice: 1400,
+            pointsRequired: 50_000,
+            taxesAndFees: 150
+        )
+        let goodPoints = TravelFlightAIService.analyze(query)
+        #expect(goodPoints.usePointsRecommended)
+
+        query.cashPrice = 600
+        query.pointsRequired = 80_000
+        query.taxesAndFees = 200
+        let cashBetter = TravelFlightAIService.analyze(query)
+        #expect(!cashBetter.usePointsRecommended)
+
+        #expect(TravelFlightAIService.googleFlightsURL(for: query) != nil)
+        #expect(TravelFlightAIService.skyscannerURL(for: query) != nil)
+        #expect(TravelFlightAIService.kayakURL(for: query) != nil)
+        #expect(TravelFlightAIService.flightAwareURL(airlineCode: "qr", flightNumber: "764") != nil)
+
+        let flight = TrackedFlight(
+            airlineCode: "qr",
+            flightNumber: "764",
+            departureIATA: "yyz",
+            arrivalIATA: "doh",
+            departureTime: Date().addingTimeInterval(5 * 3_600),
+            arrivalTime: Date().addingTimeInterval(17 * 3_600)
+        )
+        #expect(flight.displayCode == "QR 764")
+        #expect(flight.routeText == "YYZ → DOH")
+        #expect(!flight.countdownText().isEmpty)
+    }
+
+    @Test func vaultSortModeOrdersPassesPredictably() {
+        var a = VaultItem(kind: .membership, title: "Aeroplan")
+        a.useCount = 1
+        a.isFavorite = false
+        var b = VaultItem(kind: .membership, title: "Costco")
+        b.useCount = 10
+        b.isFavorite = true
+        var c = VaultItem(kind: .giftCard, title: "Starbucks")
+        c.useCount = 5
+        c.isFavorite = false
+
+        let byName = VaultSortMode.sort([c, b, a], mode: .alphabetical)
+        #expect(byName.map(\.title) == ["Aeroplan", "Costco", "Starbucks"])
+
+        let byMostUsed = VaultSortMode.sort([a, c, b], mode: .mostUsed)
+        #expect(byMostUsed.first?.title == "Costco")
+
+        let custom = VaultSortMode.sort([a, b, c], mode: .customOrder, customOrderIDs: [c.id, a.id, b.id])
+        #expect(custom.map(\.id) == [c.id, a.id, b.id])
+    }
+
+    @Test func deepLinksAndNewArabicTranslationsResolve() {
+        let (store, suiteName) = makeStore()
+        defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
+
+        store.handleIncomingURL(URL(string: "budgetapp://tab/cards")!)
+        #expect(store.requestedTabIndex == 3)
+        #expect(store.requestedWalletSection == 0)
+
+        store.handleIncomingURL(URL(string: "budgetapp://tab/passes")!)
+        #expect(store.requestedTabIndex == 3)
+        #expect(store.requestedWalletSection == 1)
+
+        store.handleIncomingURL(URL(string: "budgetapp://tab/budgets")!)
+        #expect(store.requestedTabIndex == 3)
+        #expect(store.requestedWalletSection == 2)
+
+        store.handleIncomingURL(URL(string: "budgetapp://tool/travel")!)
+        #expect(store.requestedTool == .travel)
+
+        store.requestedTool = nil
+        store.handleIncomingURL(URL(string: "budgetapp://travel")!)
+        #expect(store.requestedTool == .travel)
+
+        for key in [
+            "Reorganize Passes",
+            "1-Tap Install DNS Profile",
+            "Travel Mode Pro",
+            "AI Ticket Finder",
+            "Save Boarding Pass",
+            "Card Font",
+            "EMV Chip",
+            "Foil Text Ink",
+            "$ & ¢ Quick Pulse"
+        ] {
+            #expect(H2L10n.t(key, language: .arabic) != key, "Missing Arabic translation for \(key)")
+        }
+    }
 }

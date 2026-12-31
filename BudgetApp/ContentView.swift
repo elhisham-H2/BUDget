@@ -73,16 +73,7 @@ struct ContentView: View {
         .environment(\.locale, store.activeAppLocale)
         .environment(\.layoutDirection, store.activeLayoutDirection)
         .onOpenURL { url in
-            // Links can't open the full app from a child's screen.
-            guard !store.showsKidsView else { return }
-            if url.host == "tool", let tool = PowerTool(rawValue: url.lastPathComponent) {
-                pendingPowerTool = tool
-            } else if url.host == "vault" {
-                vaultLaunchItemId = UUID(uuidString: url.lastPathComponent)
-                showingVaultFromLink = true
-            } else {
-                store.handleIncomingURL(url)
-            }
+            routeOrQueueURL(url)
         }
         .sheet(item: $pendingPowerTool) { tool in
             PowerToolDestination(tool: tool)
@@ -98,7 +89,19 @@ struct ContentView: View {
                 vaultLaunchItemId = id
                 showingVaultFromLink = true
             }
+            NearbyCardService.shared.onOpenDeepLink = { url in
+                routeOrQueueURL(url)
+            }
+            if let buffered = NearbyCardService.shared.pendingNotificationURL {
+                NearbyCardService.shared.pendingNotificationURL = nil
+                routeOrQueueURL(buffered)
+            }
             await NearbyCardService.shared.refresh()
+        }
+        .onChange(of: isReadyForQuickAction, initial: true) { _, ready in
+            guard ready, let queued = store.pendingDeepLinkURL else { return }
+            store.pendingDeepLinkURL = nil
+            executeIncomingURL(queued)
         }
         .alert(
             "Nothing Was Logged",
@@ -157,11 +160,7 @@ struct ContentView: View {
             guard !store.showsKidsView else { return }
             let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String
             if let url = SpotlightIndexer.resolvedURL(from: id) {
-                if url.host == "tool", let tool = PowerTool(rawValue: url.lastPathComponent) {
-                    pendingPowerTool = tool
-                } else {
-                    store.handleIncomingURL(url)
-                }
+                routeOrQueueURL(url)
             }
         }
         #endif
@@ -485,6 +484,27 @@ struct ContentView: View {
         }
     }
 
+    private func routeOrQueueURL(_ url: URL) {
+        guard !store.showsKidsView else { return }
+        if isReadyForQuickAction {
+            executeIncomingURL(url)
+        } else {
+            store.pendingDeepLinkURL = url
+        }
+    }
+
+    private func executeIncomingURL(_ url: URL) {
+        guard !store.showsKidsView else { return }
+        if url.host == "tool", let tool = PowerTool(rawValue: url.lastPathComponent) {
+            pendingPowerTool = tool
+        } else if url.host == "vault" {
+            vaultLaunchItemId = UUID(uuidString: url.lastPathComponent)
+            showingVaultFromLink = true
+        } else {
+            store.handleIncomingURL(url)
+        }
+    }
+
     private func consumePendingControlRoutes() {
         let allowFullApp = !store.showsKidsView
         let shared = UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard
@@ -505,7 +525,15 @@ struct ContentView: View {
                     case "dashboard": selectedTab = 0
                     case "plan", "family", "business": selectedTab = 1
                     case "ledger", "map": selectedTab = 2
-                    case "budgets", "wallet", "cards": selectedTab = 3
+                    case "cards", "wallet":
+                        selectedTab = 3
+                        store.requestedWalletSection = 0
+                    case "passes", "points":
+                        selectedTab = 3
+                        store.requestedWalletSection = 1
+                    case "budgets":
+                        selectedTab = 3
+                        store.requestedWalletSection = 2
                     case "insights", "wealth": selectedTab = 4
                     default: break
                     }

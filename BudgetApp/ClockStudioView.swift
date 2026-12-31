@@ -402,6 +402,7 @@ final class ClockStudioStore: ObservableObject {
                 content.title = alarm.label.isEmpty ? "BUDget Alarm" : alarm.label
                 content.body = "\(alarm.formattedTime) · \(alarm.repeatSummary)"
                 content.sound = .default
+                content.userInfo = ["deepLink": "budgetapp://tool/clock"]
 
                 if alarm.weekdays.isEmpty {
                     var comps = Calendar.current.dateComponents([.year, .month, .day], from: alarm.nextFireDate() ?? Date())
@@ -444,6 +445,7 @@ final class ClockStudioStore: ObservableObject {
                 content.title = "\(timer.label) Finished"
                 content.body = "Your \(ClockTimerItem.formatDuration(timer.totalDuration)) BUDget timer is done."
                 content.sound = .default
+                content.userInfo = ["deepLink": "budgetapp://tool/clock"]
                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: rem, repeats: false)
                 let req = UNNotificationRequest(identifier: "h2-clock-timer-\(timer.id.uuidString)", content: content, trigger: trigger)
                 try? await center.add(req)
@@ -657,13 +659,12 @@ struct ClockStudioView: View {
                                         .lineLimit(1)
                                         .allowsTightening(true)
                                         .minimumScaleFactor(0.42)
-                                        .fixedSize(horizontal: false, vertical: true)
                                     Text(ctx.date.formatted(date: .complete, time: .omitted))
                                         .font(.subheadline.weight(.medium))
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                         .allowsTightening(true)
-                                        .minimumScaleFactor(0.62)
+                                        .minimumScaleFactor(0.55)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }

@@ -1169,6 +1169,50 @@ enum CardVisualFinish: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
+enum CardFontStyle: String, CaseIterable, Identifiable, Codable, Sendable {
+    case rounded = "Rounded"
+    case embossedMono = "Embossed Mono"
+    case serif = "Classic Serif"
+    case clean = "Clean Sans"
+
+    var id: String { rawValue }
+
+    var design: Font.Design {
+        switch self {
+        case .rounded: return .rounded
+        case .embossedMono: return .monospaced
+        case .serif: return .serif
+        case .clean: return .default
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .rounded: return "textformat"
+        case .embossedMono: return "number"
+        case .serif: return "textformat.alt"
+        case .clean: return "character"
+        }
+    }
+}
+
+enum CardChipStyle: String, CaseIterable, Identifiable, Codable, Sendable {
+    case goldEMV = "Gold Chip"
+    case silverEMV = "Silver Chip"
+    case obsidianEMV = "Obsidian Chip"
+    case none = "No Chip"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .goldEMV, .silverEMV: return "cpu.fill"
+        case .obsidianEMV: return "memorychip.fill"
+        case .none: return "minus.circle"
+        }
+    }
+}
+
 struct CardDesignPreset: Identifiable, Hashable, Sendable {
     let id: String
     let name: String
@@ -1241,13 +1285,15 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
     var customEmoji: String?
     var accentTagText: String?
     var textStyleHex: String?
+    var fontStyle: CardFontStyle = .rounded
+    var chipStyle: CardChipStyle = .goldEMV
     var annualFee: Double = 0
     var annualCreditsUsed: Double = 0
     var annualCreditsTotal: Double = 0
     var perksNotes: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, nickname, issuer, network, last4, isCredit, creditLimit, currentBalance, apr, cashbackPercent, isApplePayLinked, colorStartHex, colorEndHex, dueDayOfMonth, overdraftLimit, rewardsPoints, cashbackAvailable, notes, cardholderName, expiryMonth, expiryYear, billingPostalCode, supportPhone, isPinned, useCount, lastUsedAt, finishStyle, customIcon, customEmoji, accentTagText, textStyleHex, annualFee, annualCreditsUsed, annualCreditsTotal, perksNotes
+        case id, nickname, issuer, network, last4, isCredit, creditLimit, currentBalance, apr, cashbackPercent, isApplePayLinked, colorStartHex, colorEndHex, dueDayOfMonth, overdraftLimit, rewardsPoints, cashbackAvailable, notes, cardholderName, expiryMonth, expiryYear, billingPostalCode, supportPhone, isPinned, useCount, lastUsedAt, finishStyle, customIcon, customEmoji, accentTagText, textStyleHex, fontStyle, chipStyle, annualFee, annualCreditsUsed, annualCreditsTotal, perksNotes
     }
 
     init(
@@ -1282,6 +1328,8 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
         customEmoji: String? = nil,
         accentTagText: String? = nil,
         textStyleHex: String? = nil,
+        fontStyle: CardFontStyle = .rounded,
+        chipStyle: CardChipStyle = .goldEMV,
         annualFee: Double = 0,
         annualCreditsUsed: Double = 0,
         annualCreditsTotal: Double = 0,
@@ -1318,6 +1366,8 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
         self.customEmoji = customEmoji
         self.accentTagText = accentTagText
         self.textStyleHex = textStyleHex
+        self.fontStyle = fontStyle
+        self.chipStyle = chipStyle
         self.annualFee = annualFee
         self.annualCreditsUsed = annualCreditsUsed
         self.annualCreditsTotal = annualCreditsTotal
@@ -1357,6 +1407,8 @@ struct WalletCard: Identifiable, Hashable, Codable, Sendable {
         customEmoji = try c.decodeIfPresent(String.self, forKey: .customEmoji)
         accentTagText = try c.decodeIfPresent(String.self, forKey: .accentTagText)
         textStyleHex = try c.decodeIfPresent(String.self, forKey: .textStyleHex)
+        fontStyle = try c.decodeIfPresent(CardFontStyle.self, forKey: .fontStyle) ?? .rounded
+        chipStyle = try c.decodeIfPresent(CardChipStyle.self, forKey: .chipStyle) ?? .goldEMV
         annualFee = try c.decodeIfPresent(Double.self, forKey: .annualFee) ?? 0
         annualCreditsUsed = try c.decodeIfPresent(Double.self, forKey: .annualCreditsUsed) ?? 0
         annualCreditsTotal = try c.decodeIfPresent(Double.self, forKey: .annualCreditsTotal) ?? 0

@@ -150,7 +150,7 @@ struct PrayerTimesWidgetView: View {
 
     var body: some View {
         content
-            .widgetURL(URL(string: "budgetapp://tab/dashboard"))
+            .widgetURL(URL(string: "budgetapp://tool/faith"))
             .containerBackground(for: .widget) {
                 if family == .systemSmall || family == .systemMedium {
                     BuddyHeroBackdrop(place: .prayer, buddyOpacity: 0.20, orbOpacity: 0.24)

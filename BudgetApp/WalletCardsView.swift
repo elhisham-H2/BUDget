@@ -19,6 +19,8 @@ struct WalletCardsView: View {
 
     @State private var searchText = ""
     @State private var showingReorganizeSheet = false
+    @State private var showingReorderPasses = false
+    @AppStorage("h2_vault_sort_mode_v1") private var passSortMode: VaultSortMode = .mostUsed
     @State private var viewingCard: WalletCard?
     @State private var showingAddCard = false
     @State private var cardToEdit: WalletCard?
@@ -158,6 +160,10 @@ struct WalletCardsView: View {
                 }
             }
             .h2Sheet(store)
+        }
+        .sheet(isPresented: $showingReorderPasses) {
+            VaultReorderSheet(sortMode: $passSortMode, passesOnly: true)
+                .h2Sheet(store)
         }
         .modifier(PassImporter(isPresented: $importingPasses))
         .onAppear { vault.loadOpenItems() }
@@ -359,11 +365,7 @@ struct WalletCardsView: View {
             || $0.issuer.localizedCaseInsensitiveContains(query)
             || $0.secondaryValue.localizedCaseInsensitiveContains(query)
         }
-        return matching.sorted { lhs, rhs in
-            if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite && !rhs.isFavorite }
-            if lhs.useCount != rhs.useCount { return lhs.useCount > rhs.useCount }
-            return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
-        }
+        return VaultSortMode.sort(matching, mode: passSortMode, customOrderIDs: SecureVaultStore.customOrderIDs())
     }
 
     private var passesAndPointsShelf: some View {
@@ -372,6 +374,25 @@ struct WalletCardsView: View {
                 Text(store.l("Passes & Points"))
                     .h2Heading()
                 Spacer()
+                Menu {
+                    Picker(store.l("Sort Order"), selection: $passSortMode) {
+                        ForEach(VaultSortMode.allCases) { mode in
+                            Label(store.l(mode.rawValue), systemImage: mode.icon).tag(mode)
+                        }
+                    }
+                    Divider()
+                    Button {
+                        H2Haptic.tap()
+                        showingReorderPasses = true
+                    } label: {
+                        Label(store.l("Reorganize Passes"), systemImage: "arrow.up.arrow.down")
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down.circle.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+                .accessibilityLabel(store.l("Sort or Reorganize Passes"))
                 Menu {
                     ForEach(VaultPassPreset.all) { preset in
                         Button {
@@ -1161,6 +1182,8 @@ struct AddEditWalletCardSheet: View {
     @State private var customEmoji: String = ""
     @State private var accentTagText: String = ""
     @State private var textStyleHex: String = "FFFFFF"
+    @State private var fontStyle: CardFontStyle = .rounded
+    @State private var chipStyle: CardChipStyle = .goldEMV
 
     // Full Card Details (sensitive numbers encrypted locally in Keychain via CardSecretVault)
     @State private var cardholderName = ""
@@ -1203,6 +1226,8 @@ struct AddEditWalletCardSheet: View {
             customEmoji: customEmoji.isEmpty ? nil : customEmoji,
             accentTagText: accentTagText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : accentTagText.trimmingCharacters(in: .whitespacesAndNewlines),
             textStyleHex: textStyleHex,
+            fontStyle: fontStyle,
+            chipStyle: chipStyle,
             annualFee: HalalMath.amount(annualFeeText) ?? 0,
             annualCreditsUsed: HalalMath.amount(annualCreditsUsedText) ?? 0,
             annualCreditsTotal: HalalMath.amount(annualCreditsTotalText) ?? 0,
@@ -1285,27 +1310,48 @@ struct AddEditWalletCardSheet: View {
                         }
                     }
 
-                    HStack(spacing: 8) {
-                        Text(store.l("Text Ink"))
+                    Picker(store.l("Card Font"), selection: $fontStyle) {
+                        ForEach(CardFontStyle.allCases) { style in
+                            Label(store.l(style.rawValue), systemImage: style.icon).tag(style)
+                        }
+                    }
+
+                    Picker(store.l("EMV Chip"), selection: $chipStyle) {
+                        ForEach(CardChipStyle.allCases) { chip in
+                            Label(store.l(chip.rawValue), systemImage: chip.icon).tag(chip)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(store.l("Foil Text Ink"))
                             .font(.subheadline)
-                        Spacer()
-                        ForEach([
-                            ("White", "FFFFFF"),
-                            ("Gold", "FDE68A"),
-                            ("Mint", "A7F3D0"),
-                            ("Dark", "0F172A")
-                        ], id: \.1) { name, hex in
-                            let selected = textStyleHex.uppercased() == hex
-                            Button {
-                                textStyleHex = hex
-                            } label: {
-                                Circle()
-                                    .fill(Color(hex: hex) ?? .white)
-                                    .frame(width: 24, height: 24)
-                                    .overlay(Circle().stroke(selected ? store.activeAccent.inkHighlight : .gray.opacity(0.5), lineWidth: selected ? 2.5 : 1))
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach([
+                                    ("White", "FFFFFF"),
+                                    ("Gold Foil", "FDE68A"),
+                                    ("Platinum", "E2E8F0"),
+                                    ("Rose Foil", "FBCFE8"),
+                                    ("Mint Foil", "A7F3D0"),
+                                    ("Sky Ice", "BAE6FD"),
+                                    ("Copper", "FDBA74"),
+                                    ("Obsidian", "0F172A")
+                                ], id: \.1) { name, hex in
+                                    let selected = textStyleHex.uppercased() == hex
+                                    Button {
+                                        H2Haptic.tap()
+                                        textStyleHex = hex
+                                    } label: {
+                                        Circle()
+                                            .fill(Color(hex: hex) ?? .white)
+                                            .frame(width: 26, height: 26)
+                                            .overlay(Circle().stroke(selected ? store.activeAccent.inkHighlight : .gray.opacity(0.5), lineWidth: selected ? 2.5 : 1))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(store.l(name))
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(store.l(name))
+                            .padding(.vertical, 2)
                         }
                     }
 
@@ -1486,6 +1532,8 @@ struct AddEditWalletCardSheet: View {
                     customEmoji = card.customEmoji ?? ""
                     accentTagText = card.accentTagText ?? ""
                     textStyleHex = card.textStyleHex ?? "FFFFFF"
+                    fontStyle = card.fontStyle
+                    chipStyle = card.chipStyle
                     cardholderName = card.cardholderName ?? ""
                     if let m = card.expiryMonth { expiryMonthText = String(format: "%02d", m) }
                     if let y = card.expiryYear { expiryYearText = String(y) }
@@ -1558,6 +1606,8 @@ struct AddEditWalletCardSheet: View {
             customEmoji: customEmoji.isEmpty ? nil : customEmoji,
             accentTagText: accentTagText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : accentTagText.trimmingCharacters(in: .whitespacesAndNewlines),
             textStyleHex: textStyleHex,
+            fontStyle: fontStyle,
+            chipStyle: chipStyle,
             annualFee: HalalMath.amount(annualFeeText) ?? 0,
             annualCreditsUsed: HalalMath.amount(annualCreditsUsedText) ?? 0,
             annualCreditsTotal: HalalMath.amount(annualCreditsTotalText) ?? 0,
@@ -1662,8 +1712,11 @@ struct WalletCardDetailSheet: View {
     private func cardPreviewHeader(_ card: WalletCard) -> some View {
         let start = Color(hex: card.colorStartHex) ?? H2Theme.royalPurple
         let end = Color(hex: card.colorEndHex) ?? H2Theme.obsidianSurface
+        let ink = card.effectiveTextColor
+        let fontDesign = card.fontStyle.design
+
         return VStack(alignment: .leading, spacing: 14) {
-            HStack {
+            HStack(alignment: .top, spacing: 10) {
                 HStack(spacing: 10) {
                     if let emoji = card.customEmoji, !emoji.isEmpty {
                         Text(emoji)
@@ -1672,21 +1725,21 @@ struct WalletCardDetailSheet: View {
                         Image(systemName: card.resolvedSymbolName)
                             .font(.headline.bold())
                     }
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text(card.nickname)
-                                .font(.system(.title2, design: .rounded, weight: .heavy))
+                                .font(.system(.title3, design: fontDesign, weight: .heavy))
                             if let tag = card.accentTagText, !tag.isEmpty {
-                                Text(tag)
-                                    .font(.system(size: 10, weight: .black, design: .rounded))
+                                Text(tag.uppercased())
+                                    .font(.system(size: 9.5, weight: .black, design: .rounded))
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
                                     .background(.white.opacity(0.22), in: Capsule())
                             }
                         }
-                        Text("\(card.issuer) • \(card.network.rawValue)")
-                            .font(.caption.bold())
-                            .opacity(0.85)
+                        Text(card.issuer.isEmpty ? card.network.rawValue : card.issuer)
+                            .font(.system(.caption, design: fontDesign, weight: .bold))
+                            .opacity(0.84)
                     }
                 }
                 Spacer()
@@ -1716,31 +1769,60 @@ struct WalletCardDetailSheet: View {
                 .buttonStyle(.plain)
             }
 
+            HStack(alignment: .center) {
+                CardEMVChipView(style: card.chipStyle, compact: false)
+                Spacer()
+                HStack(spacing: 8) {
+                    if card.isApplePayLinked {
+                        Image(systemName: "wave.3.right")
+                            .font(.headline.bold())
+                            .opacity(0.85)
+                    }
+                    CardNetworkWordmark(network: card.network, ink: ink, compact: false)
+                }
+            }
+
             Text(isUnlockedSecrets && !(revealedSecrets?.formattedCardNumber.isEmpty ?? true)
                  ? (revealedSecrets?.formattedCardNumber ?? "")
                  : "••••  ••••  ••••  \(card.last4)")
-                .font(.system(.title3, design: .monospaced, weight: .bold))
-                .tracking(1.2)
+                .font(.system(.title3, design: card.fontStyle == .rounded ? .monospaced : fontDesign, weight: .bold))
+                .tracking(1.5)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
 
-            HStack {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(store.l("CARDHOLDER"))
+                        .font(.system(size: 8.5, weight: .bold, design: fontDesign))
+                        .tracking(0.8)
+                        .opacity(0.68)
+                    Text((isUnlockedSecrets && !(revealedSecrets?.cardholderName.isEmpty ?? true) ? revealedSecrets?.cardholderName : (card.cardholderName ?? card.issuer))?.uppercased() ?? "CARDHOLDER")
+                        .font(.system(.caption, design: fontDesign, weight: .bold))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(card.isCredit ? store.l("Balance owed") : store.l("Available"))
-                        .font(.caption2).opacity(0.8)
+                        .font(.system(size: 9, weight: .bold, design: fontDesign))
+                        .opacity(0.78)
                     Text(store.money(card.isCredit ? card.currentBalance : card.available))
-                        .font(.system(.title3, design: .rounded, weight: .heavy))
+                        .font(.system(.headline, design: fontDesign, weight: .heavy))
+                        .monospacedDigit()
                 }
-                Spacer()
                 if let exp = isUnlockedSecrets ? (revealedSecrets?.formattedExpiry.isEmpty == false ? revealedSecrets?.formattedExpiry : card.formattedExpiry) : (card.formattedExpiry != nil ? "••/••" : nil) {
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(store.l("EXP"))
-                            .font(.caption2).opacity(0.8)
+                        Text(store.l("VALID THRU"))
+                            .font(.system(size: 8.5, weight: .bold, design: fontDesign))
+                            .tracking(0.8)
+                            .opacity(0.68)
                         Text(exp)
                             .font(.system(.subheadline, design: .monospaced, weight: .bold))
                     }
                 }
             }
         }
-        .foregroundStyle(card.effectiveTextColor)
+        .foregroundStyle(ink)
+        .fontDesign(fontDesign)
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
@@ -1750,9 +1832,10 @@ struct WalletCardDetailSheet: View {
                 watermarkSymbol: card.resolvedSymbolName,
                 watermarkEmoji: card.customEmoji
             )
-            .clipShape(.rect(cornerRadius: 24, style: .continuous))
+            .clipShape(.rect(cornerRadius: 26, style: .continuous))
         }
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(.white.opacity(0.18), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 1))
+        .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
     }
 
     private func faceIDSecretsSection(_ card: WalletCard) -> some View {

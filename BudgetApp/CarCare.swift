@@ -168,6 +168,7 @@ enum CarMath {
             content.title = "🚗 \(item.name)"
             content.body = store.l("It's coming up for your car. Book it when you have a minute.")
             content.sound = .default
+            content.userInfo = ["deepLink": "budgetapp://tool/car"]
             let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: when)
             try? await center.add(UNNotificationRequest(identifier: prefix + item.id.uuidString, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
         }

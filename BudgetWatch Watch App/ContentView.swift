@@ -33,6 +33,7 @@ struct ContentView: View {
     @State private var presetCrownIndex: Double = 0
     @State private var tasbihCount: Int = 0
     @State private var clockSnap: WidgetClockSnapshot?
+    @State private var featureRoute: WatchFeatureRoute? = nil
 
     private var accent: H2ThemeAccent { store.activeAccent }
     /// The boxes take their colour from the theme picked on the iPhone.
@@ -83,13 +84,46 @@ struct ContentView: View {
             switch target {
             case "log": page = 1
             case "bills": page = 2
-            case "cards": page = 3
+            case "cards", "accounts": page = 3
             case "timer", "tasbih": page = 4
+            case "prayer": featureRoute = .prayer
+            case "weather": featureRoute = .weather
+            case "clock": featureRoute = .clock
+            case "planner": featureRoute = .planner
+            case "goals": featureRoute = .goals
+            case "pulse": featureRoute = .pulse
+            case "fx": featureRoute = .fx
+            case "streak": featureRoute = .streak
+            case "health": featureRoute = .health
+            case "passes":
+                refreshBridgeState()
+                featureRoute = .passes
             default: page = 0
             }
         }
         .sheet(item: $selectedWatchPass) { pass in
             WatchBarcodeSheet(pass: pass)
+        }
+        .sheet(item: $featureRoute) { route in
+            WatchFeatureSheet(
+                route: route,
+                accent: accent,
+                surface: surface,
+                good: good,
+                owed: owed,
+                money: { money($0, compact: false) },
+                onRefreshBridge: { refreshBridgeState() },
+                onSelectPass: { pass in
+                    featureRoute = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                        selectedWatchPass = pass
+                    }
+                },
+                onOpenTimer: {
+                    featureRoute = nil
+                    page = 4
+                }
+            )
         }
     }
 
@@ -690,3 +724,502 @@ private struct WatchBarcodeSheet: View {
         }
     }
 }
+private enum WatchFeatureRoute: String, Identifiable {
+    case prayer, weather, clock, planner, goals, pulse, fx, streak, health, passes
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .prayer: return "Prayer Times"
+        case .weather: return "Weather"
+        case .clock: return "World Clock"
+        case .planner: return "Reminders"
+        case .goals: return "Savings Goals"
+        case .pulse: return "7-Day Pulse"
+        case .fx: return "FX Rates"
+        case .streak: return "Streak & Badges"
+        case .health: return "Activity & Steps"
+        case .passes: return "Passes & Points"
+        }
+    }
+}
+
+private struct WatchFeatureSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let route: WatchFeatureRoute
+    let accent: H2ThemeAccent
+    let surface: Color
+    let good: Color
+    let owed: Color
+    let money: (Double) -> String
+    let onRefreshBridge: () -> Void
+    let onSelectPass: (WatchPassCardPayload) -> Void
+    let onOpenTimer: () -> Void
+
+    @State private var snap: WidgetBudgetSnapshot = BudgetSharedBridge.loadSnapshot()
+    @State private var planner: WidgetPlannerSnapshot? = PlannerSharedBridge.load()
+    @State private var clock: WidgetClockSnapshot? = ClockSharedBridge.load()
+    @State private var passes: [WatchPassCardPayload] = WatchPassBridge.load()
+    @State private var baseFX: String = "CAD"
+    @State private var weatherTempC: Double? = nil
+    @State private var weatherFeelsC: Double? = nil
+    @State private var weatherSymbol: String = "cloud.sun.fill"
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(route.title)
+                        .font(.system(.headline, design: .rounded, weight: .heavy))
+                    Spacer()
+                }
+
+                switch route {
+                case .prayer:
+                    prayerView
+                case .weather:
+                    weatherView
+                case .clock:
+                    clockView
+                case .planner:
+                    plannerView
+                case .goals:
+                    goalsView
+                case .pulse:
+                    pulseView
+                case .fx:
+                    fxView
+                case .streak:
+                    streakView
+                case .health:
+                    healthView
+                case .passes:
+                    passesView
+                }
+
+                Button("Done") { dismiss() }
+                    .buttonStyle(.bordered)
+                    .padding(.top, 4)
+            }
+            .padding(.horizontal, 4)
+        }
+        .task(id: route) {
+            snap = BudgetSharedBridge.loadSnapshot()
+            planner = PlannerSharedBridge.load()
+            clock = ClockSharedBridge.load()
+            passes = WatchPassBridge.load()
+            if route == .weather {
+                await loadWatchWeather()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var prayerView: some View {
+        let items = loadPrayerItems()
+        if let next = items.first {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Next: \(next.name)")
+                    .font(.system(.footnote, design: .rounded, weight: .heavy))
+                    .foregroundStyle(.orange)
+                Text(next.date.formatted(date: .omitted, time: .shortened))
+                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                Text("in \(next.date, style: .relative)")
+                    .font(.system(.caption2, design: .rounded))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(surface, in: .rect(cornerRadius: 14))
+
+            ForEach(items.prefix(5), id: \.date) { item in
+                HStack {
+                    Text(item.name)
+                        .font(.system(.footnote, design: .rounded, weight: .bold))
+                    Spacer()
+                    Text(item.date.formatted(date: .omitted, time: .shortened))
+                        .font(.system(.footnote, design: .rounded, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+            }
+        } else {
+            Text("Enable Faith & Prayer on iPhone to sync daily prayer times.")
+                .font(.system(.footnote, design: .rounded))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func loadPrayerItems() -> [(name: String, date: Date)] {
+        let defaults = UserDefaults(suiteName: BudgetSharedConstants.appGroupID)
+        let now = Date()
+        return (defaults?.array(forKey: BudgetSharedConstants.prayerTimesKey) as? [[String: Any]] ?? [])
+            .compactMap { item in
+                guard let name = item["name"] as? String,
+                      let t = item["time"] as? Double else { return nil }
+                return (name: name, date: Date(timeIntervalSince1970: t))
+            }
+            .filter { $0.date > now }
+            .sorted { $0.date < $1.date }
+    }
+
+    @ViewBuilder
+    private var weatherView: some View {
+        let place = BudgetSharedBridge.currentWidgetWeatherPlace()
+            ?? BudgetSharedBridge.savedWeatherPlaces().first
+        VStack(alignment: .leading, spacing: 4) {
+            Text(place?.displayName ?? "Weather")
+                .font(.system(.footnote, design: .rounded, weight: .heavy))
+                .foregroundStyle(.cyan)
+            if let temp = weatherTempC {
+                Text(BudgetSharedBridge.formatTemperature(temp))
+                    .font(.system(.title2, design: .rounded, weight: .heavy))
+                if let feels = weatherFeelsC {
+                    Text("Feels like \(BudgetSharedBridge.formatTemperature(feels))")
+                        .font(.system(.caption2, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Checking forecast…")
+                    .font(.system(.caption, design: .rounded))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(surface, in: .rect(cornerRadius: 14))
+    }
+
+    private func loadWatchWeather() async {
+        guard let place = BudgetSharedBridge.currentWidgetWeatherPlace()
+                ?? BudgetSharedBridge.savedWeatherPlaces().first,
+              let url = URL(string: "https://api.met.no/weatherapi/locationforecast/2.0/complete?" + String(format: "lat=%.2f&lon=%.2f", locale: Locale(identifier: "en_US_POSIX"), place.latitude, place.longitude)) else { return }
+        struct Reply: Decodable {
+            struct Properties: Decodable { var timeseries: [Step] }
+            struct Step: Decodable { var data: Values }
+            struct Values: Decodable { var instant: Instant }
+            struct Instant: Decodable { var details: Details }
+            struct Details: Decodable { var air_temperature, wind_speed, dew_point_temperature: Double? }
+            var properties: Properties
+        }
+        var req = URLRequest(url: url, timeoutInterval: 8)
+        req.setValue("BUDget/1.0 https://github.com/elhisham-H2/BUDget", forHTTPHeaderField: "User-Agent")
+        guard let (data, _) = try? await URLSession.shared.data(for: req),
+              let reply = try? JSONDecoder().decode(Reply.self, from: data),
+              let first = reply.properties.timeseries.first,
+              let temp = first.data.instant.details.air_temperature else { return }
+        let windKmH = (first.data.instant.details.wind_speed ?? 0) * 3.6
+        let dew = first.data.instant.details.dew_point_temperature
+        let feels: Double = {
+            if temp <= 10, windKmH >= 5 {
+                let p = pow(windKmH, 0.16)
+                return min(temp, 13.12 + 0.6215 * temp - 11.37 * p + 0.3965 * temp * p)
+            }
+            if temp >= 20, let dew {
+                return max(temp, temp + 0.5555 * (6.11 * exp(5_417.753 * (1 / 273.16 - 1 / (273.15 + dew))) - 10))
+            }
+            return temp
+        }()
+        weatherTempC = temp
+        weatherFeelsC = feels
+    }
+
+    @ViewBuilder
+    private var clockView: some View {
+        let cities = clock?.cities ?? BudgetSharedBridge.curatedClockCities()
+        if let timer = clock?.activeTimer, timer.isRunning, let end = timer.endDate, end > Date() {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(timer.label)
+                    .font(.system(.caption2, design: .rounded, weight: .bold))
+                    .foregroundStyle(good)
+                Text(timerInterval: Date()...end, countsDown: true)
+                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                    .monospacedDigit()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(surface, in: .rect(cornerRadius: 14))
+        }
+        ForEach(cities.prefix(5)) { city in
+            let tz = TimeZone(identifier: city.identifier) ?? .current
+            let timeStr = Date().formatted(Date.FormatStyle.dateTime.hour().minute().timeZone(tz))
+            HStack {
+                Text(city.name)
+                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                Spacer()
+                Text(timeStr)
+                    .font(.system(.footnote, design: .rounded, weight: .heavy))
+                    .monospacedDigit()
+                    .foregroundStyle(accent.highlight)
+            }
+            .padding(.vertical, 3)
+        }
+        Button("Open Timer & Tasbih") {
+            onOpenTimer()
+        }
+        .buttonStyle(.borderedProminent)
+    }
+
+    @ViewBuilder
+    private var plannerView: some View {
+        let tasks = planner?.tasks ?? []
+        if tasks.isEmpty {
+            Label("All Caught Up!", systemImage: "checkmark.circle.fill")
+                .font(.system(.footnote, design: .rounded, weight: .bold))
+                .foregroundStyle(good)
+        } else {
+            ForEach(tasks.prefix(6)) { task in
+                Button {
+                    PlannerSharedBridge.markCompletedFromWidget(taskId: task.id)
+                    BudgetSharedBridge.enqueueAction(WidgetPendingAction(kind: .completePlannerTask, targetEntityId: task.id))
+                    planner = PlannerSharedBridge.load()
+                    onRefreshBridge()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "circle")
+                            .foregroundStyle(accent.highlight)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(task.title)
+                                .font(.system(.footnote, design: .rounded, weight: .bold))
+                                .lineLimit(2)
+                            if let due = task.dueDate {
+                                Text(due.formatted(date: .omitted, time: .shortened))
+                                    .font(.system(.caption2, design: .rounded))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(8)
+                    .background(surface, in: .rect(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var goalsView: some View {
+        if snap.savingsGoals.isEmpty {
+            Text("Add a Savings Goal in BUDget on iPhone.")
+                .font(.system(.footnote, design: .rounded))
+                .foregroundStyle(.secondary)
+        } else {
+            ForEach(snap.savingsGoals) { goal in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Image(systemName: goal.iconName)
+                            .foregroundStyle(.mint)
+                        Text(goal.name)
+                            .font(.system(.footnote, design: .rounded, weight: .bold))
+                            .lineLimit(1)
+                        Spacer()
+                        Text("\(Int(goal.progress * 100))%")
+                            .font(.system(.caption2, design: .rounded, weight: .heavy))
+                    }
+                    ProgressView(value: goal.progress)
+                        .tint(.mint)
+                    HStack {
+                        Text("\(money(goal.currentAmount)) / \(money(goal.targetAmount))")
+                            .font(.system(.caption2, design: .rounded))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("+25") {
+                            BudgetSharedBridge.enqueueAction(WidgetPendingAction(kind: .boostSavingsGoal, amount: 25, targetEntityId: goal.id))
+                            snap = BudgetSharedBridge.loadSnapshot()
+                            onRefreshBridge()
+                        }
+                        .font(.system(.caption2, design: .rounded, weight: .bold))
+                        .buttonStyle(.bordered)
+                    }
+                }
+                .padding(8)
+                .background(surface, in: .rect(cornerRadius: 12))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var pulseView: some View {
+        let points = Array(snap.dailySpendSeries.suffix(7))
+        let maxAmt = max(1, points.map(\.amount).max() ?? 1, snap.safeToSpendToday)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Today")
+                        .font(.system(.caption2, design: .rounded))
+                        .foregroundStyle(.secondary)
+                    Text(money(snap.todaySpend))
+                        .font(.system(.headline, design: .rounded, weight: .heavy))
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text("Safe / Day")
+                        .font(.system(.caption2, design: .rounded))
+                        .foregroundStyle(.secondary)
+                    Text(money(snap.safeToSpendToday))
+                        .font(.system(.footnote, design: .rounded, weight: .heavy))
+                        .foregroundStyle(good)
+                }
+            }
+            if !points.isEmpty {
+                HStack(alignment: .bottom, spacing: 4) {
+                    ForEach(points) { pt in
+                        VStack(spacing: 2) {
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(pt.amount > snap.safeToSpendToday ? owed : good)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: max(6, 44 * min(1, pt.amount / maxAmt)))
+                            Text(String(pt.dayLabel.prefix(1)))
+                                .font(.system(size: 8, weight: .bold, design: .rounded))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .padding(.top, 4)
+            }
+        }
+        .padding(10)
+        .background(surface, in: .rect(cornerRadius: 14))
+    }
+
+    @ViewBuilder
+    private var fxView: some View {
+        let rates = BudgetSharedBridge.resolvedFXRatesVsCAD(from: snap)
+        let targets = ["USD", "CAD", "EUR", "GBP", "OMR", "JPY"].filter { $0 != baseFX }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(["CAD", "USD", "EUR", "GBP", "OMR"], id: \.self) { code in
+                    Button(code) { baseFX = code }
+                        .font(.system(.caption2, design: .rounded, weight: .bold))
+                        .buttonStyle(.bordered)
+                        .tint(baseFX == code ? accent.highlight : .secondary)
+                }
+            }
+        }
+        ForEach(targets, id: \.self) { code in
+            let rate = BudgetSharedBridge.convertFX(1.0, from: baseFX, to: code, ratesVsCAD: rates)
+            HStack {
+                Text("1 \(baseFX) → \(code)")
+                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                Spacer()
+                Text(rate >= 10 ? String(format: "%.2f", rate) : String(format: "%.3f", rate))
+                    .font(.system(.footnote, design: .rounded, weight: .heavy))
+                    .foregroundStyle(good)
+            }
+            .padding(8)
+            .background(surface, in: .rect(cornerRadius: 12))
+        }
+    }
+
+    @ViewBuilder
+    private var streakView: some View {
+        let streak = snap.activeStreakDays ?? 0
+        let quiet = snap.noSpendDaysThisMonth ?? 0
+        let earned = snap.earnedBadgesCount ?? 0
+        let total = max(1, snap.totalBadgesCount ?? 8)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Image(systemName: "flame.fill")
+                    .foregroundStyle(.orange)
+                Text("\(streak)-Day Streak")
+                    .font(.system(.headline, design: .rounded, weight: .heavy))
+            }
+            Text("\(quiet) quiet no-spend days this month")
+                .font(.system(.footnote, design: .rounded))
+                .foregroundStyle(.secondary)
+            Text("\(earned) / \(total) Badges Unlocked")
+                .font(.system(.footnote, design: .rounded, weight: .bold))
+                .foregroundStyle(accent.highlight)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(surface, in: .rect(cornerRadius: 14))
+    }
+
+    @ViewBuilder
+    private var healthView: some View {
+        let defaults = UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard
+        let saved = defaults.dictionary(forKey: "h2_widget_body_v1") ?? [:]
+        let stepsPair = saved["steps"] as? [Double] ?? [0, 8000]
+        let movePair = saved["move"] as? [Double] ?? [0, 400]
+        let steps = stepsPair.first ?? 0
+        let stepsGoal = max(1, stepsPair.last ?? 8000)
+        let move = movePair.first ?? 0
+        let moveGoal = max(1, movePair.last ?? 400)
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Label("Steps", systemImage: "shoeprints.fill")
+                        .font(.system(.footnote, design: .rounded, weight: .bold))
+                        .foregroundStyle(good)
+                    Spacer()
+                    Text("\(Int(steps)) / \(Int(stepsGoal))")
+                        .font(.system(.caption2, design: .rounded, weight: .heavy))
+                }
+                ProgressView(value: min(1, steps / stepsGoal)).tint(good)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Label("Move", systemImage: "flame.fill")
+                        .font(.system(.footnote, design: .rounded, weight: .bold))
+                        .foregroundStyle(.orange)
+                    Spacer()
+                    Text("\(Int(move)) / \(Int(moveGoal)) kcal")
+                        .font(.system(.caption2, design: .rounded, weight: .heavy))
+                }
+                ProgressView(value: min(1, move / moveGoal)).tint(.orange)
+            }
+        }
+        .padding(10)
+        .background(surface, in: .rect(cornerRadius: 14))
+    }
+
+    @ViewBuilder
+    private var passesView: some View {
+        if passes.isEmpty {
+            Text("Pin passes with ★ in BUDget on iPhone to view them offline on Apple Watch.")
+                .font(.system(.footnote, design: .rounded))
+                .foregroundStyle(.secondary)
+        } else {
+            ForEach(passes) { pass in
+                Button {
+                    onSelectPass(pass)
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(pass.customEmoji?.isEmpty == false ? (pass.customEmoji ?? "🎟️") : "🎟️")
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(pass.label)
+                                .font(.system(.footnote, design: .rounded, weight: .bold))
+                                .lineLimit(1)
+                            if let sec = pass.secondaryValue, !sec.isEmpty {
+                                Text(sec)
+                                    .font(.system(.caption2, design: .rounded))
+                                    .foregroundStyle(accent.highlight)
+                            }
+                        }
+                        Spacer()
+                        Image(systemName: "barcode.viewfinder")
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(8)
+                    .background(surface, in: .rect(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+private extension Date.FormatStyle.DateStyle {
+    static var unusedWatchPlaceholder: Void { () }
+}
+
+private extension Date.FormatStyle {
+    func timeZone(_ tz: TimeZone) -> Date.FormatStyle {
+        var copy = self
+        copy.timeZone = tz
+        return copy
+    }
+}
+

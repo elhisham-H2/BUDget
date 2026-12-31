@@ -388,7 +388,9 @@ enum PrayerReminders {
             content.body = H2L10n.t(messages[(day + index) % messages.count], language: language)
             let sound = PrayerSound.of(item.prayer)
             content.sound = sound.notification
-            if sound == .fullAthan { content.userInfo = ["athan": true] }
+            content.userInfo = sound == .fullAthan
+                ? ["athan": true, "deepLink": "budgetapp://tool/faith"]
+                : ["deepLink": "budgetapp://tool/faith"]
             let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: item.date)
             try? await center.add(UNNotificationRequest(identifier: "\(prefix)\(index)", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
             let early = item.date.addingTimeInterval(-Double(before) * 60)
@@ -396,6 +398,7 @@ enum PrayerReminders {
                 let soon = UNMutableNotificationContent()
                 soon.title = "\(name) \(H2L10n.t("in", language: language)) \(before) \(H2L10n.t("minutes", language: language))"
                 soon.sound = sound == .silent ? nil : .default
+                soon.userInfo = ["deepLink": "budgetapp://tool/faith"]
                 let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: early)
                 try? await center.add(UNNotificationRequest(identifier: "\(prefix)early\(index)", content: soon, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
             }

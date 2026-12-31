@@ -98,11 +98,12 @@ struct Blanket: View {
     }
 }
 
-/// What's in the air around Buddy: snow, rain, stars, confetti, leaves or a few sparkles.
+/// What's in the air around Buddy: live weather atmosphere, stars, confetti, leaves or subtle sparkles.
 struct AirAround: View {
     let place: BuddyPlace
     let ink: Color
     var isOn: Bool
+    var atmosphere: WeatherAtmosphere? = nil
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @Environment(\.scenePhase) private var scenePhase
 
@@ -141,6 +142,102 @@ struct AirAround: View {
                 context.fill(star, with: .color(color.opacity(0.15 + glow * 0.6)))
             }
         }
+
+        if let atmosphere {
+            switch atmosphere {
+            case .snow:
+                fall(36, 0.11, 13) { index, spot, light in
+                    let radius = 1.8 + random(index + 5) * 3.1
+                    context.fill(Path(ellipseIn: CGRect(x: spot.x, y: spot.y, width: radius * 2, height: radius * 2)), with: .color(.white.opacity(0.86 * light)))
+                }
+                return
+            case .hailSleet:
+                fall(34, 0.68, 4) { index, spot, light in
+                    if index % 2 == 0 {
+                        var streak = context
+                        streak.translateBy(x: spot.x, y: spot.y)
+                        streak.rotate(by: .degrees(14))
+                        streak.fill(Path(roundedRect: CGRect(x: -1, y: -7, width: 2.2, height: 13), cornerRadius: 1.1), with: .color(Color.cyan.opacity(0.68 * light)))
+                    } else {
+                        let d = 3.2 + random(index) * 2.2
+                        context.fill(Path(ellipseIn: CGRect(x: spot.x, y: spot.y, width: d, height: d)), with: .color(.white.opacity(0.82 * light)))
+                    }
+                }
+                return
+            case .thunder:
+                let flashPhase = sin(time * 1.9) * sin(time * 4.7)
+                if flashPhase > 0.88 {
+                    let alpha = (flashPhase - 0.88) * 1.8
+                    context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(red: 0.85, green: 0.92, blue: 1.0).opacity(min(0.24, alpha))))
+                }
+                fall(36, 1.05, 3) { index, spot, light in
+                    var drop = context
+                    drop.translateBy(x: spot.x, y: spot.y)
+                    drop.rotate(by: .degrees(10))
+                    drop.fill(Path(roundedRect: CGRect(x: -1.1, y: -9, width: 2.3, height: 18 + random(index) * 10), cornerRadius: 1.2), with: .color(BuddyPlace.rain.tint.opacity(0.75 * light)))
+                }
+                return
+            case .rain:
+                fall(32, 0.9, 1.5) { index, spot, light in
+                    var drop = context
+                    drop.translateBy(x: spot.x, y: spot.y)
+                    drop.rotate(by: .degrees(7))
+                    drop.fill(Path(roundedRect: CGRect(x: -1.1, y: -8, width: 2.3, height: 16 + random(index) * 12), cornerRadius: 1.2), with: .color(BuddyPlace.rain.tint.opacity(0.72 * light)))
+                }
+                return
+            case .fog:
+                for band in 0..<5 {
+                    let w = size.width * (0.68 + random(band) * 0.45)
+                    let h = 38.0 + random(band + 11) * 24.0
+                    let drift = (random(band + 30) + time * (0.025 + Double(band) * 0.008)).truncatingRemainder(dividingBy: 1.4) - 0.2
+                    let rect = CGRect(x: drift * size.width - w * 0.2, y: size.height * (0.44 + Double(band) * 0.09), width: w, height: h)
+                    context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(0.11)))
+                }
+                return
+            case .cloudy:
+                for idx in 0..<4 {
+                    let w = size.width * (0.46 + random(idx + 3) * 0.28)
+                    let h = 28.0 + random(idx + 9) * 18.0
+                    let drift = (random(idx + 17) + time * (0.018 + Double(idx) * 0.005)).truncatingRemainder(dividingBy: 1.5) - 0.25
+                    let y = size.height * (0.38 + Double(idx) * 0.08)
+                    let rect = CGRect(x: drift * size.width, y: y, width: w, height: h)
+                    context.fill(Path(roundedRect: rect, cornerRadius: h * 0.5), with: .color(ink.opacity(0.08)))
+                }
+                return
+            case .freezingFrost:
+                // Stationary twinkling hexagonal ice crystals for dry sub-zero air (distinct from falling snow).
+                for index in 0..<16 {
+                    let glow = 0.4 + 0.6 * sin(time * (0.9 + random(index) * 1.1) + Double(index) * 1.7)
+                    let spot = CGPoint(x: random(index + 19) * size.width, y: size.height * (0.36 + random(index + 41) * 0.52))
+                    let r = 3.2 + random(index + 7) * 3.0
+                    var crystal = context
+                    crystal.translateBy(x: spot.x, y: spot.y)
+                    crystal.rotate(by: .radians(time * 0.12 + Double(index)))
+                    for spoke in 0..<3 {
+                        var line = crystal
+                        line.rotate(by: .degrees(Double(spoke) * 60))
+                        line.fill(Path(roundedRect: CGRect(x: -r, y: -0.6, width: r * 2, height: 1.2), cornerRadius: 0.6), with: .color(Color(red: 0.78, green: 0.93, blue: 1.0).opacity(0.18 + glow * 0.48)))
+                    }
+                }
+                return
+            case .clearDay:
+                let pulse = 0.5 + 0.5 * sin(time * 0.7)
+                let sunCenter = CGPoint(x: size.width * 0.84, y: size.height * 0.42)
+                for ray in 0..<3 {
+                    let radius = 48.0 + Double(ray) * 34.0 + pulse * 10.0
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: sunCenter.x - radius, y: sunCenter.y - radius, width: radius * 2, height: radius * 2)),
+                        with: .color(Color(red: 1.0, green: 0.86, blue: 0.42).opacity(0.08 - Double(ray) * 0.02))
+                    )
+                }
+                twinkle(10, Color(red: 1.0, green: 0.92, blue: 0.62), below: 0.85)
+                return
+            case .clearNight:
+                twinkle(22, Color(red: 0.92, green: 0.95, blue: 1.0), below: 0.82)
+                return
+            }
+        }
+
         switch place {
         case .snow:
             fall(34, 0.11, 12) { index, spot, light in

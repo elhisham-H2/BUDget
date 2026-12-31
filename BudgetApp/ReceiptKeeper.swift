@@ -106,6 +106,7 @@ enum ReceiptAlerts {
             content.title = alert.name
             content.body = store.l(alert.text)
             content.sound = .default
+            content.userInfo = ["deepLink": "budgetapp://tool/receipts"]
             let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: alert.date)
             try? await center.add(UNNotificationRequest(identifier: prefix + alert.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
         }

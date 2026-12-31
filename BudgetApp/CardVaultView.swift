@@ -50,25 +50,7 @@ struct CardVaultView: View {
                 || item.linkedPlaces.contains { $0.localizedCaseInsensitiveContains(query) }
             }
         }
-        switch sortMode {
-        case .customOrder:
-            return matching
-        case .mostUsed:
-            return matching.sorted { lhs, rhs in
-                if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite && !rhs.isFavorite }
-                if lhs.useCount != rhs.useCount { return lhs.useCount > rhs.useCount }
-                return (lhs.lastUsedAt ?? .distantPast) > (rhs.lastUsedAt ?? .distantPast)
-            }
-        case .favoritesFirst:
-            return matching.sorted { lhs, rhs in
-                if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite && !rhs.isFavorite }
-                return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
-            }
-        case .alphabetical:
-            return matching.sorted { lhs, rhs in
-                lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
-            }
-        }
+        return VaultSortMode.sort(matching, mode: sortMode, customOrderIDs: SecureVaultStore.customOrderIDs())
     }
 
     var body: some View {
@@ -605,7 +587,7 @@ struct CardVaultView: View {
 
 // MARK: - Vault Sorting & Reorganize
 
-enum VaultSortMode: String, CaseIterable, Identifiable {
+nonisolated enum VaultSortMode: String, CaseIterable, Identifiable, Sendable {
     case mostUsed = "Most Used First"
     case customOrder = "Custom Order"
     case favoritesFirst = "Favourites First"
@@ -621,6 +603,35 @@ enum VaultSortMode: String, CaseIterable, Identifiable {
         case .alphabetical: return "textformat.abc"
         }
     }
+
+    static func sort(_ items: [VaultItem], mode: VaultSortMode, customOrderIDs: [UUID] = []) -> [VaultItem] {
+        switch mode {
+        case .customOrder:
+            guard !customOrderIDs.isEmpty else { return items }
+            let lookup = Dictionary(uniqueKeysWithValues: customOrderIDs.enumerated().map { ($0.element, $0.offset) })
+            return items.sorted { lhs, rhs in
+                let li = lookup[lhs.id] ?? Int.max
+                let ri = lookup[rhs.id] ?? Int.max
+                if li != ri { return li < ri }
+                return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+            }
+        case .mostUsed:
+            return items.sorted { lhs, rhs in
+                if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite && !rhs.isFavorite }
+                if lhs.useCount != rhs.useCount { return lhs.useCount > rhs.useCount }
+                return (lhs.lastUsedAt ?? .distantPast) > (rhs.lastUsedAt ?? .distantPast)
+            }
+        case .favoritesFirst:
+            return items.sorted { lhs, rhs in
+                if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite && !rhs.isFavorite }
+                return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+            }
+        case .alphabetical:
+            return items.sorted { lhs, rhs in
+                lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+            }
+        }
+    }
 }
 
 struct VaultReorderSheet: View {
@@ -628,7 +639,15 @@ struct VaultReorderSheet: View {
     @EnvironmentObject var store: AppDataStore
     @ObservedObject private var vault = SecureVaultStore.shared
     @Binding var sortMode: VaultSortMode
+    var passesOnly: Bool = false
     @State private var reorderError: String?
+
+    private var reorderableItems: [VaultItem] {
+        let base = passesOnly
+            ? vault.visibleItems.filter { $0.kind == .membership || $0.kind == .giftCard || $0.kind == .ticket }
+            : vault.visibleItems
+        return VaultSortMode.sort(base, mode: .customOrder, customOrderIDs: SecureVaultStore.customOrderIDs())
+    }
 
     var body: some View {
         NavigationStack {
@@ -642,8 +661,8 @@ struct VaultReorderSheet: View {
                 }
                 .listRowBackground(H2Theme.obsidianSurface)
 
-                Section(store.l("Drag to Reorganize Cards & IDs")) {
-                    ForEach(vault.items) { item in
+                Section(store.l(passesOnly ? "Drag to Reorganize Passes & Points" : "Drag to Reorganize Cards & IDs")) {
+                    ForEach(reorderableItems) { item in
                         HStack(spacing: 12) {
                             Image(systemName: item.kind.icon)
                                 .foregroundStyle(Color(hex: item.colorHex) ?? store.activeAccent.inkHighlight)
@@ -665,7 +684,7 @@ struct VaultReorderSheet: View {
                     .onMove { source, destination in
                         do {
                             sortMode = .customOrder
-                            try vault.moveItems(fromOffsets: source, toOffset: destination)
+                            try vault.moveVisibleItems(currentList: reorderableItems, fromOffsets: source, toOffset: destination)
                         } catch {
                             reorderError = error.localizedDescription
                         }
@@ -678,7 +697,7 @@ struct VaultReorderSheet: View {
             #endif
             .h2HideScrollBackground()
             .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
-            .navigationTitle(store.l("Reorganize Cards & IDs"))
+            .navigationTitle(store.l(passesOnly ? "Reorganize Passes" : "Reorganize Cards & IDs"))
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -913,6 +932,7 @@ struct PassesAndPointsWalletView: View {
     @EnvironmentObject private var store: AppDataStore
     @ObservedObject private var vault = SecureVaultStore.shared
     @ObservedObject private var nearby = NearbyCardService.shared
+    @AppStorage("h2_vault_sort_mode_v1") private var sortMode: VaultSortMode = .mostUsed
     @AppStorage(VaultLayout.key) private var layout = VaultLayout.stack
     @AppStorage(SecureVaultStore.watchSyncDefaultsKey) private var watchPassSync = true
 
@@ -921,6 +941,7 @@ struct PassesAndPointsWalletView: View {
     @State private var viewingItem: VaultItem?
     @State private var editingItem: VaultItem?
     @State private var showingFullVault = false
+    @State private var showingReorderSheet = false
     @State private var importingPasses = false
     @State private var isUnlocking = false
 
@@ -956,11 +977,7 @@ struct PassesAndPointsWalletView: View {
                 || item.linkedPlaces.contains { $0.localizedCaseInsensitiveContains(query) }
             }
         }
-        return byQuery.sorted { lhs, rhs in
-            if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite && !rhs.isFavorite }
-            if lhs.useCount != rhs.useCount { return lhs.useCount > rhs.useCount }
-            return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
-        }
+        return VaultSortMode.sort(byQuery, mode: sortMode, customOrderIDs: SecureVaultStore.customOrderIDs())
     }
 
     var body: some View {
@@ -1010,6 +1027,10 @@ struct PassesAndPointsWalletView: View {
         }
         .sheet(isPresented: $showingFullVault) {
             CardVaultView()
+                .h2Sheet(store)
+        }
+        .sheet(isPresented: $showingReorderSheet) {
+            VaultReorderSheet(sortMode: $sortMode, passesOnly: true)
                 .h2Sheet(store)
         }
     }
@@ -1229,6 +1250,44 @@ struct PassesAndPointsWalletView: View {
                     }
                     .buttonStyle(.plain)
                 }
+
+                Menu {
+                    Picker(store.l("Sort Order"), selection: $sortMode) {
+                        ForEach(VaultSortMode.allCases) { mode in
+                            Label(store.l(mode.rawValue), systemImage: mode.icon).tag(mode)
+                        }
+                    }
+                    Divider()
+                    Button {
+                        H2Haptic.tap()
+                        showingReorderSheet = true
+                    } label: {
+                        Label(store.l("Drag to Reorganize"), systemImage: "arrow.up.arrow.down")
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: sortMode.icon)
+                        Text(store.l("Sort"))
+                    }
+                    .font(.caption.bold())
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(H2Theme.obsidianElevated, in: Capsule())
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+
+                Button {
+                    H2Haptic.tap()
+                    showingReorderSheet = true
+                } label: {
+                    Label(store.l("Reorganize"), systemImage: "arrow.up.arrow.down")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(store.activeAccent.primary.opacity(0.20), in: Capsule())
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+                .buttonStyle(.plain)
             }
         }
     }

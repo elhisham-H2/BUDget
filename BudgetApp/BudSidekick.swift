@@ -78,12 +78,15 @@ enum BudMood: Equatable, Sendable {
 /// Miniature 3D-sculpted Cent (`¢`) badge matching Bud's active clay style & Buddy's outfit.
 struct BudCoinBadge: View {
     var size: CGFloat = 20
+    var interactive: Bool = false
+    var onTap: (() -> Void)? = nil
     @AppStorage(BudCoinStyle.key) private var coinStyle = BudCoinStyle.bronzeCoin
     @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.classic
+    @State private var flipTurns = 0
 
     var body: some View {
         let palette = BudCoinStyle.palette(for: coinStyle, outfit: SeasonLook.outfit(icon))
-        ZStack {
+        let coin = ZStack {
             Circle()
                 .fill(
                     RadialGradient(
@@ -105,6 +108,71 @@ struct BudCoinBadge: View {
         }
         .frame(width: size, height: size)
         .shadow(color: .black.opacity(0.28), radius: 2.5, y: 1.5)
+        .rotation3DEffect(.degrees(Double(flipTurns) * 360), axis: (x: 0, y: 1, z: 0))
+
+        if interactive || onTap != nil {
+            Button {
+                H2Haptic.tap()
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.6)) {
+                    flipTurns += 1
+                }
+                onTap?()
+            } label: {
+                coin
+            }
+            .buttonStyle(.h2Press)
+            .accessibilityLabel("¢")
+        } else {
+            coin
+        }
+    }
+}
+
+/// Interactive 3D Dollar (`$`) badge paired with `BudCoinBadge`.
+struct DollarCoinBadge: View {
+    var size: CGFloat = 20
+    var tint: Color = H2Theme.royalPurple
+    var interactive: Bool = true
+    var onTap: (() -> Void)? = nil
+    @State private var flipTurns = 0
+
+    var body: some View {
+        let coin = ZStack {
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [tint.opacity(0.75), tint, .black.opacity(0.45)],
+                        center: UnitPoint(x: 0.32, y: 0.26),
+                        startRadius: 1,
+                        endRadius: size * 0.62
+                    )
+                )
+            Circle()
+                .strokeBorder(.white.opacity(0.35), lineWidth: max(1.0, size * 0.075))
+            Text("$")
+                .font(.system(size: size * 0.62, weight: .black, design: .rounded))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.35), radius: 0.8, y: 0.5)
+        }
+        .frame(width: size, height: size)
+        .shadow(color: tint.opacity(0.35), radius: 2.5, y: 1.5)
+        .rotation3DEffect(.degrees(Double(flipTurns) * 360), axis: (x: 0, y: 1, z: 0))
+
+        if interactive || onTap != nil {
+            Button {
+                H2Haptic.tap()
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.6)) {
+                    flipTurns += 1
+                }
+                onTap?()
+            } label: {
+                coin
+            }
+            .buttonStyle(.h2Press)
+            .accessibilityLabel("$")
+        } else {
+            coin
+        }
     }
 }
 
@@ -879,11 +947,13 @@ struct BuddyAndBudCard: View {
                 VStack(alignment: .leading, spacing: 8) {
                     // Buddy ($) serious line
                     HStack(alignment: .top, spacing: 6) {
-                        Text("$")
-                            .font(.system(size: 11, weight: .black, design: .rounded))
-                            .foregroundStyle(.white)
-                            .frame(width: 18, height: 18)
-                            .background(store.activeAccent.primary, in: Circle())
+                        DollarCoinBadge(size: 19, tint: store.activeAccent.primary, interactive: true) {
+                            withAnimation(reducesMotion ? nil : .spring(response: 0.35, dampingFraction: 0.65)) {
+                                banterIndex += 1
+                                sparkleCount += 1
+                            }
+                            BuddyReactor.shared.poke()
+                        }
                         VStack(alignment: .leading, spacing: 1) {
                             Text(brief.buddyHeadline)
                                 .font(.system(.subheadline, design: .rounded, weight: .heavy))
@@ -899,7 +969,13 @@ struct BuddyAndBudCard: View {
 
                     // Bud (¢) fun/comfort line
                     HStack(alignment: .top, spacing: 6) {
-                        BudCoinBadge(size: 19)
+                        BudCoinBadge(size: 19, interactive: true) {
+                            withAnimation(reducesMotion ? nil : .spring(response: 0.35, dampingFraction: 0.65)) {
+                                banterIndex += 1
+                                budFlipCount += 1
+                                sparkleCount += 1
+                            }
+                        }
                         VStack(alignment: .leading, spacing: 1) {
                             Text(banterIndex > 0 && banterIndex % 2 == 1
                                  ? store.l(brief.isOverBudget ? Self.budComfortQuips[banterIndex % Self.budComfortQuips.count] : Self.budWinQuips[banterIndex % Self.budWinQuips.count])
@@ -1222,11 +1298,11 @@ struct BuddyAndBudSheet: View {
         VStack(spacing: 10) {
             // Buddy ($)
             HStack(alignment: .top, spacing: 12) {
-                Text("$")
-                    .font(.system(.headline, design: .rounded, weight: .black))
-                    .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
-                    .background(store.activeAccent.primary, in: Circle())
+                DollarCoinBadge(size: 34, tint: store.activeAccent.primary, interactive: true) {
+                    BuddyReactor.shared.poke()
+                    sparkles += 1
+                    H2Haptic.success()
+                }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(store.l("Buddy's Serious Read"))
                         .font(.caption.bold())
@@ -1245,7 +1321,11 @@ struct BuddyAndBudSheet: View {
 
             // Bud (¢)
             HStack(alignment: .top, spacing: 12) {
-                BudCoinBadge(size: 34)
+                BudCoinBadge(size: 34, interactive: true) {
+                    budFlip += 1
+                    sparkles += 1
+                    H2Haptic.success()
+                }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(store.l("Bud's Vibe Check"))
                         .font(.caption.bold())

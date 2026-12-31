@@ -1,6 +1,10 @@
 import Foundation
 import Combine
+import Network
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 #if canImport(NetworkExtension)
 import NetworkExtension
 #endif
@@ -643,6 +647,37 @@ final class VPNShieldManager: ObservableObject {
         }
     }
 
+    private var localConfigServer: LocalMobileConfigServer?
+
+    /// Serves the generated `.mobileconfig` from `http://127.0.0.1:<port>/BUDget-DNS-Shield.mobileconfig` and opens Safari
+    /// so iOS triggers the native "This website is trying to download a configuration profile" install flow in 1 tap.
+    @MainActor
+    func launchOneTapSafariProfileInstall() async -> URL? {
+        let profileXML = generatedAppleMobileConfigProfile()
+        let server = LocalMobileConfigServer(payload: Data(profileXML.utf8))
+        localConfigServer?.stop()
+        localConfigServer = server
+        guard let localURL = await server.start() else {
+            statusMessage = "Could not start local installer; use Share / Files below."
+            return nil
+        }
+        #if canImport(UIKit) && os(iOS)
+        await UIApplication.shared.open(localURL)
+        #endif
+        statusMessage = "Opened Safari installer — tap Allow, then open Settings → General → VPN & Device Management → BUDget Shield to activate."
+        return localURL
+    }
+
+    /// Opens iOS Settings directly (Profile Downloaded / VPN & Device Management is at the top of Settings on iOS).
+    @MainActor
+    func openIOSSettingsForProfile() {
+        #if canImport(UIKit) && os(iOS)
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url)
+        }
+        #endif
+    }
+
     private func xmlEscaped(_ raw: String) -> String {
         raw.replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
@@ -1057,3 +1092,120 @@ final class VPNShieldManager: ObservableObject {
     }
     #endif
 }
+// MARK: - Loopback HTTP Installer for 1-Tap Safari `.mobileconfig` Download
+
+private nonisolated final class LocalMobileConfigResumeGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var fired = false
+
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !fired else { return false }
+        fired = true
+        return true
+    }
+}
+
+private nonisolated final class LocalMobileConfigServer: @unchecked Sendable {
+    private let payload: Data
+    private let queue = DispatchQueue(label: "ca.sheridancollege.BudgetApp.mobileconfig.server")
+    private var listener: NWListener?
+    private var shutdownWorkItem: DispatchWorkItem?
+
+    init(payload: Data) {
+        self.payload = payload
+    }
+
+    func start() async -> URL? {
+        do {
+            let params = NWParameters.tcp
+            params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
+            let listener = try NWListener(using: params)
+            self.listener = listener
+
+            return await withCheckedContinuation { continuation in
+                let gate = LocalMobileConfigResumeGate()
+                let resumeOnce: @Sendable (URL?) -> Void = { url in
+                    if gate.claim() {
+                        continuation.resume(returning: url)
+                    }
+                }
+
+                listener.newConnectionHandler = { [weak self] conn in
+                    self?.handle(connection: conn)
+                }
+
+                listener.stateUpdateHandler = { [weak self] state in
+                    switch state {
+                    case .ready:
+                        if let port = listener.port?.rawValue {
+                            let url = URL(string: "http://127.0.0.1:\(port)/BUDget-DNS-Shield.mobileconfig")
+                            self?.scheduleAutoStop(after: 60)
+                            resumeOnce(url)
+                        } else {
+                            resumeOnce(nil)
+                        }
+                    case .failed, .cancelled:
+                        resumeOnce(nil)
+                    default:
+                        break
+                    }
+                }
+
+                listener.start(queue: queue)
+            }
+        } catch {
+            return nil
+        }
+    }
+
+    func stop() {
+        queue.async { [weak self] in
+            self?.shutdownWorkItem?.cancel()
+            self?.shutdownWorkItem = nil
+            self?.listener?.cancel()
+            self?.listener = nil
+        }
+    }
+
+    private func scheduleAutoStop(after seconds: TimeInterval) {
+        shutdownWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            self?.listener?.cancel()
+            self?.listener = nil
+        }
+        shutdownWorkItem = item
+        queue.asyncAfter(deadline: .now() + seconds, execute: item)
+    }
+
+    private func handle(connection: NWConnection) {
+        connection.start(queue: queue)
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] data, _, _, _ in
+            guard let self else {
+                connection.cancel()
+                return
+            }
+            let req = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            let isHead = req.hasPrefix("HEAD ")
+            let header = [
+                "HTTP/1.1 200 OK",
+                "Content-Type: application/x-apple-config; charset=utf-8",
+                "Content-Disposition: attachment; filename=\"BUDget-DNS-Shield.mobileconfig\"",
+                "Content-Length: \(self.payload.count)",
+                "Cache-Control: no-store",
+                "Connection: close",
+                "",
+                ""
+            ].joined(separator: "\r\n")
+            var response = Data(header.utf8)
+            if !isHead {
+                response.append(self.payload)
+            }
+            connection.send(content: response, completion: .contentProcessed { _ in
+                connection.cancel()
+            })
+        }
+    }
+}
+

@@ -154,6 +154,115 @@ extension View {
     }
 }
 
+/// Realistic metallic EMV chip for credit & debit cards.
+struct CardEMVChipView: View {
+    let style: CardChipStyle
+    var compact: Bool = false
+
+    private var gradientColors: [Color] {
+        switch style {
+        case .goldEMV:
+            return [Color(red: 0.98, green: 0.86, blue: 0.50), Color(red: 0.78, green: 0.57, blue: 0.16)]
+        case .silverEMV:
+            return [Color(red: 0.92, green: 0.95, blue: 0.98), Color(red: 0.56, green: 0.63, blue: 0.71)]
+        case .obsidianEMV:
+            return [Color(red: 0.28, green: 0.29, blue: 0.34), Color(red: 0.10, green: 0.11, blue: 0.14)]
+        case .none:
+            return []
+        }
+    }
+
+    var body: some View {
+        if style != .none {
+            let w: CGFloat = compact ? 30 : 42
+            let h: CGFloat = compact ? 22 : 30
+            let lineColor: Color = style == .obsidianEMV ? .white.opacity(0.28) : .black.opacity(0.28)
+            ZStack {
+                RoundedRectangle(cornerRadius: compact ? 5 : 7, style: .continuous)
+                    .fill(LinearGradient(colors: gradientColors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                // Subtle EMV contact trace lines
+                HStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        Rectangle().fill(lineColor).frame(height: 0.7)
+                    }
+                    .frame(maxWidth: .infinity)
+                    Rectangle().fill(lineColor).frame(width: 0.7)
+                    VStack(spacing: 0) {
+                        Rectangle().fill(lineColor).frame(height: 0.7)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                RoundedRectangle(cornerRadius: compact ? 2.5 : 3.5, style: .continuous)
+                    .stroke(lineColor, lineWidth: 0.8)
+                    .padding(.horizontal, w * 0.24)
+                    .padding(.vertical, h * 0.22)
+                RoundedRectangle(cornerRadius: compact ? 5 : 7, style: .continuous)
+                    .stroke(.white.opacity(0.35), lineWidth: 0.8)
+            }
+            .frame(width: w, height: h)
+            .shadow(color: .black.opacity(0.24), radius: 2, y: 1)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Network emblem badge matching real physical bank cards.
+struct CardNetworkWordmark: View {
+    let network: CardNetwork
+    let ink: Color
+    var compact: Bool = false
+
+    var body: some View {
+        switch network {
+        case .visa:
+            Text("VISA")
+                .font(.system(size: compact ? 13 : 16, weight: .black, design: .serif))
+                .italic()
+                .tracking(0.6)
+                .foregroundStyle(ink)
+        case .mastercard:
+            HStack(spacing: compact ? -6 : -8) {
+                Circle()
+                    .fill(Color(red: 0.92, green: 0.0, blue: 0.11).opacity(0.92))
+                    .frame(width: compact ? 16 : 21, height: compact ? 16 : 21)
+                Circle()
+                    .fill(Color(red: 0.97, green: 0.62, blue: 0.11).opacity(0.92))
+                    .frame(width: compact ? 16 : 21, height: compact ? 16 : 21)
+            }
+        case .amex:
+            Text("AMEX")
+                .font(.system(size: compact ? 9 : 11, weight: .black, design: .rounded))
+                .tracking(0.8)
+                .padding(.horizontal, compact ? 5 : 7)
+                .padding(.vertical, 2.5)
+                .background(.white.opacity(0.22), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(ink.opacity(0.45), lineWidth: 0.8))
+                .foregroundStyle(ink)
+        case .interacDebit:
+            HStack(spacing: 4) {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(Color(red: 0.98, green: 0.78, blue: 0.14))
+                    .frame(width: compact ? 8 : 10, height: compact ? 8 : 10)
+                Text("Interac")
+                    .font(.system(size: compact ? 10.5 : 12.5, weight: .heavy, design: .rounded))
+                    .foregroundStyle(ink)
+            }
+        case .appleCash:
+            Label("Cash", systemImage: "applelogo")
+                .font(.system(size: compact ? 10.5 : 12.5, weight: .bold, design: .rounded))
+                .foregroundStyle(ink)
+        case .cash:
+            Text("CASH")
+                .font(.system(size: compact ? 9.5 : 11, weight: .black, design: .rounded))
+                .tracking(0.8)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(.white.opacity(0.18), in: Capsule())
+                .foregroundStyle(ink)
+        }
+    }
+}
+
 /// Reusable customizable card surface used in `CardStack`, live editor previews & card details.
 struct WalletCardSurfaceView: View {
     let card: WalletCard
@@ -164,91 +273,152 @@ struct WalletCardSurfaceView: View {
         let start = Color(hex: card.colorStartHex) ?? H2Theme.royalPurple
         let end = Color(hex: card.colorEndHex) ?? H2Theme.obsidianSurface
         let ink = card.effectiveTextColor
+        let fontDesign = card.fontStyle.design
 
-        VStack(alignment: .leading, spacing: compact ? 8 : 16) {
+        VStack(alignment: .leading, spacing: compact ? 10 : 14) {
+            // Top strip: Issuer / Nickname + Network emblem & contactless waves
             HStack(alignment: .top, spacing: 10) {
                 if let emoji = card.customEmoji, !emoji.isEmpty {
                     Text(emoji)
-                        .font(.system(size: compact ? 22 : 28))
-                        .frame(width: compact ? 34 : 42, height: compact ? 34 : 42)
-                        .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .font(.system(size: compact ? 20 : 24))
+                        .frame(width: compact ? 30 : 36, height: compact ? 30 : 36)
+                        .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 } else {
                     Image(systemName: card.resolvedSymbolName)
-                        .font(.system(size: compact ? 15 : 19, weight: .bold))
+                        .font(.system(size: compact ? 13 : 16, weight: .bold))
                         .foregroundStyle(ink)
-                        .frame(width: compact ? 34 : 42, height: compact ? 34 : 42)
-                        .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .frame(width: compact ? 30 : 36, height: compact ? 30 : 36)
+                        .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         Text(card.nickname)
-                            .font(.system(compact ? .title3 : .title2, design: .rounded, weight: .heavy))
+                            .font(.system(compact ? .headline : .title3, design: fontDesign, weight: .heavy))
                             .lineLimit(1)
                         if card.isPinned {
                             Image(systemName: "pin.fill")
                                 .font(.caption2.bold())
                                 .opacity(0.85)
                         }
-                    }
-                    HStack(spacing: 6) {
-                        Text(card.isCredit ? "\(card.issuer) ••\(card.last4)" : "\(card.network.rawValue) ••\(card.last4)")
-                            .font(.system(.subheadline, design: .rounded, weight: .bold))
-                            .opacity(0.86)
-                            .lineLimit(1)
                         if let tag = card.accentTagText, !tag.isEmpty {
                             Text(tag.uppercased())
-                                .font(.system(size: 9.5, weight: .black, design: .rounded))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
+                                .font(.system(size: 8.5, weight: .black, design: .rounded))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
                                 .background(.white.opacity(0.22), in: Capsule())
                         }
                     }
+                    HStack(spacing: 5) {
+                        Text(card.issuer.isEmpty ? card.network.rawValue : card.issuer)
+                            .font(.system(.caption, design: fontDesign, weight: .bold))
+                            .opacity(0.82)
+                            .lineLimit(1)
+                        if compact {
+                            Text("•••• \(card.last4)")
+                                .font(.system(.caption, design: .monospaced, weight: .bold))
+                                .opacity(0.78)
+                                .lineLimit(1)
+                        }
+                    }
                 }
-                Spacer(minLength: 8)
-                Text(formattedBalance)
-                    .font(.system(size: compact ? 28 : 32, weight: .heavy, design: .rounded))
-                    .tracking(-0.8)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.55)
+
+                Spacer(minLength: 6)
+
+                VStack(alignment: .trailing, spacing: 3) {
+                    HStack(spacing: 6) {
+                        if card.isApplePayLinked {
+                            Image(systemName: "wave.3.right")
+                                .font(.system(size: compact ? 11 : 14, weight: .bold))
+                                .opacity(0.82)
+                        }
+                        CardNetworkWordmark(network: card.network, ink: ink, compact: compact)
+                    }
+                    if compact {
+                        Text(formattedBalance)
+                            .font(.system(size: 20, weight: .heavy, design: fontDesign))
+                            .monospacedDigit()
+                            .tracking(-0.5)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.55)
+                    }
+                }
             }
 
             if !compact {
-                Spacer(minLength: 8)
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        if let holder = card.cardholderName, !holder.isEmpty {
-                            Text(holder.uppercased())
-                                .font(.system(.caption, design: .rounded, weight: .bold))
-                                .opacity(0.85)
-                        }
-                        if let exp = card.formattedExpiry {
-                            Text("EXP \(exp)")
-                                .font(.system(.caption2, design: .monospaced, weight: .bold))
-                                .opacity(0.75)
+                // Physical card center: Metallic EMV Chip + Card Balance
+                HStack(alignment: .center) {
+                    CardEMVChipView(style: card.chipStyle, compact: false)
+                    Spacer(minLength: 8)
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(card.isCredit ? "BALANCE" : "AVAILABLE")
+                            .font(.system(size: 8.5, weight: .bold, design: fontDesign))
+                            .tracking(0.9)
+                            .opacity(0.68)
+                        Text(formattedBalance)
+                            .font(.system(size: 27, weight: .heavy, design: fontDesign))
+                            .monospacedDigit()
+                            .tracking(-0.7)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.55)
+                    }
+                }
+
+                // Embossed/Printed PAN Line
+                Text("••••   ••••   ••••   \(card.last4)")
+                    .font(.system(.title3, design: card.fontStyle == .rounded ? .monospaced : fontDesign, weight: .bold))
+                    .tracking(1.6)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+
+                // Cardholder + VALID THRU + Points footer
+                HStack(alignment: .bottom, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("CARDHOLDER")
+                            .font(.system(size: 8, weight: .bold, design: fontDesign))
+                            .tracking(0.8)
+                            .opacity(0.62)
+                        Text((card.cardholderName?.isEmpty == false ? card.cardholderName : card.issuer)?.uppercased() ?? "CARDHOLDER")
+                            .font(.system(.caption, design: fontDesign, weight: .bold))
+                            .lineLimit(1)
+                    }
+                    if let exp = card.formattedExpiry {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("VALID THRU")
+                                .font(.system(size: 8, weight: .bold, design: fontDesign))
+                                .tracking(0.8)
+                                .opacity(0.62)
+                            Text(exp)
+                                .font(.system(.caption, design: .monospaced, weight: .bold))
                         }
                     }
-                    Spacer()
+                    Spacer(minLength: 4)
                     if card.rewardsPoints > 0 {
                         Label("\(card.rewardsPoints) pts", systemImage: "star.fill")
-                            .font(.caption.bold())
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 4)
-                            .background(.black.opacity(0.22), in: Capsule())
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3.5)
+                            .background(.black.opacity(0.24), in: Capsule())
                     }
-                    if card.isApplePayLinked {
-                        Image(systemName: "wave.3.right")
-                            .font(.headline.bold())
-                            .opacity(0.85)
-                    }
+                }
+            } else if card.chipStyle != .none {
+                // Subtle top of EMV chip peeks inside the Wallet Stack!
+                HStack(spacing: 8) {
+                    CardEMVChipView(style: card.chipStyle, compact: true)
+                    Text(card.isCredit ? "CREDIT" : "DEBIT")
+                        .font(.system(size: 8.5, weight: .black, design: fontDesign))
+                        .tracking(1.0)
+                        .opacity(0.55)
+                    Spacer()
                 }
             }
         }
         .foregroundStyle(ink)
-        .padding(.horizontal, 22)
-        .padding(.top, 20)
-        .padding(.bottom, compact ? 18 : 20)
-        .frame(maxWidth: .infinity, minHeight: compact ? 108 : 176, alignment: .topLeading)
+        .fontDesign(fontDesign)
+        .padding(.horizontal, 20)
+        .padding(.top, compact ? 15 : 18)
+        .padding(.bottom, compact ? 14 : 18)
+        .frame(maxWidth: .infinity, minHeight: compact ? 112 : 204, alignment: .topLeading)
         .background {
             CardSurfaceArt(
                 colors: [start, end],
@@ -256,12 +426,13 @@ struct WalletCardSurfaceView: View {
                 watermarkSymbol: card.resolvedSymbolName,
                 watermarkEmoji: card.customEmoji
             )
-            .clipShape(.rect(cornerRadius: 34, style: .continuous))
+            .clipShape(.rect(cornerRadius: 26, style: .continuous))
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 34, style: .continuous)
-                .stroke(.white.opacity(0.18), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .stroke(.white.opacity(0.22), lineWidth: 1)
         }
+        .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
     }
 }
 

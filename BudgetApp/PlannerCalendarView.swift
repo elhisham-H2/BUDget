@@ -435,6 +435,7 @@ final class PlannerStore: ObservableObject {
                 content.title = task.title
                 content.body = task.kind == .bill ? "BUDget Money Reminder" : "BUDget Planner · \(task.priority.rawValue)"
                 content.sound = .default
+                content.userInfo = ["deepLink": "budgetapp://tool/calendar"]
                 let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due)
                 let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
                 let req = UNNotificationRequest(identifier: "h2-planner-\(task.id.uuidString)", content: content, trigger: trigger)

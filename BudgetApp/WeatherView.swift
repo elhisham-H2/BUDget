@@ -295,9 +295,9 @@ struct WeatherView: View {
 
     private func place(_ advice: HangoutWeather.Advice) -> BuddyPlace {
         switch advice {
-        case .snow, .freezing, .cold: .snow
+        case .snow: .snow
         case .wet, .thunder: .rain
-        case .hot, .windy, .good: .travel
+        case .freezing, .cold, .hot, .windy, .good: .travel
         }
     }
 
@@ -358,7 +358,7 @@ struct WeatherView: View {
                         }
                     }
                     .overlay {
-                        AirAround(place: heroSkyEffect(now), ink: .white, isOn: !reducesMotion)
+                        AirAround(place: heroSkyEffect(now), ink: .white, isOn: !reducesMotion, atmosphere: now.atmosphere(isDaytime: !now.symbol.hasSuffix("_night")))
                             .clipShape(.rect(cornerRadius: 40, style: .continuous))
                     }
                 }

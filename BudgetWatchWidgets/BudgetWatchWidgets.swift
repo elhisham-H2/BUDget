@@ -250,7 +250,7 @@ private struct WatchPrayerView: View {
                     .font(.caption.bold())
             }
         }
-        .widgetURL(URL(string: "budgetapp://watch/today"))
+        .widgetURL(URL(string: "budgetapp://watch/prayer"))
     }
 }
 
@@ -439,7 +439,7 @@ private struct WatchPlannerView: View {
                 Text("\(entry.snapshot.openCount)")
             }
         }
-        .widgetURL(URL(string: "budgetapp://watch/today"))
+        .widgetURL(URL(string: "budgetapp://watch/planner"))
     }
 }
 
@@ -643,7 +643,7 @@ private struct WatchClockView: View {
                 Text(cityClock(entry.date))
             }
         }
-        .widgetURL(URL(string: "budgetapp://watch/today"))
+        .widgetURL(URL(string: "budgetapp://watch/clock"))
     }
 }
 
@@ -889,7 +889,7 @@ private struct WatchWeatherView: View {
                     .font(.caption.bold())
             }
         }
-        .widgetURL(URL(string: "budgetapp://watch/today"))
+        .widgetURL(URL(string: "budgetapp://watch/weather"))
     }
 }
 
@@ -978,7 +978,7 @@ private struct WatchSavingsGoalsView: View {
             }
         }
         .privacySensitive()
-        .widgetURL(URL(string: "budgetapp://watch/today"))
+        .widgetURL(URL(string: "budgetapp://watch/goals"))
     }
 }
 
@@ -1082,7 +1082,7 @@ private struct WatchSpendingPulseView: View {
             }
         }
         .privacySensitive()
-        .widgetURL(URL(string: "budgetapp://watch/today"))
+        .widgetURL(URL(string: "budgetapp://watch/pulse"))
     }
 }
 
@@ -1300,7 +1300,7 @@ private struct WatchCardPerksView: View {
                     .font(.caption.bold())
             }
         }
-        .widgetURL(URL(string: "budgetapp://watch/accounts"))
+        .widgetURL(URL(string: "budgetapp://watch/cards"))
     }
 }
 
@@ -1417,7 +1417,7 @@ private struct WatchFXQuickView: View {
                 Text(rateText)
             }
         }
-        .widgetURL(URL(string: "budgetapp://watch/today"))
+        .widgetURL(URL(string: "budgetapp://watch/fx"))
     }
 }
 
@@ -1489,7 +1489,7 @@ private struct WatchStreakView: View {
                 Text("\(streak)d")
             }
         }
-        .widgetURL(URL(string: "budgetapp://watch/today"))
+        .widgetURL(URL(string: "budgetapp://watch/streak"))
     }
 }
 
@@ -1618,7 +1618,7 @@ private struct WatchHealthStepsView: View {
             }
         }
         .privacySensitive()
-        .widgetURL(URL(string: "budgetapp://watch/today"))
+        .widgetURL(URL(string: "budgetapp://watch/health"))
     }
 }
 
@@ -1748,7 +1748,7 @@ private struct WatchPassesPointsView: View {
             }
         }
         .privacySensitive()
-        .widgetURL(URL(string: "budgetapp://watch/cards"))
+        .widgetURL(URL(string: "budgetapp://watch/passes"))
     }
 }
 

@@ -546,6 +546,7 @@ enum MedicineReminders {
             content.title = "BUDget"
             content.body = H2L10n.t("Time for your reminder. Open Health to check it off.", language: H2L10n.currentLanguage)
             content.sound = .default
+            content.userInfo = ["deepLink": "budgetapp://tool/health"]
             let trigger = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: minutes / 60, minute: minutes % 60), repeats: true)
             try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: prefix(account) + String(minutes), content: content, trigger: trigger))
         }

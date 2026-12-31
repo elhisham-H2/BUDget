@@ -30,6 +30,7 @@ enum Bedtime {
         for (id, item) in zip(ids, words) {
             let content = UNMutableNotificationContent(), at = before(bed, by: item.2)
             (content.title, content.body, content.sound) = (H2L10n.t(item.0, language: H2L10n.currentLanguage), H2L10n.t(item.1, language: H2L10n.currentLanguage), .default)
+            content.userInfo = ["deepLink": "budgetapp://tool/health"]
             try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: at / 60, minute: at % 60), repeats: true)))
         }
         return true

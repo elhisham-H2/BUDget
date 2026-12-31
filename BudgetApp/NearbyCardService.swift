@@ -64,6 +64,10 @@ final class NearbyCardService: NSObject, ObservableObject, UNUserNotificationCen
 
     /// Called when the user taps a "use this card" notification.
     var onOpenVaultItem: ((UUID) -> Void)?
+    /// Called when the user taps any notification carrying a `deepLink`.
+    var onOpenDeepLink: ((URL) -> Void)?
+    /// Buffers a notification deep link if tapped before `ContentView` attaches `onOpenDeepLink`.
+    var pendingNotificationURL: URL?
 
     private let enabledKey = "h2_nearby_cards_enabled_v1"
     private let monitorName = "H2NearbyCards"
@@ -287,6 +291,7 @@ final class NearbyCardService: NSObject, ObservableObject, UNUserNotificationCen
         let info = response.notification.request.content.userInfo
         let opensBuddy = info["opensBuddy"] as? Bool == true
         let playsAthan = info["athan"] as? Bool == true
+        let deepLinkString = info["deepLink"] as? String
         let vaultItem = (info["vaultItemId"] as? String).flatMap(UUID.init(uuidString:))
         nonisolated(unsafe) let finish = completionHandler
         Task { @MainActor in
@@ -295,10 +300,27 @@ final class NearbyCardService: NSObject, ObservableObject, UNUserNotificationCen
                 QuickActionCenter.shared.pending = .coach
             } else if playsAthan {
                 Athan.shared.play()
+                if let url = URL(string: deepLinkString ?? "budgetapp://tool/faith") {
+                    self.dispatchDeepLink(url)
+                }
             } else if let vaultItem {
-                self.onOpenVaultItem?(vaultItem)
+                if let url = URL(string: "budgetapp://vault/\(vaultItem.uuidString)"), self.onOpenDeepLink != nil {
+                    self.dispatchDeepLink(url)
+                } else {
+                    self.onOpenVaultItem?(vaultItem)
+                }
+            } else if let deepLinkString, let url = URL(string: deepLinkString) {
+                self.dispatchDeepLink(url)
             }
             finish()
+        }
+    }
+
+    private func dispatchDeepLink(_ url: URL) {
+        if let onOpenDeepLink {
+            onOpenDeepLink(url)
+        } else {
+            pendingNotificationURL = url
         }
     }
 

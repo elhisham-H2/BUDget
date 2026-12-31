@@ -225,6 +225,8 @@ final class AppDataStore: ObservableObject {
     /// Set after a correct password when the account has 2FA on; cleared on success or expiry.
     private(set) var pendingTwoFactorChallenge: TwoFactorChallenge?
     @Published var requestedTabIndex: Int? = nil
+    @Published var requestedWalletSection: Int? = nil
+    @Published var pendingDeepLinkURL: URL? = nil
     @Published var shouldOpenAddTransaction: Bool = false
     @Published var shouldOpenAICoach: Bool = false
     @Published var requestedTool: PowerTool?
@@ -4014,7 +4016,15 @@ final class AppDataStore: ObservableObject {
             case "dashboard": requestedTabIndex = 0
             case "plan", "family", "business": requestedTabIndex = 1
             case "ledger", "map": requestedTabIndex = 2
-            case "budgets", "wallet", "cards": requestedTabIndex = 3
+            case "cards", "wallet":
+                requestedTabIndex = 3
+                requestedWalletSection = 0
+            case "passes", "points":
+                requestedTabIndex = 3
+                requestedWalletSection = 1
+            case "budgets":
+                requestedTabIndex = 3
+                requestedWalletSection = 2
             case "insights", "wealth": requestedTabIndex = 4
             case "add": shouldOpenAddTransaction = true
             default: break
@@ -4027,8 +4037,18 @@ final class AppDataStore: ObservableObject {
             return
         }
 
-        if host == "tool", let tool = PowerTool(rawValue: path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))) {
-            requestedTool = tool
+        if host == "travel" || path == "/travel" {
+            requestedTool = .travel
+            return
+        }
+
+        if host == "tool" {
+            let slug = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            if let tool = PowerTool(rawValue: slug) {
+                requestedTool = tool
+            } else if slug.lowercased() == "travel" {
+                requestedTool = .travel
+            }
             return
         }
 

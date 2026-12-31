@@ -2328,7 +2328,7 @@ private struct CardPerksOptimizerWidgetView: View {
                 }
             }
         }
-        .widgetURL(URL(string: "budgetapp://tab/wallet"))
+        .widgetURL(URL(string: "budgetapp://tab/cards"))
         .containerBackground(for: .widget) {
             if isHome {
                 BuddyHeroBackdrop(place: .money, buddyOpacity: 0.18, orbOpacity: 0.24)
@@ -3221,7 +3221,7 @@ private struct WalletAndPassesShowcaseView: View {
             }
         }
         .privacySensitive()
-        .widgetURL(URL(string: "budgetapp://tab/wallet"))
+        .widgetURL(URL(string: "budgetapp://tab/passes"))
         .containerBackground(for: .widget) {
             if isHome {
                 BuddyHeroBackdrop(place: .wallet, buddyOpacity: 0.14, orbOpacity: 0.22)

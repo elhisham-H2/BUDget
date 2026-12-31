@@ -358,6 +358,7 @@ enum CycleReminders {
         content.title = "BUDget"
         content.body = H2L10n.t("A little reminder is waiting in Health.", language: H2L10n.currentLanguage)
         content.sound = .default
+        content.userInfo = ["deepLink": "budgetapp://tool/health"]
         let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id(account), content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
     }

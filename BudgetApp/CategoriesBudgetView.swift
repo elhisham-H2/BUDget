@@ -33,6 +33,11 @@ struct WalletAndBudgetsHubView: View {
             }
             .navigationTitle(store.l(selectedSection == 0 ? "Wallet" : (selectedSection == 1 ? "Passes & Points" : "Budgets")))
             .h2InlineNavigationTitle()
+            .onChange(of: store.requestedWalletSection, initial: true) { _, next in
+                guard let next else { return }
+                selectedSection = min(max(next, 0), 2)
+                store.requestedWalletSection = nil
+            }
             .toolbar {
                 #if os(iOS)
                 ToolbarItem(placement: .topBarLeading) {

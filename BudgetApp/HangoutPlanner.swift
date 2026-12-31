@@ -22,6 +22,19 @@ extension GrowthPlan {
     }
 }
 
+/// Visual sky/particle atmosphere derived from live weather telemetry so dry cold weather never fakes snowfall.
+nonisolated enum WeatherAtmosphere: String, Equatable, Sendable {
+    case clearDay
+    case clearNight
+    case cloudy
+    case fog
+    case rain
+    case thunder
+    case snow
+    case hailSleet
+    case freezingFrost
+}
+
 /// The weather near one time. Free data from MET Norway, which covers the whole world for about nine days.
 struct HangoutWeather: Equatable, Sendable {
     struct Hour: Equatable, Sendable {
@@ -46,6 +59,19 @@ struct HangoutWeather: Equatable, Sendable {
         }
 
         var isWet: Bool { rain >= 0.3 || ["rain", "sleet", "snow", "thunder"].contains { symbol.contains($0) } }
+
+        func atmosphere(isDaytime: Bool) -> WeatherAtmosphere {
+            let s = symbol.lowercased()
+            let night = s.hasSuffix("_night") || (!s.hasSuffix("_day") && !isDaytime)
+            if s.contains("thunder") { return .thunder }
+            if s.contains("sleet") || s.contains("hail") { return .hailSleet }
+            if s.contains("snow") { return .snow }
+            if s.contains("rain") || rain >= 0.3 { return .rain }
+            if s.hasPrefix("fog") || (fog ?? 0) >= 40 { return .fog }
+            if temperature <= 0 { return .freezingFrost }
+            if s.hasPrefix("cloudy") || s.hasPrefix("partlycloudy") || (clouds ?? 0) >= 55 { return .cloudy }
+            return night ? .clearNight : .clearDay
+        }
     }
     var hour: Hour
     /// The closest dry hour that same day, when the plan looks wet.

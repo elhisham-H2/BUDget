@@ -151,6 +151,7 @@ final class ListKeeper: ObservableObject {
         for item in reminders(lists) {
             let content = UNMutableNotificationContent()
             (content.title, content.body, content.sound) = (item.title, H2L10n.t(item.body, language: H2L10n.currentLanguage), .default)
+            content.userInfo = ["deepLink": "budgetapp://tool/lists"]
             try? await center.add(UNNotificationRequest(identifier: prefix + item.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: item.date), repeats: false)))
         }
     }

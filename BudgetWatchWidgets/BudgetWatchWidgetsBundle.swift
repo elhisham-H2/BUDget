@@ -1,7 +1,8 @@
 import SwiftUI
 import WidgetKit
 
-struct WatchMoneyWidgetsBundle: WidgetBundle {
+@main
+struct BudgetWatchWidgetsBundle: WidgetBundle {
     var body: some Widget {
         WatchBuddySafeWidget()
         WatchCashAccountsWidget()
@@ -13,11 +14,6 @@ struct WatchMoneyWidgetsBundle: WidgetBundle {
         WatchSubscriptionsComplication()
         WatchCardPerksComplication()
         WatchFXQuickComplication()
-    }
-}
-
-struct WatchLifestyleWidgetsBundle: WidgetBundle {
-    var body: some Widget {
         WatchWeatherWidget()
         WatchClockWidget()
         WatchPrayerWidget()
@@ -26,13 +22,5 @@ struct WatchLifestyleWidgetsBundle: WidgetBundle {
         WatchStreakComplication()
         WatchHealthStepsComplication()
         WatchPassesPointsComplication()
-    }
-}
-
-@main
-struct BudgetWatchWidgetsBundle: WidgetBundle {
-    var body: some Widget {
-        WatchMoneyWidgetsBundle().body
-        WatchLifestyleWidgetsBundle().body
     }
 }

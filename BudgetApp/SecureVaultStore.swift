@@ -576,6 +576,10 @@ final class SecureVaultStore: ObservableObject {
                 content.title = item.title
                 content.body = "Expires in \(daysBefore) days (\(exp.formatted(date: .abbreviated, time: .omitted)))."
                 content.sound = .default
+                content.userInfo = [
+                    "vaultItemId": item.id.uuidString,
+                    "deepLink": "budgetapp://tab/passes"
+                ]
                 let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
                 let req = UNNotificationRequest(
                     identifier: "\(prefix)\(item.id.uuidString)_\(daysBefore)",
@@ -674,11 +678,53 @@ final class SecureVaultStore: ObservableObject {
         guard isUnlocked else { throw VaultError.locked }
         let previous = items
         items.move(fromOffsets: source, toOffset: destination)
+        Self.setCustomOrderIDs(items.map(\.id))
         do {
             try save()
         } catch {
             items = previous
             throw error
+        }
+    }
+
+    nonisolated static let customOrderDefaultsKey = "h2_vault_custom_order_ids_v1"
+
+    nonisolated static func customOrderIDs() -> [UUID] {
+        let raw = UserDefaults.standard.stringArray(forKey: customOrderDefaultsKey) ?? []
+        return raw.compactMap(UUID.init(uuidString:))
+    }
+
+    nonisolated static func setCustomOrderIDs(_ ids: [UUID]) {
+        UserDefaults.standard.set(ids.map(\.uuidString), forKey: customOrderDefaultsKey)
+    }
+
+    /// Reorders visible items safely (persists to UserDefaults immediately, and also to the encrypted vault if unlocked).
+    func moveVisibleItems(currentList: [VaultItem], fromOffsets source: IndexSet, toOffset destination: Int) throws {
+        var reordered = currentList
+        reordered.move(fromOffsets: source, toOffset: destination)
+        let reorderedIDs = reordered.map(\.id)
+        let existingAll = Self.customOrderIDs().filter { !reorderedIDs.contains($0) }
+        Self.setCustomOrderIDs(reorderedIDs + existingAll)
+
+        if !openItems.isEmpty {
+            let orderLookup = Dictionary(uniqueKeysWithValues: reorderedIDs.enumerated().map { ($0.element, $0.offset) })
+            openItems.sort {
+                (orderLookup[$0.id] ?? Int.max) < (orderLookup[$1.id] ?? Int.max)
+            }
+        }
+
+        if isUnlocked {
+            let previous = items
+            let orderLookup = Dictionary(uniqueKeysWithValues: reorderedIDs.enumerated().map { ($0.element, $0.offset) })
+            items.sort {
+                (orderLookup[$0.id] ?? Int.max) < (orderLookup[$1.id] ?? Int.max)
+            }
+            do {
+                try save()
+            } catch {
+                items = previous
+                throw error
+            }
         }
     }
 

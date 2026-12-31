@@ -225,6 +225,7 @@ enum NotificationAndSecurityService {
             content.title = "Upcoming Bill: \(bill.name)"
             content.body = "\(bill.netAmount.formattedCurrency) is due on day \(bill.dayOfMonth). Tap to mark paid in BUDget."
             content.sound = .default
+            content.userInfo = ["deepLink": "budgetapp://tab/plan"]
 
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
             let request = UNNotificationRequest(
@@ -247,6 +248,7 @@ enum NotificationAndSecurityService {
             content.title = title
             content.body = "\(card.nickname) \(body)"
             content.sound = .default
+            content.userInfo = ["deepLink": "budgetapp://tab/cards"]
             let when = DateComponents(day: InterestCoach.reminderDay(dueDay: card.dueDayOfMonth), hour: 9)
             try? await UNUserNotificationCenter.current().add(UNNotificationRequest(
                 identifier: "h2_card_\(card.id.uuidString)", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: true)

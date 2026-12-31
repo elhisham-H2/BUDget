@@ -290,7 +290,7 @@ extension View {
     }
 }
 
-/// Interactive H² Money Emblem button that opens Settings (`SettingsAndToolsView`) from anywhere in the app.
+/// Interactive H² Money Emblem button: opens Settings directly when `action` is supplied (e.g. main home stage), or launches quick `$` coin play + Settings shortcut on sub-tabs.
 struct H2LogoSettingsButton: View {
     @EnvironmentObject var store: AppDataStore
     @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.classic
@@ -298,12 +298,19 @@ struct H2LogoSettingsButton: View {
     var showBadge: Bool = true
     var action: (() -> Void)? = nil
 
+    @State private var flipTurns = 0
+    @State private var showingCoinSheet = false
+
     var body: some View {
         Button {
+            H2Haptic.tap()
             if let action {
                 action()
             } else {
-                store.shouldOpenSettings = true
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.62)) {
+                    flipTurns += 1
+                }
+                showingCoinSheet = true
             }
         } label: {
             ZStack(alignment: .bottomTrailing) {
@@ -317,6 +324,7 @@ struct H2LogoSettingsButton: View {
                             .stroke(H2Theme.borderGradient(accent: store.activeAccent), lineWidth: 1)
                     )
                     .shadow(color: store.activeAccent.primary.opacity(0.45), radius: 6, x: 0, y: 2)
+                    .rotation3DEffect(.degrees(Double(flipTurns) * 360), axis: (x: 0, y: 1, z: 0))
 
                 if showBadge {
                     Image(systemName: "gearshape.fill")
@@ -333,7 +341,194 @@ struct H2LogoSettingsButton: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Open Settings")
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                if action == nil {
+                    H2Haptic.success()
+                    store.shouldOpenSettings = true
+                }
+            }
+        )
+        .sheet(isPresented: $showingCoinSheet) {
+            H2DollarCoinPlaySheet(onOpenSettings: {
+                showingCoinSheet = false
+                store.shouldOpenSettings = true
+            })
+            .environmentObject(store)
+            .presentationDetents([.medium])
+            .presentationDragIndicator(.visible)
+        }
+        .accessibilityLabel(action == nil ? store.l("Quick Coin & Settings") : store.l("Open Settings"))
+    }
+}
+
+private struct H2DollarCoinPlaySheet: View {
+    @EnvironmentObject var store: AppDataStore
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.classic
+
+    var onOpenSettings: () -> Void
+
+    @State private var dollarTurns = 0
+    @State private var centTurns = 0
+    @State private var coinFlipHeads: Bool? = nil
+    @State private var quickAmountText = "45.00"
+    @State private var tipPercent = 15
+
+    private var baseAmount: Double {
+        max(0, HalalMath.amount(quickAmountText) ?? 0)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                H2Theme.obsidianBackdrop(accent: store.activeAccent)
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 16) {
+                        HStack(spacing: 22) {
+                            Button {
+                                H2Haptic.success()
+                                withAnimation(.spring(response: 0.48, dampingFraction: 0.58)) {
+                                    dollarTurns += 1
+                                    coinFlipHeads = Bool.random()
+                                }
+                            } label: {
+                                VStack(spacing: 6) {
+                                    ZStack {
+                                        Circle()
+                                            .fill(RadialGradient(
+                                                colors: [store.activeAccent.inkHighlight, store.activeAccent.primary, H2Theme.obsidianSurface],
+                                                center: UnitPoint(x: 0.3, y: 0.25),
+                                                startRadius: 2,
+                                                endRadius: 34
+                                            ))
+                                        Circle().stroke(.white.opacity(0.35), lineWidth: 1.5)
+                                        Text("$")
+                                            .font(.system(size: 30, weight: .black, design: .rounded))
+                                            .foregroundStyle(.white)
+                                    }
+                                    .frame(width: 62, height: 62)
+                                    .rotation3DEffect(.degrees(Double(dollarTurns) * 360), axis: (x: 0, y: 1, z: 0))
+                                    .shadow(color: store.activeAccent.primary.opacity(0.4), radius: 8, y: 3)
+
+                                    Text(store.l("Flip $"))
+                                        .font(.caption2.bold())
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .buttonStyle(.h2Press)
+
+                            Button {
+                                H2Haptic.tap()
+                                withAnimation(.spring(response: 0.48, dampingFraction: 0.58)) {
+                                    centTurns += 1
+                                    coinFlipHeads = Bool.random()
+                                }
+                            } label: {
+                                VStack(spacing: 6) {
+                                    BudCoinBadge(size: 62)
+                                        .rotation3DEffect(.degrees(Double(centTurns) * 360), axis: (x: 0, y: 1, z: 0))
+                                    Text(store.l("Flip ¢"))
+                                        .font(.caption2.bold())
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .buttonStyle(.h2Press)
+                        }
+                        .padding(.top, 4)
+
+                        if let coinFlipHeads {
+                            Label(
+                                coinFlipHeads ? store.l("Heads — Treat yourself lightly or save half!") : store.l("Tails — Tuck the extra into your goal!"),
+                                systemImage: coinFlipHeads ? "sparkles" : "leaf.fill"
+                            )
+                            .font(.caption.bold())
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(H2Theme.obsidianElevated, in: Capsule())
+                        }
+
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(store.l("Left now"))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                Text(store.money(store.moneyLeft))
+                                    .font(.headline.bold().monospacedDigit())
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                            .background(H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 12))
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(store.l("After debts"))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                Text(store.money(store.moneyAfterDebt))
+                                    .font(.headline.bold().monospacedDigit())
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                            .background(H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 12))
+                        }
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text(store.l("Quick Tip Split"))
+                                    .font(.caption.bold())
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Text(store.money(baseAmount * (1.0 + Double(tipPercent) / 100.0)))
+                                    .font(.subheadline.bold().monospacedDigit())
+                                    .foregroundStyle(.green)
+                            }
+                            HStack(spacing: 8) {
+                                TextField("45.00", text: $quickAmountText)
+                                    .h2DecimalKeyboard()
+                                    .font(.subheadline.bold().monospacedDigit())
+                                    .padding(8)
+                                    .background(H2Theme.obsidianSurface, in: RoundedRectangle(cornerRadius: 10))
+                                ForEach([10, 15, 18, 20], id: \.self) { pct in
+                                    Button("\(pct)%") {
+                                        H2Haptic.tap()
+                                        tipPercent = pct
+                                    }
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 6)
+                                    .background(tipPercent == pct ? store.activeAccent.primary : H2Theme.obsidianSurface, in: Capsule())
+                                    .foregroundStyle(.white)
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .padding(12)
+                        .background(H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 14))
+
+                        Button {
+                            onOpenSettings()
+                        } label: {
+                            Label(store.l("Open Settings & Power Tools"), systemImage: "gearshape.fill")
+                                .font(.subheadline.bold())
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(store.activeAccent.primary)
+                    }
+                    .padding()
+                }
+            }
+            .navigationTitle(store.l("$ & ¢ Quick Pulse"))
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(store.l("Done")) { dismiss() }
+                }
+            }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
     }
 }
 

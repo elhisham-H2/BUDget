@@ -34,6 +34,7 @@ enum UnsavedReminder {
         content.title = H2L10n.t("You didn't save that yet", language: H2L10n.currentLanguage)
         content.body = H2L10n.t("Open BUDget to finish logging it.", language: H2L10n.currentLanguage)
         content.sound = .default
+        content.userInfo = ["deepLink": "budgetapp://tab/add"]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 180, repeats: false)))
     }
     static func clear() {

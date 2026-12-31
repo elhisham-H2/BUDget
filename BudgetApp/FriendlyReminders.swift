@@ -154,7 +154,9 @@ enum FriendlyReminders {
             content.title = note.title
             content.body = note.body
             content.sound = .default
-            if note.opensBuddy { content.userInfo = ["opensBuddy": true] }
+            content.userInfo = note.opensBuddy
+                ? ["opensBuddy": true, "deepLink": "budgetapp://ai-coach"]
+                : ["deepLink": "budgetapp://tab/dashboard"]
             let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: note.date)
             try? await center.add(UNNotificationRequest(
                 identifier: prefix + note.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)

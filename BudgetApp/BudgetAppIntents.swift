@@ -154,6 +154,7 @@ enum H2PowerToolDestination: String, AppEnum {
     case passwords
     case vpn
     case mailSync
+    case travel
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "BUDget Tool"
     static var caseDisplayRepresentations: [H2PowerToolDestination: DisplayRepresentation] = [
@@ -180,7 +181,8 @@ enum H2PowerToolDestination: String, AppEnum {
         .security: "Security Center",
         .passwords: "Password Vault",
         .vpn: "VPN & DNS Shield",
-        .mailSync: "Mail & Alert Sync"
+        .mailSync: "Mail & Alert Sync",
+        .travel: "Travel & FX Mode"
     ]
 }
 

@@ -105,6 +105,7 @@ enum MoneyTools {
             content.title = "\(trial.name): \(store.l("your free trial is ending"))"
             content.body = store.l("Cancel now if you don't want to be charged.")
             content.sound = .default
+            content.userInfo = ["deepLink": "budgetapp://tool/trials"]
             let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
             try? await center.add(UNNotificationRequest(identifier: prefix + trial.id.uuidString, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
         }

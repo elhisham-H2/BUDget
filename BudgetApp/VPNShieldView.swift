@@ -199,6 +199,31 @@ struct VPNShieldView: View {
                         .multilineTextAlignment(.center)
                 }
 
+                #if os(iOS)
+                HStack(spacing: 8) {
+                    Button {
+                        H2Haptic.tap()
+                        Task { _ = await vpn.launchOneTapSafariProfileInstall() }
+                    } label: {
+                        Label(store.l("1-Tap Install DNS Profile"), systemImage: "safari.fill")
+                            .font(.caption.bold())
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.cyan)
+
+                    Button {
+                        H2Haptic.tap()
+                        vpn.openIOSSettingsForProfile()
+                    } label: {
+                        Label(store.l("iOS Settings"), systemImage: "gear")
+                            .font(.caption.bold())
+                            .frame(minHeight: 36)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                #endif
+
                 if let since = vpn.connectedSince, vpn.tunnelState == .connected {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
                         let secs = max(0, Int(ctx.date.timeIntervalSince(since)))
@@ -704,18 +729,30 @@ struct VPNShieldView: View {
                 }
             }
             HStack(spacing: 8) {
+                #if os(iOS)
+                Button {
+                    H2Haptic.tap()
+                    Task { _ = await vpn.launchOneTapSafariProfileInstall() }
+                } label: {
+                    Label(store.l("1-Tap Safari Install"), systemImage: "safari.fill")
+                        .font(.caption.bold())
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.green)
+                #endif
+
                 if let url = vpn.exportMobileConfigURL() {
                     ShareLink(item: url) {
-                        Label(store.l("Install .mobileconfig"), systemImage: "arrow.down.doc.fill")
+                        Label(store.l("Share File"), systemImage: "square.and.arrow.up")
                             .font(.caption.bold())
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.bordered)
                     .tint(.green)
                 }
                 Button {
                     showingSetupGuide = true
                 } label: {
-                    Label(store.l("Setup Guide"), systemImage: "book.fill")
+                    Label(store.l("Guide"), systemImage: "book.fill")
                         .font(.caption.bold())
                 }
                 .buttonStyle(.bordered)
@@ -874,22 +911,47 @@ struct VPNFirstTimeSetupSheet: View {
 
     private var stepThreeCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(store.l("Step 3: Install Profile & Verify"), systemImage: "checkmark.shield.fill")
+            Label(store.l("Step 3: 1-Tap Install Profile & Verify"), systemImage: "checkmark.shield.fill")
                 .font(.headline.bold())
                 .foregroundStyle(.green)
 
-            Text(store.l("1. Tap Download Profile below and choose Save to Files (or AirDrop to yourself).\n2. Open the Files app and tap BUDget-DNS-Shield.mobileconfig.\n3. Open iOS Settings → General → VPN & Device Management → tap the downloaded profile → Install.\n4. Once installed, encrypted DNS runs system-wide across all Wi-Fi & 5G apps!"))
+            Text(store.l("1. Tap Install via Safari (1-Tap) below and tap Allow when iOS asks to download the configuration profile.\n2. Open iOS Settings → General → VPN & Device Management → BUDget Shield → Install.\n3. You can also save the .mobileconfig file manually if you prefer."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
+            #if os(iOS)
+            Button {
+                H2Haptic.tap()
+                Task { _ = await vpn.launchOneTapSafariProfileInstall() }
+            } label: {
+                Label(store.l("Install DNS Profile in Safari (1-Tap)"), systemImage: "safari.fill")
+                    .font(.subheadline.bold())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.green)
+
+            Button {
+                H2Haptic.tap()
+                vpn.openIOSSettingsForProfile()
+            } label: {
+                Label(store.l("Open iOS Settings → VPN & Device Management"), systemImage: "gear")
+                    .font(.subheadline.bold())
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .tint(.orange)
+            #endif
+
             if let url = vpn.exportMobileConfigURL() {
                 ShareLink(item: url) {
-                    Label(store.l("Download BUDget-DNS-Shield.mobileconfig"), systemImage: "arrow.down.doc.fill")
+                    Label(store.l("Save / AirDrop .mobileconfig File"), systemImage: "arrow.down.doc.fill")
                         .font(.subheadline.bold())
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+                        .padding(.vertical, 4)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.bordered)
                 .tint(.green)
             }
 
