@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(PDFKit)
+import PDFKit
+#endif
 
 struct BankDirectoryPreset: Identifiable, Hashable, Sendable {
     var id: String { name }
@@ -387,6 +390,195 @@ enum BankFeedService {
             reportedBalance: ledgerBalance,
             summaryMessage: "Imported \(parsed.count) OFX/QFX records for \(connection.institutionName)."
         )
+    }
+
+    // MARK: - PDF Statement Extractor & Parser
+
+    static func extractText(fromPDFData data: Data) -> String? {
+        #if canImport(PDFKit)
+        guard let document = PDFDocument(data: data), document.pageCount > 0 else { return nil }
+        var pages: [String] = []
+        for idx in 0..<document.pageCount {
+            if let pageString = document.page(at: idx)?.string {
+                let cleaned = pageString.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !cleaned.isEmpty { pages.append(cleaned) }
+            }
+        }
+        let joined = pages.joined(separator: "\n")
+        return joined.isEmpty ? nil : joined
+        #else
+        return nil
+        #endif
+    }
+
+    static func parsePDFStatementData(
+        _ data: Data,
+        connection: BankConnection,
+        categories: [BudgetCategory],
+        categoryResolver: (String) -> BudgetCategory?
+    ) -> ParsedBankBatch {
+        guard let extracted = extractText(fromPDFData: data) else {
+            return .failure("Couldn't extract selectable text from that PDF statement.")
+        }
+        return parsePDFStatementText(extracted, connection: connection, categories: categories, categoryResolver: categoryResolver)
+    }
+
+    static func parsePDFStatementText(
+        _ rawText: String,
+        connection: BankConnection,
+        categories: [BudgetCategory],
+        categoryResolver: (String) -> BudgetCategory?
+    ) -> ParsedBankBatch {
+        let lines = rawText
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        var reportedBalance: Double? = nil
+        var parsed: [AppTransaction] = []
+        let calendar = Calendar.current
+        let currentYear = calendar.component(.year, from: Date())
+
+        // Detect statement year hint if present (e.g. "Statement Period: Jan 1, 2026 - Jan 31, 2026")
+        var inferredYear = currentYear
+        if let yrMatch = rawText.firstMatch(of: #/\b(20[2-3]\d)\b/#), let yr = Int(yrMatch.output.1) {
+            inferredYear = yr
+        }
+
+        let balanceRegex = try? NSRegularExpression(
+            pattern: #"(?:closing|ending|new|statement|current)\s+balance[:\s]*(-?\$?[0-9][0-9,]*\.[0-9]{2})"#,
+            options: [.caseInsensitive]
+        )
+        let dateLeadRegex = try? NSRegularExpression(
+            pattern: #"^(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}(?:,?\s+\d{4})?)\s+(.+)$"#,
+            options: [.caseInsensitive]
+        )
+        let moneyTokenRegex = try? NSRegularExpression(
+            pattern: #"([+-]?\s*\$?\s*\(?[0-9][0-9,]*\.[0-9]{2}\)?(?:\s*(?:CR|DR))?)"#,
+            options: [.caseInsensitive]
+        )
+
+        for (index, line) in lines.enumerated() {
+            let fullRange = NSRange(line.startIndex..., in: line)
+            if reportedBalance == nil,
+               let balMatch = balanceRegex?.firstMatch(in: line, range: fullRange),
+               let cap = Range(balMatch.range(at: 1), in: line) {
+                reportedBalance = parseNumericAmount(String(line[cap]))
+            }
+
+            // Skip obvious summary headers
+            let upperLine = line.uppercased()
+            if upperLine.contains("OPENING BALANCE") || upperLine.contains("CLOSING BALANCE")
+                || upperLine.contains("ENDING BALANCE") || upperLine.contains("PREVIOUS BALANCE")
+                || upperLine.contains("TOTAL DEPOSITS") || upperLine.contains("TOTAL WITHDRAWALS")
+                || upperLine.hasPrefix("DATE ") || upperLine.contains("PAGE ") {
+                continue
+            }
+
+            guard let leadMatch = dateLeadRegex?.firstMatch(in: line, range: fullRange),
+                  let dateRange = Range(leadMatch.range(at: 1), in: line),
+                  let restRange = Range(leadMatch.range(at: 2), in: line) else {
+                continue
+            }
+
+            let dateToken = String(line[dateRange]).trimmingCharacters(in: .whitespaces)
+            let restText = String(line[restRange]).trimmingCharacters(in: .whitespaces)
+            let parsedDate = parsePDFStatementDate(dateToken, defaultYear: inferredYear) ?? Date()
+
+            let restNSRange = NSRange(restText.startIndex..., in: restText)
+            let matches = moneyTokenRegex?.matches(in: restText, range: restNSRange) ?? []
+            guard let firstMoneyMatch = matches.first,
+                  let amountRange = Range(firstMoneyMatch.range(at: 1), in: restText) else {
+                continue
+            }
+
+            let rawAmtToken = String(restText[amountRange])
+            let tokenUpper = rawAmtToken.uppercased()
+            let cleanNumericToken = rawAmtToken
+                .replacingOccurrences(of: "CR", with: "", options: .caseInsensitive)
+                .replacingOccurrences(of: "DR", with: "", options: .caseInsensitive)
+                .replacingOccurrences(of: "+", with: "")
+                .replacingOccurrences(of: " ", with: "")
+            guard let signedValue = parseNumericAmount(cleanNumericToken), abs(signedValue) > 0 else {
+                continue
+            }
+
+            let descRaw = String(restText[..<amountRange.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !descRaw.isEmpty else { continue }
+
+            var runningBal: Double? = nil
+            if matches.count >= 2, let secondRange = Range(matches[1].range(at: 1), in: restText) {
+                let balStr = String(restText[secondRange])
+                    .replacingOccurrences(of: "CR", with: "", options: .caseInsensitive)
+                    .replacingOccurrences(of: "DR", with: "", options: .caseInsensitive)
+                runningBal = parseNumericAmount(balStr)
+                if reportedBalance == nil { reportedBalance = runningBal }
+            }
+
+            let descUpper = descRaw.uppercased()
+            let incomeKeywords = ["DEPOSIT", "PAYROLL", "DIRECT DEP", "TRANSFER CREDIT", "CUST TRF CR", "E-TRANSFER RECEIVED", "ETRANSFER IN", "REFUND", "CASHBACK", "PAYMENT THANK YOU", "PAYMENT RECEIVED"]
+            let isExplicitCredit = rawAmtToken.contains("+") || tokenUpper.contains("CR") || incomeKeywords.contains(where: descUpper.contains)
+            let isIncome: Bool
+            if connection.accountType.isCreditLiability {
+                isIncome = isExplicitCredit || signedValue < 0
+            } else {
+                isIncome = isExplicitCredit || (signedValue > 0 && (descUpper.contains("CREDIT") || descUpper.contains("INFLOW")))
+            }
+
+            let absAmount = abs(signedValue)
+            let cleanTitle = prettifyMerchantTitle(descRaw)
+            let cat = categoryResolver(cleanTitle) ?? categories.first
+            let mcc = inferMCC(for: cleanTitle, isIncome: isIncome)
+            let ref = "\(connection.accountMask)-PDF-\(Int(parsedDate.timeIntervalSince1970))-\(Int((absAmount * 1000).rounded()))-\(index)"
+
+            parsed.append(
+                AppTransaction(
+                    title: cleanTitle,
+                    amount: absAmount,
+                    type: isIncome ? .income : .expense,
+                    categoryId: cat?.id ?? UUID(),
+                    date: parsedDate,
+                    notes: "\(connection.institutionName) PDF Statement • Posted",
+                    isRecurring: false,
+                    paymentMethod: .eTransfer,
+                    cardId: connection.linkedCardId,
+                    sourceChannel: .statementImport,
+                    bankConnectionId: connection.id,
+                    institutionName: connection.institutionName,
+                    statementDescriptor: descRaw,
+                    merchantCategoryCode: mcc,
+                    bankReferenceId: ref,
+                    clearingStatus: "Posted",
+                    runningAccountBalance: runningBal
+                )
+            )
+        }
+
+        return ParsedBankBatch(
+            transactions: parsed,
+            reportedBalance: reportedBalance,
+            summaryMessage: parsed.isEmpty
+                ? "No transaction lines matched in PDF statement."
+                : "Imported \(parsed.count) PDF statement rows for \(connection.institutionName)."
+        )
+    }
+
+    nonisolated private static func parsePDFStatementDate(_ raw: String, defaultYear: Int) -> Date? {
+        if let direct = parseFlexibleDate(raw) { return direct }
+        let cleaned = raw.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: "")
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        for fmt in ["MMM d yyyy", "MMMM d yyyy", "MM/dd/yy", "dd/MM/yy"] {
+            formatter.dateFormat = fmt
+            if fmt.contains("yyyy") {
+                if let d = formatter.date(from: "\(cleaned) \(defaultYear)") { return d }
+            } else if let d = formatter.date(from: cleaned) {
+                return d
+            }
+        }
+        return nil
     }
 
     // MARK: - Helpers

@@ -39,6 +39,8 @@ struct PINLock {
     static let app = PINLock(account: "app-pin", throttleID: UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!)
     /// Opens the driver's licence, passport & ID, after the vault itself is open.
     static let documents = PINLock(account: "documents-pin", throttleID: UUID(uuidString: "00000000-0000-0000-0000-0000000000A2")!)
+    /// Guards Password Vault sensitive actions such as local Apple Passwords CSV import and locked notes.
+    static let vault = PINLock(account: "vault-pin", throttleID: UUID(uuidString: "00000000-0000-0000-0000-0000000000A3")!)
 
     private struct Stored: Codable {
         var salt: String
@@ -121,7 +123,7 @@ struct PINLock {
 /// The PIN / Pattern / Passphrase helper for BUDget app lock.
 @MainActor
 enum AppPIN {
-    static let length = 6
+    nonisolated static let length = 6
 
     enum Outcome: Equatable { case success, wrong(remaining: Int), lockedOut(until: Date) }
 
@@ -853,3 +855,103 @@ struct PINSetupSheet: View {
         }
     }
 }
+// MARK: - Vault PIN Two-Factor Gate Sheet
+
+struct VaultPINGateSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+    var title: String = "Vault Security Check"
+    var subtitle: String = "Enter your Vault PIN to continue."
+    var onAuthorized: () -> Void
+
+    @State private var showingSetup = false
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                H2Theme.obsidianBackdrop(accent: store.activeAccent)
+                ScrollView {
+                    VStack(spacing: 18) {
+                        ZStack {
+                            Circle()
+                                .fill(store.activeAccent.primary.opacity(0.18))
+                                .frame(width: 72, height: 72)
+                            Image(systemName: "lock.shield.fill")
+                                .font(.system(size: 32, weight: .bold))
+                                .foregroundStyle(store.activeAccent.inkHighlight)
+                        }
+                        .padding(.top, 8)
+
+                        VStack(spacing: 6) {
+                            Text(store.l(title))
+                                .font(.system(.title3, design: .rounded, weight: .heavy))
+                                .foregroundStyle(H2Theme.primaryText)
+                            Text(store.l(subtitle))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 24)
+                        }
+
+                        if PINLock.vault.isSet {
+                            PINUnlockView(
+                                lock: .vault,
+                                forgotTitle: "Forgot Vault PIN? Reset with Face ID",
+                                onUnlock: {
+                                    onAuthorized()
+                                    dismiss()
+                                },
+                                onForgot: {
+                                    Task {
+                                        let reason = store.l("Reset your Vault PIN")
+                                        if await NotificationAndSecurityService.confirmFace(reason: reason) {
+                                            showingSetup = true
+                                        }
+                                    }
+                                }
+                            )
+                            .environmentObject(store)
+                        } else {
+                            VStack(spacing: 12) {
+                                Text(store.l("Create a dedicated Vault PIN (stored only in your iPhone Keychain) to pair with Face ID for CSV imports and locked notes."))
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
+                                    .padding(.horizontal, 20)
+
+                                Button {
+                                    showingSetup = true
+                                } label: {
+                                    Label(store.l("Create Vault PIN"), systemImage: "key.fill")
+                                        .font(.headline.bold())
+                                        .frame(maxWidth: .infinity, minHeight: 50)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(store.activeAccent.primary)
+                                .padding(.horizontal, 24)
+                            }
+                            .padding(.top, 8)
+                        }
+                    }
+                    .padding(.vertical, 20)
+                }
+            }
+            .navigationTitle(store.l("Vault PIN"))
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(store.l("Cancel")) { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showingSetup) {
+                PINSetupSheet(lock: .vault, title: "Vault PIN Setup") {
+                    onAuthorized()
+                    dismiss()
+                }
+                .environmentObject(store)
+            }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+    }
+}
+

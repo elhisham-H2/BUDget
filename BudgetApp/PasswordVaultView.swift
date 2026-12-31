@@ -9,6 +9,8 @@ struct PasswordVaultView: View {
     @EnvironmentObject var store: AppDataStore
     @ObservedObject private var vault = PasswordVaultStore.shared
 
+    var startWithCSVImport: Bool = false
+
     enum SmartSection: String, CaseIterable, Identifiable {
         case all = "All"
         case passkeys = "Passkeys"
@@ -36,6 +38,7 @@ struct PasswordVaultView: View {
         case reused = "Reused"
         case aged = "Aging"
         case missing2FA = "Needs 2FA"
+        case breached = "Breached"
         var id: String { rawValue }
     }
 
@@ -48,13 +51,18 @@ struct PasswordVaultView: View {
     @State private var showingGenerator = false
     @State private var showingImportSheet = false
     @State private var showingExportSheet = false
+    @State private var showingRecoveryKit = false
+    @State private var showingVaultPINGateForImport = false
+    @State private var showingVaultPINSetup = false
     @State private var isUnlocking = false
+    @State private var gateError: String?
     @State private var copiedBanner: String?
+    @AppStorage("h2_hibp_opt_in") private var hibpOptIn = false
 
     private var health: PasswordHealthSummary { vault.healthSummary }
 
     private var securityIssueIds: Set<UUID> {
-        health.weakIds.union(health.reusedIds).union(health.agedIds).union(health.missing2FABankingIds)
+        health.weakIds.union(health.reusedIds).union(health.agedIds).union(health.missing2FABankingIds).union(vault.breachedIds)
     }
 
     private var filteredEntries: [PasswordVaultEntry] {
@@ -84,6 +92,7 @@ struct PasswordVaultView: View {
                 case .reused: if !health.reusedIds.contains(entry.id) { return false }
                 case .aged: if !health.agedIds.contains(entry.id) { return false }
                 case .missing2FA: if !health.missing2FABankingIds.contains(entry.id) { return false }
+                case .breached: if !vault.breachedIds.contains(entry.id) { return false }
                 }
             }
 
@@ -159,14 +168,19 @@ struct PasswordVaultView: View {
                             }
                             Divider()
                             Button {
-                                showingImportSheet = true
+                                Task { await beginCSVImportFlow() }
                             } label: {
-                                Label(store.l("Import (Apple Passwords / CSV / Backup)"), systemImage: "square.and.arrow.down")
+                                Label(store.l("Import from Passwords CSV (Face ID + PIN)"), systemImage: "square.and.arrow.down")
                             }
                             Button {
                                 showingExportSheet = true
                             } label: {
                                 Label(store.l("Export (CSV or .h2vault)"), systemImage: "square.and.arrow.up")
+                            }
+                            Button {
+                                showingVaultPINSetup = true
+                            } label: {
+                                Label(PINLock.vault.isSet ? store.l("Change Vault PIN") : store.l("Set Vault PIN"), systemImage: "lock.rotation")
                             }
                         } label: {
                             Image(systemName: "plus.circle.fill")
@@ -176,7 +190,9 @@ struct PasswordVaultView: View {
             }
             .task {
                 vault.switchProfile(store.activeProfileId)
-                if !vault.isUnlocked {
+                if startWithCSVImport {
+                    await beginCSVImportFlow()
+                } else if !vault.isUnlocked {
                     await triggerUnlock()
                 }
             }
@@ -223,11 +239,35 @@ struct PasswordVaultView: View {
                 }
                 .environmentObject(store)
             }
+            .sheet(isPresented: $showingVaultPINGateForImport) {
+                VaultPINGateSheet(
+                    title: "Import from Passwords CSV",
+                    subtitle: "Face ID verified. Enter your Vault PIN to import local CSV credentials strictly in memory."
+                ) {
+                    vault.markUnlockedAfterDualAuth(profileId: store.activeProfileId)
+                    showingImportSheet = true
+                }
+                .environmentObject(store)
+            }
+            .sheet(isPresented: $showingVaultPINSetup) {
+                PINSetupSheet(lock: .vault, title: "Vault PIN Setup") {
+                    showCopied("Vault PIN")
+                }
+                .environmentObject(store)
+            }
             .sheet(isPresented: $showingImportSheet) {
                 PasswordCSVImportSheet().environmentObject(store)
             }
             .sheet(isPresented: $showingExportSheet) {
                 PasswordVaultExportSheet().environmentObject(store)
+            }
+            .sheet(isPresented: $showingRecoveryKit) {
+                PasskeyRecoveryKitSheet().environmentObject(store)
+            }
+            .alert(store.l("Security Verification"), isPresented: Binding(get: { gateError != nil }, set: { if !$0 { gateError = nil } })) {
+                Button(store.l("OK"), role: .cancel) { gateError = nil }
+            } message: {
+                Text(gateError ?? "")
             }
         }
         .preferredColorScheme(store.preferredColorScheme)
@@ -239,7 +279,7 @@ struct PasswordVaultView: View {
                 BuddyHero(
                     label: store.l("AES-256-GCM Encrypted"),
                     amount: store.l("Locked."),
-                    note: store.l("Protected by Keychain hardware keys & \(NotificationAndSecurityService.biometryDisplayName()). Auto-clears clipboard."),
+                    note: store.l("Protected by Keychain hardware keys & \(NotificationAndSecurityService.biometryDisplayName()). Local only — never synced to cloud."),
                     place: .wallet
                 )
                 Button {
@@ -253,6 +293,17 @@ struct PasswordVaultView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(isUnlocking)
+
+                Button {
+                    Task { await beginCSVImportFlow() }
+                } label: {
+                    Label(store.l("Import from Passwords CSV (Face ID + Vault PIN)"), systemImage: "square.and.arrow.down.on.square.fill")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(H2Theme.obsidianElevated, in: .capsule)
+                }
+                .buttonStyle(.plain)
 
                 if let error = vault.lastError {
                     Text(error).font(.caption).foregroundStyle(.red)
@@ -276,9 +327,11 @@ struct PasswordVaultView: View {
                     .background(Color.green.opacity(0.14), in: .rect(cornerRadius: 12))
                 }
 
+                quickActionsStrip
+                importPasswordsBanner
                 healthBanner
 
-                // Apple Passwords-style quick grid tiles (All, Passkeys, 2FA Codes, Wi-Fi, Security, Deleted)
+                // Apple Passwords-style quick grid tiles
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                     ForEach(SmartSection.allCases) { sec in
                         let selected = smartSection == sec
@@ -372,6 +425,88 @@ struct PasswordVaultView: View {
         .searchable(text: $searchText, prompt: store.l("Search logins, Wi-Fi, 2FA, tags"))
     }
 
+    private var quickActionsStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                quickActionPill(title: "New Login", icon: "plus.circle.fill", tint: store.activeAccent.inkHighlight) {
+                    editingEntry = PasswordVaultEntry(title: "", username: "", password: PasswordVaultGenerator.generatePassword(), itemKind: .login)
+                }
+                quickActionPill(title: "Import CSV", icon: "square.and.arrow.down.fill", tint: .green) {
+                    Task { await beginCSVImportFlow() }
+                }
+                quickActionPill(title: "2FA Codes", icon: "lock.shield.fill", tint: .cyan) {
+                    withAnimation(.snappy) { smartSection = .codes }
+                }
+                quickActionPill(title: "Generator", icon: "wand.and.stars", tint: .purple) {
+                    showingGenerator = true
+                }
+                quickActionPill(title: "Recovery Kit", icon: "doc.text.magnifyingglass", tint: .indigo) {
+                    showingRecoveryKit = true
+                }
+                quickActionPill(title: PINLock.vault.isSet ? "Vault PIN ✓" : "Set Vault PIN", icon: "key.radiowaves.forward.fill", tint: .orange) {
+                    showingVaultPINSetup = true
+                }
+            }
+        }
+    }
+
+    private func quickActionPill(title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button {
+            H2Haptic.tap()
+            action()
+        } label: {
+            Label(store.l(title), systemImage: icon)
+                .font(.caption.bold())
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(tint.opacity(0.16), in: Capsule())
+                .overlay(Capsule().stroke(tint.opacity(0.38), lineWidth: 1))
+                .foregroundStyle(tint)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var importPasswordsBanner: some View {
+        Button {
+            Task { await beginCSVImportFlow() }
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.green.opacity(0.2))
+                        .frame(width: 42, height: 42)
+                    Image(systemName: "arrow.down.doc.fill")
+                        .font(.title3.bold())
+                        .foregroundStyle(.green)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(store.l("Import from Passwords CSV"))
+                            .font(.subheadline.bold())
+                            .foregroundStyle(H2Theme.primaryText)
+                        Text(store.l("LOCAL ONLY"))
+                            .font(.system(size: 9, weight: .black))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.green.opacity(0.22), in: Capsule())
+                            .foregroundStyle(.green)
+                    }
+                    Text(store.l("Face ID + Vault PIN gated · In-memory parse · Live offline 2FA codes · Deletes CSV after"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer()
+                Image(systemName: "lock.fill")
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+            }
+            .padding(12)
+            .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+        }
+        .buttonStyle(.plain)
+    }
+
     private var healthBanner: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
@@ -390,7 +525,7 @@ struct PasswordVaultView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.l("Vault Security Health"))
                         .font(.headline.bold())
-                    Text("\(vault.entries.count) encrypted items • AES-256-GCM")
+                    Text("\(vault.activeEntries.count) encrypted items • Keychain AES-256-GCM")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -405,14 +540,66 @@ struct PasswordVaultView: View {
                 .tint(store.activeAccent.primary)
             }
 
-            if !vault.entries.isEmpty {
+            if !vault.activeEntries.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        healthPill(.none, count: vault.entries.count, tint: store.activeAccent.inkHighlight)
+                        healthPill(.none, count: vault.activeEntries.count, tint: store.activeAccent.inkHighlight)
                         healthPill(.weak, count: health.weakIds.count, tint: .red)
                         healthPill(.reused, count: health.reusedIds.count, tint: .orange)
                         healthPill(.aged, count: health.agedIds.count, tint: .yellow)
                         healthPill(.missing2FA, count: health.missing2FABankingIds.count, tint: .cyan)
+                        if hibpOptIn || !vault.breachedIds.isEmpty {
+                            healthPill(.breached, count: vault.breachedIds.count, tint: .pink)
+                        }
+                    }
+                }
+            }
+
+            Divider().opacity(0.35)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle(isOn: $hibpOptIn) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(store.l("Opt-In Breach Check (HIBP k-Anonymity)"))
+                            .font(.caption.bold())
+                        Text(store.l("Sends only the first 5 characters of each SHA-1 hash. Passwords never leave your device."))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .tint(store.activeAccent.primary)
+
+                if hibpOptIn {
+                    HStack(spacing: 10) {
+                        Button {
+                            Task {
+                                await vault.scanForBreachesOptIn()
+                                H2Haptic.tap()
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                if vault.isScanningBreaches {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Image(systemName: "checkmark.shield.fill")
+                                }
+                                Text(vault.isScanningBreaches ? store.l("Scanning…") : store.l("Scan Breaches Now"))
+                            }
+                            .font(.caption.bold())
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.pink)
+                        .disabled(vault.isScanningBreaches || vault.activeEntries.isEmpty)
+
+                        Spacer()
+
+                        if let scanDate = vault.breachScanDate {
+                            Text(vault.breachedIds.isEmpty
+                                 ? "\(store.l("0 breached")) · \(scanDate.formatted(date: .omitted, time: .shortened))"
+                                 : "\(vault.breachedIds.count) \(store.l("breached"))")
+                                .font(.caption2.bold())
+                                .foregroundStyle(vault.breachedIds.isEmpty ? .green : .pink)
+                        }
                     }
                 }
             }
@@ -441,112 +628,151 @@ struct PasswordVaultView: View {
         let iconTintHex = entry.itemKind == .login ? entry.category.colorHex : entry.itemKind.colorHex
         let iconName = entry.itemKind == .login ? entry.category.icon : entry.itemKind.icon
 
-        return HStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill((Color(hex: iconTintHex) ?? store.activeAccent.primary).opacity(0.22))
-                    .frame(width: 44, height: 44)
-                Image(systemName: iconName)
-                    .foregroundStyle(Color(hex: iconTintHex) ?? store.activeAccent.inkHighlight)
-            }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill((Color(hex: iconTintHex) ?? store.activeAccent.primary).opacity(0.22))
+                        .frame(width: 44, height: 44)
+                    Image(systemName: iconName)
+                        .foregroundStyle(Color(hex: iconTintHex) ?? store.activeAccent.inkHighlight)
+                }
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(entry.title).font(.headline).lineLimit(1)
-                    if entry.isFavorite {
-                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(entry.title).font(.headline).lineLimit(1)
+                        if entry.isFavorite {
+                            Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
+                        }
+                        if entry.hasTOTP {
+                            Text("2FA")
+                                .font(.system(size: 10, weight: .black))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(Color.green.opacity(0.22), in: Capsule())
+                                .foregroundStyle(.green)
+                        }
+                        if !entry.sharedGroupName.isEmpty {
+                            Text(entry.sharedGroupName)
+                                .font(.system(size: 9, weight: .bold))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(Color.blue.opacity(0.22), in: Capsule())
+                                .foregroundStyle(.cyan)
+                        }
+                        if !entry.isDeleted, vault.breachedIds.contains(entry.id) {
+                            Text(store.l("BREACHED"))
+                                .font(.system(size: 9, weight: .black))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(Color.pink.opacity(0.24), in: Capsule())
+                                .foregroundStyle(.pink)
+                        }
+                        if !entry.isDeleted, (health.weakIds.contains(entry.id) || health.reusedIds.contains(entry.id)) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        }
                     }
-                    if entry.hasTOTP {
-                        Text("2FA")
-                            .font(.system(size: 10, weight: .black))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Color.green.opacity(0.22), in: Capsule())
+                    if entry.isDeleted {
+                        Text("\(entry.daysUntilPermanentDeletion())d left before permanent deletion")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    } else if entry.itemKind == .wifi {
+                        Text("Wi-Fi · \(entry.wifiSSID.isEmpty ? entry.title : entry.wifiSSID)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    } else if entry.itemKind == .passkey {
+                        Text("Passkey · \(entry.passkeyRelyingParty.isEmpty ? entry.domainLabel : entry.passkeyRelyingParty)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    } else {
+                        Text(entry.username.isEmpty ? entry.domainLabel : entry.username)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer()
+
+                if entry.isDeleted {
+                    Button {
+                        vault.restore(id: entry.id)
+                        H2Haptic.success()
+                    } label: {
+                        Image(systemName: "arrow.uturn.backward.circle.fill")
+                            .font(.title3)
                             .foregroundStyle(.green)
                     }
-                    if !entry.sharedGroupName.isEmpty {
-                        Text(entry.sharedGroupName)
-                            .font(.system(size: 9, weight: .bold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Color.blue.opacity(0.22), in: Capsule())
-                            .foregroundStyle(.cyan)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Restore")
+                } else if entry.hasTOTP {
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        let rem = entry.totpSecondsRemaining(at: ctx.date)
+                        let code = entry.liveTOTPCode(at: ctx.date) ?? "------"
+                        Button {
+                            H2Clipboard.copy(code, expiresAfter: 30)
+                            showCopied("2FA Code \(code)")
+                        } label: {
+                            HStack(spacing: 6) {
+                                VStack(alignment: .trailing, spacing: 1) {
+                                    Text(code)
+                                        .font(.system(.callout, design: .monospaced, weight: .black))
+                                        .foregroundStyle(rem <= 5 ? .orange : .green)
+                                    Text("\(rem)s")
+                                        .font(.caption2.bold())
+                                        .foregroundStyle(.secondary)
+                                }
+                                Image(systemName: "doc.on.doc.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(rem <= 5 ? .orange : .green)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background((rem <= 5 ? Color.orange : Color.green).opacity(0.14), in: .rect(cornerRadius: 10))
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke((rem <= 5 ? Color.orange : Color.green).opacity(0.35), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
                     }
-                    if !entry.isDeleted, (health.weakIds.contains(entry.id) || health.reusedIds.contains(entry.id)) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.caption2)
-                            .foregroundStyle(.orange)
-                    }
-                }
-                if entry.isDeleted {
-                    Text("\(entry.daysUntilPermanentDeletion())d left before permanent deletion")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                } else if entry.itemKind == .wifi {
-                    Text("Wi-Fi · \(entry.wifiSSID.isEmpty ? entry.title : entry.wifiSSID)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                } else if entry.itemKind == .passkey {
-                    Text("Passkey · \(entry.passkeyRelyingParty.isEmpty ? entry.domainLabel : entry.passkeyRelyingParty)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                } else {
-                    Text(entry.username.isEmpty ? entry.domainLabel : entry.username)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
                 }
             }
 
-            Spacer()
-
-            if entry.isDeleted {
-                Button {
-                    vault.restore(id: entry.id)
-                    H2Haptic.success()
-                } label: {
-                    Image(systemName: "arrow.uturn.backward.circle.fill")
-                        .font(.title3)
-                        .foregroundStyle(.green)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Restore")
-            } else if (smartSection == .codes || entry.itemKind == .totp), entry.hasTOTP {
-                TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                    let period = Int(TOTP.period)
-                    let rem = period - (Int(ctx.date.timeIntervalSince1970) % period)
-                    let code = TOTP.code(secret: entry.totpSecret, at: ctx.date) ?? "------"
-                    Button {
-                        H2Clipboard.copy(code, expiresAfter: 30)
-                        showCopied("2FA Code \(code)")
-                    } label: {
-                        VStack(alignment: .trailing, spacing: 1) {
-                            Text(code)
-                                .font(.system(.callout, design: .monospaced, weight: .black))
-                                .foregroundStyle(rem <= 5 ? .orange : .green)
-                            Text("\(rem)s")
+            if !entry.isDeleted, (!entry.username.isEmpty || !entry.password.isEmpty) {
+                HStack(spacing: 8) {
+                    if !entry.username.isEmpty {
+                        Button {
+                            H2Clipboard.copy(entry.username, expiresAfter: 90)
+                            showCopied("\(entry.title) user")
+                        } label: {
+                            Label(store.l("Copy User"), systemImage: "person.fill")
                                 .font(.caption2.bold())
-                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(H2Theme.obsidianElevated, in: Capsule())
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                    if !entry.password.isEmpty {
+                        Button {
+                            H2Clipboard.copy(entry.password, expiresAfter: 90)
+                            showCopied("\(entry.title) password")
+                        } label: {
+                            Label(store.l("Copy Password"), systemImage: "key.fill")
+                                .font(.caption2.bold())
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(H2Theme.obsidianElevated, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.secondary)
                 }
-            } else if !entry.password.isEmpty {
-                Button {
-                    H2Clipboard.copy(entry.password, expiresAfter: 90)
-                    showCopied("\(entry.title) password")
-                } label: {
-                    Image(systemName: "doc.on.doc.fill")
-                        .padding(8)
-                        .background(H2Theme.obsidianElevated, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Copy password")
             }
         }
         .padding(12)
@@ -570,7 +796,7 @@ struct PasswordVaultView: View {
                         showCopied("Password")
                     } label: { Label("Copy Password", systemImage: "key.fill") }
                 }
-                if entry.hasTOTP, let code = TOTP.code(secret: entry.totpSecret) {
+                if entry.hasTOTP, let code = entry.liveTOTPCode() {
                     Button {
                         H2Clipboard.copy(code, expiresAfter: 30)
                         showCopied("2FA Code \(code)")
@@ -604,9 +830,9 @@ struct PasswordVaultView: View {
                 .tint(store.activeAccent.primary)
 
                 Button {
-                    showingImportSheet = true
+                    Task { await beginCSVImportFlow() }
                 } label: {
-                    Label(store.l("Import CSV"), systemImage: "square.and.arrow.down")
+                    Label(store.l("Import Passwords CSV"), systemImage: "square.and.arrow.down")
                 }
                 .buttonStyle(.bordered)
             }
@@ -626,7 +852,19 @@ struct PasswordVaultView: View {
         }
     }
 
+    private func beginCSVImportFlow() async {
+        let outcome = await NotificationAndSecurityService.authenticateDetailed(
+            reason: store.l("Verify Face ID before importing Passwords CSV")
+        )
+        guard outcome.succeeded else {
+            gateError = outcome.failureMessage ?? store.l("Face ID verification is required to import CSV passwords.")
+            return
+        }
+        showingVaultPINGateForImport = true
+    }
+
     private func showCopied(_ label: String) {
+        H2Haptic.tap()
         copiedBanner = "\(label) copied"
         Task {
             try? await Task.sleep(for: .seconds(3))
@@ -635,7 +873,7 @@ struct PasswordVaultView: View {
     }
 }
 
-// MARK: - Detail Sheet (Live TOTP + Reveal)
+// MARK: - Detail Sheet (Live Offline CryptoKit TOTP + Reveal)
 
 private struct PasswordVaultDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -774,18 +1012,17 @@ private struct PasswordVaultDetailSheet: View {
                 }
 
                 if entry.hasTOTP {
-                    Section("2FA Authenticator Code") {
+                    Section("2FA Authenticator Code (Offline)") {
                         TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                            let period = Int(TOTP.period)
-                            let epoch = Int(ctx.date.timeIntervalSince1970)
-                            let remaining = period - (epoch % period)
-                            let code = TOTP.code(secret: entry.totpSecret, at: ctx.date) ?? "Invalid"
+                            let period = entry.effectiveTOTPPeriod
+                            let remaining = entry.totpSecondsRemaining(at: ctx.date)
+                            let code = entry.liveTOTPCode(at: ctx.date) ?? "Invalid"
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(code)
-                                        .font(.system(size: 28, weight: .black, design: .monospaced))
+                                        .font(.system(size: 30, weight: .black, design: .monospaced))
                                         .foregroundStyle(remaining <= 5 ? .orange : store.activeAccent.inkHighlight)
-                                    Text("Refreshes in \(remaining)s")
+                                    Text("Offline CryptoKit HMAC-SHA1 · Refreshes in \(remaining)s")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -793,13 +1030,13 @@ private struct PasswordVaultDetailSheet: View {
                                 ZStack {
                                     Circle().stroke(.white.opacity(0.15), lineWidth: 4)
                                     Circle()
-                                        .trim(from: 0, to: Double(remaining) / TOTP.period)
+                                        .trim(from: 0, to: Double(remaining) / period)
                                         .stroke(remaining <= 5 ? Color.orange : store.activeAccent.inkHighlight,
                                                 style: StrokeStyle(lineWidth: 4, lineCap: .round))
                                         .rotationEffect(.degrees(-90))
                                     Text("\(remaining)").font(.caption2.bold())
                                 }
-                                .frame(width: 36, height: 36)
+                                .frame(width: 38, height: 38)
 
                                 Button {
                                     H2Clipboard.copy(code, expiresAfter: 30)
@@ -973,8 +1210,10 @@ private struct PasswordVaultEditorSheet: View {
                             .font(.system(.caption, design: .monospaced))
                             .autocorrectionDisabled(true)
                             .onChange(of: otpURI) { _, newValue in
-                                if let parsed = PasswordVaultEntry.parseOtpauth(newValue) {
+                                if let parsed = PasswordVaultEntry.parseOtpauthDetailed(newValue) {
                                     entry.totpSecret = parsed.secret
+                                    entry.totpDigits = parsed.digits
+                                    entry.totpPeriod = parsed.period
                                     if entry.title.isEmpty, let t = parsed.title { entry.title = t }
                                     if entry.username.isEmpty, let u = parsed.username { entry.username = u }
                                     otpStatus = "Parsed 2FA secret cleanly!"
@@ -1149,9 +1388,9 @@ struct PasswordGeneratorSheet: View {
     }
 }
 
-// MARK: - CSV Import & Encrypted Export
+// MARK: - Local-Only CSV Import (In-Memory Parse + Post-Import File Deletion Prompt)
 
-private struct PasswordCSVImportSheet: View {
+struct PasswordCSVImportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var store: AppDataStore
     @State private var csvText = ""
@@ -1161,61 +1400,110 @@ private struct PasswordCSVImportSheet: View {
     @State private var showingEncryptedImporter = false
     @State private var encryptedBackupData: Data?
     @State private var encryptedPassword = ""
+    @State private var pendingCSVURLToDelete: URL?
+    @State private var pendingSummary: PasswordCSVImportSummary?
+    @State private var deleteFeedback: String?
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Text(store.l("Supports Apple Passwords, Chrome, Edge, 1Password, Bitwarden CSV (including OTPAuth 2FA links) and encrypted .h2vault backups."))
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.shield.fill")
+                            .font(.title3)
+                            .foregroundStyle(.green)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.l("Face ID + Vault PIN Verified"))
+                                .font(.subheadline.bold())
+                            Text(store.l("Parsed 100% in memory. Zero temporary files written. Vault records never sync to Firestore."))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+
+                Section {
+                    Text(store.l("Supports Apple Passwords CSV (Title, URL, Username, Password, Notes, OTPAuth), Chrome, Edge, 1Password, Bitwarden, and encrypted .h2vault backups."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+
                     Button {
                         showingCSVImporter = true
                     } label: {
-                        Label(store.l("Choose CSV / TXT File"), systemImage: "doc.badge.plus")
+                        Label(store.l("Choose Apple Passwords CSV File"), systemImage: "doc.badge.plus")
+                            .font(.subheadline.bold())
                     }
+
                     Button {
                         showingEncryptedImporter = true
                     } label: {
                         Label(store.l("Restore Encrypted .h2vault Backup"), systemImage: "lock.doc.fill")
                     }
+
                     TextEditor(text: $csvText)
-                        .frame(minHeight: 140)
+                        .frame(minHeight: 130)
                         .font(.system(.caption, design: .monospaced))
+
                     Button(store.l("Import Pasted CSV or otpauth:// Links")) {
                         error = nil
-                        let count = PasswordVaultStore.shared.importCSV(csvText)
-                        status = count > 0 ? "Imported \(count) items safely into encrypted storage." : nil
-                        if count == 0 { error = "No new rows found. Expected Title,URL,Username,Password or otpauth:// links." }
-                        if count > 0 { csvText = "" }
+                        deleteFeedback = nil
+                        let summary = PasswordVaultStore.shared.importCSVDetailed(csvText)
+                        if summary.added > 0 {
+                            status = "Imported \(summary.added) logins (\(summary.withTOTPCount) with live 2FA codes) into local Keychain AES-256-GCM storage."
+                            csvText = ""
+                            H2Haptic.success()
+                        } else {
+                            status = nil
+                            error = "No new rows found. Expected Title,URL,Username,Password,Notes,OTPAuth or otpauth:// links."
+                        }
                     }
                     .disabled(csvText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
                     if let status {
                         Text(status).font(.caption).foregroundStyle(.green)
+                    }
+                    if let deleteFeedback {
+                        Text(deleteFeedback).font(.caption).foregroundStyle(.orange)
                     }
                     if let error {
                         Text(error).font(.caption).foregroundStyle(.red)
                     }
                 } header: {
-                    Text(store.l("Import from Apple Passwords & Browsers"))
+                    Text(store.l("Import from Passwords CSV"))
                 } footer: {
-                    Text(store.l("Tip: In Apple Passwords on Mac/iPad/iPhone, choose File → Export Passwords to CSV, then import it here. Duplicate logins are skipped automatically."))
+                    Text(store.l("In Apple Passwords on Mac/iPad/iPhone: File → Export Passwords to CSV, import here, then delete the unencrypted CSV file right away."))
                 }
                 .listRowBackground(H2Theme.obsidianSurface)
             }
             .h2HideScrollBackground()
             .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
-            .navigationTitle(store.l("Import Passwords"))
+            .navigationTitle(store.l("Import Passwords CSV"))
             .h2InlineNavigationTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(store.l("Done")) { dismiss() } } }
             .fileImporter(isPresented: $showingCSVImporter, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
                 if case .success(let url) = result {
                     let access = url.startAccessingSecurityScopedResource()
                     defer { if access { url.stopAccessingSecurityScopedResource() } }
-                    if let data = try? Data(contentsOf: url), let raw = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) {
-                        let count = PasswordVaultStore.shared.importCSV(raw)
-                        status = "Imported \(count) items from \(url.lastPathComponent)."
-                        error = count == 0 ? "All rows were already in your vault or invalid." : nil
+                    if let data = try? Data(contentsOf: url),
+                       let raw = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) {
+                        let summary = PasswordVaultStore.shared.importCSVDetailed(raw)
+                        pendingSummary = summary
+                        if summary.added > 0 {
+                            status = "Imported \(summary.added) logins from \(url.lastPathComponent) (\(summary.withTOTPCount) with offline 2FA)."
+                            error = nil
+                            pendingCSVURLToDelete = url
+                            H2Haptic.success()
+                        } else if summary.parsedTotal > 0 {
+                            status = "All \(summary.parsedTotal) items from \(url.lastPathComponent) were already in your vault."
+                            error = nil
+                            pendingCSVURLToDelete = url
+                        } else {
+                            status = nil
+                            error = "No valid password rows found in \(url.lastPathComponent)."
+                        }
+                    } else {
+                        error = "Could not read \(url.lastPathComponent) in memory."
                     }
                 }
             }
@@ -1228,6 +1516,25 @@ private struct PasswordCSVImportSheet: View {
                         encryptedPassword = ""
                     }
                 }
+            }
+            .alert(
+                store.l("Delete Source CSV File?"),
+                isPresented: Binding(get: { pendingCSVURLToDelete != nil }, set: { if !$0 { pendingCSVURLToDelete = nil } })
+            ) {
+                Button(store.l("Delete CSV File Now"), role: .destructive) {
+                    if let url = pendingCSVURLToDelete {
+                        pendingCSVURLToDelete = nil
+                        deleteSourceCSVFile(at: url)
+                    }
+                }
+                Button(store.l("Keep File"), role: .cancel) {
+                    pendingCSVURLToDelete = nil
+                    deleteFeedback = store.l("Remember to permanently delete the unencrypted CSV file in the Files app.")
+                }
+            } message: {
+                let added = pendingSummary?.added ?? 0
+                let otp = pendingSummary?.withTOTPCount ?? 0
+                Text(store.l("Imported \(added) logins (\(otp) with live 2FA codes) into local Keychain storage. Delete the unencrypted CSV file from storage now to keep your passwords safe."))
             }
             .alert("Decrypt Vault Backup", isPresented: Binding(get: { encryptedBackupData != nil }, set: { if !$0 { encryptedBackupData = nil } })) {
                 SecureField("Backup password", text: $encryptedPassword)
@@ -1248,6 +1555,30 @@ private struct PasswordCSVImportSheet: View {
             }
         }
         .preferredColorScheme(store.preferredColorScheme)
+    }
+
+    private func deleteSourceCSVFile(at url: URL) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+
+        var deletionError: NSError?
+        var coordError: NSError?
+        let coordinator = NSFileCoordinator()
+        coordinator.coordinate(writingItemAt: url, options: .forDeleting, error: &coordError) { targetURL in
+            do {
+                try FileManager.default.removeItem(at: targetURL)
+            } catch {
+                deletionError = error as NSError
+            }
+        }
+
+        if deletionError == nil && coordError == nil {
+            deleteFeedback = store.l("Deleted \(url.lastPathComponent) safely.")
+            H2Haptic.success()
+        } else {
+            let reason = (deletionError ?? coordError)?.localizedDescription ?? "Permission blocked by file provider."
+            deleteFeedback = store.l("iOS file provider blocked automatic deletion (\(reason)). Please open the Files app → delete \(url.lastPathComponent) and clear Recently Deleted.")
+        }
     }
 }
 
@@ -1338,3 +1669,77 @@ private struct PasswordVaultExportSheet: View {
         }
     }
 }
+private struct PasskeyRecoveryKitSheet: View {
+    @EnvironmentObject var store: AppDataStore
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var vault = PasswordVaultStore.shared
+
+    @State private var includeSecrets = false
+    @State private var copied = false
+
+    private var kitText: String {
+        vault.recoveryKitMarkdown(includeSecrets: includeSecrets)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                H2Theme.obsidianBackdrop(accent: store.activeAccent)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Toggle(isOn: $includeSecrets) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(store.l("Include 2FA URIs & Recovery Codes"))
+                                    .font(.subheadline.bold())
+                                Text(store.l("Keep off for an index-only sheet; turn on for full offline paper backup."))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .tint(store.activeAccent.primary)
+                        .padding(14)
+                        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+
+                        Text(kitText)
+                            .font(.system(.caption, design: .monospaced))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14)
+                            .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 16))
+                            .textSelection(.enabled)
+
+                        HStack(spacing: 12) {
+                            Button {
+                                H2Clipboard.copy(kitText, expiresAfter: 90)
+                                copied = true
+                                H2Haptic.success()
+                            } label: {
+                                Label(copied ? store.l("Copied!") : store.l("Copy Kit"), systemImage: copied ? "checkmark" : "doc.on.doc")
+                                    .font(.subheadline.bold())
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(store.activeAccent.primary)
+
+                            ShareLink(item: kitText) {
+                                Label(store.l("Share / Print"), systemImage: "square.and.arrow.up")
+                                    .font(.subheadline.bold())
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                    .padding()
+                }
+            }
+            .navigationTitle(store.l("Passkey & Recovery Kit"))
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(store.l("Close")) { dismiss() }
+                }
+            }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+    }
+}
+

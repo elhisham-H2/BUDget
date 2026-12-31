@@ -3,6 +3,7 @@ import SwiftUI
 import Combine
 import CryptoKit
 import Security
+import UserNotifications
 import Vision
 import CoreImage
 import CoreImage.CIFilterBuiltins
@@ -217,6 +218,7 @@ final class SecureVaultStore: ObservableObject {
 
     private let keychainService = "ca.sheridancollege.BudgetApp.vault"
     private let keychainAccount = "vault-key-v1"
+    static let watchSyncDefaultsKey = "h2_watch_pass_sync"
     private var autoLockTask: Task<Void, Never>?
 
     private var vaultURL: URL {
@@ -230,6 +232,73 @@ final class SecureVaultStore: ObservableObject {
     /// What can be shown right now.
     var visibleItems: [VaultItem] { isUnlocked ? items : openItems }
     var healthCard: VaultItem? { visibleItems.first { $0.kind == .healthCard } }
+
+    /// Items already expired or expiring within 60 days.
+    var expiringSoonItems: [VaultItem] {
+        let cal = Calendar.current
+        let limit = cal.date(byAdding: .day, value: 60, to: Date()) ?? Date()
+        return visibleItems.filter { item in
+            guard let exp = item.expiryDate else { return false }
+            return exp <= limit
+        }
+        .sorted { ($0.expiryDate ?? .distantFuture) < ($1.expiryDate ?? .distantFuture) }
+    }
+
+    /// Syncs non-sensitive open passes (Memberships, Gift Cards, Tickets) to the paired Apple Watch bridge.
+    func syncWatchPasses(enabled: Bool = true) {
+        guard enabled else {
+            WatchPassBridge.clear()
+            return
+        }
+        let source = (isUnlocked ? items : openItems).filter {
+            ($0.kind == .membership || $0.kind == .giftCard || $0.kind == .ticket) && !$0.barcodeValue.isEmpty
+        }
+        let payloads = source.prefix(12).map { item in
+            WatchPassCardPayload(
+                id: item.id,
+                label: item.title,
+                issuer: item.issuer,
+                number: item.barcodeValue,
+                formatRaw: item.barcodeFormat.rawValue,
+                colorHex: item.colorHex,
+                expiresAt: item.expiryDate
+            )
+        }
+        WatchPassBridge.save(payloads)
+    }
+
+    /// Schedules local 30-day and 60-day reminders for Vault items with expiry dates.
+    func scheduleExpiryReminders() async {
+        let center = UNUserNotificationCenter.current()
+        let prefix = "h2_vault_expiry_"
+        let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
+        center.removePendingNotificationRequests(withIdentifiers: old)
+        let cal = Calendar.current
+        let now = Date()
+        let source = isUnlocked ? items : openItems
+        var count = 0
+        for item in source {
+            guard let exp = item.expiryDate else { continue }
+            for daysBefore in [60, 30] {
+                guard let fireDay = cal.date(byAdding: .day, value: -daysBefore, to: cal.startOfDay(for: exp)),
+                      let fireDate = cal.date(bySettingHour: 10, minute: 0, second: 0, of: fireDay),
+                      fireDate > now else { continue }
+                let content = UNMutableNotificationContent()
+                content.title = item.title
+                content.body = "Expires in \(daysBefore) days (\(exp.formatted(date: .abbreviated, time: .omitted)))."
+                content.sound = .default
+                let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
+                let req = UNNotificationRequest(
+                    identifier: "\(prefix)\(item.id.uuidString)_\(daysBefore)",
+                    content: content,
+                    trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+                )
+                try? await center.add(req)
+                count += 1
+                if count >= 12 { return }
+            }
+        }
+    }
 
     // MARK: Lock / Unlock
 
@@ -374,6 +443,9 @@ final class SecureVaultStore: ObservableObject {
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
             try? url.setResourceValues(values)
+            let watchEnabled = UserDefaults.standard.object(forKey: Self.watchSyncDefaultsKey) as? Bool ?? true
+            syncWatchPasses(enabled: watchEnabled)
+            Task { await scheduleExpiryReminders() }
             lastError = nil
         } catch let error as VaultError {
             lastError = error.localizedDescription

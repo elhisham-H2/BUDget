@@ -7,6 +7,7 @@ struct VPNShieldView: View {
 
     @State private var sharedSecretInput = ""
     @State private var passwordInput = ""
+    @State private var copiedConfigToast = false
 
     private var isShieldActive: Bool {
         vpn.tunnelState == .connected || vpn.dnsProfileActive
@@ -19,7 +20,7 @@ struct VPNShieldView: View {
 
                 ScrollView {
                     VStack(spacing: 16) {
-                        shieldHeaderCard
+                        modePicker
 
                         if vpn.requiresPaidEntitlementNotice {
                             entitlementBanner
@@ -35,8 +36,11 @@ struct VPNShieldView: View {
                             .h2ObsidianCard(cornerRadius: 14, accent: store.activeAccent)
                         }
 
-                        encryptedDNSSection
-                        vpnTunnelSection
+                        if vpn.config.experience == .simple {
+                            simpleModeContent
+                        } else {
+                            nerdModeContent
+                        }
                     }
                     .padding()
                 }
@@ -52,71 +56,224 @@ struct VPNShieldView: View {
         .preferredColorScheme(store.preferredColorScheme)
     }
 
-    private var shieldHeaderCard: some View {
-        VStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill((isShieldActive ? Color.green : store.activeAccent.primary).opacity(0.18))
-                    .frame(width: 96, height: 96)
-                Circle()
-                    .stroke(isShieldActive ? Color.green : store.activeAccent.inkHighlight.opacity(0.45), lineWidth: 2)
-                    .frame(width: 96, height: 96)
-                Image(systemName: isShieldActive ? "checkmark.shield.fill" : "network.badge.shield.half.filled")
-                    .font(.system(size: 40))
-                    .foregroundStyle(isShieldActive ? Color.green : store.activeAccent.inkHighlight)
-            }
-
-            VStack(spacing: 4) {
-                Text(vpn.tunnelState == .connected ? "VPN & Banking Shield Active" : (vpn.dnsProfileActive ? "Encrypted DNS Shield Active" : "Network Shield Ready"))
-                    .font(.title3.bold())
-                Text(vpn.tunnelState == .connected
-                     ? "\(vpn.config.vpnRegion.flag) \(vpn.config.vpnRegion.rawValue) · Kill Switch \(vpn.config.killSwitchEnabled ? "On" : "Off")"
-                     : vpn.config.dnsProvider.tagline)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-
-            if let since = vpn.connectedSince, vpn.tunnelState == .connected {
-                TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                    let secs = max(0, Int(ctx.date.timeIntervalSince(since)))
-                    Text(String(format: "Session Uptime: %02d:%02d:%02d", secs / 3600, (secs % 3600) / 60, secs % 60))
-                        .font(.caption.monospacedDigit().bold())
-                        .foregroundStyle(.green)
-                }
-            }
+    private var modePicker: some View {
+        Picker(store.l("Shield Mode"), selection: $vpn.config.experience) {
+            Text("🛡️ \(store.l("Quick Shield"))").tag(VPNViewExperience.simple)
+            Text("⚙️ \(store.l("Nerd Lab"))").tag(VPNViewExperience.nerd)
         }
-        .padding(18)
-        .frame(maxWidth: .infinity)
-        .h2ObsidianCard(cornerRadius: 22, accent: store.activeAccent)
+        .pickerStyle(.segmented)
+        .onChange(of: vpn.config.experience) { _, _ in H2Haptic.tap() }
     }
 
-    private var entitlementBanner: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-                .font(.title3)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Apple Developer Capability Required")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.orange)
-                Text("BUDget's NetworkExtension tunnel & DNS settings code is ready, and your configuration is saved locally. Binding an OS-level VPN/DNS profile on iOS requires enabling Personal VPN & Network Extensions under Signing & Capabilities with a paid Apple Developer provisioning profile.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+    // MARK: - Simple Mode ("For Noobs")
+
+    private var simpleModeContent: some View {
+        VStack(spacing: 16) {
+            // Giant 1-tap glowing orb button
+            VStack(spacing: 14) {
+                Button {
+                    H2Haptic.tap()
+                    Task {
+                        await vpn.toggleQuickShield()
+                        if let pid = store.activeProfileId {
+                            store.logSecurityEvent(.vpnConfigured, accountId: pid, detail: "Quick Shield: \(vpn.config.preset.rawValue)")
+                        }
+                    }
+                } label: {
+                    ZStack {
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    colors: [
+                                        (isShieldActive ? Color.green : store.activeAccent.primary).opacity(0.45),
+                                        (isShieldActive ? Color.green : store.activeAccent.primary).opacity(0.06)
+                                    ],
+                                    center: .center,
+                                    startRadius: 14,
+                                    endRadius: 86
+                                )
+                            )
+                            .frame(width: 168, height: 168)
+
+                        Circle()
+                            .stroke(isShieldActive ? Color.green : store.activeAccent.inkHighlight.opacity(0.7), lineWidth: 3)
+                            .frame(width: 138, height: 138)
+
+                        VStack(spacing: 6) {
+                            Image(systemName: isShieldActive ? "checkmark.shield.fill" : "power")
+                                .font(.system(size: 42, weight: .bold))
+                                .foregroundStyle(isShieldActive ? Color.green : store.activeAccent.inkHighlight)
+                            Text(isShieldActive ? store.l("PROTECTED") : store.l("TAP TO PROTECT"))
+                                .font(.system(size: 11, weight: .black, design: .rounded))
+                                .foregroundStyle(isShieldActive ? .green : H2Theme.primaryText)
+                        }
+                    }
+                }
+                .buttonStyle(.h2Press)
+
+                VStack(spacing: 4) {
+                    Text(isShieldActive ? store.l("Your connection is encrypted") : store.l("One tap protects your banking & Wi-Fi"))
+                        .font(.headline.bold())
+                    Text(vpn.config.preset.summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+
+                if let since = vpn.connectedSince, vpn.tunnelState == .connected {
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        let secs = max(0, Int(ctx.date.timeIntervalSince(since)))
+                        Text(String(format: "Uptime %02d:%02d:%02d", secs / 3600, (secs % 3600) / 60, secs % 60))
+                            .font(.caption.monospacedDigit().bold())
+                            .foregroundStyle(.green)
+                    }
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity)
+            .h2ObsidianCard(cornerRadius: 24, accent: store.activeAccent)
+
+            // 3 Plain-English Presets
+            VStack(alignment: .leading, spacing: 10) {
+                Text(store.l("Pick Protection Level"))
+                    .h2Heading()
+
+                ForEach(VPNProtectionPreset.allCases) { preset in
+                    let selected = vpn.config.preset == preset
+                    let tint = Color(hex: preset.colorHex) ?? store.activeAccent.inkHighlight
+                    Button {
+                        H2Haptic.tap()
+                        withAnimation(.snappy) { vpn.applyPreset(preset) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: preset.icon)
+                                .font(.title3.bold())
+                                .foregroundStyle(tint)
+                                .frame(width: 42, height: 42)
+                                .background(tint.opacity(0.18), in: Circle())
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(store.l(preset.rawValue))
+                                    .font(.subheadline.bold())
+                                    .foregroundStyle(H2Theme.primaryText)
+                                Text(store.l(preset.summary))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            Spacer()
+                            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(selected ? tint : .secondary)
+                        }
+                        .padding(12)
+                        .background(selected ? tint.opacity(0.16) : H2Theme.obsidianSurface, in: .rect(cornerRadius: 16, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(selected ? tint.opacity(0.6) : H2Theme.subtleStroke, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(14)
+            .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+
+            // 1-tap country / region picker
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(store.l("Server Location"))
+                        .h2Heading()
+                    Spacer()
+                    Text("\(vpn.config.vpnRegion.flag) \(vpn.config.vpnRegion.shortName)")
+                        .font(.caption.bold())
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 8)], spacing: 8) {
+                    ForEach(VPNServerRegion.allCases) { region in
+                        let selected = vpn.config.vpnRegion == region
+                        Button {
+                            H2Haptic.tap()
+                            vpn.config.vpnRegion = region
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(region.flag)
+                                Text(region.shortName)
+                                    .font(.caption.bold())
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .padding(.horizontal, 8)
+                            .background(selected ? store.activeAccent.primary.opacity(0.26) : H2Theme.obsidianElevated, in: .rect(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? store.activeAccent.inkHighlight : .clear, lineWidth: 1))
+                            .foregroundStyle(H2Theme.primaryText)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(14)
+            .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+        }
+    }
+
+    // MARK: - Nerd Lab Mode
+
+    private var nerdModeContent: some View {
+        VStack(spacing: 16) {
+            nerdDiagnosticsCard
+            nerdDNSCard
+            nerdTunnelCryptoCard
+            nerdRoutingAndOnDemandCard
+            nerdConfigExportCard
+        }
+    }
+
+    private var nerdDiagnosticsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label(store.l("Live Telemetry & Diagnostics"), systemImage: "waveform.path.ecg")
+                    .font(.headline.bold())
+                Spacer()
+                Button {
+                    Task { await vpn.probeDNSLatency() }
+                } label: {
+                    if vpn.isProbingLatency {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Label(store.l("Ping DoH"), systemImage: "bolt.horizontal.fill")
+                            .font(.caption.bold())
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(store.activeAccent.primary)
+            }
+
+            HStack(spacing: 10) {
+                statPill(label: "Tunnel", value: vpn.tunnelState.rawValue, tint: vpn.tunnelState == .connected ? .green : .orange)
+                statPill(label: "DNS", value: vpn.dnsProfileActive ? "Active" : "Idle", tint: vpn.dnsProfileActive ? .green : .secondary)
+                statPill(label: "MTU", value: "\(vpn.config.mtu) B", tint: store.activeAccent.inkHighlight)
+                statPill(label: "RTT", value: vpn.lastLatencyMs.map { "\($0) ms" } ?? "—", tint: .cyan)
             }
         }
         .padding(14)
-        .background(Color.orange.opacity(0.12), in: .rect(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.orange.opacity(0.35), lineWidth: 1))
+        .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
     }
 
-    private var encryptedDNSSection: some View {
+    private func statPill(label: String, value: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+            Text(value).font(.caption.bold()).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+    }
+
+    private var nerdDNSCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("Encrypted DNS (DoH)", systemImage: "lock.icloud.fill")
+                Label(store.l("Encrypted DNS (DoH / DoT)"), systemImage: "lock.icloud.fill")
                     .font(.headline.bold())
                 Spacer()
-                Button(vpn.dnsProfileActive ? "Turn Off" : "Enable DNS") {
+                Button(vpn.dnsProfileActive ? store.l("Disable") : store.l("Apply DNS")) {
                     Task {
                         await vpn.applyEncryptedDNSSettings(enable: !vpn.dnsProfileActive)
                         if let pid = store.activeProfileId {
@@ -127,6 +284,13 @@ struct VPNShieldView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(vpn.dnsProfileActive ? .red : store.activeAccent.primary)
             }
+
+            Picker(store.l("Transport"), selection: $vpn.config.dnsTransport) {
+                ForEach(DNSTransportKind.allCases) { kind in
+                    Text(kind.rawValue).tag(kind)
+                }
+            }
+            .pickerStyle(.segmented)
 
             ForEach(DNSShieldProvider.allCases) { provider in
                 let selected = vpn.config.dnsProvider == provider
@@ -154,23 +318,53 @@ struct VPNShieldView: View {
                     .padding(10)
                     .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
             }
+
+            TextField("Bootstrap Resolver IP (e.g. 1.1.1.2 or 9.9.9.9)", text: $vpn.config.customBootstrapIP)
+                .font(.system(.caption, design: .monospaced))
+                .padding(10)
+                .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
         }
-        .padding(16)
+        .padding(14)
         .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
     }
 
-    private var vpnTunnelSection: some View {
+    private var nerdTunnelCryptoCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("IKEv2 / IPsec Banking VPN", systemImage: "server.rack")
-                    .font(.headline.bold())
-                Spacer()
-                Text(vpn.tunnelState.rawValue)
-                    .font(.caption.bold())
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background((vpn.tunnelState == .connected ? Color.green : Color.secondary).opacity(0.2), in: Capsule())
-                    .foregroundStyle(vpn.tunnelState == .connected ? .green : .secondary)
+            Label(store.l("Tunnel Protocol & Cryptography"), systemImage: "cpu.fill")
+                .font(.headline.bold())
+
+            Picker("Protocol", selection: $vpn.config.vpnProtocol) {
+                ForEach(VPNProtocolKind.allCases) { proto in
+                    Text(proto.rawValue).tag(proto)
+                }
+            }
+            .pickerStyle(.menu)
+
+            Picker("Cipher Suite & DH", selection: $vpn.config.cipherSuite) {
+                ForEach(VPNCipherSuite.allCases) { cipher in
+                    Text(cipher.rawValue).tag(cipher)
+                }
+            }
+            .pickerStyle(.menu)
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Packet MTU: \(vpn.config.mtu) bytes").font(.caption.bold())
+                    Spacer()
+                    ForEach([1280, 1420, 1500], id: \.self) { val in
+                        Button("\(val)") { vpn.config.mtu = val }
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(vpn.config.mtu == val ? store.activeAccent.primary : H2Theme.obsidianElevated, in: Capsule())
+                    }
+                }
+                Slider(
+                    value: Binding(get: { Double(vpn.config.mtu) }, set: { vpn.config.mtu = Int($0) }),
+                    in: 1280...1500,
+                    step: 10
+                )
+                .tint(store.activeAccent.primary)
             }
 
             Picker("Region", selection: $vpn.config.vpnRegion) {
@@ -181,60 +375,145 @@ struct VPNShieldView: View {
             .pickerStyle(.menu)
 
             VStack(spacing: 8) {
-                TextField("VPN IKEv2 Server Host (e.g. vpn.yourdomain.com)", text: $vpn.config.customServerHost)
+                TextField("Server Endpoint Hostname", text: $vpn.config.customServerHost)
                     .h2EmailKeyboard()
                     .padding(10)
                     .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
-                TextField("Remote Identifier (optional)", text: $vpn.config.customRemoteIdentifier)
-                    .h2EmailKeyboard()
-                    .padding(10)
-                    .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
-                TextField("Username", text: $vpn.config.vpnUsername)
-                    .h2EmailKeyboard()
-                    .padding(10)
-                    .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
-                SecureField("Password / Token (stored in Keychain)", text: $passwordInput)
-                    .padding(10)
-                    .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
-                SecureField("Shared Secret (optional)", text: $sharedSecretInput)
-                    .padding(10)
-                    .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
-            }
-
-            Toggle("Kill Switch (Block non-VPN traffic)", isOn: $vpn.config.killSwitchEnabled)
-                .tint(store.activeAccent.primary)
-            Toggle("Auto-Connect on Wi-Fi (On-Demand)", isOn: $vpn.config.onDemandUntrustedWiFi)
-                .tint(store.activeAccent.primary)
-            Toggle("Allow Local Home Printer / AirPlay LAN", isOn: $vpn.config.excludeLocalLAN)
-                .tint(store.activeAccent.primary)
-
-            HStack(spacing: 12) {
-                if vpn.tunnelState == .connected || vpn.tunnelState == .connecting {
-                    Button(role: .destructive) {
-                        vpn.disconnectVPN()
-                    } label: {
-                        Label("Disconnect VPN", systemImage: "stop.circle.fill")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
+                if vpn.config.vpnProtocol == .wireguardProfile {
+                    TextField("WireGuard Peer Public Key (Base64)", text: $vpn.config.wireguardPublicKey)
+                        .font(.system(.caption, design: .monospaced))
+                        .padding(10)
+                        .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
                 } else {
-                    Button {
-                        Task {
-                            await vpn.connectVPN(sharedSecret: sharedSecretInput, password: passwordInput)
-                            if let pid = store.activeProfileId {
-                                store.logSecurityEvent(.vpnConfigured, accountId: pid, detail: "VPN connect attempt")
-                            }
-                        }
-                    } label: {
-                        Label("Connect Secure Tunnel", systemImage: "bolt.shield.fill")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(store.activeAccent.primary)
+                    TextField("Remote Identifier (optional)", text: $vpn.config.customRemoteIdentifier)
+                        .h2EmailKeyboard()
+                        .padding(10)
+                        .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+                    TextField("Username", text: $vpn.config.vpnUsername)
+                        .h2EmailKeyboard()
+                        .padding(10)
+                        .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+                    SecureField("Password / EAP Token (Keychain)", text: $passwordInput)
+                        .padding(10)
+                        .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+                    SecureField("IKEv2 Shared Secret (optional)", text: $sharedSecretInput)
+                        .padding(10)
+                        .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
                 }
             }
+
+            if vpn.tunnelState == .connected || vpn.tunnelState == .connecting {
+                Button(role: .destructive) {
+                    vpn.disconnectVPN()
+                } label: {
+                    Label("Disconnect VPN Tunnel", systemImage: "stop.circle.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+            } else {
+                Button {
+                    Task {
+                        await vpn.connectVPN(sharedSecret: sharedSecretInput, password: passwordInput)
+                        if let pid = store.activeProfileId {
+                            store.logSecurityEvent(.vpnConfigured, accountId: pid, detail: vpn.config.vpnProtocol.rawValue)
+                        }
+                    }
+                } label: {
+                    Label("Connect / Apply Tunnel", systemImage: "bolt.shield.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(store.activeAccent.primary)
+            }
         }
-        .padding(16)
+        .padding(14)
         .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+    }
+
+    private var nerdRoutingAndOnDemandCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(store.l("Split-Tunneling, Leak Guards & On-Demand"), systemImage: "arrow.triangle.branch")
+                .font(.headline.bold())
+
+            Toggle("Kill Switch (Include All Networks)", isOn: $vpn.config.killSwitchEnabled)
+                .tint(store.activeAccent.primary)
+            Toggle("IPv6 Leak Guard", isOn: $vpn.config.ipv6LeakGuard)
+                .tint(store.activeAccent.primary)
+            Toggle("Allow Local LAN / AirPlay / Printers", isOn: $vpn.config.excludeLocalLAN)
+                .tint(store.activeAccent.primary)
+
+            Picker("On-Demand Rule", selection: $vpn.config.onDemandPolicy) {
+                ForEach(VPNOnDemandPolicy.allCases) { policy in
+                    Text(policy.rawValue).tag(policy)
+                }
+            }
+            .pickerStyle(.menu)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Excluded Split-Tunnel CIDRs").font(.caption.bold()).foregroundStyle(.secondary)
+                TextField("10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16", text: $vpn.config.splitTunnelExclusions)
+                    .font(.system(.caption, design: .monospaced))
+                    .padding(10)
+                    .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Trusted Home Wi-Fi SSIDs (auto-bypass)").font(.caption.bold()).foregroundStyle(.secondary)
+                TextField("Home-5G, Office-WiFi", text: $vpn.config.trustedSSIDs)
+                    .font(.caption)
+                    .padding(10)
+                    .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+    }
+
+    private var nerdConfigExportCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label(store.l("Generated Profile Preview"), systemImage: "doc.plaintext.fill")
+                    .font(.headline.bold())
+                Spacer()
+                Button {
+                    H2Clipboard.copy(vpn.generatedConfigPreview(), expiresAfter: 120)
+                    copiedConfigToast = true
+                    H2Haptic.success()
+                } label: {
+                    Label(copiedConfigToast ? "Copied" : "Copy Config", systemImage: "doc.on.doc")
+                        .font(.caption.bold())
+                }
+                .buttonStyle(.bordered)
+            }
+
+            Text(vpn.generatedConfigPreview())
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 12))
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+    }
+
+    private var entitlementBanner: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .font(.title3)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Apple Developer Capability Required")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.orange)
+                Text("BUDget's NetworkExtension tunnel & DNS settings code is ready, and your configuration is saved locally. Binding an OS-level VPN/DNS profile on iOS requires enabling Personal VPN & Network Extensions under Signing & Capabilities with a paid Apple Developer provisioning profile.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(14)
+        .background(Color.orange.opacity(0.12), in: .rect(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.orange.opacity(0.35), lineWidth: 1))
     }
 }

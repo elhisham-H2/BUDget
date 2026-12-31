@@ -4,7 +4,7 @@ import SwiftUI
 import ActivityKit
 #endif
 
-enum BudgetSharedConstants {
+nonisolated enum BudgetSharedConstants {
     static let appGroupID = "group.ca.sheridancollege.BudgetApp"
     static let snapshotKey = "h2_widget_snapshot_v1"
     static let pendingActionsKey = "h2_widget_pending_actions_v1"
@@ -26,6 +26,7 @@ enum BudgetSharedConstants {
     static let widgetPlaceKey = "h2_widget_place_v1"
     static let widgetPlaceNameKey = "h2_widget_place_name_v1"
     static let widgetPlaceTimezoneKey = "h2_widget_timezone_v1"
+    static let savedWeatherPlacesKey = "h2_saved_weather_places_v1"
     /// Daily prayer log summary shared only when Islamic prayer times are enabled.
     static let prayerProgressKey = "h2_widget_prayer_progress_v1"
     /// Security shield, password vault health, and quick Tasbih state for widgets.
@@ -122,6 +123,91 @@ struct WidgetTransactionSnapshot: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
+/// Summary of a connected debit/cash/credit account for the Money, Debt & Transactions widget.
+nonisolated struct WidgetAccountBalanceSummary: Codable, Identifiable, Hashable, Sendable {
+    var id: UUID
+    var name: String
+    var balance: Double
+    var isCredit: Bool
+    var colorHex: String
+    var last4: String
+
+    var color: Color {
+        Color(hexString: colorHex) ?? (isCredit ? .orange : .green)
+    }
+}
+
+/// Weather place summary shared between the app and Weather widgets/complications.
+nonisolated struct WidgetWeatherPlaceSummary: Codable, Identifiable, Hashable, Sendable {
+    var id: String
+    var name: String
+    var subtitle: String
+    var latitude: Double
+    var longitude: Double
+    var timeZoneIdentifier: String?
+    var nickname: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, subtitle, latitude, longitude, timeZoneIdentifier, nickname
+    }
+
+    init(
+        id: String,
+        name: String,
+        subtitle: String = "",
+        latitude: Double,
+        longitude: Double,
+        timeZoneIdentifier: String? = nil,
+        nickname: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.subtitle = subtitle
+        self.latitude = latitude
+        self.longitude = longitude
+        self.timeZoneIdentifier = timeZoneIdentifier
+        self.nickname = nickname
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        subtitle = try c.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
+        latitude = try c.decode(Double.self, forKey: .latitude)
+        longitude = try c.decode(Double.self, forKey: .longitude)
+        timeZoneIdentifier = try c.decodeIfPresent(String.self, forKey: .timeZoneIdentifier)
+        nickname = try c.decodeIfPresent(String.self, forKey: .nickname)
+    }
+
+    var displayName: String {
+        let trimmed = (nickname ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? name : trimmed
+    }
+
+    var resolvedTimeZoneIdentifier: String {
+        if let timeZoneIdentifier, TimeZone(identifier: timeZoneIdentifier) != nil {
+            return timeZoneIdentifier
+        }
+        return TimeZone.current.identifier
+    }
+
+    static let curatedDefaults: [WidgetWeatherPlaceSummary] = [
+        WidgetWeatherPlaceSummary(id: "preset-toronto", name: "Toronto", subtitle: "Canada", latitude: 43.6532, longitude: -79.3832, timeZoneIdentifier: "America/Toronto"),
+        WidgetWeatherPlaceSummary(id: "preset-makkah", name: "Makkah", subtitle: "Saudi Arabia", latitude: 21.4225, longitude: 39.8262, timeZoneIdentifier: "Asia/Riyadh"),
+        WidgetWeatherPlaceSummary(id: "preset-madinah", name: "Madinah", subtitle: "Saudi Arabia", latitude: 24.4672, longitude: 39.6112, timeZoneIdentifier: "Asia/Riyadh"),
+        WidgetWeatherPlaceSummary(id: "preset-dubai", name: "Dubai", subtitle: "United Arab Emirates", latitude: 25.2048, longitude: 55.2708, timeZoneIdentifier: "Asia/Dubai"),
+        WidgetWeatherPlaceSummary(id: "preset-london", name: "London", subtitle: "United Kingdom", latitude: 51.5072, longitude: -0.1276, timeZoneIdentifier: "Europe/London"),
+        WidgetWeatherPlaceSummary(id: "preset-newyork", name: "New York", subtitle: "United States", latitude: 40.7128, longitude: -74.0060, timeZoneIdentifier: "America/New_York"),
+        WidgetWeatherPlaceSummary(id: "preset-tokyo", name: "Tokyo", subtitle: "Japan", latitude: 35.6762, longitude: 139.6503, timeZoneIdentifier: "Asia/Tokyo"),
+        WidgetWeatherPlaceSummary(id: "preset-cairo", name: "Cairo", subtitle: "Egypt", latitude: 30.0444, longitude: 31.2357, timeZoneIdentifier: "Africa/Cairo"),
+        WidgetWeatherPlaceSummary(id: "preset-istanbul", name: "Istanbul", subtitle: "Türkiye", latitude: 41.0082, longitude: 28.9784, timeZoneIdentifier: "Europe/Istanbul"),
+        WidgetWeatherPlaceSummary(id: "preset-sydney", name: "Sydney", subtitle: "Australia", latitude: -33.8688, longitude: 151.2093, timeZoneIdentifier: "Australia/Sydney"),
+        WidgetWeatherPlaceSummary(id: "preset-vancouver", name: "Vancouver", subtitle: "Canada", latitude: 49.2827, longitude: -123.1207, timeZoneIdentifier: "America/Vancouver"),
+        WidgetWeatherPlaceSummary(id: "preset-paris", name: "Paris", subtitle: "France", latitude: 48.8566, longitude: 2.3522, timeZoneIdentifier: "Europe/Paris")
+    ]
+}
+
 /// A one-tap button that logs a purchase.
 struct WidgetQuickEntry: Codable, Hashable, Sendable {
     var title: String
@@ -174,6 +260,23 @@ struct WidgetBudgetSnapshot: Codable, Sendable {
     var topDebtName: String? = nil
     var topDebtBalance: Double? = nil
     var topDebtAPR: Double? = nil
+    /// All-account Cash & Debt summary (cards, bank accounts, loans, friends).
+    var totalAccountsCash: Double? = nil
+    var totalCardCashAvailable: Double? = nil
+    var totalCreditCardDebt: Double? = nil
+    var totalAllDebt: Double? = nil
+    var accountCount: Int? = nil
+    var topAccountName: String? = nil
+    var topAccountBalance: Double? = nil
+    var accountSummaries: [WidgetAccountBalanceSummary]? = nil
+
+    var resolvedAccountsCash: Double {
+        totalAccountsCash ?? max(0, kohoSpendable ?? netBalance)
+    }
+
+    var resolvedAllDebt: Double {
+        totalAllDebt ?? ((totalDebtRemaining ?? planTotalDebt) + (friendsYouOwe ?? 0))
+    }
 
     var remainingBudget: Double {
         totalBudgetLimit - totalExpense
@@ -199,6 +302,8 @@ struct WidgetBudgetSnapshot: Codable, Sendable {
             || planTotalIncome > 0
             || planFixedBills > 0
             || planTotalDebt > 0
+            || (totalAccountsCash ?? 0) > 0
+            || (totalAllDebt ?? 0) > 0
             || !categories.isEmpty
             || !upcomingBills.isEmpty
             || !savingsGoals.isEmpty
@@ -258,7 +363,8 @@ struct WidgetBudgetSnapshot: Codable, Sendable {
             ],
             recentTransactions: [
                 WidgetTransactionSnapshot(id: UUID(), title: "Corner Cafe", amount: 5.50, isIncome: false, categoryName: "Food & Groceries", categoryColorHex: "34C759", categoryIcon: "fork.knife", date: Date()),
-                WidgetTransactionSnapshot(id: UUID(), title: "Market Run", amount: 42.00, isIncome: false, categoryName: "Food & Groceries", categoryColorHex: "34C759", categoryIcon: "fork.knife", date: Date().addingTimeInterval(-3600))
+                WidgetTransactionSnapshot(id: UUID(), title: "Market Run", amount: 42.00, isIncome: false, categoryName: "Food & Groceries", categoryColorHex: "34C759", categoryIcon: "fork.knife", date: Date().addingTimeInterval(-3600)),
+                WidgetTransactionSnapshot(id: UUID(), title: "Paycheck Deposit", amount: 1450.00, isIncome: true, categoryName: "Income", categoryColorHex: "10B981", categoryIcon: "arrow.down.left.circle.fill", date: Date().addingTimeInterval(-86_400))
             ],
             dailySpendSeries: [
                 WidgetDailySpendPoint(dayOffset: -6, dayLabel: "M", amount: 20),
@@ -289,7 +395,19 @@ struct WidgetBudgetSnapshot: Codable, Sendable {
             activeDebtCount: 2,
             topDebtName: "Visa Rewards",
             topDebtBalance: 1950.0,
-            topDebtAPR: 19.99
+            topDebtAPR: 19.99,
+            totalAccountsCash: 3840.00,
+            totalCardCashAvailable: 3940.00,
+            totalCreditCardDebt: 640.00,
+            totalAllDebt: 3525.00,
+            accountCount: 3,
+            topAccountName: "Scotiabank Chequing",
+            topAccountBalance: 2940.00,
+            accountSummaries: [
+                WidgetAccountBalanceSummary(id: UUID(), name: "Scotiabank", balance: 2940.00, isCredit: false, colorHex: "EF4444", last4: "4412"),
+                WidgetAccountBalanceSummary(id: UUID(), name: "KOHO Spend", balance: 900.00, isCredit: false, colorHex: "10B981", last4: "8819"),
+                WidgetAccountBalanceSummary(id: UUID(), name: "Visa Rewards", balance: 640.00, isCredit: true, colorHex: "F97316", last4: "9031")
+            ]
         )
     }
 }
@@ -301,6 +419,11 @@ enum WidgetActionKind: String, Codable, Sendable {
     case markBillPaid
     case boostSavingsGoal
     case incrementTasbih
+    case completePlannerTask
+    case togglePrivacyMode
+    case startQuickTimer
+    case cycleClockCity
+    case toggleVPNShield
 }
 
 struct WidgetPendingAction: Codable, Identifiable, Sendable {
@@ -403,10 +526,16 @@ enum BudgetSharedBridge {
             if isIncome {
                 snapshot.totalIncome += amount
                 snapshot.netBalance += amount
+                if let cash = snapshot.totalAccountsCash {
+                    snapshot.totalAccountsCash = cash + amount
+                }
             } else {
                 snapshot.totalExpense += amount
                 snapshot.netBalance -= amount
                 snapshot.todaySpend += amount
+                if let cash = snapshot.totalAccountsCash {
+                    snapshot.totalAccountsCash = max(0, cash - amount)
+                }
                 let remaining = max(0, snapshot.totalBudgetLimit - snapshot.totalExpense)
                 snapshot.safeToSpendToday = remaining / Double(max(1, snapshot.daysRemainingInMonth))
 
@@ -447,6 +576,22 @@ enum BudgetSharedBridge {
             snapshot.tasbihPhrase = phrase
             snapshot.tasbihCount = nextCount
             snapshot.tasbihGoal = state.goal
+        case .completePlannerTask:
+            if let taskId = action.targetEntityId {
+                PlannerSharedBridge.markCompletedFromWidget(taskId: taskId)
+            }
+        case .togglePrivacyMode:
+            setPrivacyModeEnabled(!isPrivacyModeEnabled())
+        case .startQuickTimer:
+            let secs = max(60, action.amount ?? 300)
+            let label = action.title ?? "Quick Timer"
+            ClockSharedBridge.startTimerFromWidget(label: label, seconds: secs)
+        case .cycleClockCity:
+            ClockSharedBridge.cycleFeaturedCityIndex()
+        case .toggleVPNShield:
+            let next = !isVPNShieldActive()
+            setVPNShieldActive(next)
+            snapshot.vpnShieldActive = next
         }
         snapshot.lastUpdated = Date()
         saveSnapshot(snapshot)
@@ -575,6 +720,40 @@ enum BudgetSharedBridge {
         return formatter.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value)
     }
 
+    /// Crisp compact currency formatting for Lock Screen & Apple Watch circular slots (`$25`, `$1.4k`).
+    static func formatLockScreenCurrency(_ value: Double, privacyHidden: Bool = false) -> String {
+        if privacyHidden { return "••••" }
+        let locId = activeLocaleIdentifier()
+        let code = activeCurrencyCode()
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.locale = Locale(identifier: locId)
+        if let range = locId.range(of: "@currency=") {
+            let parsedCode = String(locId[range.upperBound...])
+            if !parsedCode.isEmpty {
+                formatter.currencyCode = parsedCode
+                if parsedCode == "OMR" { formatter.currencySymbol = "﷼" }
+            }
+        }
+        let prefix = shortCurrencySymbol(code: code, formatter: formatter)
+        if abs(value) >= 1000 {
+            let k = value / 1000.0
+            return String(format: "\(prefix)%.1fk", k)
+        }
+        return "\(prefix)\(Int(value.rounded()))"
+    }
+
+    private static func shortCurrencySymbol(code: String, formatter: NumberFormatter) -> String {
+        switch code {
+        case "CAD", "USD", "AUD", "NZD", "SGD", "HKD", "MXN": return "$"
+        case "EUR": return "€"
+        case "GBP": return "£"
+        case "OMR": return "﷼"
+        case "JPY", "CNY": return "¥"
+        default: return formatter.currencySymbol ?? "\(code) "
+        }
+    }
+
     private static func currencySymbolPrefix(code: String, formatter: NumberFormatter) -> String {
         switch code {
         case "CAD": return "CA$"
@@ -623,9 +802,137 @@ enum BudgetSharedBridge {
         }
     }
 
-    static func formatTemperature(_ celsius: Double) -> String {
-        let converted = Measurement(value: celsius, unit: UnitTemperature.celsius).converted(to: preferredTemperatureUnit()).value
+    static func formatTemperature(_ celsius: Double, unitOverride: String? = nil) -> String {
+        let targetUnit: UnitTemperature
+        switch unitOverride {
+        case "celsius": targetUnit = .celsius
+        case "fahrenheit": targetUnit = .fahrenheit
+        default: targetUnit = preferredTemperatureUnit()
+        }
+        let converted = Measurement(value: celsius, unit: UnitTemperature.celsius).converted(to: targetUnit).value
         return "\(Int(converted.rounded()))°"
+    }
+
+    static func ordinalDay(_ day: Int) -> String {
+        let tens = day % 100
+        if (11...13).contains(tens) { return "\(day)th" }
+        switch day % 10 {
+        case 1: return "\(day)st"
+        case 2: return "\(day)nd"
+        case 3: return "\(day)rd"
+        default: return "\(day)th"
+        }
+    }
+
+    static func shortCityCode(_ cityName: String) -> String {
+        let cleaned = cityName.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch cleaned.lowercased() {
+        case "new york": return "NYC"
+        case "los angeles": return "LAX"
+        case "san francisco": return "SFO"
+        case "toronto": return "TOR"
+        case "vancouver": return "YVR"
+        case "chicago": return "CHI"
+        case "london": return "LON"
+        case "paris": return "PAR"
+        case "zurich": return "ZRH"
+        case "istanbul": return "IST"
+        case "cairo": return "CAI"
+        case "riyadh": return "RUH"
+        case "makkah", "mecca": return "MAK"
+        case "madinah", "medina": return "MED"
+        case "dubai": return "DXB"
+        case "muscat": return "MCT"
+        case "doha": return "DOH"
+        case "kuwait": return "KWI"
+        case "karachi": return "KHI"
+        case "mumbai": return "BOM"
+        case "singapore": return "SIN"
+        case "tokyo": return "TYO"
+        case "seoul": return "SEL"
+        case "sydney": return "SYD"
+        case "auckland": return "AKL"
+        case "são paulo", "sao paulo": return "GRU"
+        default:
+            let letters = cleaned.uppercased().filter(\.isLetter)
+            return String(letters.prefix(3))
+        }
+    }
+
+    static func currentWidgetWeatherPlace(defaultsOverride: UserDefaults? = nil) -> WidgetWeatherPlaceSummary? {
+        let defaults = defaultsOverride ?? sharedDefaults
+        guard let coords = defaults.array(forKey: BudgetSharedConstants.widgetPlaceKey) as? [Double],
+              coords.count == 2 else { return nil }
+        let savedName = (defaults.string(forKey: BudgetSharedConstants.widgetPlaceNameKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let tz = (defaults.string(forKey: BudgetSharedConstants.widgetPlaceTimezoneKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return WidgetWeatherPlaceSummary(
+            id: "__current__",
+            name: savedName.isEmpty ? "Current Area" : savedName,
+            subtitle: "App Location",
+            latitude: coords[0],
+            longitude: coords[1],
+            timeZoneIdentifier: tz.isEmpty ? TimeZone.current.identifier : tz
+        )
+    }
+
+    static func savedWeatherPlaces(defaultsOverride: UserDefaults? = nil) -> [WidgetWeatherPlaceSummary] {
+        let defaults = defaultsOverride ?? sharedDefaults
+        let rawData = defaults.data(forKey: BudgetSharedConstants.savedWeatherPlacesKey)
+            ?? UserDefaults.standard.data(forKey: BudgetSharedConstants.savedWeatherPlacesKey)
+        let stored = rawData.flatMap { try? JSONDecoder().decode([WidgetWeatherPlaceSummary].self, from: $0) } ?? []
+        var result: [WidgetWeatherPlaceSummary] = []
+        var seenIDs = Set<String>()
+        for place in stored + WidgetWeatherPlaceSummary.curatedDefaults {
+            let cleanName = place.displayName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let duplicateCoord = result.contains {
+                abs($0.latitude - place.latitude) < 0.05 && abs($0.longitude - place.longitude) < 0.05
+            }
+            if !seenIDs.contains(place.id) && !duplicateCoord && !result.contains(where: { $0.displayName.lowercased() == cleanName }) {
+                seenIDs.insert(place.id)
+                result.append(place)
+            }
+        }
+        return result
+    }
+
+    static func curatedClockCities(defaultsOverride: UserDefaults? = nil) -> [WidgetClockCityPayload] {
+        let defaults = defaultsOverride ?? sharedDefaults
+        var stored: [WidgetClockCityPayload] = []
+        if let data = defaults.data(forKey: ClockSharedBridge.storageKey),
+           let decoded = try? JSONDecoder().decode(WidgetClockSnapshot.self, from: data) {
+            stored = decoded.cities
+        }
+        let catalog: [WidgetClockCityPayload] = [
+            WidgetClockCityPayload(name: "Toronto", identifier: "America/Toronto"),
+            WidgetClockCityPayload(name: "Vancouver", identifier: "America/Vancouver"),
+            WidgetClockCityPayload(name: "New York", identifier: "America/New_York"),
+            WidgetClockCityPayload(name: "Chicago", identifier: "America/Chicago"),
+            WidgetClockCityPayload(name: "Los Angeles", identifier: "America/Los_Angeles"),
+            WidgetClockCityPayload(name: "London", identifier: "Europe/London"),
+            WidgetClockCityPayload(name: "Paris", identifier: "Europe/Paris"),
+            WidgetClockCityPayload(name: "Zurich", identifier: "Europe/Zurich"),
+            WidgetClockCityPayload(name: "Istanbul", identifier: "Europe/Istanbul"),
+            WidgetClockCityPayload(name: "Cairo", identifier: "Africa/Cairo"),
+            WidgetClockCityPayload(name: "Riyadh", identifier: "Asia/Riyadh"),
+            WidgetClockCityPayload(name: "Makkah", identifier: "Asia/Riyadh"),
+            WidgetClockCityPayload(name: "Dubai", identifier: "Asia/Dubai"),
+            WidgetClockCityPayload(name: "Muscat", identifier: "Asia/Muscat"),
+            WidgetClockCityPayload(name: "Doha", identifier: "Asia/Qatar"),
+            WidgetClockCityPayload(name: "Tokyo", identifier: "Asia/Tokyo"),
+            WidgetClockCityPayload(name: "Seoul", identifier: "Asia/Seoul"),
+            WidgetClockCityPayload(name: "Singapore", identifier: "Asia/Singapore"),
+            WidgetClockCityPayload(name: "Sydney", identifier: "Australia/Sydney")
+        ]
+        var merged: [WidgetClockCityPayload] = []
+        var seenKeys = Set<String>()
+        for city in stored + catalog {
+            let key = "\(city.name.lowercased())|\(city.identifier)"
+            if !seenKeys.contains(key) {
+                seenKeys.insert(key)
+                merged.append(city)
+            }
+        }
+        return merged
     }
 
     static func formatWater(_ ml: Double, compact: Bool = false) -> String {
@@ -634,6 +941,227 @@ enum BudgetSharedBridge {
             return compact ? "\(oz) oz" : "\(oz) fl oz"
         }
         return "\(Int(ml.rounded())) mL"
+    }
+}
+
+// MARK: - Clock Shared App Group Bridge
+
+nonisolated struct WidgetClockCityPayload: Codable, Identifiable, Hashable, Sendable {
+    var id: String { identifier }
+    var name: String
+    var identifier: String
+}
+
+nonisolated struct WidgetClockTimerPayload: Codable, Identifiable, Hashable, Sendable {
+    var id: UUID
+    var label: String
+    var durationSeconds: TimeInterval
+    var endDate: Date?
+    var remainingWhenPaused: TimeInterval
+    var isRunning: Bool
+}
+
+nonisolated struct WidgetClockSnapshot: Codable, Sendable {
+    var cities: [WidgetClockCityPayload]
+    var nextAlarmTitle: String?
+    var nextAlarmHour: Int?
+    var nextAlarmMinute: Int?
+    var nextAlarmDate: Date?
+    var activeTimer: WidgetClockTimerPayload?
+    var updatedAt: Date
+
+    static var placeholder: WidgetClockSnapshot {
+        WidgetClockSnapshot(
+            cities: [
+                WidgetClockCityPayload(name: "Toronto", identifier: "America/Toronto"),
+                WidgetClockCityPayload(name: "London", identifier: "Europe/London"),
+                WidgetClockCityPayload(name: "Dubai", identifier: "Asia/Dubai"),
+                WidgetClockCityPayload(name: "Tokyo", identifier: "Asia/Tokyo")
+            ],
+            nextAlarmTitle: "Morning Routine",
+            nextAlarmHour: 6,
+            nextAlarmMinute: 30,
+            nextAlarmDate: Date().addingTimeInterval(4 * 3600),
+            activeTimer: WidgetClockTimerPayload(
+                id: UUID(),
+                label: "Deep Focus",
+                durationSeconds: 1500,
+                endDate: Date().addingTimeInterval(15 * 60),
+                remainingWhenPaused: 900,
+                isRunning: true
+            ),
+            updatedAt: Date()
+        )
+    }
+}
+
+nonisolated enum ClockSharedBridge {
+    static let storageKey = "h2_widget_clock_v1"
+    static let pendingTimerKey = "h2_widget_pending_timer_v1"
+    static let featuredCityIndexKey = "h2_widget_clock_city_idx_v1"
+
+    private static var defaults: UserDefaults {
+        UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard
+    }
+
+    static func save(_ snapshot: WidgetClockSnapshot) {
+        if let data = try? JSONEncoder().encode(snapshot) {
+            defaults.set(data, forKey: storageKey)
+        }
+    }
+
+    static func load() -> WidgetClockSnapshot? {
+        guard let data = defaults.data(forKey: storageKey) else { return nil }
+        return try? JSONDecoder().decode(WidgetClockSnapshot.self, from: data)
+    }
+
+    static func featuredCityIndex() -> Int {
+        defaults.integer(forKey: featuredCityIndexKey)
+    }
+
+    static func cycleFeaturedCityIndex() {
+        let count = max(1, load()?.cities.count ?? 4)
+        let next = (featuredCityIndex() + 1) % count
+        defaults.set(next, forKey: featuredCityIndexKey)
+    }
+
+    static func startTimerFromWidget(label: String, seconds: TimeInterval) {
+        let now = Date()
+        let timer = WidgetClockTimerPayload(
+            id: UUID(),
+            label: label,
+            durationSeconds: seconds,
+            endDate: now.addingTimeInterval(seconds),
+            remainingWhenPaused: seconds,
+            isRunning: true
+        )
+        var current = load() ?? WidgetClockSnapshot.placeholder
+        current.activeTimer = timer
+        current.updatedAt = now
+        save(current)
+        if let data = try? JSONEncoder().encode(timer) {
+            defaults.set(data, forKey: pendingTimerKey)
+        }
+    }
+
+    static func drainPendingTimerFromWidget() -> WidgetClockTimerPayload? {
+        guard let data = defaults.data(forKey: pendingTimerKey),
+              let timer = try? JSONDecoder().decode(WidgetClockTimerPayload.self, from: data) else {
+            return nil
+        }
+        defaults.removeObject(forKey: pendingTimerKey)
+        return timer
+    }
+}
+
+// MARK: - Planner & Calendar Shared App Group Bridge
+
+nonisolated struct WidgetPlannerTaskPayload: Codable, Identifiable, Hashable, Sendable {
+    var id: UUID
+    var title: String
+    var dueDate: Date?
+    var priorityRaw: String
+    var isCompleted: Bool
+    var tag: String?
+}
+
+nonisolated struct WidgetPlannerSnapshot: Codable, Sendable {
+    var openCount: Int
+    var urgentCount: Int
+    var tasks: [WidgetPlannerTaskPayload]
+    var updatedAt: Date
+
+    static var placeholder: WidgetPlannerSnapshot {
+        WidgetPlannerSnapshot(
+            openCount: 3,
+            urgentCount: 1,
+            tasks: [
+                WidgetPlannerTaskPayload(id: UUID(), title: "Review Monthly Budget", dueDate: Date().addingTimeInterval(3600), priorityRaw: "Urgent", isCompleted: false, tag: "finance"),
+                WidgetPlannerTaskPayload(id: UUID(), title: "Pay Mobile / Internet", dueDate: Date().addingTimeInterval(7200), priorityRaw: "High", isCompleted: false, tag: "bills"),
+                WidgetPlannerTaskPayload(id: UUID(), title: "Grocery Run", dueDate: Date().addingTimeInterval(18000), priorityRaw: "Medium", isCompleted: false, tag: "errands")
+            ],
+            updatedAt: Date()
+        )
+    }
+}
+
+nonisolated enum PlannerSharedBridge {
+    static let storageKey = "h2_widget_planner_v1"
+    static let completedQueueKey = "h2_widget_planner_completed_ids_v1"
+
+    private static var defaults: UserDefaults {
+        UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard
+    }
+
+    static func save(_ snapshot: WidgetPlannerSnapshot) {
+        if let data = try? JSONEncoder().encode(snapshot) {
+            defaults.set(data, forKey: storageKey)
+        }
+    }
+
+    static func load() -> WidgetPlannerSnapshot? {
+        guard let data = defaults.data(forKey: storageKey) else { return nil }
+        return try? JSONDecoder().decode(WidgetPlannerSnapshot.self, from: data)
+    }
+
+    static func markCompletedFromWidget(taskId: UUID) {
+        var existing = defaults.stringArray(forKey: completedQueueKey) ?? []
+        if !existing.contains(taskId.uuidString) {
+            existing.append(taskId.uuidString)
+            defaults.set(existing, forKey: completedQueueKey)
+        }
+        guard var current = load() else { return }
+        if let idx = current.tasks.firstIndex(where: { $0.id == taskId }) {
+            current.tasks.remove(at: idx)
+            current.openCount = max(0, current.openCount - 1)
+            current.updatedAt = Date()
+            save(current)
+        }
+    }
+
+    static func drainCompletedIdsFromWidget() -> [UUID] {
+        let strings = defaults.stringArray(forKey: completedQueueKey) ?? []
+        if !strings.isEmpty {
+            defaults.removeObject(forKey: completedQueueKey)
+        }
+        return strings.compactMap { UUID(uuidString: $0) }
+    }
+}
+
+// MARK: - Notes Shared App Group Bridge
+
+nonisolated struct WidgetNoteSummaryPayload: Codable, Sendable {
+    var totalCount: Int
+    var pinnedTitle: String?
+    var pinnedPreview: String?
+    var updatedAt: Date
+
+    static var placeholder: WidgetNoteSummaryPayload {
+        WidgetNoteSummaryPayload(
+            totalCount: 4,
+            pinnedTitle: "Tax & Deduction Checklist",
+            pinnedPreview: "Export FHSA slip · Back up receipts · Verify Vault recovery codes",
+            updatedAt: Date()
+        )
+    }
+}
+
+nonisolated enum NotesSharedBridge {
+    static let storageKey = "h2_widget_notes_v1"
+
+    private static var defaults: UserDefaults {
+        UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard
+    }
+
+    static func save(_ payload: WidgetNoteSummaryPayload) {
+        if let data = try? JSONEncoder().encode(payload) {
+            defaults.set(data, forKey: storageKey)
+        }
+    }
+
+    static func load() -> WidgetNoteSummaryPayload? {
+        guard let data = defaults.data(forKey: storageKey) else { return nil }
+        return try? JSONDecoder().decode(WidgetNoteSummaryPayload.self, from: data)
     }
 }
 
@@ -657,6 +1185,8 @@ nonisolated struct BudgetCycleAttributes: ActivityAttributes, Sendable {
         var latestTitle: String? = nil
         var latestAmount: Double? = nil
         var latestIsIncome: Bool? = nil
+        /// Mirrors privacy mode inside ContentState so Live Activity Show/Hide transitions reliably across processes.
+        var isPrivacyMode: Bool? = nil
 
         var progress: Double {
             guard totalBudgetLimit > 0 else { return 0 }
@@ -670,7 +1200,319 @@ nonisolated struct BudgetCycleAttributes: ActivityAttributes, Sendable {
 
     var monthTitle: String
 }
+
+nonisolated struct ClockTimerAttributes: ActivityAttributes, Sendable {
+    public nonisolated struct ContentState: Codable, Hashable, Sendable {
+        var label: String
+        var totalDuration: TimeInterval
+        var endDate: Date
+        var remainingWhenPaused: TimeInterval
+        var isRunning: Bool
+        var accentHex: String? = nil
+        var accentGlowHex: String? = nil
+        var updatedAt: Date = Date()
+
+        var progress: Double {
+            guard totalDuration > 0 else { return 0 }
+            let rem = isRunning ? max(0, endDate.timeIntervalSinceNow) : max(0, remainingWhenPaused)
+            return min(max(rem / totalDuration, 0), 1.0)
+        }
+    }
+
+    var timerId: String
+}
 #endif
+
+// MARK: - Share Extension App Group Bridge
+
+nonisolated enum SharedImportKind: String, Codable, Hashable, Sendable {
+    case receiptImage
+    case statementFile
+    case pdfDocument
+    case textNote
+    case urlLink
+}
+
+nonisolated struct SharedImportPayload: Codable, Identifiable, Hashable, Sendable {
+    var id: UUID = UUID()
+    var kind: SharedImportKind
+    var title: String
+    var text: String? = nil
+    var urlString: String? = nil
+    var fileName: String? = nil
+    var storedRelativePath: String? = nil
+    var createdAt: Date = Date()
+}
+
+nonisolated enum ShareExtensionBridge {
+    static let storageKey = "h2_share_extension_queue_v1"
+    static let folderName = "SharedImports"
+
+    private static var defaults: UserDefaults {
+        UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard
+    }
+
+    static func importsDirectory(appGroupID: String = BudgetSharedConstants.appGroupID) -> URL {
+        let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID)
+            ?? FileManager.default.temporaryDirectory
+        let dir = base.appendingPathComponent(folderName, isDirectory: true)
+        if !FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return dir
+    }
+
+    static func enqueue(
+        kind: SharedImportKind,
+        title: String,
+        text: String? = nil,
+        urlString: String? = nil,
+        fileName: String? = nil,
+        fileData: Data? = nil,
+        appGroupID: String = BudgetSharedConstants.appGroupID,
+        defaultsOverride: UserDefaults? = nil
+    ) -> SharedImportPayload {
+        let id = UUID()
+        var relativePath: String? = nil
+        if let fileData, !fileData.isEmpty {
+            let ext = (fileName as NSString?)?.pathExtension
+            let cleanExt = (ext?.isEmpty == false) ? ext! : "dat"
+            let fileKey = "\(id.uuidString).\(cleanExt)"
+            let dest = importsDirectory(appGroupID: appGroupID).appendingPathComponent(fileKey)
+            try? fileData.write(to: dest, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            relativePath = fileKey
+        }
+        let item = SharedImportPayload(
+            id: id,
+            kind: kind,
+            title: title,
+            text: text,
+            urlString: urlString,
+            fileName: fileName,
+            storedRelativePath: relativePath,
+            createdAt: Date()
+        )
+        let store = defaultsOverride ?? (UserDefaults(suiteName: appGroupID) ?? .standard)
+        var current = loadAll(defaultsOverride: store)
+        current.insert(item, at: 0)
+        if current.count > 25 {
+            let overflow = Array(current.dropFirst(25))
+            for old in overflow {
+                if let rel = old.storedRelativePath {
+                    try? FileManager.default.removeItem(at: importsDirectory(appGroupID: appGroupID).appendingPathComponent(rel))
+                }
+            }
+            current = Array(current.prefix(25))
+        }
+        if let encoded = try? JSONEncoder().encode(current) {
+            store.set(encoded, forKey: storageKey)
+        }
+        return item
+    }
+
+    static func loadAll(defaultsOverride: UserDefaults? = nil) -> [SharedImportPayload] {
+        let store = defaultsOverride ?? defaults
+        guard let data = store.data(forKey: storageKey),
+              let decoded = try? JSONDecoder().decode([SharedImportPayload].self, from: data) else {
+            return []
+        }
+        return decoded
+    }
+
+    static func loadData(for item: SharedImportPayload, appGroupID: String = BudgetSharedConstants.appGroupID) -> Data? {
+        guard let rel = item.storedRelativePath else { return nil }
+        let url = importsDirectory(appGroupID: appGroupID).appendingPathComponent(rel)
+        return try? Data(contentsOf: url)
+    }
+
+    static func remove(id: UUID, appGroupID: String = BudgetSharedConstants.appGroupID, defaultsOverride: UserDefaults? = nil) {
+        let store = defaultsOverride ?? (UserDefaults(suiteName: appGroupID) ?? .standard)
+        var current = loadAll(defaultsOverride: store)
+        if let idx = current.firstIndex(where: { $0.id == id }) {
+            let item = current.remove(at: idx)
+            if let rel = item.storedRelativePath {
+                try? FileManager.default.removeItem(at: importsDirectory(appGroupID: appGroupID).appendingPathComponent(rel))
+            }
+            if let encoded = try? JSONEncoder().encode(current) {
+                store.set(encoded, forKey: storageKey)
+            }
+        }
+    }
+
+    static func clearAll(appGroupID: String = BudgetSharedConstants.appGroupID, defaultsOverride: UserDefaults? = nil) {
+        let store = defaultsOverride ?? (UserDefaults(suiteName: appGroupID) ?? .standard)
+        for item in loadAll(defaultsOverride: store) {
+            if let rel = item.storedRelativePath {
+                try? FileManager.default.removeItem(at: importsDirectory(appGroupID: appGroupID).appendingPathComponent(rel))
+            }
+        }
+        store.removeObject(forKey: storageKey)
+    }
+}
+
+// MARK: - Apple Watch Offline Pass Barcode Bridge
+
+nonisolated struct WatchPassCardPayload: Codable, Identifiable, Hashable, Sendable {
+    var id: UUID
+    var label: String
+    var issuer: String
+    var number: String
+    var formatRaw: String
+    var colorHex: String
+    var expiresAt: Date? = nil
+}
+
+nonisolated enum WatchPassBridge {
+    static let storageKey = "h2_watch_passes_v1"
+
+    private static var defaults: UserDefaults {
+        UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard
+    }
+
+    static func save(_ passes: [WatchPassCardPayload], defaultsOverride: UserDefaults? = nil) {
+        let store = defaultsOverride ?? defaults
+        if let data = try? JSONEncoder().encode(passes) {
+            store.set(data, forKey: storageKey)
+        }
+    }
+
+    static func load(defaultsOverride: UserDefaults? = nil) -> [WatchPassCardPayload] {
+        let store = defaultsOverride ?? defaults
+        guard let data = store.data(forKey: storageKey),
+              let decoded = try? JSONDecoder().decode([WatchPassCardPayload].self, from: data) else {
+            return []
+        }
+        return decoded
+    }
+
+    static func clear(defaultsOverride: UserDefaults? = nil) {
+        (defaultsOverride ?? defaults).removeObject(forKey: storageKey)
+    }
+}
+
+/// Pure-Swift 1D barcode module encoder (works offline on watchOS & iOS without CoreImage).
+nonisolated enum WatchBarcodeGenerator {
+    static func modules(for value: String, formatRaw: String) -> [Bool]? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        switch formatRaw {
+        case "EAN / UPC", "EAN13":
+            if let ean = ean13(trimmed) { return ean }
+            return code128B(trimmed)
+        case "EAN-8", "EAN8":
+            if let ean = ean8(trimmed) { return ean }
+            return code128B(trimmed)
+        case "Code 39":
+            if let c39 = code39(trimmed.uppercased()) { return c39 }
+            return code128B(trimmed)
+        case "ITF":
+            if let i = itf(trimmed) { return i }
+            return code128B(trimmed)
+        case "None":
+            return nil
+        default:
+            return code128B(trimmed)
+        }
+    }
+
+    static func code128B(_ value: String) -> [Bool]? {
+        guard !value.isEmpty else { return nil }
+        var codes: [Int] = [104] // Start Code B
+        var checksum = 104
+        for (idx, scalar) in value.unicodeScalars.enumerated() {
+            let ascii = Int(scalar.value)
+            guard (32...126).contains(ascii) else { return nil }
+            let symbol = ascii - 32
+            codes.append(symbol)
+            checksum += symbol * (idx + 1)
+        }
+        codes.append(checksum % 103)
+        codes.append(106) // Stop
+
+        var result: [Bool] = []
+        for code in codes {
+            let pattern = code128Patterns[code]
+            for (offset, ch) in pattern.enumerated() {
+                let count = ch.wholeNumberValue ?? 1
+                result.append(contentsOf: Array(repeating: offset.isMultiple(of: 2), count: count))
+            }
+        }
+        return result
+    }
+
+    private static let code128Patterns: [String] = [
+        "212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312", "132212", "221213",
+        "221312", "231212", "112232", "122132", "122231", "113222", "123122", "123221", "223211", "221132",
+        "221231", "213212", "223112", "312131", "311222", "321122", "321221", "312212", "322112", "322211",
+        "212123", "212321", "232121", "111323", "131123", "131321", "112313", "132113", "132311", "211313",
+        "231113", "231311", "112133", "112331", "132131", "113123", "113321", "133121", "313121", "211331",
+        "231131", "213113", "213311", "213131", "311123", "311321", "331121", "312113", "312311", "332111",
+        "314111", "221411", "431111", "111224", "111422", "121124", "121421", "141122", "141221", "112214",
+        "112412", "122114", "122411", "142112", "142211", "241211", "221114", "413111", "241112", "134111",
+        "111242", "121142", "121241", "114212", "124112", "124211", "411212", "421112", "421211", "212141",
+        "214121", "412121", "111143", "111341", "131141", "114113", "114311", "411113", "411311", "113141",
+        "114131", "311141", "411131", "211412", "211214", "211232", "2331112"
+    ]
+
+    private static let left = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"]
+    private static let parity = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"]
+    private static func right(_ digit: Int) -> String { String(left[digit].map { $0 == "0" ? "1" : "0" }) }
+    private static func bits(_ text: String) -> [Bool] { text.map { $0 == "1" } }
+
+    private static func digits(_ value: String, count: Int) -> [Int]? {
+        let all = value.compactMap { $0.isASCII ? $0.wholeNumberValue : nil }
+        guard all.count == value.count, all.count == count else { return nil }
+        let sum = all.dropLast().reversed().enumerated().reduce(0) { $0 + $1.element * ($1.offset.isMultiple(of: 2) ? 3 : 1) }
+        return (10 - sum % 10) % 10 == all.last ? all : nil
+    }
+
+    private static func ean13(_ value: String) -> [Bool]? {
+        guard let d = digits(value.count == 12 ? "0" + value : value, count: 13) else { return nil }
+        let first = zip(d[1...6], parity[d[0]]).map { digit, side in side == "L" ? left[digit] : String(right(digit).reversed()) }
+        return bits("101" + first.joined() + "01010" + d[7...12].map(right).joined() + "101")
+    }
+
+    private static func ean8(_ value: String) -> [Bool]? {
+        guard let d = digits(value, count: 8) else { return nil }
+        return bits("101" + d[0...3].map { left[$0] }.joined() + "01010" + d[4...7].map(right).joined() + "101")
+    }
+
+    private static let code39Letters = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%*")
+    private static let code39Wide = [
+        "000110100", "100100001", "001100001", "101100000", "000110001", "100110000", "001110000", "000100101", "100100100", "001100100",
+        "100001001", "001001001", "101001000", "000011001", "100011000", "001011000", "000001101", "100001100", "001001100", "000011100",
+        "100000011", "001000011", "101000010", "000010011", "100010010", "001010010", "000000111", "100000110", "001000110", "000010110",
+        "110000001", "011000001", "111000000", "010010001", "110010000", "011010000", "010000101", "110000100", "011000100", "010101000",
+        "010100010", "010001010", "000101010", "010010100",
+    ]
+
+    private static func code39(_ value: String) -> [Bool]? {
+        guard !value.isEmpty, !value.contains("*") else { return nil }
+        var result: [Bool] = []
+        for letter in "*" + value + "*" {
+            guard let index = code39Letters.firstIndex(of: letter) else { return nil }
+            if !result.isEmpty { result.append(false) }
+            for (place, size) in code39Wide[index].enumerated() {
+                result += Array(repeating: place.isMultiple(of: 2), count: size == "1" ? 3 : 1)
+            }
+        }
+        return result
+    }
+
+    private static let two5 = ["00110", "10001", "01001", "11000", "00101", "10100", "01100", "00011", "10010", "01010"]
+
+    private static func itf(_ value: String) -> [Bool]? {
+        let d = value.compactMap { $0.isASCII ? $0.wholeNumberValue : nil }
+        guard d.count == value.count, !d.isEmpty, d.count.isMultiple(of: 2) else { return nil }
+        var result = bits("1010")
+        for pair in stride(from: 0, to: d.count, by: 2) {
+            for (bar, space) in zip(two5[d[pair]], two5[d[pair + 1]]) {
+                result += Array(repeating: true, count: bar == "1" ? 3 : 1) + Array(repeating: false, count: space == "1" ? 3 : 1)
+            }
+        }
+        return result + bits("11101")
+    }
+}
 
 // MARK: - Separate looks for the Dynamic Island & Lock Screen
 
@@ -721,7 +1563,7 @@ enum LiveActivityLook {
 // MARK: - Color Hex Helper for Shared Targets
 
 extension Color {
-    init?(hexString: String) {
+    nonisolated init?(hexString: String) {
         var cleanHex = hexString.trimmingCharacters(in: .whitespacesAndNewlines)
         if cleanHex.hasPrefix("#") { cleanHex.removeFirst() }
         guard let intVal = UInt64(cleanHex, radix: 16) else { return nil }

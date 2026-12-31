@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.h2.budget.prayer-times</string>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -13,30 +17,16 @@
 			</array>
 		</dict>
 	</array>
-	<key>NSCameraUsageDescription</key>
-	<string>BUDget uses the camera to photograph your membership cards and IDs and to scan their barcodes and QR codes into your encrypted vault.</string>
-	<key>NSHealthShareUsageDescription</key>
-	<string>If you turn on Activity &amp; Sleep, BUDget shows your movement, steps, sleep, heart and breathing readings from Apple Health, with your own goals. It doesn't save them. If you choose Bring your data, it also copies your cycle days, symptoms and workouts. They stay encrypted on this device.</string>
-	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>If you choose Bring your data, BUDget copies the reminders you haven't checked off into your to-dos. It never changes them.</string>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>If you turn on prayer alarms, BUDget rings at the prayers you pick, even in silent mode.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>AmiriQuran.ttf</string>
-	</array>
-	<key>NSAlarmKitUsageDescription</key>
-	<string>If you turn on prayer alarms, BUDget rings at the prayers you pick, even in silent mode.</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>With "Always" access, BUDget can remind you to use a saved card (like Scene+ at Cineplex) when you arrive at a linked place, even when the app is closed.</string>
-	<key>BGTaskSchedulerPermittedIdentifiers</key>
-	<array>
-		<string>com.h2.budget.prayer-times</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
 		<string>fetch</string>
 	</array>
-	<key>ITSAppUsesNonExemptEncryption</key>
-	<false/>
 </dict>
 </plist>

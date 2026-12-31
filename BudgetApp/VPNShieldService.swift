@@ -7,6 +7,44 @@ import NetworkExtension
 
 // MARK: - VPN & Encrypted DNS Models
 
+nonisolated enum VPNViewExperience: String, Codable, CaseIterable, Identifiable, Sendable {
+    case simple = "Quick Shield"
+    case nerd = "Nerd Lab"
+    var id: String { rawValue }
+}
+
+nonisolated enum VPNProtectionPreset: String, Codable, CaseIterable, Identifiable, Sendable {
+    case bankingPublicWiFi = "Banking & Public Wi-Fi"
+    case blockAdsTrackers = "Block Ads & Trackers"
+    case maximumPrivacy = "Maximum Privacy"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .bankingPublicWiFi: return "building.columns.fill"
+        case .blockAdsTrackers: return "hand.raised.slash.fill"
+        case .maximumPrivacy: return "lock.shield.fill"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .bankingPublicWiFi: return "Stops phishing & malware on café/airport Wi-Fi."
+        case .blockAdsTrackers: return "Cuts trackers, analytics & intrusive ads system-wide."
+        case .maximumPrivacy: return "Swiss no-log DNS + strict IPv6 & non-VPN leak lock."
+        }
+    }
+
+    var colorHex: String {
+        switch self {
+        case .bankingPublicWiFi: return "10B981"
+        case .blockAdsTrackers: return "3B82F6"
+        case .maximumPrivacy: return "A855F7"
+        }
+    }
+}
+
 nonisolated enum DNSShieldProvider: String, Codable, CaseIterable, Identifiable, Sendable {
     case cloudflareMalware = "Cloudflare Malware Block"
     case cloudflareFamily = "Cloudflare Safe Family"
@@ -23,6 +61,16 @@ nonisolated enum DNSShieldProvider: String, Codable, CaseIterable, Identifiable,
         case .quad9: return "https://dns.quad9.net/dns-query"
         case .adguard: return "https://dns.adguard-dns.com/dns-query"
         case .custom: return "https://dns.nextdns.io/"
+        }
+    }
+
+    var dotHost: String {
+        switch self {
+        case .cloudflareMalware: return "security.cloudflare-dns.com"
+        case .cloudflareFamily: return "family.cloudflare-dns.com"
+        case .quad9: return "dns.quad9.net"
+        case .adguard: return "dns.adguard-dns.com"
+        case .custom: return "dns.nextdns.io"
         }
     }
 
@@ -45,6 +93,12 @@ nonisolated enum DNSShieldProvider: String, Codable, CaseIterable, Identifiable,
         case .custom: return "Specify your own NextDNS or private DoH endpoint."
         }
     }
+}
+
+nonisolated enum DNSTransportKind: String, Codable, CaseIterable, Identifiable, Sendable {
+    case doh = "DNS-over-HTTPS (DoH · 443)"
+    case dot = "DNS-over-TLS (DoT · 853)"
+    var id: String { rawValue }
 }
 
 nonisolated enum VPNServerRegion: String, Codable, CaseIterable, Identifiable, Sendable {
@@ -70,6 +124,19 @@ nonisolated enum VPNServerRegion: String, Codable, CaseIterable, Identifiable, S
         }
     }
 
+    var shortName: String {
+        switch self {
+        case .toronto: return "Toronto"
+        case .vancouver: return "Vancouver"
+        case .newYork: return "New York"
+        case .sanJose: return "San Jose"
+        case .london: return "London"
+        case .zurich: return "Zurich"
+        case .dubai: return "Dubai"
+        case .singapore: return "Singapore"
+        }
+    }
+
     var defaultHost: String {
         switch self {
         case .toronto: return "ca-yyz.vpn.budget.local"
@@ -86,7 +153,24 @@ nonisolated enum VPNServerRegion: String, Codable, CaseIterable, Identifiable, S
 
 nonisolated enum VPNProtocolKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case ikev2 = "IKEv2 / IPsec"
-    case ipsec = "IPsec (EAP)"
+    case wireguardProfile = "WireGuard / Custom Profile"
+    case dnsOnly = "Encrypted DNS Only (No Tunnel)"
+
+    var id: String { rawValue }
+}
+
+nonisolated enum VPNCipherSuite: String, Codable, CaseIterable, Identifiable, Sendable {
+    case aes256GcmSha256 = "AES-256-GCM + SHA-256 (ECP-256)"
+    case chacha20Poly1305 = "ChaCha20-Poly1305 (Curve25519)"
+    case aes256Sha384 = "AES-256 + SHA-384 (ECP-384)"
+
+    var id: String { rawValue }
+}
+
+nonisolated enum VPNOnDemandPolicy: String, Codable, CaseIterable, Identifiable, Sendable {
+    case untrustedWiFi = "Untrusted Wi-Fi Only"
+    case wifiAndCellular = "All Wi-Fi & Cellular"
+    case manual = "Manual Toggle Only"
 
     var id: String { rawValue }
 }
@@ -106,20 +190,38 @@ nonisolated enum VPNTunnelState: String, Sendable {
 final class VPNShieldManager: ObservableObject {
     static let shared = VPNShieldManager()
 
-    private let prefsKey = "h2_vpn_shield_prefs_v1"
+    private let prefsKey = "h2_vpn_shield_prefs_v2"
+    private let legacyPrefsKey = "h2_vpn_shield_prefs_v1"
 
-    struct Config: Codable, Equatable {
+    struct Config: Codable, Equatable, Sendable {
+        var experience: VPNViewExperience = .simple
+        var preset: VPNProtectionPreset = .bankingPublicWiFi
         var dnsEnabled: Bool = false
         var dnsProvider: DNSShieldProvider = .cloudflareMalware
+        var dnsTransport: DNSTransportKind = .doh
         var customDOHURL: String = "https://security.cloudflare-dns.com/dns-query"
+        var customBootstrapIP: String = "1.1.1.2"
         var vpnRegion: VPNServerRegion = .toronto
         var vpnProtocol: VPNProtocolKind = .ikev2
+        var cipherSuite: VPNCipherSuite = .aes256GcmSha256
+        var mtu: Int = 1420
         var customServerHost: String = ""
         var customRemoteIdentifier: String = ""
         var vpnUsername: String = ""
         var killSwitchEnabled: Bool = true
-        var onDemandUntrustedWiFi: Bool = true
+        var ipv6LeakGuard: Bool = true
+        var onDemandPolicy: VPNOnDemandPolicy = .untrustedWiFi
+        var trustedSSIDs: String = ""
+        var splitTunnelExclusions: String = "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16"
+        var wireguardPublicKey: String = ""
         var excludeLocalLAN: Bool = true
+
+        var parsedSplitTunnelCIDRs: [String] {
+            splitTunnelExclusions
+                .split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        }
     }
 
     @Published var config: Config = Config() {
@@ -129,6 +231,8 @@ final class VPNShieldManager: ObservableObject {
     @Published private(set) var dnsProfileActive = false
     @Published private(set) var connectedSince: Date?
     @Published private(set) var statusMessage: String?
+    @Published private(set) var lastLatencyMs: Int?
+    @Published private(set) var isProbingLatency = false
     @Published private(set) var requiresPaidEntitlementNotice = false
 
     private var observer: NSObjectProtocol?
@@ -139,9 +243,35 @@ final class VPNShieldManager: ObservableObject {
     }
 
     private func loadPrefs() {
-        guard let data = UserDefaults.standard.data(forKey: prefsKey),
-              let decoded = try? JSONDecoder().decode(Config.self, from: data) else { return }
-        config = decoded
+        if let data = UserDefaults.standard.data(forKey: prefsKey),
+           let decoded = try? JSONDecoder().decode(Config.self, from: data) {
+            config = decoded
+            return
+        }
+        if let data = UserDefaults.standard.data(forKey: legacyPrefsKey),
+           let legacy = try? JSONDecoder().decode(LegacyConfig.self, from: data) {
+            config.dnsEnabled = legacy.dnsEnabled
+            config.dnsProvider = legacy.dnsProvider
+            config.customDOHURL = legacy.customDOHURL
+            config.vpnRegion = legacy.vpnRegion
+            config.customServerHost = legacy.customServerHost
+            config.customRemoteIdentifier = legacy.customRemoteIdentifier
+            config.vpnUsername = legacy.vpnUsername
+            config.killSwitchEnabled = legacy.killSwitchEnabled
+            config.excludeLocalLAN = legacy.excludeLocalLAN
+        }
+    }
+
+    private struct LegacyConfig: Codable {
+        var dnsEnabled: Bool
+        var dnsProvider: DNSShieldProvider
+        var customDOHURL: String
+        var vpnRegion: VPNServerRegion
+        var customServerHost: String
+        var customRemoteIdentifier: String
+        var vpnUsername: String
+        var killSwitchEnabled: Bool
+        var excludeLocalLAN: Bool
     }
 
     private func savePrefs() {
@@ -150,27 +280,124 @@ final class VPNShieldManager: ObservableObject {
         }
     }
 
+    func applyPreset(_ preset: VPNProtectionPreset) {
+        config.preset = preset
+        switch preset {
+        case .bankingPublicWiFi:
+            config.dnsProvider = .cloudflareMalware
+            config.killSwitchEnabled = true
+            config.onDemandPolicy = .untrustedWiFi
+            config.ipv6LeakGuard = true
+            config.mtu = 1420
+        case .blockAdsTrackers:
+            config.dnsProvider = .adguard
+            config.killSwitchEnabled = false
+            config.onDemandPolicy = .wifiAndCellular
+            config.ipv6LeakGuard = true
+            config.mtu = 1420
+        case .maximumPrivacy:
+            config.dnsProvider = .quad9
+            config.killSwitchEnabled = true
+            config.onDemandPolicy = .wifiAndCellular
+            config.ipv6LeakGuard = true
+            config.cipherSuite = .chacha20Poly1305
+            config.mtu = 1280
+        }
+    }
+
+    /// One-tap shield toggle for Simple Mode: enables Encrypted DNS (and VPN tunnel if host is configured).
+    func toggleQuickShield() async {
+        let currentlyOn = dnsProfileActive || tunnelState == .connected
+        if currentlyOn {
+            await applyEncryptedDNSSettings(enable: false)
+            if tunnelState == .connected || tunnelState == .connecting {
+                disconnectVPN()
+            }
+        } else {
+            await applyEncryptedDNSSettings(enable: true)
+            let host = config.customServerHost.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !host.isEmpty && config.vpnProtocol == .ikev2 {
+                await connectVPN()
+            }
+        }
+    }
+
+    func generatedConfigPreview() -> String {
+        let cidrs = config.parsedSplitTunnelCIDRs.joined(separator: ", ")
+        let host = config.customServerHost.isEmpty ? config.vpnRegion.defaultHost : config.customServerHost
+        if config.vpnProtocol == .wireguardProfile {
+            return """
+            # BUDget WireGuard Profile (\(config.vpnRegion.rawValue))
+            [Interface]
+            PrivateKey = <stored-in-keychain>
+            DNS = \(config.dnsProvider.primaryIPs.joined(separator: ", "))
+            MTU = \(config.mtu)
+
+            [Peer]
+            PublicKey = \(config.wireguardPublicKey.isEmpty ? "<peer-curve25519-key>" : config.wireguardPublicKey)
+            Endpoint = \(host):51820
+            AllowedIPs = \(config.killSwitchEnabled ? "0.0.0.0/0" : "0.0.0.0/1, 128.0.0.0/1")
+            # Excluded Split-Tunnel CIDRs: \(cidrs.isEmpty ? "none" : cidrs)
+            """
+        }
+        return """
+        # BUDget IKEv2 / Encrypted DNS Profile
+        Mode: \(config.vpnProtocol.rawValue)
+        Region: \(config.vpnRegion.flag) \(config.vpnRegion.rawValue)
+        Endpoint: \(host)
+        Cipher: \(config.cipherSuite.rawValue)
+        MTU: \(config.mtu) bytes | IPv6 Leak Guard: \(config.ipv6LeakGuard ? "ON" : "OFF")
+        DNS: \(config.dnsTransport == .doh ? config.dnsProvider.dohURLString : config.dnsProvider.dotHost) (Bootstrap: \(config.customBootstrapIP))
+        On-Demand: \(config.onDemandPolicy.rawValue)
+        Split-Tunnel Exclude: \(cidrs.isEmpty ? "none" : cidrs)
+        """
+    }
+
+    func probeDNSLatency() async {
+        guard !isProbingLatency else { return }
+        isProbingLatency = true
+        defer { isProbingLatency = false }
+        let targetString = config.dnsProvider == .custom ? config.customDOHURL : config.dnsProvider.dohURLString
+        guard let url = URL(string: targetString) else {
+            lastLatencyMs = nil
+            statusMessage = "Invalid DoH endpoint URL."
+            return
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
+        request.httpMethod = "HEAD"
+        let start = Date()
+        do {
+            _ = try await URLSession.shared.data(for: request)
+            let ms = max(1, Int(Date().timeIntervalSince(start) * 1000))
+            lastLatencyMs = ms
+            statusMessage = "Endpoint reachable in \(ms) ms (\(url.host ?? "DNS"))."
+        } catch {
+            lastLatencyMs = nil
+            statusMessage = "Probe failed: \(error.localizedDescription)"
+        }
+    }
+
     func refreshSystemState() {
         #if canImport(NetworkExtension) && (os(iOS) || os(macOS))
         NEDNSSettingsManager.shared().loadFromPreferences { [weak self] error in
+            guard let strongSelf = self else { return }
             Task { @MainActor in
-                guard let self else { return }
                 if let error {
-                    self.handleNEError(error, context: "Encrypted DNS")
-                    self.dnsProfileActive = false
+                    strongSelf.handleNEError(error, context: "Encrypted DNS")
+                    strongSelf.dnsProfileActive = false
                 } else {
-                    self.dnsProfileActive = NEDNSSettingsManager.shared().isEnabled
+                    strongSelf.dnsProfileActive = NEDNSSettingsManager.shared().isEnabled
                 }
             }
         }
 
         NEVPNManager.shared().loadFromPreferences { [weak self] error in
+            guard let strongSelf = self else { return }
             Task { @MainActor in
-                guard let self else { return }
                 if let error {
-                    self.handleNEError(error, context: "VPN Tunnel")
+                    strongSelf.handleNEError(error, context: "VPN Tunnel")
                 } else {
-                    self.syncTunnelState(from: NEVPNManager.shared().connection.status)
+                    strongSelf.syncTunnelState(from: NEVPNManager.shared().connection.status)
                 }
             }
         }
@@ -181,8 +408,9 @@ final class VPNShieldManager: ObservableObject {
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
+                guard let strongSelf = self else { return }
                 Task { @MainActor in
-                    self?.syncTunnelState(from: NEVPNManager.shared().connection.status)
+                    strongSelf.syncTunnelState(from: NEVPNManager.shared().connection.status)
                 }
             }
         }
@@ -204,20 +432,28 @@ final class VPNShieldManager: ObservableObject {
                 return
             }
 
-            let targetURLString = config.dnsProvider == .custom ? config.customDOHURL : config.dnsProvider.dohURLString
-            guard let url = URL(string: targetURLString) else {
-                statusMessage = "Invalid DNS-over-HTTPS URL."
-                return
+            let bootstrap = config.customBootstrapIP.trimmingCharacters(in: .whitespacesAndNewlines)
+            let servers = bootstrap.isEmpty ? config.dnsProvider.primaryIPs : [bootstrap]
+            if config.dnsTransport == .dot {
+                let dot = NEDNSOverTLSSettings(servers: servers)
+                dot.serverName = config.dnsProvider.dotHost
+                manager.dnsSettings = dot
+            } else {
+                let targetURLString = config.dnsProvider == .custom ? config.customDOHURL : config.dnsProvider.dohURLString
+                guard let url = URL(string: targetURLString) else {
+                    statusMessage = "Invalid DNS-over-HTTPS URL."
+                    return
+                }
+                let doh = NEDNSOverHTTPSSettings(servers: servers)
+                doh.serverURL = url
+                manager.dnsSettings = doh
             }
-            let doh = NEDNSOverHTTPSSettings(servers: config.dnsProvider.primaryIPs)
-            doh.serverURL = url
             manager.localizedDescription = "BUDget Encrypted DNS (\(config.dnsProvider.rawValue))"
-            manager.dnsSettings = doh
             try await manager.saveToPreferences()
             dnsProfileActive = true
             BudgetSharedBridge.setVPNShieldActive(true)
             requiresPaidEntitlementNotice = false
-            statusMessage = "Encrypted DNS active via \(config.dnsProvider.rawValue). Go to iOS Settings → General → VPN & Device Management → DNS to verify."
+            statusMessage = "Encrypted DNS active via \(config.dnsProvider.rawValue). Check iOS Settings → General → VPN & Device Management → DNS."
         } catch {
             handleNEError(error, context: "Encrypted DNS")
         }
@@ -227,6 +463,14 @@ final class VPNShieldManager: ObservableObject {
     }
 
     func connectVPN(sharedSecret: String = "", password: String = "") async {
+        if config.vpnProtocol == .dnsOnly {
+            await applyEncryptedDNSSettings(enable: true)
+            return
+        }
+        if config.vpnProtocol == .wireguardProfile {
+            statusMessage = "WireGuard profile saved locally (\(config.mtu) MTU, \(config.parsedSplitTunnelCIDRs.count) split-tunnel CIDRs). Copy profile config from Nerd Lab to import."
+            return
+        }
         #if canImport(NetworkExtension) && (os(iOS) || os(macOS))
         let host = config.customServerHost.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !host.isEmpty else {
@@ -246,6 +490,28 @@ final class VPNShieldManager: ObservableObject {
             ike.deadPeerDetectionRate = .medium
             ike.includeAllNetworks = config.killSwitchEnabled
             ike.excludeLocalNetworks = config.excludeLocalLAN
+            ike.mtu = min(1500, max(1280, config.mtu))
+
+            switch config.cipherSuite {
+            case .aes256GcmSha256:
+                ike.ikeSecurityAssociationParameters.encryptionAlgorithm = .algorithmAES256GCM
+                ike.ikeSecurityAssociationParameters.integrityAlgorithm = .SHA256
+                ike.ikeSecurityAssociationParameters.diffieHellmanGroup = .group19
+                ike.childSecurityAssociationParameters.encryptionAlgorithm = .algorithmAES256GCM
+                ike.childSecurityAssociationParameters.integrityAlgorithm = .SHA256
+            case .chacha20Poly1305:
+                ike.ikeSecurityAssociationParameters.encryptionAlgorithm = .algorithmChaCha20Poly1305
+                ike.ikeSecurityAssociationParameters.integrityAlgorithm = .SHA256
+                ike.ikeSecurityAssociationParameters.diffieHellmanGroup = .group31
+                ike.childSecurityAssociationParameters.encryptionAlgorithm = .algorithmChaCha20Poly1305
+                ike.childSecurityAssociationParameters.integrityAlgorithm = .SHA256
+            case .aes256Sha384:
+                ike.ikeSecurityAssociationParameters.encryptionAlgorithm = .algorithmAES256
+                ike.ikeSecurityAssociationParameters.integrityAlgorithm = .SHA384
+                ike.ikeSecurityAssociationParameters.diffieHellmanGroup = .group20
+                ike.childSecurityAssociationParameters.encryptionAlgorithm = .algorithmAES256
+                ike.childSecurityAssociationParameters.integrityAlgorithm = .SHA384
+            }
 
             if !sharedSecret.isEmpty {
                 let secretData = Data(sharedSecret.utf8)
@@ -259,16 +525,33 @@ final class VPNShieldManager: ObservableObject {
             }
 
             manager.protocolConfiguration = ike
-            manager.localizedDescription = "BUDget Banking Shield (\(config.vpnRegion.rawValue))"
+            manager.localizedDescription = "BUDget Shield (\(config.vpnRegion.rawValue))"
             manager.isEnabled = true
-            manager.isOnDemandEnabled = config.onDemandUntrustedWiFi
-            if config.onDemandUntrustedWiFi {
+
+            var rules: [NEOnDemandRule] = []
+            let trusted = config.trustedSSIDs
+                .split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            if !trusted.isEmpty {
+                let ignoreTrusted = NEOnDemandRuleDisconnect()
+                ignoreTrusted.ssidMatch = trusted
+                rules.append(ignoreTrusted)
+            }
+            switch config.onDemandPolicy {
+            case .untrustedWiFi:
+                manager.isOnDemandEnabled = true
                 let wifiRule = NEOnDemandRuleConnect()
                 wifiRule.interfaceTypeMatch = .wiFi
-                manager.onDemandRules = [wifiRule]
-            } else {
-                manager.onDemandRules = []
+                rules.append(wifiRule)
+            case .wifiAndCellular:
+                manager.isOnDemandEnabled = true
+                rules.append(NEOnDemandRuleConnect())
+            case .manual:
+                manager.isOnDemandEnabled = false
+                rules = []
             }
+            manager.onDemandRules = rules
 
             try await manager.saveToPreferences()
             try manager.connection.startVPNTunnel()

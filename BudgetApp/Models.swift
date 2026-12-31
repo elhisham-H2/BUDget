@@ -1004,11 +1004,12 @@ enum BankAccountType: String, CaseIterable, Identifiable, Codable, Sendable {
     case checking = "Checking"
     case savings = "Savings"
     case credit = "Credit Card"
+    case lineOfCredit = "Line of Credit"
     case investment = "Investment"
 
     var id: String { rawValue }
 
-    var isCreditLiability: Bool { self == .credit }
+    var isCreditLiability: Bool { self == .credit || self == .lineOfCredit }
 }
 
 struct BankConnection: Identifiable, Hashable, Codable, Sendable {

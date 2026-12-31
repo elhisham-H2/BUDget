@@ -211,7 +211,7 @@ enum MailAndAlertSyncService {
             // Declined transaction notice (flag without spending impact)
             if lower.contains("declined") {
                 let amt = firstAmount(in: block) ?? 0
-                let merchant = firstCapture(#"from\s+(.+?)\s+for\s+\$"#, in: block).map(tidyMerchant) ?? "Declined Merchant"
+                let merchant = firstCapture(#"from\s+(.+?)\s+for\s+\$"#, in: block).map { tidyMerchant($0) } ?? "Declined Merchant"
                 results.append(MailSyncCandidate(
                     kind: .declinedAlert,
                     title: "Declined: \(merchant)",

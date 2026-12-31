@@ -104,6 +104,8 @@ nonisolated struct PasswordVaultEntry: Identifiable, Codable, Hashable, Sendable
     var passkeyCredentialId: String = ""
     var recoveryCodes: String = ""
     var sharedGroupName: String = ""
+    var totpDigits: Int? = nil
+    var totpPeriod: TimeInterval? = nil
     var deletedAt: Date? = nil
 
     init(
@@ -126,6 +128,8 @@ nonisolated struct PasswordVaultEntry: Identifiable, Codable, Hashable, Sendable
         passkeyCredentialId: String = "",
         recoveryCodes: String = "",
         sharedGroupName: String = "",
+        totpDigits: Int? = nil,
+        totpPeriod: TimeInterval? = nil,
         deletedAt: Date? = nil
     ) {
         self.id = id
@@ -147,6 +151,8 @@ nonisolated struct PasswordVaultEntry: Identifiable, Codable, Hashable, Sendable
         self.passkeyCredentialId = passkeyCredentialId
         self.recoveryCodes = recoveryCodes
         self.sharedGroupName = sharedGroupName
+        self.totpDigits = totpDigits
+        self.totpPeriod = totpPeriod
         self.deletedAt = deletedAt
     }
 
@@ -171,6 +177,8 @@ nonisolated struct PasswordVaultEntry: Identifiable, Codable, Hashable, Sendable
         self.passkeyCredentialId = try c.decodeIfPresent(String.self, forKey: .passkeyCredentialId) ?? ""
         self.recoveryCodes = try c.decodeIfPresent(String.self, forKey: .recoveryCodes) ?? ""
         self.sharedGroupName = try c.decodeIfPresent(String.self, forKey: .sharedGroupName) ?? ""
+        self.totpDigits = try c.decodeIfPresent(Int.self, forKey: .totpDigits)
+        self.totpPeriod = try c.decodeIfPresent(TimeInterval.self, forKey: .totpPeriod)
         self.deletedAt = try c.decodeIfPresent(Date.self, forKey: .deletedAt)
     }
 
@@ -184,6 +192,27 @@ nonisolated struct PasswordVaultEntry: Identifiable, Codable, Hashable, Sendable
 
     var hasTOTP: Bool {
         !totpSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var effectiveTOTPPeriod: TimeInterval {
+        let p = totpPeriod ?? TOTP.period
+        return p > 0 ? p : TOTP.period
+    }
+
+    var effectiveTOTPDigits: Int {
+        let d = totpDigits ?? TOTP.digits
+        return (6...8).contains(d) ? d : TOTP.digits
+    }
+
+    func liveTOTPCode(at date: Date = Date()) -> String? {
+        guard hasTOTP else { return nil }
+        return TOTP.code(secret: totpSecret, digits: effectiveTOTPDigits, period: effectiveTOTPPeriod, at: date)
+    }
+
+    func totpSecondsRemaining(at date: Date = Date()) -> Int {
+        let p = Int(effectiveTOTPPeriod)
+        guard p > 0 else { return 30 }
+        return p - (Int(date.timeIntervalSince1970) % p)
     }
 
     var otpauthURL: URL? {
@@ -207,21 +236,31 @@ nonisolated struct PasswordVaultEntry: Identifiable, Codable, Hashable, Sendable
         return "WIFI:T:\(sec);S:\(escape(ssid));P:\(escape(password));;"
     }
 
-    static func parseOtpauth(_ uri: String) -> (secret: String, title: String?, username: String?)? {
+    static func parseOtpauthDetailed(_ uri: String) -> (secret: String, title: String?, username: String?, digits: Int, period: TimeInterval)? {
         let trimmed = uri.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.lowercased().hasPrefix("otpauth://"),
               let components = URLComponents(string: trimmed),
-              let secret = components.queryItems?.first(where: { $0.name.lowercased() == "secret" })?.value?
+              let rawSecret = components.queryItems?.first(where: { $0.name.lowercased() == "secret" })?.value?
                 .trimmingCharacters(in: .whitespacesAndNewlines),
-              !secret.isEmpty else {
+              !rawSecret.isEmpty else {
             return nil
         }
-        let issuerQuery = components.queryItems?.first(where: { $0.name.lowercased() == "issuer" })?.value
-        let label = components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        let parts = label.split(separator: ":", maxSplits: 1).map(String.init)
+        let secret = rawSecret.uppercased().filter { !$0.isWhitespace && $0 != "-" && $0 != "=" }
+        guard !secret.isEmpty else { return nil }
+        let issuerQuery = components.queryItems?.first(where: { $0.name.lowercased() == "issuer" })?.value?
+            .removingPercentEncoding
+        let label = components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).removingPercentEncoding ?? ""
+        let parts = label.split(separator: ":", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
         let labelIssuer = parts.count == 2 ? parts[0] : nil
         let labelUser = parts.count == 2 ? parts[1] : (parts.first?.isEmpty == false ? parts.first : nil)
-        return (secret.uppercased(), issuerQuery ?? labelIssuer, labelUser)
+        let digitsVal = components.queryItems?.first(where: { $0.name.lowercased() == "digits" })?.value.flatMap(Int.init) ?? TOTP.digits
+        let periodVal = components.queryItems?.first(where: { $0.name.lowercased() == "period" })?.value.flatMap(TimeInterval.init) ?? TOTP.period
+        return (secret, issuerQuery ?? labelIssuer, labelUser, (6...8).contains(digitsVal) ? digitsVal : TOTP.digits, periodVal > 0 ? periodVal : TOTP.period)
+    }
+
+    static func parseOtpauth(_ uri: String) -> (secret: String, title: String?, username: String?)? {
+        guard let detailed = parseOtpauthDetailed(uri) else { return nil }
+        return (detailed.secret, detailed.title, detailed.username)
     }
 
     var domainLabel: String {
@@ -248,6 +287,13 @@ nonisolated struct PasswordVaultEntry: Identifiable, Codable, Hashable, Sendable
         if itemKind == .passkey { return false }
         return now.timeIntervalSince(updatedAt) > 180 * 86_400
     }
+}
+
+nonisolated struct PasswordCSVImportSummary: Equatable, Sendable {
+    var parsedTotal: Int
+    var added: Int
+    var skippedDuplicates: Int
+    var withTOTPCount: Int
 }
 
 // MARK: - Password Strength & Security Health
@@ -349,7 +395,6 @@ nonisolated enum PasswordVaultGenerator {
         while chars.count < clamped {
             if let next = randomElement(in: all) { chars.append(next) }
         }
-        // Cryptographic Fisher-Yates shuffle
         for i in stride(from: chars.count - 1, through: 1, by: -1) {
             let j = randomIndex(upperBound: i + 1)
             chars.swapAt(i, j)
@@ -390,6 +435,10 @@ final class PasswordVaultStore: ObservableObject {
     @Published private(set) var entries: [PasswordVaultEntry] = []
     @Published private(set) var isUnlocked = false
     @Published var lastError: String?
+    @Published private(set) var breachedIds: Set<UUID> = []
+    @Published private(set) var breachCounts: [UUID: Int] = [:]
+    @Published private(set) var breachScanDate: Date? = nil
+    @Published private(set) var isScanningBreaches = false
 
     private var activeProfileId: UUID?
     private let keyAccount = "h2-pwvault-master-key-v1"
@@ -408,6 +457,8 @@ final class PasswordVaultStore: ObservableObject {
     func lock() {
         isUnlocked = false
         entries = []
+        breachedIds = []
+        breachCounts = [:]
     }
 
     func unlock(profileId: UUID? = nil) async -> Bool {
@@ -423,6 +474,14 @@ final class PasswordVaultStore: ObservableObject {
         return true
     }
 
+    /// Marks vault unlocked when dual authentication (Face ID + Vault PIN) succeeded in UI.
+    func markUnlockedAfterDualAuth(profileId: UUID? = nil) {
+        if let profileId { activeProfileId = profileId }
+        lastError = nil
+        isUnlocked = true
+        loadIfAuthorized()
+    }
+
     var activeEntries: [PasswordVaultEntry] {
         entries.filter { !$0.isDeleted }
     }
@@ -432,7 +491,6 @@ final class PasswordVaultStore: ObservableObject {
             .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
     }
 
-    /// Reads encrypted payload when unlocked (or seeds empty array cleanly), auto-purging items trashed 30+ days ago.
     func loadIfAuthorized() {
         guard isUnlocked else { return }
         guard let sealedData = PrivateKeychain.read(vaultKeychainAccount(for: activeProfileId)) else {
@@ -470,7 +528,6 @@ final class PasswordVaultStore: ObservableObject {
         saveVault()
     }
 
-    /// Moves active entry to 30-day Recently Deleted, or removes permanently if already deleted.
     func delete(id: UUID) {
         guard let idx = entries.firstIndex(where: { $0.id == id }) else { return }
         if entries[idx].isDeleted {
@@ -509,17 +566,115 @@ final class PasswordVaultStore: ObservableObject {
         PasswordHealthSummary.analyze(entries)
     }
 
-    /// Parses Apple Passwords, Chrome, Edge, 1Password, Bitwarden CSVs and raw `otpauth://` lines.
+    /// Runs an opt-in HaveIBeenPwned k-anonymity check (only the 5-hex SHA-1 prefix leaves the device).
+    func scanForBreachesOptIn() async {
+        guard isUnlocked, !isScanningBreaches else { return }
+        isScanningBreaches = true
+        defer { isScanningBreaches = false }
+
+        let targets = activeEntries.filter { $0.itemKind == .login && !$0.password.isEmpty }
+        var hashesByEntry: [(UUID, String)] = []
+        var uniquePrefixes: Set<String> = []
+        for entry in targets {
+            let hash = HIBPBreachChecker.sha1Hex(entry.password)
+            hashesByEntry.append((entry.id, hash))
+            uniquePrefixes.insert(String(hash.prefix(5)))
+        }
+
+        var prefixResponses: [String: String] = [:]
+        for prefix in uniquePrefixes {
+            if let response = await HIBPBreachChecker.fetchRange(prefix: prefix) {
+                prefixResponses[prefix] = response
+            }
+        }
+
+        var foundIds: Set<UUID> = []
+        var foundCounts: [UUID: Int] = [:]
+        for (id, hash) in hashesByEntry {
+            let prefix = String(hash.prefix(5))
+            if let body = prefixResponses[prefix] {
+                let count = HIBPBreachChecker.parseRangeResponse(body, fullSHA1Hex: hash)
+                if count > 0 {
+                    foundIds.insert(id)
+                    foundCounts[id] = count
+                }
+            }
+        }
+        breachedIds = foundIds
+        breachCounts = foundCounts
+        breachScanDate = Date()
+    }
+
+    /// Generates a formatted Passkey & Recovery Kit document for printing or offline backup.
+    func recoveryKitMarkdown(includeSecrets: Bool = false) -> String {
+        var lines: [String] = [
+            "# BUDget Passkey & Recovery Kit",
+            "Generated: \(Date().formatted(date: .abbreviated, time: .shortened))",
+            ""
+        ]
+
+        let passkeys = activeEntries.filter { $0.itemKind == .passkey }
+        lines.append("## Passkeys (\(passkeys.count))")
+        if passkeys.isEmpty {
+            lines.append("- None stored")
+        } else {
+            for pk in passkeys {
+                let rp = pk.passkeyRelyingParty.isEmpty ? pk.domainLabel : pk.passkeyRelyingParty
+                lines.append("- **\(pk.title)** | RP: \(rp) | Account: \(pk.username.isEmpty ? "n/a" : pk.username)")
+                if !pk.passkeyCredentialId.isEmpty {
+                    lines.append("  Credential ID: `\(pk.passkeyCredentialId)`")
+                }
+            }
+        }
+
+        lines.append("")
+        let totps = activeEntries.filter { $0.hasTOTP }
+        lines.append("## 2FA Authenticator Accounts (\(totps.count))")
+        if totps.isEmpty {
+            lines.append("- None stored")
+        } else {
+            for item in totps {
+                lines.append("- **\(item.title)** (\(item.username.isEmpty ? item.domainLabel : item.username))")
+                if includeSecrets, let uri = item.otpauthURL?.absoluteString {
+                    lines.append("  URI: `\(uri)`")
+                }
+            }
+        }
+
+        lines.append("")
+        let withRecovery = activeEntries.filter { !$0.recoveryCodes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        lines.append("## Backup Recovery Codes (\(withRecovery.count))")
+        if withRecovery.isEmpty {
+            lines.append("- None stored")
+        } else {
+            for item in withRecovery {
+                lines.append("### \(item.title) (\(item.username))")
+                if includeSecrets {
+                    lines.append(item.recoveryCodes)
+                } else {
+                    lines.append("_[Hidden — toggle 'Include Secrets' to reveal recovery codes]_")
+                }
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Parses Apple Passwords, Chrome, Edge, 1Password, Bitwarden CSVs and raw `otpauth://` lines strictly in memory.
     static func parseCSV(_ rawCSV: String) -> [PasswordVaultEntry] {
-        let normalized = rawCSV.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-        let lines = normalized.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        guard !lines.isEmpty else { return [] }
+        let normalized = rawCSV
+            .replacingOccurrences(of: "\u{FEFF}", with: "")
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        let rows = splitCSVRowsStatic(normalized)
+        guard !rows.isEmpty else { return [] }
 
         var titleCol = 0, urlCol = 1, userCol = 2, passCol = 3, notesCol = 4, otpCol: Int? = 5
         var startIndex = 0
 
-        let headerCols = parseCSVLineStatic(lines[0]).map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-        if headerCols.contains(where: { $0 == "title" || $0 == "name" || $0 == "username" || $0 == "password" || $0 == "login_username" }) {
+        let headerCols = parseCSVLineStatic(rows[0]).map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        if headerCols.contains(where: {
+            ["title", "name", "username", "password", "login_username", "otpauth", "url"].contains($0)
+        }) {
             startIndex = 1
             titleCol = headerCols.firstIndex(where: { $0 == "title" || $0 == "name" }) ?? 0
             urlCol = headerCols.firstIndex(where: { $0 == "url" || $0 == "website" || $0 == "login_uri" }) ?? 1
@@ -530,23 +685,27 @@ final class PasswordVaultStore: ObservableObject {
         }
 
         var parsed: [PasswordVaultEntry] = []
-        for index in startIndex..<lines.count {
-            let line = lines[index]
+        for index in startIndex..<rows.count {
+            let line = rows[index]
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.lowercased().hasPrefix("otpauth://"), let totp = PasswordVaultEntry.parseOtpauth(trimmed) {
+            guard !trimmed.isEmpty else { continue }
+
+            if trimmed.lowercased().hasPrefix("otpauth://"), let totp = PasswordVaultEntry.parseOtpauthDetailed(trimmed) {
                 parsed.append(PasswordVaultEntry(
                     title: totp.title ?? "2FA Code",
                     username: totp.username ?? "",
                     password: "",
                     totpSecret: totp.secret,
                     category: .login,
-                    itemKind: .totp
+                    itemKind: .totp,
+                    totpDigits: totp.digits,
+                    totpPeriod: totp.period
                 ))
                 continue
             }
 
             let cols = parseCSVLineStatic(line)
-            guard cols.count >= 4 else { continue }
+            guard cols.count >= 2 else { continue }
             func col(_ idx: Int) -> String { idx < cols.count ? cols[idx] : "" }
             let rawTitle = col(titleCol).trimmingCharacters(in: .whitespacesAndNewlines)
             let url = col(urlCol).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -554,20 +713,24 @@ final class PasswordVaultStore: ObservableObject {
             let password = col(passCol)
             let notes = col(notesCol)
             let rawOtp = otpCol.map { col($0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
-            guard !rawTitle.isEmpty || !url.isEmpty || !rawOtp.isEmpty else { continue }
+            guard !rawTitle.isEmpty || !url.isEmpty || !rawOtp.isEmpty || !username.isEmpty else { continue }
 
             var secret = ""
-            if let otpParsed = PasswordVaultEntry.parseOtpauth(rawOtp) {
+            var totpDigits: Int? = nil
+            var totpPeriod: TimeInterval? = nil
+            if let otpParsed = PasswordVaultEntry.parseOtpauthDetailed(rawOtp) {
                 secret = otpParsed.secret
+                totpDigits = otpParsed.digits
+                totpPeriod = otpParsed.period
             } else if !rawOtp.isEmpty {
-                secret = rawOtp
+                secret = rawOtp.uppercased().filter { !$0.isWhitespace && $0 != "-" }
             }
 
-            let title = rawTitle.isEmpty ? url : rawTitle
+            let title = rawTitle.isEmpty ? (url.isEmpty ? username : url) : rawTitle
             let lower = "\(title) \(url)".lowercased()
             let category: VaultCredentialCategory =
-                (lower.contains("bank") || lower.contains("scotia") || lower.contains("koho") || lower.contains("rbc") || lower.contains("td") || lower.contains("chase")) ? .banking
-                : (lower.contains("mail") || lower.contains("gmail") || lower.contains("outlook")) ? .email
+                (lower.contains("bank") || lower.contains("scotia") || lower.contains("koho") || lower.contains("rbc") || lower.contains("td") || lower.contains("chase") || lower.contains("wealthsimple")) ? .banking
+                : (lower.contains("mail") || lower.contains("gmail") || lower.contains("outlook") || lower.contains("icloud")) ? .email
                 : (lower.contains("amazon") || lower.contains("shop")) ? .shopping
                 : .login
             let kind: PasswordVaultItemKind = (password.isEmpty && !secret.isEmpty) ? .totp : .login
@@ -580,7 +743,9 @@ final class PasswordVaultStore: ObservableObject {
                 totpSecret: secret,
                 notes: notes,
                 category: category,
-                itemKind: kind
+                itemKind: kind,
+                totpDigits: totpDigits,
+                totpPeriod: totpPeriod
             ))
         }
         return parsed
@@ -609,12 +774,15 @@ final class PasswordVaultStore: ObservableObject {
         return rows.joined(separator: "\n")
     }
 
-    /// Imports CSV formatted by Apple Passwords, Chrome, Edge, 1Password, or Bitwarden.
     @discardableResult
-    func importCSV(_ rawCSV: String) -> Int {
+    func importCSVDetailed(_ rawCSV: String) -> PasswordCSVImportSummary {
         let imported = Self.parseCSV(rawCSV)
-        guard !imported.isEmpty else { return 0 }
+        guard !imported.isEmpty else {
+            return PasswordCSVImportSummary(parsedTotal: 0, added: 0, skippedDuplicates: 0, withTOTPCount: 0)
+        }
         var added = 0
+        var skipped = 0
+        var withTOTP = 0
         for candidate in imported {
             let isDup = entries.contains {
                 !$0.isDeleted
@@ -622,14 +790,29 @@ final class PasswordVaultStore: ObservableObject {
                     && $0.username.caseInsensitiveCompare(candidate.username) == .orderedSame
                     && $0.urlString.caseInsensitiveCompare(candidate.urlString) == .orderedSame
                     && $0.password == candidate.password
+                    && $0.totpSecret.caseInsensitiveCompare(candidate.totpSecret) == .orderedSame
             }
-            if !isDup {
+            if isDup {
+                skipped += 1
+            } else {
                 entries.append(candidate)
                 added += 1
+                if candidate.hasTOTP { withTOTP += 1 }
             }
         }
         if added > 0 { saveVault() }
-        return added
+        return PasswordCSVImportSummary(
+            parsedTotal: imported.count,
+            added: added,
+            skippedDuplicates: skipped,
+            withTOTPCount: withTOTP
+        )
+    }
+
+    /// Imports CSV formatted by Apple Passwords, Chrome, Edge, 1Password, or Bitwarden.
+    @discardableResult
+    func importCSV(_ rawCSV: String) -> Int {
+        importCSVDetailed(rawCSV).added
     }
 
     func exportCSV() -> String {
@@ -686,6 +869,38 @@ final class PasswordVaultStore: ObservableObject {
         return fresh
     }
 
+    private static func splitCSVRowsStatic(_ input: String) -> [String] {
+        var rows: [String] = []
+        var current = ""
+        var inQuotes = false
+        let chars = Array(input)
+        var i = 0
+        while i < chars.count {
+            let ch = chars[i]
+            if ch == "\"" {
+                if inQuotes, i + 1 < chars.count, chars[i + 1] == "\"" {
+                    current.append("\"\"")
+                    i += 1
+                } else {
+                    inQuotes.toggle()
+                    current.append(ch)
+                }
+            } else if ch == "\n" && !inQuotes {
+                if !current.trimmingCharacters(in: .whitespaces).isEmpty {
+                    rows.append(current)
+                }
+                current = ""
+            } else {
+                current.append(ch)
+            }
+            i += 1
+        }
+        if !current.trimmingCharacters(in: .whitespaces).isEmpty {
+            rows.append(current)
+        }
+        return rows
+    }
+
     private static func parseCSVLineStatic(_ line: String) -> [String] {
         var result: [String] = []
         var current = ""
@@ -713,3 +928,44 @@ final class PasswordVaultStore: ObservableObject {
         return result
     }
 }
+// MARK: - Opt-In HIBP k-Anonymity Breach Checker
+
+nonisolated enum HIBPBreachChecker {
+    static func sha1Hex(_ input: String) -> String {
+        let digest = Insecure.SHA1.hash(data: Data(input.utf8))
+        return digest.map { String(format: "%02X", $0) }.joined()
+    }
+
+    static func parseRangeResponse(_ responseText: String, fullSHA1Hex: String) -> Int {
+        guard fullSHA1Hex.count > 5 else { return 0 }
+        let suffix = String(fullSHA1Hex.dropFirst(5)).uppercased()
+        for rawLine in responseText.split(whereSeparator: \.isNewline) {
+            let parts = rawLine.split(separator: ":", maxSplits: 1)
+            guard parts.count == 2 else { continue }
+            let candidate = parts[0].trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            if candidate == suffix {
+                return Int(parts[1].trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+            }
+        }
+        return 0
+    }
+
+    static func fetchRange(prefix: String, session: URLSession = .shared) async -> String? {
+        let clean = String(prefix.uppercased().prefix(5))
+        guard clean.count == 5, let url = URL(string: "https://api.pwnedpasswords.com/range/\(clean)") else {
+            return nil
+        }
+        var request = URLRequest(url: url)
+        request.setValue("true", forHTTPHeaderField: "Add-Padding")
+        request.setValue("BUDgetApp-iOS/3.0", forHTTPHeaderField: "User-Agent")
+        request.timeoutInterval = 10
+        guard let (data, response) = try? await session.data(for: request),
+              let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode),
+              let body = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        return body
+    }
+}
+

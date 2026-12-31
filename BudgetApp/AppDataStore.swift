@@ -176,12 +176,16 @@ final class AppDataStore: ObservableObject {
         }
     }
 
+    private var suppressExternalSyncForExternalPrivacyUpdate = false
+
     @Published var isPrivacyMode: Bool = false {
         didSet {
-            if enableExternalSyncEffects {
+            if enableExternalSyncEffects && !suppressExternalSyncForExternalPrivacyUpdate {
                 BudgetSharedBridge.setPrivacyModeEnabled(isPrivacyMode)
             }
-            syncExternalSurfaces()
+            if !suppressExternalSyncForExternalPrivacyUpdate {
+                syncExternalSurfaces()
+            }
         }
     }
 
@@ -217,6 +221,7 @@ final class AppDataStore: ObservableObject {
     @Published var shouldOpenAICoach: Bool = false
     @Published var requestedTool: PowerTool?
     @Published var shouldOpenSettings: Bool = false
+    @Published var shouldPresentShareImportReview: Bool = false
 
     // Legacy UserDefaults Keys (Migrated once when genuine v2 data exists)
     private let categoriesKey = "app_saved_categories_v2"
@@ -1155,6 +1160,7 @@ final class AppDataStore: ObservableObject {
         activeBusinessMemberView = nil
         isSignedIn = false
         defaults.set(false, forKey: sessionSignedInKey)
+        SpotlightIndexer.clearAllIndex()
     }
 
     private var deletedAccountIDs: Set<UUID> {
@@ -1327,10 +1333,14 @@ final class AppDataStore: ObservableObject {
                 guard let self else { return }
                 let sharedPrivacy = BudgetSharedBridge.isPrivacyModeEnabled()
                 if self.isPrivacyMode != sharedPrivacy {
+                    // LiveActivityPrivacyToggleIntent already wrote shared defaults, updated the Live Activity, and reloaded widgets.
+                    self.suppressExternalSyncForExternalPrivacyUpdate = true
                     self.isPrivacyMode = sharedPrivacy
+                    self.suppressExternalSyncForExternalPrivacyUpdate = false
                 }
-                self.syncPendingWidgetActions()
-                self.syncExternalSurfaces()
+                if self.syncPendingWidgetActions() {
+                    self.syncExternalSurfaces()
+                }
             }
         }
     }
@@ -2190,8 +2200,13 @@ final class AppDataStore: ObservableObject {
     func previewBankStatement(url: URL, connectionId: UUID? = nil) -> Result<StatementImportPreview, StatementImportError> {
         let didAccess = url.startAccessingSecurityScopedResource()
         defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url),
-              let rawText = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
+        guard let data = try? Data(contentsOf: url) else {
+            return .failure(.unreadable)
+        }
+
+        let isPDF = url.pathExtension.lowercased() == "pdf"
+        let rawText: String? = isPDF ? nil : (String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1))
+        if !isPDF && rawText == nil {
             return .failure(.unreadable)
         }
 
@@ -2217,13 +2232,23 @@ final class AppDataStore: ObservableObject {
             creates = true
         }
 
-        let batch = BankFeedService.parseStatementData(
-            rawText,
-            fileExtension: url.pathExtension,
-            connection: connection,
-            categories: categories,
-            categoryResolver: { [weak self] title in self?.suggestedCategory(forTitle: title) }
-        )
+        let batch: ParsedBankBatch
+        if isPDF {
+            batch = BankFeedService.parsePDFStatementData(
+                data,
+                connection: connection,
+                categories: categories,
+                categoryResolver: { [weak self] title in self?.suggestedCategory(forTitle: title) }
+            )
+        } else {
+            batch = BankFeedService.parseStatementData(
+                rawText ?? "",
+                fileExtension: url.pathExtension,
+                connection: connection,
+                categories: categories,
+                categoryResolver: { [weak self] title in self?.suggestedCategory(forTitle: title) }
+            )
+        }
         guard !batch.transactions.isEmpty else { return .failure(.noTransactions(batch.summaryMessage)) }
 
         // Duplicates within the file itself count too.
@@ -2296,8 +2321,13 @@ final class AppDataStore: ObservableObject {
         defer {
             if didAccess { url.stopAccessingSecurityScopedResource() }
         }
-        guard let data = try? Data(contentsOf: url),
-              let rawText = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
+        guard let data = try? Data(contentsOf: url) else {
+            return (0, "Unable to read statement file.")
+        }
+
+        let isPDF = url.pathExtension.lowercased() == "pdf"
+        let rawText: String? = isPDF ? nil : (String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1))
+        if !isPDF && rawText == nil {
             return (0, "Unable to read statement file.")
         }
 
@@ -2320,15 +2350,27 @@ final class AppDataStore: ObservableObject {
             targetConn = created
         }
 
-        let batch = BankFeedService.parseStatementData(
-            rawText,
-            fileExtension: url.pathExtension,
-            connection: targetConn,
-            categories: categories,
-            categoryResolver: { [weak self] title in
-                self?.suggestedCategory(forTitle: title)
-            }
-        )
+        let batch: ParsedBankBatch
+        if isPDF {
+            batch = BankFeedService.parsePDFStatementData(
+                data,
+                connection: targetConn,
+                categories: categories,
+                categoryResolver: { [weak self] title in
+                    self?.suggestedCategory(forTitle: title)
+                }
+            )
+        } else {
+            batch = BankFeedService.parseStatementData(
+                rawText ?? "",
+                fileExtension: url.pathExtension,
+                connection: targetConn,
+                categories: categories,
+                categoryResolver: { [weak self] title in
+                    self?.suggestedCategory(forTitle: title)
+                }
+            )
+        }
         let added = ingestBankTransactions(batch.transactions, for: targetConn.id, updatedBalance: batch.reportedBalance)
         return (added, "\(batch.summaryMessage) (\(added) new)")
     }
@@ -2407,10 +2449,80 @@ final class AppDataStore: ObservableObject {
         billSplits.removeAll { $0.id == id }
     }
 
+    func settleAllShares(splitId: UUID) {
+        guard let sIdx = billSplits.firstIndex(where: { $0.id == splitId }) else { return }
+        let unpaidIds = billSplits[sIdx].shares.filter { !$0.isPaid }.map(\.id)
+        for shareId in unpaidIds {
+            toggleSplitSharePaid(splitId: splitId, shareId: shareId)
+        }
+    }
+
+    func resetFamilyMonthlySpend() {
+        for idx in familyMembers.indices {
+            familyMembers[idx].spentThisMonth = 0
+        }
+        if var active = activeFamilyMemberView {
+            active.spentThisMonth = 0
+            activeFamilyMemberView = active
+        }
+    }
+
+    var totalFamilyAllowanceBudget: Double {
+        familyMembers.reduce(0) { $0 + $1.monthlyAllowance }
+    }
+
+    var totalFamilySpentThisMonth: Double {
+        familyMembers.reduce(0) { $0 + $1.spentThisMonth }
+    }
+
     // MARK: - Business Workspace: Team, Expense Claims, Boss Approvals & Invoicing
 
     var pendingExpenseClaimsCount: Int {
         expenseClaims.filter { $0.status == .pending }.count
+    }
+
+    var businessProfitMarginPercent: Double {
+        guard totalIncome > 0 else { return 0 }
+        return ((totalIncome - totalExpense) / totalIncome) * 100.0
+    }
+
+    var businessDepartmentSpendSummary: [(department: String, spent: Double, limit: Double)] {
+        var totals: [String: (spent: Double, limit: Double)] = [:]
+        for member in businessMembers {
+            let dept = member.department.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "General" : member.department
+            let prev = totals[dept] ?? (0, 0)
+            totals[dept] = (prev.spent + member.spentThisMonth, prev.limit + member.monthlySpendLimit)
+        }
+        return totals
+            .map { (department: $0.key, spent: $0.value.spent, limit: $0.value.limit) }
+            .sorted { $0.spent > $1.spent }
+    }
+
+    func approveAllPendingClaims(reviewerName: String? = nil) {
+        guard canApproveExpenses else { return }
+        let pendingIds = expenseClaims.filter { $0.status == .pending }.map(\.id)
+        for claimId in pendingIds {
+            approveExpenseClaim(id: claimId, reviewerName: reviewerName)
+        }
+    }
+
+    func setInvoiceStatus(id: UUID, status: BusinessInvoiceStatus) {
+        if status == .paid {
+            markInvoicePaid(id: id)
+            return
+        }
+        guard let idx = businessInvoices.firstIndex(where: { $0.id == id }) else { return }
+        businessInvoices[idx].status = status
+    }
+
+    func resetBusinessTeamMonthlySpend() {
+        for idx in businessMembers.indices {
+            businessMembers[idx].spentThisMonth = 0
+        }
+        if var active = activeBusinessMemberView {
+            active.spentThisMonth = 0
+            activeBusinessMemberView = active
+        }
     }
 
     var businessTeamBurnTotal: Double {
@@ -2907,6 +3019,7 @@ final class AppDataStore: ObservableObject {
         resetToFresh()
         if let activeProfileId { QuickLogSettings.remove(for: activeProfileId) }
         defaults.removeObject(forKey: "h2_credit_scores_v1")
+        SpotlightIndexer.clearAllIndex()
         syncExternalSurfaces()
         broadcastCrossDeviceSync()
     }
@@ -3220,9 +3333,16 @@ final class AppDataStore: ObservableObject {
         return true
     }
 
-    func syncPendingWidgetActions() {
+    @discardableResult
+    func syncPendingWidgetActions() -> Bool {
+        if enableExternalSyncEffects {
+            let sharedPrivacy = BudgetSharedBridge.isPrivacyModeEnabled()
+            if isPrivacyMode != sharedPrivacy {
+                isPrivacyMode = sharedPrivacy
+            }
+        }
         let pending = BudgetSharedBridge.drainPendingActions()
-        guard !pending.isEmpty else { return }
+        guard !pending.isEmpty else { return false }
 
         for action in pending {
             switch action.kind {
@@ -3285,8 +3405,28 @@ final class AppDataStore: ObservableObject {
             case .incrementTasbih:
                 let phrase = action.title ?? BudgetSharedBridge.tasbihState().phrase
                 BeadCount.add(1, phrase, now: action.createdAt)
+
+            case .completePlannerTask:
+                if let taskId = action.targetEntityId {
+                    PlannerSharedBridge.markCompletedFromWidget(taskId: taskId)
+                }
+
+            case .togglePrivacyMode:
+                isPrivacyMode = BudgetSharedBridge.isPrivacyModeEnabled()
+
+            case .startQuickTimer:
+                break
+
+            case .cycleClockCity:
+                break
+
+            case .toggleVPNShield:
+                break
             }
         }
+        PlannerStore.shared.syncPendingWidgetActions()
+        ClockStudioStore.shared.syncPendingWidgetActions()
+        return true
     }
 
     func buildWidgetSnapshot() -> WidgetBudgetSnapshot {
@@ -3352,6 +3492,42 @@ final class AppDataStore: ObservableObject {
         let activeDebts = debts.filter { $0.totalBalance > 0 }
         let topDebt = activeDebts.max { $0.totalBalance < $1.totalBalance }
 
+        let nonCreditCards = cards.filter { !$0.isCredit }
+        let creditCards = cards.filter { $0.isCredit }
+        let accountsCashSum = nonCreditCards.isEmpty ? max(0, netBalance) : nonCreditCards.reduce(0.0) { $0 + max(0, $1.currentBalance) }
+        let cardCashAvailableSum = nonCreditCards.reduce(0.0) { $0 + max(0, $1.available) }
+        let creditCardDebtSum = creditCards.reduce(0.0) { $0 + max(0, $1.currentBalance) }
+        let allDebtSum = creditCardDebtSum + max(0, totalDebtBalance) + max(0, totalFriendDebts)
+        let topAccount = nonCreditCards.max { $0.currentBalance < $1.currentBalance }
+        let linkedCardIds = Set(cards.map(\.id))
+        let cardSummaries = cards.prefix(24).map { card in
+            WidgetAccountBalanceSummary(
+                id: card.id,
+                name: card.nickname.isEmpty ? card.issuer : card.nickname,
+                balance: max(0, card.currentBalance),
+                isCredit: card.isCredit,
+                colorHex: card.colorStartHex,
+                last4: card.last4
+            )
+        }
+        let unlinkedBankSummaries = bankConnections
+            .filter { bank in
+                guard let linkedId = bank.linkedCardId else { return true }
+                return !linkedCardIds.contains(linkedId)
+            }
+            .prefix(max(0, 24 - cardSummaries.count))
+            .map { bank in
+                WidgetAccountBalanceSummary(
+                    id: bank.id,
+                    name: bank.accountNickname.isEmpty ? bank.institutionName : bank.accountNickname,
+                    balance: max(0, bank.currentBalance),
+                    isCredit: bank.accountType.isCreditLiability,
+                    colorHex: bank.accentHex,
+                    last4: bank.accountMask
+                )
+            }
+        let accountSummaries = cardSummaries + unlinkedBankSummaries
+
         return WidgetBudgetSnapshot(
             netBalance: isBusinessWorkspace ? netBalance : moneyLeft,
             totalIncome: totalIncome,
@@ -3387,7 +3563,15 @@ final class AppDataStore: ObservableObject {
             activeDebtCount: activeDebts.count,
             topDebtName: topDebt?.name,
             topDebtBalance: topDebt?.totalBalance,
-            topDebtAPR: topDebt?.interestRateAPR
+            topDebtAPR: topDebt?.interestRateAPR,
+            totalAccountsCash: accountsCashSum,
+            totalCardCashAvailable: cardCashAvailableSum,
+            totalCreditCardDebt: creditCardDebtSum,
+            totalAllDebt: allDebtSum,
+            accountCount: cards.count,
+            topAccountName: topAccount?.nickname ?? topAccount?.issuer,
+            topAccountBalance: topAccount?.currentBalance,
+            accountSummaries: accountSummaries
         )
     }
 
@@ -3500,7 +3684,7 @@ final class AppDataStore: ObservableObject {
     }
 
     #if canImport(ActivityKit) && os(iOS)
-    private func makeLiveActivityState() -> BudgetCycleAttributes.ContentState {
+    func makeLiveActivityState() -> BudgetCycleAttributes.ContentState {
         let nextBill = upcomingUnpaidBills.first
         let latest = transactions.max { $0.date < $1.date }
         return BudgetCycleAttributes.ContentState(
@@ -3516,7 +3700,8 @@ final class AppDataStore: ObservableObject {
             accentGlowHex: activeAccent.highlightHex,
             latestTitle: latest?.title,
             latestAmount: latest?.amount,
-            latestIsIncome: latest.map { $0.type == .income }
+            latestIsIncome: latest.map { $0.type == .income },
+            isPrivacyMode: isPrivacyMode
         )
     }
     #endif
@@ -3557,6 +3742,11 @@ final class AppDataStore: ObservableObject {
 
         if host == "settings" || path == "/settings" {
             shouldOpenSettings = true
+            return
+        }
+
+        if host == "share-import" || path == "/share-import" {
+            shouldPresentShareImportReview = true
             return
         }
 
@@ -4089,6 +4279,44 @@ extension AppDataStore {
                 paymentMethod: viaETransfer ? .eTransfer : .cash
             ))
         }
+    }
+
+    func updateFriendLoan(
+        friendId: UUID,
+        entryId: UUID,
+        title: String,
+        amount: Double,
+        youLent: Bool,
+        paidAmount: Double? = nil,
+        dueDate: Date? = nil,
+        notes: String? = nil
+    ) {
+        guard amount > 0,
+              let fIdx = friends.firstIndex(where: { $0.id == friendId }),
+              let eIdx = friends[fIdx].loanEntries.firstIndex(where: { $0.id == entryId }) else { return }
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let roundedAmount = amount.roundedToCents
+        friends[fIdx].loanEntries[eIdx].title = cleanTitle.isEmpty
+            ? (youLent ? "Lent to \(friends[fIdx].name)" : "Borrowed from \(friends[fIdx].name)")
+            : cleanTitle
+        friends[fIdx].loanEntries[eIdx].amount = roundedAmount
+        friends[fIdx].loanEntries[eIdx].youLent = youLent
+        let rawPaid = paidAmount ?? friends[fIdx].loanEntries[eIdx].paidAmount
+        friends[fIdx].loanEntries[eIdx].paidAmount = min(roundedAmount, max(0, rawPaid.roundedToCents))
+        friends[fIdx].loanEntries[eIdx].dueDate = dueDate
+        let cleanNotes = notes?.trimmingCharacters(in: .whitespacesAndNewlines)
+        friends[fIdx].loanEntries[eIdx].notes = (cleanNotes?.isEmpty == false) ? cleanNotes : nil
+    }
+
+    func deleteFriendLoanPayment(friendId: UUID, entryId: UUID, paymentId: UUID) {
+        guard let fIdx = friends.firstIndex(where: { $0.id == friendId }),
+              let eIdx = friends[fIdx].loanEntries.firstIndex(where: { $0.id == entryId }),
+              let pIdx = friends[fIdx].loanEntries[eIdx].payments.firstIndex(where: { $0.id == paymentId }) else { return }
+        let removed = friends[fIdx].loanEntries[eIdx].payments.remove(at: pIdx)
+        friends[fIdx].loanEntries[eIdx].paidAmount = max(
+            0,
+            (friends[fIdx].loanEntries[eIdx].paidAmount - removed.amount).roundedToCents
+        )
     }
 
     func deleteFriendLoan(friendId: UUID, entryId: UUID) {

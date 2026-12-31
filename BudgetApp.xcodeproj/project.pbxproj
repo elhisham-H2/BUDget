@@ -11,6 +11,10 @@
 		734EC00A30DAEB6F008D9815 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 734EC00930DAEB6F008D9815 /* SwiftUI.framework */; };
 		734EC01730DAEB72008D9815 /* BudgetWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 734EC00530DAEB6F008D9815 /* BudgetWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		734EC05A30DAF2C3008D9815 /* BudgetWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 734EC05930DAF2C3008D9815 /* BudgetWatch Watch App.app */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		73CFF95030E67123009939C7 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 734EC00730DAEB6F008D9815 /* WidgetKit.framework */; };
+		73CFF95130E67123009939C7 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 734EC00930DAEB6F008D9815 /* SwiftUI.framework */; };
+		73CFF95E30E67125009939C7 /* BudgetWatchWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 73CFF94F30E67123009939C7 /* BudgetWatchWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		73CFF98230E679AE009939C7 /* BudgetShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 73CFF97830E679AE009939C7 /* BudgetShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C10D00013100000000000001 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = C10D00013100000000000002 /* FirebaseAuth */; };
 		C10D00013100000000000004 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = C10D00013100000000000005 /* FirebaseFirestore */; };
 /* End PBXBuildFile section */
@@ -37,6 +41,20 @@
 			remoteGlobalIDString = 734EC05830DAF2C3008D9815;
 			remoteInfo = "BudgetWatch Watch App";
 		};
+		73CFF95C30E67125009939C7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 73E285843090194900E7ADB8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 73CFF94E30E67123009939C7;
+			remoteInfo = BudgetWatchWidgetsExtension;
+		};
+		73CFF98030E679AE009939C7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 73E285843090194900E7ADB8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 73CFF97730E679AE009939C7;
+			remoteInfo = BudgetShareExtension;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -46,6 +64,7 @@
 			dstSubfolder = PlugIns;
 			files = (
 				734EC01730DAEB72008D9815 /* BudgetWidgetsExtension.appex in Embed Foundation Extensions */,
+				73CFF98230E679AE009939C7 /* BudgetShareExtension.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 		};
@@ -58,6 +77,15 @@
 			);
 			name = "Embed Watch Content";
 		};
+		73CFF96330E67125009939C7 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			dstPath = "";
+			dstSubfolder = PlugIns;
+			files = (
+				73CFF95E30E67125009939C7 /* BudgetWatchWidgetsExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -69,6 +97,9 @@
 		734EC05930DAF2C3008D9815 /* BudgetWatch Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "BudgetWatch Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		734EC07130DAF373008D9815 /* BudgetTV.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BudgetTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		734EC08230DB0235008D9815 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+		73CFF94F30E67123009939C7 /* BudgetWatchWidgetsExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = BudgetWatchWidgetsExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		73CFF96430E67129009939C7 /* BudgetWatchWidgetsExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = BudgetWatchWidgetsExtension.entitlements; sourceTree = "<group>"; };
+		73CFF97830E679AE009939C7 /* BudgetShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = BudgetShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		73E2858C3090194900E7ADB8 /* BudgetApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BudgetApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -93,6 +124,20 @@
 				Info.plist,
 			);
 			target = 73E2858B3090194900E7ADB8 /* BudgetApp */;
+		};
+		73CFF96230E67125009939C7 /* Exceptions for "BudgetWatchWidgets" folder in "BudgetWatchWidgetsExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 73CFF94E30E67123009939C7 /* BudgetWatchWidgetsExtension */;
+		};
+		73CFF98630E679AE009939C7 /* Exceptions for "BudgetShareExtension" folder in "BudgetShareExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 73CFF97730E679AE009939C7 /* BudgetShareExtension */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -121,6 +166,22 @@
 				734EC07D30DAF380008D9815 /* Exceptions for "BudgetTV" folder in "BudgetTV" target */,
 			);
 			path = BudgetTV;
+			sourceTree = "<group>";
+		};
+		73CFF95230E67123009939C7 /* BudgetWatchWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				73CFF96230E67125009939C7 /* Exceptions for "BudgetWatchWidgets" folder in "BudgetWatchWidgetsExtension" target */,
+			);
+			path = BudgetWatchWidgets;
+			sourceTree = "<group>";
+		};
+		73CFF97930E679AE009939C7 /* BudgetShareExtension */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				73CFF98630E679AE009939C7 /* Exceptions for "BudgetShareExtension" folder in "BudgetShareExtension" target */,
+			);
+			path = BudgetShareExtension;
 			sourceTree = "<group>";
 		};
 		73E2858E3090194900E7ADB8 /* BudgetApp */ = {
@@ -156,6 +217,18 @@
 			files = (
 			);
 		};
+		73CFF94C30E67123009939C7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				73CFF95130E67123009939C7 /* SwiftUI.framework in Frameworks */,
+				73CFF95030E67123009939C7 /* WidgetKit.framework in Frameworks */,
+			);
+		};
+		73CFF97530E679AE009939C7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
 		73E285893090194900E7ADB8 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
@@ -178,12 +251,15 @@
 		73E285833090194900E7ADB8 = {
 			isa = PBXGroup;
 			children = (
+				73CFF96430E67129009939C7 /* BudgetWatchWidgetsExtension.entitlements */,
 				734EC01D30DAEB92008D9815 /* BudgetWidgetsExtension.entitlements */,
 				73E2858E3090194900E7ADB8 /* BudgetApp */,
 				734EC00B30DAEB6F008D9815 /* BudgetWidgets */,
 				734EC03830DAEDAF008D9815 /* BudgetAppTests */,
 				734EC05D30DAF2C3008D9815 /* BudgetWatch Watch App */,
 				734EC07230DAF373008D9815 /* BudgetTV */,
+				73CFF95230E67123009939C7 /* BudgetWatchWidgets */,
+				73CFF97930E679AE009939C7 /* BudgetShareExtension */,
 				734EC00630DAEB6F008D9815 /* Frameworks */,
 				734EC08230DB0235008D9815 /* README.md */,
 				73E2858D3090194900E7ADB8 /* Products */,
@@ -198,6 +274,8 @@
 				734EC03730DAEDAF008D9815 /* BudgetAppTests.xctest */,
 				734EC05930DAF2C3008D9815 /* BudgetWatch Watch App.app */,
 				734EC07130DAF373008D9815 /* BudgetTV.app */,
+				73CFF94F30E67123009939C7 /* BudgetWatchWidgetsExtension.appex */,
+				73CFF97830E679AE009939C7 /* BudgetShareExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -251,8 +329,12 @@
 				734EC05530DAF2C3008D9815 /* Sources */,
 				734EC05630DAF2C3008D9815 /* Frameworks */,
 				734EC05730DAF2C3008D9815 /* Resources */,
+				73CFF96330E67125009939C7 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
+			);
+			dependencies = (
+				73CFF95D30E67125009939C7 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				734EC05D30DAF2C3008D9815 /* BudgetWatch Watch App */,
@@ -280,6 +362,42 @@
 			productReference = 734EC07130DAF373008D9815 /* BudgetTV.app */;
 			productType = "com.apple.product-type.application";
 		};
+		73CFF94E30E67123009939C7 /* BudgetWatchWidgetsExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 73CFF95F30E67125009939C7 /* Build configuration list for PBXNativeTarget "BudgetWatchWidgetsExtension" */;
+			buildPhases = (
+				73CFF94B30E67123009939C7 /* Sources */,
+				73CFF94C30E67123009939C7 /* Frameworks */,
+				73CFF94D30E67123009939C7 /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				73CFF95230E67123009939C7 /* BudgetWatchWidgets */,
+			);
+			name = BudgetWatchWidgetsExtension;
+			productName = BudgetWatchWidgetsExtension;
+			productReference = 73CFF94F30E67123009939C7 /* BudgetWatchWidgetsExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		73CFF97730E679AE009939C7 /* BudgetShareExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 73CFF98330E679AE009939C7 /* Build configuration list for PBXNativeTarget "BudgetShareExtension" */;
+			buildPhases = (
+				73CFF97430E679AE009939C7 /* Sources */,
+				73CFF97530E679AE009939C7 /* Frameworks */,
+				73CFF97630E679AE009939C7 /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				73CFF97930E679AE009939C7 /* BudgetShareExtension */,
+			);
+			name = BudgetShareExtension;
+			productName = BudgetShareExtension;
+			productReference = 73CFF97830E679AE009939C7 /* BudgetShareExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		73E2858B3090194900E7ADB8 /* BudgetApp */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 73E285973090194B00E7ADB8 /* Build configuration list for PBXNativeTarget "BudgetApp" */;
@@ -295,6 +413,7 @@
 			dependencies = (
 				734EC01630DAEB72008D9815 /* PBXTargetDependency */,
 				734EC05C30DAF2C3008D9815 /* PBXTargetDependency */,
+				73CFF98130E679AE009939C7 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				73E2858E3090194900E7ADB8 /* BudgetApp */,
@@ -331,6 +450,12 @@
 					734EC07030DAF373008D9815 = {
 						CreatedOnToolsVersion = 27.3;
 					};
+					73CFF94E30E67123009939C7 = {
+						CreatedOnToolsVersion = 27.3;
+					};
+					73CFF97730E679AE009939C7 = {
+						CreatedOnToolsVersion = 27.3;
+					};
 					73E2858B3090194900E7ADB8 = {
 						CreatedOnToolsVersion = 27.1;
 					};
@@ -359,6 +484,8 @@
 				734EC03630DAEDAF008D9815 /* BudgetAppTests */,
 				734EC05830DAF2C3008D9815 /* BudgetWatch Watch App */,
 				734EC07030DAF373008D9815 /* BudgetTV */,
+				73CFF94E30E67123009939C7 /* BudgetWatchWidgetsExtension */,
+				73CFF97730E679AE009939C7 /* BudgetShareExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -380,6 +507,16 @@
 			);
 		};
 		734EC06F30DAF373008D9815 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		73CFF94D30E67123009939C7 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		73CFF97630E679AE009939C7 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
 			);
@@ -412,6 +549,16 @@
 			files = (
 			);
 		};
+		73CFF94B30E67123009939C7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		73CFF97430E679AE009939C7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 		73E285883090194900E7ADB8 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			files = (
@@ -435,6 +582,16 @@
 			platformFilter = ios;
 			target = 734EC05830DAF2C3008D9815 /* BudgetWatch Watch App */;
 			targetProxy = 734EC05B30DAF2C3008D9815 /* PBXContainerItemProxy */;
+		};
+		73CFF95D30E67125009939C7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 73CFF94E30E67123009939C7 /* BudgetWatchWidgetsExtension */;
+			targetProxy = 73CFF95C30E67125009939C7 /* PBXContainerItemProxy */;
+		};
+		73CFF98130E679AE009939C7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 73CFF97730E679AE009939C7 /* BudgetShareExtension */;
+			targetProxy = 73CFF98030E679AE009939C7 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -580,6 +737,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "BudgetWatch Watch App/BudgetWatch Watch App.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 17;
 				DEVELOPMENT_TEAM = KMS28R8GW2;
@@ -595,6 +753,7 @@
 				MARKETING_VERSION = 3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = ca.sheridancollege.BudgetApp.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -613,6 +772,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "BudgetWatch Watch App/BudgetWatch Watch App.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 17;
 				DEVELOPMENT_TEAM = KMS28R8GW2;
@@ -628,6 +788,7 @@
 				MARKETING_VERSION = 3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = ca.sheridancollege.BudgetApp.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -731,6 +892,152 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 3;
 				XROS_DEPLOYMENT_TARGET = 27.3;
+			};
+			name = Release;
+		};
+		73CFF96030E67125009939C7 /* Debug configuration for PBXNativeTarget "BudgetWatchWidgetsExtension" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_ENTITLEMENTS = BudgetWatchWidgetsExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 17;
+				DEVELOPMENT_TEAM = KMS28R8GW2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = BudgetWatchWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = BudgetWatchWidgets;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MARKETING_VERSION = 3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ca.sheridancollege.BudgetApp.watchkitapp.BudgetWatchWidgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		73CFF96130E67125009939C7 /* Release configuration for PBXNativeTarget "BudgetWatchWidgetsExtension" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_ENTITLEMENTS = BudgetWatchWidgetsExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 17;
+				DEVELOPMENT_TEAM = KMS28R8GW2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = BudgetWatchWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = BudgetWatchWidgets;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MARKETING_VERSION = 3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ca.sheridancollege.BudgetApp.watchkitapp.BudgetWatchWidgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				VALIDATE_PRODUCT = YES;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
+		};
+		73CFF98430E679AE009939C7 /* Debug configuration for PBXNativeTarget "BudgetShareExtension" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = BudgetShareExtension/BudgetShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 17;
+				DEVELOPMENT_TEAM = KMS28R8GW2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = BudgetShareExtension/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = BudgetShareExtension;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 3.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-weak_framework",
+					AppIntents,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ca.sheridancollege.BudgetApp.BudgetShareExtension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		73CFF98530E679AE009939C7 /* Release configuration for PBXNativeTarget "BudgetShareExtension" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = BudgetShareExtension/BudgetShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 17;
+				DEVELOPMENT_TEAM = KMS28R8GW2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = BudgetShareExtension/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = BudgetShareExtension;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 3.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-weak_framework",
+					AppIntents,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ca.sheridancollege.BudgetApp.BudgetShareExtension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
 		};
@@ -873,9 +1180,17 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BudgetApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = BUDget;
-				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "BUDget keeps its own calendar of bills, trials and due dates up to date. If you turn it on, Buddy also looks at your next event to tell you when to leave. That stays on this device, and your other events are never changed.";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "BUDget uses optional calendar access to import your upcoming Apple Calendar events into the Planner view.";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "BUDget uses optional calendar access to import your upcoming Apple Calendar events into the Planner view.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "BUDget uses the camera to photograph your membership cards and IDs and to scan their barcodes and QR codes into your encrypted vault.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Protect your BUDget accounts, transactions, and balances with Face ID.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "If you turn on Activity & Sleep, BUDget shows your movement, steps, sleep, heart and breathing readings from Apple Health, with your own goals. It doesn't save them. If you choose Bring your data, it also copies your cycle days, symptoms and workouts. They stay encrypted on this device.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "With \"Always\" access, BUDget can remind you to use a saved card (like Scene+ at Cineplex) when you arrive at a linked place, even when the app is closed.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "BUDget uses your location while the app is open to tag purchases, center your spending map and, if you turn them on, work out prayer times and the qibla.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "BUDget uses the microphone only while you hold to speak a quick expense, note, or task on this device.";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "If you choose Bring your data, BUDget copies the reminders you haven't checked off into your to-dos. It never changes them.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "BUDget transcribes your voice commands on this device to log transactions, notes, and tasks privately.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -927,9 +1242,17 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BudgetApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = BUDget;
-				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "BUDget keeps its own calendar of bills, trials and due dates up to date. If you turn it on, Buddy also looks at your next event to tell you when to leave. That stays on this device, and your other events are never changed.";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "BUDget uses optional calendar access to import your upcoming Apple Calendar events into the Planner view.";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "BUDget uses optional calendar access to import your upcoming Apple Calendar events into the Planner view.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "BUDget uses the camera to photograph your membership cards and IDs and to scan their barcodes and QR codes into your encrypted vault.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Protect your BUDget accounts, transactions, and balances with Face ID.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "If you turn on Activity & Sleep, BUDget shows your movement, steps, sleep, heart and breathing readings from Apple Health, with your own goals. It doesn't save them. If you choose Bring your data, it also copies your cycle days, symptoms and workouts. They stay encrypted on this device.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "With \"Always\" access, BUDget can remind you to use a saved card (like Scene+ at Cineplex) when you arrive at a linked place, even when the app is closed.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "BUDget uses your location while the app is open to tag purchases, center your spending map and, if you turn them on, work out prayer times and the qibla.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "BUDget uses the microphone only while you hold to speak a quick expense, note, or task on this device.";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "If you choose Bring your data, BUDget copies the reminders you haven't checked off into your to-dos. It never changes them.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "BUDget transcribes your voice commands on this device to log transactions, notes, and tasks privately.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -994,6 +1317,22 @@
 			buildConfigurations = (
 				734EC07A30DAF375008D9815 /* Debug configuration for PBXNativeTarget "BudgetTV" */,
 				734EC07B30DAF375008D9815 /* Release configuration for PBXNativeTarget "BudgetTV" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		73CFF95F30E67125009939C7 /* Build configuration list for PBXNativeTarget "BudgetWatchWidgetsExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				73CFF96030E67125009939C7 /* Debug configuration for PBXNativeTarget "BudgetWatchWidgetsExtension" */,
+				73CFF96130E67125009939C7 /* Release configuration for PBXNativeTarget "BudgetWatchWidgetsExtension" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		73CFF98330E679AE009939C7 /* Build configuration list for PBXNativeTarget "BudgetShareExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				73CFF98430E679AE009939C7 /* Debug configuration for PBXNativeTarget "BudgetShareExtension" */,
+				73CFF98530E679AE009939C7 /* Release configuration for PBXNativeTarget "BudgetShareExtension" */,
 			);
 			defaultConfigurationName = Release;
 		};

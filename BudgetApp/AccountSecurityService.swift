@@ -140,6 +140,23 @@ nonisolated enum TOTP {
         return code(key: key, counter: counter)
     }
 
+    static func code(secret: String, digits customDigits: Int, period customPeriod: TimeInterval, at date: Date = Date()) -> String? {
+        guard let key = Base32.decode(secret) else { return nil }
+        let safePeriod = customPeriod > 0 ? customPeriod : period
+        let safeDigits = (6...8).contains(customDigits) ? customDigits : digits
+        let counter = UInt64(floor(date.timeIntervalSince1970 / safePeriod))
+        var bigEndian = counter.bigEndian
+        let message = Data(bytes: &bigEndian, count: MemoryLayout<UInt64>.size)
+        let mac = Array(HMAC<Insecure.SHA1>.authenticationCode(for: message, using: SymmetricKey(data: key)))
+        let offset = Int(mac[mac.count - 1] & 0x0f)
+        let binary = (UInt32(mac[offset] & 0x7f) << 24)
+            | (UInt32(mac[offset + 1]) << 16)
+            | (UInt32(mac[offset + 2]) << 8)
+            | UInt32(mac[offset + 3])
+        let value = binary % UInt32(pow(10, Double(safeDigits)))
+        return String(format: "%0\(safeDigits)u", value)
+    }
+
     static func code(key: Data, counter: UInt64) -> String {
         var bigEndian = counter.bigEndian
         let message = Data(bytes: &bigEndian, count: MemoryLayout<UInt64>.size)

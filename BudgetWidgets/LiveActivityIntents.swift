@@ -70,21 +70,35 @@ struct LiveActivityPrivacyToggleIntent: LiveActivityIntent {
     static var description = IntentDescription("Hide or reveal amounts on the BUDget Live Activity and widgets.")
     static var isDiscoverable: Bool = false
 
+    @Parameter(title: "Hide Amounts")
+    var targetHidden: Bool?
+
     init() {}
+
+    init(isHidden: Bool) {
+        self.targetHidden = isHidden
+    }
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        BudgetSharedBridge.setPrivacyModeEnabled(!BudgetSharedBridge.isPrivacyModeEnabled())
+        let nextHidden = targetHidden ?? !BudgetSharedBridge.isPrivacyModeEnabled()
+        BudgetSharedBridge.setPrivacyModeEnabled(nextHidden)
 
-        // Bump the activity so the island re-renders with the new privacy state.
+        // Store privacy in ContentState so both Lock Screen and Dynamic Island transition Hide <-> Show reliably.
         for activity in Activity<BudgetCycleAttributes>.activities {
             var state = activity.content.state
+            state.isPrivacyMode = nextHidden
             state.updatedAt = Date()
             await activity.update(ActivityContent(state: state, staleDate: nil))
         }
 
         #if canImport(WidgetKit)
         WidgetCenter.shared.reloadAllTimelines()
+        #if os(iOS) || os(visionOS)
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadAllControls()
+        }
+        #endif
         #endif
         NotificationCenter.default.post(name: H2LiveActivityEvents.actionQueued, object: nil)
         return .result()
