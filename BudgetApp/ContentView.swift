@@ -472,11 +472,35 @@ struct ContentView: View {
     }
 
     private func consumePendingControlRoutes() {
+        let allowFullApp = !store.showsKidsView
         let shared = UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard
         if let route = shared.string(forKey: "h2_widget_requested_route") {
             shared.removeObject(forKey: "h2_widget_requested_route")
             if route == "add" {
                 showingAddTransactionSheet = true
+            } else if route == "coach" {
+                if allowFullApp { store.shouldOpenAICoach = true }
+            } else if route == "settings" {
+                if allowFullApp { store.shouldOpenSettings = true }
+            } else if route.hasPrefix("tab:") {
+                let slug = String(route.dropFirst(4)).lowercased()
+                if slug == "add" {
+                    showingAddTransactionSheet = true
+                } else if allowFullApp {
+                    switch slug {
+                    case "dashboard": selectedTab = 0
+                    case "plan", "family", "business": selectedTab = 1
+                    case "ledger", "map": selectedTab = 2
+                    case "budgets", "wallet", "cards": selectedTab = 3
+                    case "insights", "wealth": selectedTab = 4
+                    default: break
+                    }
+                }
+            } else if route.hasPrefix("tool:") {
+                let slug = String(route.dropFirst(5))
+                if let tool = PowerTool(rawValue: slug), allowFullApp || !tool.isRestrictedHidden {
+                    pendingPowerTool = tool
+                }
             }
         }
 
@@ -488,12 +512,16 @@ struct ContentView: View {
         if UserDefaults.standard.object(forKey: "h2_pending_deep_tab") != nil {
             let tab = UserDefaults.standard.integer(forKey: "h2_pending_deep_tab")
             UserDefaults.standard.removeObject(forKey: "h2_pending_deep_tab")
-            selectedTab = min(max(tab, 0), 4)
+            if allowFullApp {
+                selectedTab = min(max(tab, 0), 4)
+            }
         }
 
         if UserDefaults.standard.bool(forKey: "h2_pending_open_ai_coach") {
             UserDefaults.standard.removeObject(forKey: "h2_pending_open_ai_coach")
-            store.shouldOpenAICoach = true
+            if allowFullApp {
+                store.shouldOpenAICoach = true
+            }
         }
 
         // Siri / Shortcuts: start a night-out budget, then show it.
@@ -502,13 +530,17 @@ struct ContentView: View {
             UserDefaults.standard.removeObject(forKey: "h2_pending_outing_budget")
             let title = UserDefaults.standard.string(forKey: "h2_pending_outing_title") ?? "Night Out"
             UserDefaults.standard.removeObject(forKey: "h2_pending_outing_title")
-            store.startOuting(title: title, budget: pendingOutingBudget)
+            if allowFullApp {
+                store.startOuting(title: title, budget: pendingOutingBudget)
+            }
         }
 
         // Siri / Shortcuts: open a Power Tool (vault, subscriptions, friends…).
         if let raw = UserDefaults.standard.string(forKey: "h2_pending_power_tool"), let tool = PowerTool(rawValue: raw) {
             UserDefaults.standard.removeObject(forKey: "h2_pending_power_tool")
-            pendingPowerTool = tool
+            if allowFullApp || !tool.isRestrictedHidden {
+                pendingPowerTool = tool
+            }
         }
     }
 

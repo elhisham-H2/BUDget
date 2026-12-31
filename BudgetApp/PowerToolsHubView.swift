@@ -31,6 +31,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
     case passwords
     case vpn
     case mailSync
+    case badges
 
     var id: String { rawValue }
 
@@ -65,6 +66,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
         case .passwords: return "Password Vault"
         case .vpn: return "VPN & DNS Shield"
         case .mailSync: return "Mail & Alert Sync"
+        case .badges: return "Focus & Badges"
         }
     }
 
@@ -99,6 +101,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
         case .passwords: return "Encrypted logins, 2FA TOTP & audit"
         case .vpn: return "Encrypted DNS & banking tunnel"
         case .mailSync: return "Gmail, Apple Mail & KOHO/Scotia alerts"
+        case .badges: return "Pomodoro timer, streaks & milestones"
         }
     }
 
@@ -133,6 +136,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
         case .passwords: return "key.viewfinder"
         case .vpn: return "network.badge.shield.half.filled"
         case .mailSync: return "envelope.badge.shield.half.filled"
+        case .badges: return "flame.circle.fill"
         }
     }
 
@@ -167,6 +171,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
         case .passwords: return Color(red: 0.16, green: 0.78, blue: 0.55)
         case .vpn: return Color(red: 0.25, green: 0.62, blue: 0.98)
         case .mailSync: return .cyan
+        case .badges: return .orange
         }
     }
 
@@ -182,7 +187,7 @@ enum PowerTool: String, CaseIterable, Identifiable {
     /// Tools hidden from Kid / Employee restricted views.
     var isRestrictedHidden: Bool {
         switch self {
-        case .vault, .business, .places, .receipts, .hajj, .faith, .work, .car, .health, .payday, .dates, .trials, .friends, .rules, .report, .security, .passwords, .vpn, .mailSync: return true
+        case .vault, .business, .places, .receipts, .hajj, .faith, .work, .car, .health, .payday, .dates, .trials, .friends, .rules, .report, .security, .passwords, .vpn, .mailSync, .badges: return true
         case .clock, .calendar, .notes, .calculator, .coach, .weather, .lists, .subscriptions, .afford, .recap: return false
         }
     }
@@ -224,6 +229,7 @@ struct PowerToolDestination: View {
             case .passwords: PasswordVaultView()
             case .vpn: VPNShieldView()
             case .mailSync: MailAndAlertSyncView()
+            case .badges: FocusAndBadgesView()
             }
         }
         .environmentObject(store)

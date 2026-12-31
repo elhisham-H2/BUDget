@@ -137,6 +137,21 @@ nonisolated struct WidgetAccountBalanceSummary: Codable, Identifiable, Hashable,
     }
 }
 
+/// Best card recommendation per category for Home Screen & Apple Watch Card Perks widgets.
+nonisolated struct WidgetCardPerkSummary: Codable, Identifiable, Hashable, Sendable {
+    var id: String { category }
+    var category: String
+    var cardName: String
+    var last4: String
+    var cashbackPercent: Double
+    var rewardsPoints: Int
+    var colorHex: String
+
+    var color: Color {
+        Color(hexString: colorHex) ?? .purple
+    }
+}
+
 /// Weather place summary shared between the app and Weather widgets/complications.
 nonisolated struct WidgetWeatherPlaceSummary: Codable, Identifiable, Hashable, Sendable {
     var id: String
@@ -269,6 +284,22 @@ struct WidgetBudgetSnapshot: Codable, Sendable {
     var topAccountName: String? = nil
     var topAccountBalance: Double? = nil
     var accountSummaries: [WidgetAccountBalanceSummary]? = nil
+    /// Super-app extended metrics (all optional for backward-compatible snapshot decoding).
+    var noSpendDaysThisMonth: Int? = nil
+    var activeStreakDays: Int? = nil
+    var subscriptionMonthlyTotal: Double? = nil
+    var subscriptionCount: Int? = nil
+    var subscriptionAlertSummary: String? = nil
+    var upcomingTrialAlert: String? = nil
+    var workYTDEarnings: Double? = nil
+    var workTaxReserve: Double? = nil
+    var workKmDriven: Double? = nil
+    var carLastFuelSpend: Double? = nil
+    var carNextServiceText: String? = nil
+    var fxRatesVsCAD: [String: Double]? = nil
+    var bestCardPerks: [WidgetCardPerkSummary]? = nil
+    var earnedBadgesCount: Int? = nil
+    var totalBadgesCount: Int? = nil
 
     var resolvedAccountsCash: Double {
         totalAccountsCash ?? max(0, kohoSpendable ?? netBalance)
@@ -407,9 +438,47 @@ struct WidgetBudgetSnapshot: Codable, Sendable {
                 WidgetAccountBalanceSummary(id: UUID(), name: "Scotiabank", balance: 2940.00, isCredit: false, colorHex: "EF4444", last4: "4412"),
                 WidgetAccountBalanceSummary(id: UUID(), name: "KOHO Spend", balance: 900.00, isCredit: false, colorHex: "10B981", last4: "8819"),
                 WidgetAccountBalanceSummary(id: UUID(), name: "Visa Rewards", balance: 640.00, isCredit: true, colorHex: "F97316", last4: "9031")
-            ]
+            ],
+            noSpendDaysThisMonth: 11,
+            activeStreakDays: 5,
+            subscriptionMonthlyTotal: 78.50,
+            subscriptionCount: 5,
+            subscriptionAlertSummary: "Streaming up CA$2.00",
+            upcomingTrialAlert: "Music Plus ends in 2d",
+            workYTDEarnings: 4820.00,
+            workTaxReserve: 964.00,
+            workKmDriven: 1420.0,
+            carLastFuelSpend: 58.40,
+            carNextServiceText: "Oil change in 1,400 km",
+            fxRatesVsCAD: Self.defaultFXRatesVsCAD,
+            bestCardPerks: [
+                WidgetCardPerkSummary(category: "Groceries", cardName: "Cobalt Rewards", last4: "9031", cashbackPercent: 5.0, rewardsPoints: 18400, colorHex: "0284C7"),
+                WidgetCardPerkSummary(category: "Dining", cardName: "Cobalt Rewards", last4: "9031", cashbackPercent: 5.0, rewardsPoints: 18400, colorHex: "F97316"),
+                WidgetCardPerkSummary(category: "Gas & EV", cardName: "KOHO Cashback", last4: "8819", cashbackPercent: 2.0, rewardsPoints: 0, colorHex: "10B981"),
+                WidgetCardPerkSummary(category: "Travel", cardName: "Passport Visa", last4: "4412", cashbackPercent: 2.0, rewardsPoints: 24500, colorHex: "7C3AED"),
+                WidgetCardPerkSummary(category: "Everyday", cardName: "KOHO Cashback", last4: "8819", cashbackPercent: 1.5, rewardsPoints: 0, colorHex: "10B981")
+            ],
+            earnedBadgesCount: 5,
+            totalBadgesCount: 8
         )
     }
+
+    static let defaultFXRatesVsCAD: [String: Double] = [
+        "CAD": 1.0,
+        "USD": 0.6951,
+        "EUR": 0.6685,
+        "GBP": 0.5546,
+        "OMR": 0.2673,
+        "SAR": 2.6066,
+        "AED": 2.5528,
+        "JPY": 108.45,
+        "AUD": 1.1168,
+        "CHF": 0.6285,
+        "KWD": 0.2141,
+        "QAR": 2.5305,
+        "BHD": 0.2614,
+        "INR": 59.42
+    ]
 }
 
 // MARK: - Bidirectional Widget Action Queue
@@ -941,6 +1010,29 @@ enum BudgetSharedBridge {
             return compact ? "\(oz) oz" : "\(oz) fl oz"
         }
         return "\(Int(ml.rounded())) mL"
+    }
+
+    static func resolvedFXRatesVsCAD(from snapshot: WidgetBudgetSnapshot? = nil) -> [String: Double] {
+        var rates = WidgetBudgetSnapshot.defaultFXRatesVsCAD
+        if let custom = snapshot?.fxRatesVsCAD ?? loadSnapshot().fxRatesVsCAD {
+            for (k, v) in custom where v > 0 {
+                rates[k.uppercased()] = v
+            }
+        }
+        return rates
+    }
+
+    static func convertFX(_ amount: Double, from sourceCode: String, to targetCode: String, ratesVsCAD: [String: Double]? = nil) -> Double {
+        let src = sourceCode.uppercased()
+        let dst = targetCode.uppercased()
+        if src == dst { return amount }
+        let table = ratesVsCAD ?? resolvedFXRatesVsCAD()
+        guard let rFrom = table[src], rFrom > 0, let rTo = table[dst], rTo > 0 else { return amount }
+        return amount * (rTo / rFrom)
+    }
+
+    static func requestAppRoute(_ route: String) {
+        sharedDefaults.set(route, forKey: "h2_widget_requested_route")
     }
 }
 

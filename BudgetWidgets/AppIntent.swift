@@ -596,6 +596,108 @@ struct WalletCoverWidgetConfigIntent: WidgetConfigurationIntent {
     var hideAmounts: Bool
 }
 
+// MARK: - Configurable Card Perks, FX Converter & Super Controls
+
+enum WidgetPerkCategoryChoice: String, AppEnum, Sendable {
+    case groceries = "Groceries"
+    case dining = "Dining"
+    case gas = "Gas"
+    case travel = "Travel"
+    case everyday = "Everyday"
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Spend Category"
+    static var caseDisplayRepresentations: [WidgetPerkCategoryChoice: DisplayRepresentation] = [
+        .groceries: "Groceries",
+        .dining: "Dining",
+        .gas: "Gas & EV",
+        .travel: "Travel",
+        .everyday: "Everyday"
+    ]
+}
+
+struct CardPerksWidgetConfigIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Best Card Widget Settings"
+    static var description = IntentDescription("Choose which purchase category to highlight or show your best overall pick.")
+
+    @Parameter(title: "Category", default: .groceries)
+    var category: WidgetPerkCategoryChoice
+}
+
+enum WidgetFXCurrencyChoice: String, AppEnum, Sendable {
+    case CAD, USD, EUR, GBP, OMR, SAR, AED, JPY, AUD, CHF, KWD, QAR, BHD, INR
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Target Currency"
+    static var caseDisplayRepresentations: [WidgetFXCurrencyChoice: DisplayRepresentation] = [
+        .CAD: "CAD (Canadian Dollar)",
+        .USD: "USD (US Dollar)",
+        .EUR: "EUR (Euro)",
+        .GBP: "GBP (British Pound)",
+        .OMR: "OMR (Omani Rial)",
+        .SAR: "SAR (Saudi Riyal)",
+        .AED: "AED (UAE Dirham)",
+        .JPY: "JPY (Japanese Yen)",
+        .AUD: "AUD (Australian Dollar)",
+        .CHF: "CHF (Swiss Franc)",
+        .KWD: "KWD (Kuwaiti Dinar)",
+        .QAR: "QAR (Qatari Riyal)",
+        .BHD: "BHD (Bahraini Dinar)",
+        .INR: "INR (Indian Rupee)"
+    ]
+}
+
+struct FXConverterWidgetConfigIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Live FX Pair Settings"
+    static var description = IntentDescription("Pick your base and target currencies for live conversion on the Home Screen.")
+
+    @Parameter(title: "From Currency", default: .CAD)
+    var baseCurrency: WidgetFXCurrencyChoice
+
+    @Parameter(title: "To Currency", default: .USD)
+    var targetCurrency: WidgetFXCurrencyChoice
+}
+
+struct ToggleVPNShieldControlIntent: SetValueIntent {
+    static var title: LocalizedStringResource = "Toggle BUDget VPN & DNS Shield"
+    static var description = IntentDescription("Switch BUDget Encrypted DNS & VPN Shield on or off from Control Center.")
+
+    @Parameter(title: "VPN Shield Active")
+    var value: Bool
+
+    func perform() async throws -> some IntentResult {
+        BudgetSharedBridge.setVPNShieldActive(value)
+        WidgetCenter.shared.reloadTimelines(ofKind: "SecurityVPNWidget")
+        #if os(iOS) || os(visionOS)
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadAllControls()
+        }
+        #endif
+        return .result()
+    }
+}
+
+struct OpenBUDgetToolControlIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open BUDget Super Tool"
+    static var description = IntentDescription("Launch BUDget directly into Clock, Calculator, Notes, Password Vault or another tool.")
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Tool Slug", default: "clock")
+    var toolSlug: String
+
+    init() {
+        self.toolSlug = "clock"
+    }
+
+    init(toolSlug: String) {
+        self.toolSlug = toolSlug
+    }
+
+    func perform() async throws -> some IntentResult {
+        BudgetSharedBridge.requestAppRoute("tool:\(toolSlug)")
+        return .result()
+    }
+}
+
+
 struct MoneyDebtWidgetConfigIntent: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Money & Accounts Settings"
     static var description = IntentDescription("Choose whether to highlight Total Cash, Debt, Net Worth, or a specific bank account/card.")

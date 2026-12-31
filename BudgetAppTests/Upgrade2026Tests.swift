@@ -1306,4 +1306,166 @@ struct Upgrade2026Tests {
         #expect(summaries.contains(where: { $0.id == standaloneChequing.id && $0.name == "Main Chequing" && $0.last4 == "3883" }))
         #expect(!summaries.contains(where: { $0.id == linkedBank.id }))
     }
+
+    @Test func superAppCardRewardsOptimizerRankingAndUtilization() {
+        let cobalt = WalletCard(nickname: "Cobalt Rewards", issuer: "Amex", last4: "9031", isCredit: true, creditLimit: 5000, currentBalance: 400, cashbackPercent: 2.0, isApplePayLinked: true, rewardsPoints: 18000)
+        let everyday = WalletCard(nickname: "Basic Debit", issuer: "Bank", last4: "1102", isCredit: false, currentBalance: 1200, cashbackPercent: 0.5)
+        let maxedCard = WalletCard(nickname: "Grocery Max", issuer: "Bank", last4: "9999", isCredit: true, creditLimit: 1000, currentBalance: 920, cashbackPercent: 2.0)
+
+        let groceryRanked = CardRewardsOptimizer.rankCards(for: .groceries, in: [everyday, maxedCard, cobalt])
+        #expect(groceryRanked.first?.card.id == cobalt.id)
+        #expect((groceryRanked.first?.effectiveRate ?? 0) >= 4.0)
+
+        let maxedEntry = groceryRanked.first(where: { $0.card.id == maxedCard.id })
+        #expect(maxedEntry?.reason.contains("High utilization") == true)
+
+        let widgetPerks = CardRewardsOptimizer.widgetPerkSummaries(from: [cobalt, everyday])
+        #expect(widgetPerks.count == 5)
+        #expect(widgetPerks.contains(where: { $0.category == "Groceries" && $0.cardName == "Cobalt Rewards" }))
+    }
+
+    @Test func superAppUnitFXConverterConversions() {
+        let degF = UnitFXConverterEngine.convert(0, category: .temperature, fromIndex: 0, toIndex: 1)
+        #expect(abs(degF - 32.0) < 0.001)
+
+        let kelvin = UnitFXConverterEngine.convert(100, category: .temperature, fromIndex: 0, toIndex: 2)
+        #expect(abs(kelvin - 373.15) < 0.001)
+
+        let mpg = UnitFXConverterEngine.convert(10.0, category: .fuel, fromIndex: 0, toIndex: 1)
+        #expect(abs(mpg - 23.5214583) < 0.01)
+
+        let backToL100 = UnitFXConverterEngine.convert(mpg, category: .fuel, fromIndex: 1, toIndex: 0)
+        #expect(abs(backToL100 - 10.0) < 0.01)
+
+        let gbFromTB = UnitFXConverterEngine.convert(1.0, category: .data, fromIndex: 2, toIndex: 0)
+        #expect(abs(gbFromTB - 1000.0) < 0.001)
+
+        let meters = UnitFXConverterEngine.convert(2.5, category: .length, fromIndex: 0, toIndex: 2)
+        #expect(abs(meters - 2500.0) < 0.001)
+
+        let usd = UnitFXConverterEngine.convert(100.0, category: .currency, fromIndex: 0, toIndex: 1, ratesVsCAD: ["CAD": 1.0, "USD": 0.75])
+        #expect(abs(usd - 75.0) < 0.001)
+    }
+
+    @Test func superAppBadgesStreaksAndNoSpendDays() {
+        let cal = Calendar.current
+        let now = Date()
+        let fourDaysAgo = cal.date(byAdding: .day, value: -4, to: now) ?? now
+        let catId = UUID()
+
+        var txs: [AppTransaction] = [
+            AppTransaction(title: "Grocery", amount: 55, type: .expense, categoryId: catId, date: fourDaysAgo)
+        ]
+        for i in 0..<10 {
+            let d = cal.date(byAdding: .day, value: -(i + 5), to: now) ?? now
+            txs.append(AppTransaction(title: "Income \(i)", amount: 100, type: .income, categoryId: catId, date: d))
+        }
+
+        let streak = BudgetBadgesEngine.noSpendStreak(transactions: txs, now: now, calendar: cal)
+        #expect(streak >= 4)
+
+        let badges = BudgetBadgesEngine.evaluateBadges(
+            transactions: txs,
+            savingsGoals: [SavingsGoal(name: "Emergency", targetAmount: 1000, currentAmount: 600)],
+            totalBudgetLimit: 500,
+            totalExpense: 55,
+            totalDebtBalance: 0,
+            vaultHealthScore: 95,
+            vpnActive: true,
+            receiptCount: 3,
+            workEntriesCount: 1,
+            now: now
+        )
+        #expect(badges.count == 8)
+        #expect(badges.first(where: { $0.id == "streak-3" })?.unlocked == true)
+        #expect(badges.first(where: { $0.id == "goal-builder" })?.unlocked == true)
+        #expect(badges.first(where: { $0.id == "vault-guardian" })?.unlocked == true)
+        #expect(badges.first(where: { $0.id == "receipt-pro" })?.unlocked == true)
+        #expect(badges.first(where: { $0.id == "super-logger" })?.unlocked == true)
+    }
+
+    @Test func superAppSubscriptionRadarSummaryAndWorkDeductionCSV() {
+        let cal = Calendar.current
+        let now = Date()
+        let catId = UUID()
+        let d1 = cal.date(byAdding: .day, value: -30, to: now) ?? now
+        let d2 = cal.date(byAdding: .day, value: -1, to: now) ?? now
+
+        let txs = [
+            AppTransaction(title: "Netflix", amount: 16.99, type: .expense, categoryId: catId, date: d1),
+            AppTransaction(title: "Netflix", amount: 19.99, type: .expense, categoryId: catId, date: d2)
+        ]
+        let trials = [
+            FreeTrial(name: "Music Pro", ends: cal.date(byAdding: .day, value: 2, to: now) ?? now, price: 11.99)
+        ]
+        let summary = SubscriptionRadarService.summary(transactions: txs, bills: [], freeTrials: trials, categories: [], now: now, calendar: cal)
+        #expect(summary.activeCount >= 1)
+        #expect(summary.priceHikeCount >= 1)
+        #expect(summary.alertSummary?.contains("Netflix") == true)
+        #expect(summary.endingSoonTrialSummary?.contains("Music Pro") == true)
+
+        let job = WorkJob(name: "Delivery", isSelfEmployed: true, hourlyRate: 25)
+        let year = cal.component(.year, from: now)
+        let log = WorkLog(
+            jobs: [job],
+            pay: [PayEntry(jobID: job.id, date: now, hours: 10, earned: 400, takenOff: 0, kilometres: 150, note: "Shift")],
+            costs: [TaxCost(kind: .supplies, date: now, amount: 40, workPercent: 100)],
+            totalKilometres: [year: 1500],
+            setAsidePercent: 25
+        )
+        let export = log.exportDeductionSummary(year: year, calendar: cal)
+        #expect(export.csv.contains("Line 10100"))
+        #expect(export.csv.contains("Form T2125"))
+        #expect(export.csv.contains("Line 33099"))
+        #expect(export.csv.contains("Estimated tax reserve 25%: 90.00"))
+    }
+
+    @Test func superAppWidgetSnapshotExtendedFieldsAndBackwardCompatibility() throws {
+        let (store, suite) = makeStore()
+        defer { cleanup(suite) }
+
+        store.addCard(WalletCard(nickname: "Cobalt", issuer: "Amex", last4: "9031", isCredit: true, creditLimit: 3000, currentBalance: 200, cashbackPercent: 5.0))
+        let job = WorkJob(name: "Courier", isSelfEmployed: true)
+        let now = Date()
+        store.growth.workLog = WorkLog(
+            jobs: [job],
+            pay: [PayEntry(jobID: job.id, date: now, hours: 8, earned: 320, takenOff: 0, kilometres: 110)],
+            setAsidePercent: 20
+        )
+        store.growth.carLog = CarLog(
+            fills: [FillUp(date: now, litres: 40, total: 62.50, odometer: 51200)],
+            services: [CarService(name: "Oil Change", lastDate: now, lastOdometer: 50000, everyKilometres: 8000)]
+        )
+        store.growth.freeTrials = [
+            FreeTrial(name: "Cloud TV", ends: Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now, price: 9.99)
+        ]
+
+        let snap = store.buildWidgetSnapshot()
+        #expect(snap.workYTDEarnings == 320)
+        #expect(snap.workKmDriven == 110)
+        #expect(snap.carLastFuelSpend == 62.50)
+        #expect(snap.upcomingTrialAlert?.contains("Cloud TV") == true)
+        #expect(snap.fxRatesVsCAD?["CAD"] == 1.0)
+        #expect((snap.bestCardPerks?.count ?? 0) > 0)
+        #expect((snap.totalBadgesCount ?? 0) == 8)
+
+        // Legacy JSON missing new optional keys must still decode cleanly
+        let legacyData = try JSONEncoder().encode(WidgetBudgetSnapshot.empty)
+        var legacyDict = try #require(try JSONSerialization.jsonObject(with: legacyData) as? [String: Any])
+        legacyDict.removeValue(forKey: "fxRatesVsCAD")
+        legacyDict.removeValue(forKey: "bestCardPerks")
+        legacyDict.removeValue(forKey: "noSpendDaysThisMonth")
+        let strippedData = try JSONSerialization.data(withJSONObject: legacyDict)
+        let decoded = try JSONDecoder().decode(WidgetBudgetSnapshot.self, from: strippedData)
+        #expect(decoded.fxRatesVsCAD == nil)
+        #expect(decoded.bestCardPerks == nil)
+
+        // Arabic localization verification for newly added Super-App strings
+        for key in [
+            "Focus, Streaks & Badges", "Pomodoro Focus Studio", "Best Card to Swipe",
+            "Units & FX", "Tax-Season Readiness", "Share Deduction Summary CSV"
+        ] {
+            #expect(H2L10n.t(key, language: .arabic) != key)
+        }
+    }
 }

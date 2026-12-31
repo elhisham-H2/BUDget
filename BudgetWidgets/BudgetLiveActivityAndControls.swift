@@ -575,3 +575,92 @@ struct PrivacyControlValueProvider: ControlValueProvider {
         BudgetSharedBridge.isPrivacyModeEnabled()
     }
 }
+
+struct OpenClockControlWidget: ControlWidget {
+    static let kind = "ca.sheridancollege.BudgetApp.OpenClockControl"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: OpenBUDgetToolControlIntent(toolSlug: "clock")) {
+                Label("Clock & Timers", systemImage: "timer")
+            }
+        }
+        .displayName("Clock & Timers")
+        .description("Open BUDget Clock Studio & Pomodoro timers.")
+    }
+}
+
+struct OpenCalculatorControlWidget: ControlWidget {
+    static let kind = "ca.sheridancollege.BudgetApp.OpenCalculatorControl"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: OpenBUDgetToolControlIntent(toolSlug: "calculator")) {
+                Label("Calculator Pro", systemImage: "function")
+            }
+        }
+        .displayName("Calculator & FX Pro")
+        .description("Open Calculator Pro, graphing & live currency converter.")
+    }
+}
+
+struct OpenNotesControlWidget: ControlWidget {
+    static let kind = "ca.sheridancollege.BudgetApp.OpenNotesControl"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: OpenBUDgetToolControlIntent(toolSlug: "notes")) {
+                Label("Notes Studio", systemImage: "note.text")
+            }
+        }
+        .displayName("Notes Studio")
+        .description("Open Notes Studio checklists & locked notes.")
+    }
+}
+
+struct OpenPasswordVaultControlWidget: ControlWidget {
+    static let kind = "ca.sheridancollege.BudgetApp.OpenPasswordVaultControl"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: OpenBUDgetToolControlIntent(toolSlug: "passwords")) {
+                Label("Password Vault", systemImage: "key.viewfinder")
+            }
+        }
+        .displayName("Password Vault")
+        .description("Open your encrypted logins & 2FA authenticator codes.")
+    }
+}
+
+struct VPNShieldControlValueProvider: ControlValueProvider {
+    var previewValue: Bool { true }
+
+    func currentValue() async throws -> Bool {
+        BudgetSharedBridge.isVPNShieldActive()
+    }
+}
+
+struct ToggleVPNShieldControlWidget: ControlWidget {
+    static let kind = "ca.sheridancollege.BudgetApp.VPNShieldControl"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(
+            kind: Self.kind,
+            provider: VPNShieldControlValueProvider()
+        ) { isActive in
+            ControlWidgetToggle(
+                "VPN & DNS Shield",
+                isOn: isActive,
+                action: ToggleVPNShieldControlIntent()
+            ) { isOn in
+                Label(
+                    isOn ? "Protected" : "Shield Off",
+                    systemImage: isOn ? "network.badge.shield.half.filled" : "shield.slash"
+                )
+            }
+        }
+        .displayName("VPN & DNS Shield")
+        .description("Toggle BUDget Encrypted DNS & VPN Shield from Control Center.")
+    }
+}
+

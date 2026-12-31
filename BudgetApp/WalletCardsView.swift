@@ -28,6 +28,7 @@ struct WalletCardsView: View {
     @State private var showingStatementImporter = false
     @State private var showingMailSync = false
     @State private var connectionFeedback: String? = nil
+    @State private var selectedPerkCategory: SpendPerkCategory = .groceries
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -462,6 +463,10 @@ struct WalletCardsView: View {
 
     private var cardAnalyticsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if !store.cards.isEmpty {
+                bestCardToSwipeCard
+            }
+
             Text("Card utilization & rewards")
                 .h2Heading()
 
@@ -546,6 +551,101 @@ struct WalletCardsView: View {
                 .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent, glow: 0.1)
             }
         }
+    }
+
+    private var bestCardToSwipeCard: some View {
+        let ranked = CardRewardsOptimizer.rankCards(for: selectedPerkCategory, in: store.cards)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label(store.l("Best Card to Swipe"), systemImage: "sparkles")
+                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                    .foregroundStyle(.white)
+                Spacer()
+                if let top = ranked.first {
+                    Text(String(format: "%.1f%%", top.effectiveRate))
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color.green.opacity(0.2), in: Capsule())
+                        .foregroundStyle(.green)
+                }
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(SpendPerkCategory.allCases) { cat in
+                        let selected = selectedPerkCategory == cat
+                        Button {
+                            H2Haptic.tap()
+                            selectedPerkCategory = cat
+                        } label: {
+                            Label(store.l(cat.shortTitle), systemImage: cat.icon)
+                                .font(.caption2.bold())
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(selected ? store.activeAccent.primary : H2Theme.obsidianElevated, in: Capsule())
+                                .foregroundStyle(.white)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            if let top = ranked.first {
+                let startColor = Color(hexString: top.card.colorStartHex) ?? store.activeAccent.primary
+                let endColor = Color(hexString: top.card.colorEndHex) ?? store.activeAccent.inkHighlight
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(LinearGradient(colors: [startColor, endColor], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .frame(width: 52, height: 34)
+                        Text("••\(top.card.last4)")
+                            .font(.caption2.bold())
+                            .foregroundStyle(.white)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(top.card.nickname.isEmpty ? top.card.issuer : top.card.nickname)
+                            .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                            .foregroundStyle(.white)
+                        Text(top.reason)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer()
+
+                    if top.card.rewardsPoints > 0 {
+                        Label("\(top.card.rewardsPoints)", systemImage: "star.fill")
+                            .font(.caption2.bold())
+                            .foregroundStyle(.yellow)
+                    }
+                }
+                .padding(10)
+                .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                if ranked.count > 1 {
+                    HStack(spacing: 8) {
+                        ForEach(ranked.dropFirst().prefix(2)) { alt in
+                            HStack(spacing: 4) {
+                                Text(alt.card.nickname.isEmpty ? alt.card.issuer : alt.card.nickname)
+                                    .lineLimit(1)
+                                Text(String(format: "%.1f%%", alt.effectiveRate))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(H2Theme.obsidianElevated, in: Capsule())
+                            .foregroundStyle(.white.opacity(0.85))
+                        }
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent, glow: 0.18)
     }
 
     private var applePayQuickChargeSheet: some View {

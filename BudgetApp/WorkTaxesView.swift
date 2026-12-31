@@ -211,18 +211,49 @@ struct WorkTaxesView: View {
             line("Donations with an official receipt", n.donations)
             line("Tax already taken off", n.takenOff)
         }
-        ShareLink(item: log.export(year: year), preview: SharePreview("BUDget taxes \(year)")) {
-            Label(store.l("Share for my accountant"), systemImage: "square.and.arrow.up")
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
+        HalalCard {
+            Label(store.l("Tax-Season Readiness"), systemImage: "checklist.checked").font(.system(.title3, design: .rounded, weight: .heavy))
+            readinessRow(title: "Work & pay logged for \(year)", done: !log.pay.filter { isInYear($0.date) }.isEmpty)
+            readinessRow(title: "Receipts & expenses organized", done: !log.costs.filter { isInYear($0.date) }.isEmpty || !store.growth.keptReceipts.isEmpty)
+            if log.jobs.contains(where: \.isSelfEmployed) {
+                readinessRow(title: "Annual odometer total recorded", done: n.carShare != nil)
+            }
+            readinessRow(title: "Accountant CSV pack ready", done: !log.isEmpty)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(store.activeAccent.primary)
+        VStack(spacing: 10) {
+            ShareLink(item: log.export(year: year), preview: SharePreview("BUDget taxes \(year)")) {
+                Label(store.l("Share Full Ledger CSV"), systemImage: "tablecells.badge.ellipsis")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(store.activeAccent.primary)
+
+            ShareLink(item: log.exportDeductionSummary(year: year), preview: SharePreview("BUDget tax deductions \(year)")) {
+                Label(store.l("Share Deduction Summary CSV"), systemImage: "doc.badge.gearshape")
+                    .font(.subheadline.bold())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.bordered)
+            .tint(store.activeAccent.inkHighlight)
+        }
         .padding(.horizontal)
         .disabled(log.isEmpty)
         note("A record to help you file, not tax advice. Keep your receipts for six years and check what applies to you with the CRA or a tax professional.")
             .padding(.horizontal, 24)
+    }
+
+    private func readinessRow(title: String, done: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: done ? "checkmark.circle.fill" : "circle.dashed")
+                .foregroundStyle(done ? .green : .orange)
+            Text(store.l(title))
+                .font(.subheadline)
+                .foregroundStyle(done ? H2Theme.primaryText : .secondary)
+            Spacer()
+        }
     }
 
     private var setAside: Binding<Double> {

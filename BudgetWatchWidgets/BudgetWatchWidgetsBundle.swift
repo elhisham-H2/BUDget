@@ -10,6 +10,9 @@ struct WatchMoneyWidgetsBundle: WidgetBundle {
         WatchBillsWidget()
         WatchSavingsGoalsWidget()
         WatchSpendingPulseWidget()
+        WatchSubscriptionsComplication()
+        WatchCardPerksComplication()
+        WatchFXQuickComplication()
     }
 }
 
@@ -20,6 +23,8 @@ struct WatchLifestyleWidgetsBundle: WidgetBundle {
         WatchPrayerWidget()
         WatchPlannerWidget()
         WatchTasbihWidget()
+        WatchStreakComplication()
+        WatchHealthStepsComplication()
     }
 }
 

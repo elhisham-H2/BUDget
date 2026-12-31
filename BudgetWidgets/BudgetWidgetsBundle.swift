@@ -44,6 +44,13 @@ struct SuperAppWidgets: WidgetBundle {
         MoneyDebtTransactionsWidget()
         ClockProWidget()
         PlannerNotesWidget()
+        StreakAndChallengeWidget()
+        CardPerksOptimizerWidget()
+        SubscriptionsRadarWidget()
+        CarAndFuelWidget()
+        TaxAndWorkEstimatorWidget()
+        CalculatorAndFXWidget()
+        SuperHubCommandWidget()
     }
 }
 
@@ -51,10 +58,21 @@ struct ControlAndActivityWidgets: WidgetBundle {
     var body: some Widget {
         #if os(iOS)
         BudgetCycleLiveActivity()
+        ClockTimerLiveActivity()
         #endif
         QuickLogControlWidget()
         OpenAddTransactionControlWidget()
         PrivacyModeControlWidget()
+    }
+}
+
+struct SuperControlWidgets: WidgetBundle {
+    var body: some Widget {
+        OpenClockControlWidget()
+        OpenCalculatorControlWidget()
+        OpenNotesControlWidget()
+        OpenPasswordVaultControlWidget()
+        ToggleVPNShieldControlWidget()
     }
 }
 
@@ -66,5 +84,6 @@ struct BudgetWidgetsBundle: WidgetBundle {
         ProUpgradeWidgets().body
         SuperAppWidgets().body
         ControlAndActivityWidgets().body
+        SuperControlWidgets().body
     }
 }

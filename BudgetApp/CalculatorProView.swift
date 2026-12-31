@@ -356,7 +356,7 @@ nonisolated struct CalcTapeEntry: Identifiable, Equatable, Sendable {
     var formattedResult: String
 }
 
-// MARK: - Calculator Pro View (5 Modes)
+// MARK: - Calculator Pro View (6 Modes)
 
 struct CalculatorProView: View {
     @Environment(\.dismiss) private var dismiss
@@ -368,6 +368,7 @@ struct CalculatorProView: View {
         case programmer = "Programmer"
         case graphing = "Graphing"
         case finance = "Finance"
+        case unitsFX = "Units & FX"
         var id: String { rawValue }
     }
 
@@ -416,10 +417,11 @@ struct CalculatorProView: View {
     @State private var tipPercent = 15.0
     @State private var taxPercent = 13.0
     @State private var splitPeople = 1
-    @State private var unitCategory = "Length"
+    @State private var unitFXCategory: UnitFXCategory = .currency
     @State private var unitInput = "100"
     @State private var fromUnitIdx = 0
     @State private var toUnitIdx = 1
+    @State private var isRefreshingFX = false
 
     var body: some View {
         NavigationStack {
@@ -468,6 +470,12 @@ struct CalculatorProView: View {
                         graphingCalculatorBody
                     case .finance:
                         financeConverterBody
+                    case .unitsFX:
+                        ScrollView {
+                            unitConverterCard
+                                .padding(.horizontal)
+                                .padding(.bottom, 20)
+                        }
                     }
                 }
                 .padding(.top, 4)
@@ -1126,55 +1134,89 @@ struct CalculatorProView: View {
     }
 
     private var unitConverterCard: some View {
-        let categories = ["Length", "Weight", "Temperature", "Currency"]
-        let units: [(name: String, factor: Double)] = {
-            switch unitCategory {
-            case "Weight": return [("kg", 1.0), ("g", 0.001), ("lb", 0.453592), ("oz", 0.0283495)]
-            case "Temperature": return [("°C", 1.0), ("°F", 1.0), ("K", 1.0)]
-            case "Currency": return [("CAD", 1.0), ("USD", 1.38), ("EUR", 1.50), ("GBP", 1.75), ("OMR", 3.58), ("AED", 0.376)]
-            default: return [("m", 1.0), ("km", 1000.0), ("cm", 0.01), ("ft", 0.3048), ("mi", 1609.34)]
-            }
-        }()
+        let units = UnitFXConverterEngine.units(for: unitFXCategory)
         let inputVal = Double(unitInput) ?? 0
-        let fIdx = min(fromUnitIdx, units.count - 1)
-        let tIdx = min(toUnitIdx, units.count - 1)
-        let converted: Double = {
-            if unitCategory == "Temperature" {
-                let celsius: Double = switch units[fIdx].name {
-                case "°F": (inputVal - 32) * 5 / 9
-                case "K": inputVal - 273.15
-                default: inputVal
-                }
-                return switch units[tIdx].name {
-                case "°F": celsius * 9 / 5 + 32
-                case "K": celsius + 273.15
-                default: celsius
-                }
-            }
-            return inputVal * units[fIdx].factor / units[tIdx].factor
-        }()
+        let fIdx = min(max(0, fromUnitIdx), max(0, units.count - 1))
+        let tIdx = min(max(0, toUnitIdx), max(0, units.count - 1))
+        let converted = UnitFXConverterEngine.convert(
+            inputVal,
+            category: unitFXCategory,
+            fromIndex: fIdx,
+            toIndex: tIdx
+        )
 
         return VStack(alignment: .leading, spacing: 12) {
-            Text(store.l("Unit & Currency Converter")).h2Heading()
-            Picker("Category", selection: $unitCategory) {
-                ForEach(categories, id: \.self) { Text($0).tag($0) }
+            HStack {
+                Text(store.l("Unit & Currency Converter")).h2Heading()
+                Spacer()
+                if unitFXCategory == .currency {
+                    Button {
+                        guard !isRefreshingFX else { return }
+                        isRefreshingFX = true
+                        Task {
+                            await SupportedCurrency.refreshLiveRates()
+                            store.syncExternalSurfaces()
+                            isRefreshingFX = false
+                            H2Haptic.success()
+                        }
+                    } label: {
+                        Label(isRefreshingFX ? store.l("Syncing…") : SupportedCurrency.fxRateSourceLabel, systemImage: "arrow.triangle.2.circlepath")
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(store.activeAccent.primary.opacity(0.2), in: Capsule())
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .pickerStyle(.segmented)
-            .onChange(of: unitCategory) { _, _ in
-                fromUnitIdx = 0
-                toUnitIdx = 1
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(UnitFXCategory.allCases) { cat in
+                        let selected = unitFXCategory == cat
+                        Button {
+                            H2Haptic.tap()
+                            unitFXCategory = cat
+                            fromUnitIdx = 0
+                            toUnitIdx = min(1, max(0, UnitFXConverterEngine.units(for: cat).count - 1))
+                        } label: {
+                            Text(store.l(cat.rawValue))
+                                .font(.caption.bold())
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(selected ? store.activeAccent.primary : H2Theme.obsidianElevated, in: Capsule())
+                                .foregroundStyle(.white)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
 
             financeInput("Value", text: $unitInput)
 
-            HStack {
+            HStack(spacing: 10) {
                 Picker("From", selection: $fromUnitIdx) {
                     ForEach(units.indices, id: \.self) { idx in
                         Text(units[idx].name).tag(idx)
                     }
                 }
                 .pickerStyle(.menu)
-                Image(systemName: "arrow.right")
+
+                Button {
+                    H2Haptic.tap()
+                    let oldFrom = fIdx
+                    fromUnitIdx = tIdx
+                    toUnitIdx = oldFrom
+                } label: {
+                    Image(systemName: "arrow.left.arrow.right")
+                        .font(.caption.bold())
+                        .padding(8)
+                        .background(store.activeAccent.primary.opacity(0.22), in: Circle())
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+                .buttonStyle(.plain)
+
                 Picker("To", selection: $toUnitIdx) {
                     ForEach(units.indices, id: \.self) { idx in
                         Text(units[idx].name).tag(idx)
@@ -1183,9 +1225,12 @@ struct CalculatorProView: View {
                 .pickerStyle(.menu)
             }
 
-            Text("\(CalculatorEngine.formatDisplay(converted)) \(units[tIdx].name)")
-                .font(.system(.title, design: .rounded, weight: .black))
-                .foregroundStyle(.green)
+            if !units.isEmpty {
+                Text("\(CalculatorEngine.formatDisplay(converted)) \(units[tIdx].name)")
+                    .font(.system(.title, design: .rounded, weight: .black))
+                    .foregroundStyle(.green)
+                    .monospacedDigit()
+            }
         }
         .padding(14)
         .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)

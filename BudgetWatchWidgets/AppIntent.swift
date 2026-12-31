@@ -335,3 +335,95 @@ struct WatchCashWidgetConfigIntent: WidgetConfigurationIntent {
         self.hideAmounts = hideAmounts
     }
 }
+
+// MARK: - Watch FX & Card Perks Config Intents
+
+enum WatchFXCurrencyChoice: String, AppEnum, Sendable {
+    case cad = "CAD"
+    case usd = "USD"
+    case eur = "EUR"
+    case gbp = "GBP"
+    case omr = "OMR"
+    case sar = "SAR"
+    case aed = "AED"
+    case jpy = "JPY"
+    case aud = "AUD"
+    case chf = "CHF"
+    case kwd = "KWD"
+    case qar = "QAR"
+    case bhd = "BHD"
+    case inr = "INR"
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Currency"
+    static var caseDisplayRepresentations: [WatchFXCurrencyChoice: DisplayRepresentation] = [
+        .cad: "CAD",
+        .usd: "USD",
+        .eur: "EUR",
+        .gbp: "GBP",
+        .omr: "OMR",
+        .sar: "SAR",
+        .aed: "AED",
+        .jpy: "JPY",
+        .aud: "AUD",
+        .chf: "CHF",
+        .kwd: "KWD",
+        .qar: "QAR",
+        .bhd: "BHD",
+        .inr: "INR"
+    ]
+}
+
+struct WatchFXWidgetConfigIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Watch Live FX Settings"
+    static var description = IntentDescription("Choose your base and target currency pair on Apple Watch.")
+
+    @Parameter(title: "From", default: .cad)
+    var baseCurrency: WatchFXCurrencyChoice
+
+    @Parameter(title: "To", default: .usd)
+    var targetCurrency: WatchFXCurrencyChoice
+
+    init() {
+        self.baseCurrency = .cad
+        self.targetCurrency = .usd
+    }
+
+    init(baseCurrency: WatchFXCurrencyChoice = .cad, targetCurrency: WatchFXCurrencyChoice = .usd) {
+        self.baseCurrency = baseCurrency
+        self.targetCurrency = targetCurrency
+    }
+}
+
+enum WatchPerkCategoryChoice: String, AppEnum, Sendable {
+    case groceries = "Groceries"
+    case dining = "Dining"
+    case gas = "Gas"
+    case travel = "Travel"
+    case everyday = "Everyday"
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Spend Category"
+    static var caseDisplayRepresentations: [WatchPerkCategoryChoice: DisplayRepresentation] = [
+        .groceries: "Groceries",
+        .dining: "Dining",
+        .gas: "Gas & EV",
+        .travel: "Travel",
+        .everyday: "Everyday"
+    ]
+}
+
+struct WatchCardPerksConfigIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Best Card Category"
+    static var description = IntentDescription("Pick a spend category to see your highest-rewards card on Apple Watch.")
+
+    @Parameter(title: "Category", default: .everyday)
+    var category: WatchPerkCategoryChoice
+
+    init() {
+        self.category = .everyday
+    }
+
+    init(category: WatchPerkCategoryChoice) {
+        self.category = category
+    }
+}
+

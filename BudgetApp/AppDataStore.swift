@@ -3528,6 +3528,67 @@ final class AppDataStore: ObservableObject {
             }
         let accountSummaries = cardSummaries + unlinkedBankSummaries
 
+        let now = Date()
+        let noSpendDays = BudgetBadgesEngine.noSpendDaysThisMonth(transactions: transactions, now: now)
+        let streakDays = BudgetBadgesEngine.noSpendStreak(transactions: transactions, now: now)
+        let subSummary = SubscriptionRadarService.summary(
+            transactions: transactions,
+            bills: monthlyBills,
+            freeTrials: growth.freeTrials,
+            categories: categories,
+            now: now
+        )
+        let currentYear = Calendar.current.component(.year, from: now)
+        let taxYear = TaxYear(growth.workLog, year: currentYear)
+        let workEarnings = taxYear.jobPay + taxYear.gigPay
+        let workReserve = max(0, taxYear.gigProfit) * min(max(growth.workLog.setAsidePercent, 0), 100) / 100.0
+        let workKm = taxYear.workKilometres
+        let carLog = growth.carLog
+        let carLastFuel = carLog.fills.max(by: { $0.date < $1.date })?.total
+        let carNextService: String? = {
+            let sortedDue = carLog.services
+                .map { ($0, CarMath.due($0, in: carLog, now: now)) }
+                .sorted { ($0.1.status, $0.1.date ?? .distantFuture) < ($1.1.status, $1.1.date ?? .distantFuture) }
+            if let top = sortedDue.first {
+                switch top.1.status {
+                case .overdue:
+                    return "\(top.0.name) overdue"
+                case .soon, .fine:
+                    if let kmLeft = top.1.kilometresLeft {
+                        return "\(top.0.name) in \(Int(max(0, kmLeft).rounded())) km"
+                    }
+                    if let dueDate = top.1.date {
+                        let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: now), to: dueDate).day ?? 0
+                        return "\(top.0.name) in \(max(0, days))d"
+                    }
+                    return top.0.name
+                }
+            }
+            if let odo = CarMath.odometer(carLog) {
+                return "Odometer \(Int(odo.rounded())) km"
+            }
+            return nil
+        }()
+        let fxRates: [String: Double] = Dictionary(
+            uniqueKeysWithValues: UnitFXConverterEngine.supportedCurrencyCodes.map {
+                ($0, SupportedCurrency(rawValue: $0).ratePerCAD)
+            }
+        )
+        let cardPerks = CardRewardsOptimizer.widgetPerkSummaries(from: cards)
+        let badges = BudgetBadgesEngine.evaluateBadges(
+            transactions: transactions,
+            savingsGoals: savingsGoals,
+            totalBudgetLimit: totalBudgetLimit,
+            totalExpense: totalExpense,
+            totalDebtBalance: totalDebtBalance,
+            vaultHealthScore: vaultMetrics.healthScore,
+            vpnActive: BudgetSharedBridge.isVPNShieldActive(),
+            receiptCount: growth.keptReceipts.count,
+            workEntriesCount: growth.workLog.pay.count + growth.workLog.costs.count,
+            now: now
+        )
+        let earnedBadges = badges.filter(\.unlocked).count
+
         return WidgetBudgetSnapshot(
             netBalance: isBusinessWorkspace ? netBalance : moneyLeft,
             totalIncome: totalIncome,
@@ -3546,7 +3607,7 @@ final class AppDataStore: ObservableObject {
             savingsGoals: goalSnapshots,
             recentTransactions: txSnapshots,
             dailySpendSeries: last7DaysSpendSeries,
-            lastUpdated: Date(),
+            lastUpdated: now,
             quickEntries: currentQuickEntries(),
             kohoSpendable: kohoCard?.available,
             kohoCoverRemaining: kohoCard?.coverRemaining,
@@ -3571,7 +3632,22 @@ final class AppDataStore: ObservableObject {
             accountCount: cards.count,
             topAccountName: topAccount?.nickname ?? topAccount?.issuer,
             topAccountBalance: topAccount?.currentBalance,
-            accountSummaries: accountSummaries
+            accountSummaries: accountSummaries,
+            noSpendDaysThisMonth: noSpendDays,
+            activeStreakDays: streakDays,
+            subscriptionMonthlyTotal: subSummary.monthlyTotal,
+            subscriptionCount: subSummary.activeCount,
+            subscriptionAlertSummary: subSummary.alertSummary,
+            upcomingTrialAlert: subSummary.endingSoonTrialSummary,
+            workYTDEarnings: workEarnings,
+            workTaxReserve: workReserve,
+            workKmDriven: workKm,
+            carLastFuelSpend: carLastFuel,
+            carNextServiceText: carNextService,
+            fxRatesVsCAD: fxRates,
+            bestCardPerks: cardPerks,
+            earnedBadgesCount: earnedBadges,
+            totalBadgesCount: badges.count
         )
     }
 

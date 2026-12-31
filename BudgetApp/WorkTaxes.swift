@@ -217,6 +217,16 @@ nonisolated struct TaxExport: Transferable, Sendable {
     }
 }
 
+nonisolated struct TaxSummaryCSVExport: Transferable, Sendable {
+    let year: Int
+    let csv: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .commaSeparatedText) { Data($0.csv.utf8) }
+            .suggestedFileName { "BUDget tax deductions \($0.year).csv" }
+    }
+}
+
 extension WorkLog {
     func export(year: Int, calendar: Calendar = .current) -> TaxExport {
         let day = Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day()
@@ -245,5 +255,28 @@ extension WorkLog {
         }
         if let total = totalKilometres[year] { rows.append("\(year),Total km driven,,,,,,\(number(total)),") }
         return TaxExport(year: year, csv: rows.joined(separator: "\r\n") + "\r\n")
+    }
+
+    func exportDeductionSummary(year: Int, calendar: Calendar = .current) -> TaxSummaryCSVExport {
+        let tax = TaxYear(self, year: year, calendar: calendar)
+        func num(_ value: Double) -> String { String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), value) }
+        let reserve = max(0, tax.gigProfit) * min(max(setAsidePercent, 0), 100) / 100.0
+        let rows: [[String]] = [
+            ["Tax Year", "Category", "CRA Line / Form", "Amount", "Notes"],
+            ["\(year)", "Employment Income (T4)", "Line 10100", num(tax.jobPay), "Gross employment pay"],
+            ["\(year)", "Income Tax / CPP / EI Deducted", "Line 43700", num(tax.takenOff), "Withheld at source"],
+            ["\(year)", "Self-Employed Gross Revenue", "Form T2125", num(tax.gigPay), "Gig & freelance revenue"],
+            ["\(year)", "Motor Vehicle Business Claim", "Form T2125 Chart A", num(tax.carClaim), tax.carShare.map { String(format: "%.0f%% business km", $0 * 100) } ?? "Add total annual km"],
+            ["\(year)", "Other Business Work Costs", "Form T2125", num(tax.otherWorkCosts), "Prorated by work %"],
+            ["\(year)", "Net Self-Employed Profit", "Form T2125 Net", num(tax.gigProfit), "Estimated tax reserve \(Int(setAsidePercent))%: \(num(reserve))"],
+            ["\(year)", "Eligible Medical Expense Claim", "Line 33099", num(tax.healthClaim), "After 3% / annual ceiling"],
+            ["\(year)", "Eligible Tuition Fees", "Schedule 11 / T2202", num(tax.tuition), "Official school slip"],
+            ["\(year)", "Student Loan Interest", "Line 31900", num(tax.loanInterest), "Government student loans"],
+            ["\(year)", "Official Charitable Donations", "Line 34900", num(tax.donations), "Official charity receipts only"]
+        ]
+        let csv = rows.map { cols in
+            cols.map { "\"" + $0.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }.joined(separator: ",")
+        }.joined(separator: "\r\n") + "\r\n"
+        return TaxSummaryCSVExport(year: year, csv: csv)
     }
 }

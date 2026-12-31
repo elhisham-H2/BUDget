@@ -1085,3 +1085,521 @@ private struct WatchSpendingPulseView: View {
         .widgetURL(URL(string: "budgetapp://watch/today"))
     }
 }
+
+// MARK: - 13. Watch Subscriptions Radar Complication
+
+struct WatchSubscriptionsComplication: Widget {
+    let kind = "WatchSubscriptionsComplication"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: WatchSnapshotProvider()) { entry in
+            WatchSubscriptionsView(entry: entry)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName("Subscription Radar")
+        .description("Monthly recurring burn, hikes, and ending trials on your wrist.")
+        .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+private struct WatchSubscriptionsView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: WatchSnapshotEntry
+
+    private var snap: WidgetBudgetSnapshot { entry.snapshot }
+    private var hidden: Bool { entry.isPrivacyMode }
+    private var monthly: Double { snap.subscriptionMonthlyTotal ?? 0 }
+    private var count: Int { snap.subscriptionCount ?? 0 }
+
+    var body: some View {
+        let compactAmt = BudgetSharedBridge.formatLockScreenCurrency(monthly, privacyHidden: hidden)
+        Group {
+            switch family {
+            case .accessoryCircular:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    VStack(spacing: 0) {
+                        Image(systemName: "dot.radiowaves.left.and.right")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.purple)
+                        Text("\(count) sub")
+                            .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                        Text(compactAmt)
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .padding(3)
+                }
+                .widgetAccentable()
+            case .accessoryCorner:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    Image(systemName: "dot.radiowaves.left.and.right")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.purple)
+                        .widgetAccentable()
+                }
+                .widgetLabel {
+                    Text("\(count) subs · \(compactAmt)")
+                }
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("SUBSCRIPTIONS (\(count))", systemImage: "dot.radiowaves.left.and.right")
+                        .font(.system(size: 9.5, weight: .black, design: .rounded))
+                        .foregroundStyle(.purple)
+                    Text("\(BudgetSharedBridge.formatCurrency(monthly, privacyHidden: hidden))/mo")
+                        .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    Text(snap.upcomingTrialAlert ?? snap.subscriptionAlertSummary ?? "No hikes spotted")
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle((snap.upcomingTrialAlert != nil || snap.subscriptionAlertSummary != nil) ? .orange : .secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            case .accessoryInline:
+                Label("\(count) subs · \(compactAmt)/mo", systemImage: "dot.radiowaves.left.and.right")
+            @unknown default:
+                Text(compactAmt)
+            }
+        }
+        .privacySensitive()
+        .widgetURL(URL(string: "budgetapp://watch/bills"))
+    }
+}
+
+// MARK: - 14. Watch Best Card Perks Complication
+
+private struct WatchCardPerksEntry: TimelineEntry {
+    let date: Date
+    let category: WatchPerkCategoryChoice
+    let perks: [WidgetCardPerkSummary]
+}
+
+private struct WatchCardPerksProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> WatchCardPerksEntry {
+        WatchCardPerksEntry(date: Date(), category: .everyday, perks: WidgetBudgetSnapshot.placeholder.bestCardPerks ?? [])
+    }
+
+    func snapshot(for configuration: WatchCardPerksConfigIntent, in context: Context) async -> WatchCardPerksEntry {
+        let saved = BudgetSharedBridge.loadSnapshot()
+        let perks = (saved.bestCardPerks?.isEmpty == false ? saved.bestCardPerks : WidgetBudgetSnapshot.placeholder.bestCardPerks) ?? []
+        return WatchCardPerksEntry(date: Date(), category: configuration.category, perks: perks)
+    }
+
+    func recommendations() -> [AppIntentRecommendation<WatchCardPerksConfigIntent>] {
+        [
+            AppIntentRecommendation(intent: WatchCardPerksConfigIntent(category: .everyday), description: "Everyday Card"),
+            AppIntentRecommendation(intent: WatchCardPerksConfigIntent(category: .groceries), description: "Groceries Card"),
+            AppIntentRecommendation(intent: WatchCardPerksConfigIntent(category: .dining), description: "Dining Card"),
+            AppIntentRecommendation(intent: WatchCardPerksConfigIntent(category: .gas), description: "Gas & EV Card")
+        ]
+    }
+
+    func timeline(for configuration: WatchCardPerksConfigIntent, in context: Context) async -> Timeline<WatchCardPerksEntry> {
+        let saved = BudgetSharedBridge.loadSnapshot()
+        let now = Date()
+        let next = Calendar.current.date(byAdding: .minute, value: 45, to: now) ?? now.addingTimeInterval(2700)
+        return Timeline(entries: [WatchCardPerksEntry(date: now, category: configuration.category, perks: saved.bestCardPerks ?? [])], policy: .after(next))
+    }
+}
+
+struct WatchCardPerksComplication: Widget {
+    let kind = "WatchCardPerksComplication"
+
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: kind, intent: WatchCardPerksConfigIntent.self, provider: WatchCardPerksProvider()) { entry in
+            WatchCardPerksView(entry: entry)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName("Best Card to Swipe")
+        .description("Check which wallet card earns the top cashback or points before you tap.")
+        .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+private struct WatchCardPerksView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: WatchCardPerksEntry
+
+    private var pick: WidgetCardPerkSummary? {
+        entry.perks.first(where: { $0.category.localizedCaseInsensitiveContains(entry.category.rawValue) })
+            ?? entry.perks.first
+    }
+
+    var body: some View {
+        Group {
+            if let pick {
+                let pct = String(format: "%.1f%%", pick.cashbackPercent)
+                switch family {
+                case .accessoryCircular:
+                    ZStack {
+                        AccessoryWidgetBackground()
+                        VStack(spacing: 0) {
+                            Image(systemName: "creditcard.fill")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(.green)
+                            Text(pct)
+                                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            Text(pick.last4.isEmpty ? "Card" : "•\(pick.last4)")
+                                .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                        }
+                        .minimumScaleFactor(0.6)
+                        .padding(3)
+                    }
+                    .widgetAccentable()
+                case .accessoryCorner:
+                    ZStack {
+                        AccessoryWidgetBackground()
+                        Image(systemName: "creditcard.fill")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.green)
+                            .widgetAccentable()
+                    }
+                    .widgetLabel {
+                        Text("\(pick.cardName) \(pct)")
+                    }
+                case .accessoryRectangular:
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("BEST · \(entry.category.rawValue.uppercased())", systemImage: "sparkles")
+                            .font(.system(size: 9.5, weight: .black, design: .rounded))
+                            .foregroundStyle(.green)
+                        Text(pick.cardName)
+                            .font(.system(size: 14, weight: .heavy, design: .rounded))
+                            .lineLimit(1)
+                        Text("\(pct) back · •••• \(pick.last4)")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                case .accessoryInline:
+                    Label("\(pick.cardName) (\(pct))", systemImage: "creditcard.fill")
+                @unknown default:
+                    Text(pct)
+                }
+            } else {
+                Label("Add Card", systemImage: "creditcard")
+                    .font(.caption.bold())
+            }
+        }
+        .widgetURL(URL(string: "budgetapp://watch/accounts"))
+    }
+}
+
+// MARK: - 15. Watch Quick FX Rate Complication
+
+private struct WatchFXEntry: TimelineEntry {
+    let date: Date
+    let base: WatchFXCurrencyChoice
+    let target: WatchFXCurrencyChoice
+    let rates: [String: Double]
+}
+
+private struct WatchFXProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> WatchFXEntry {
+        WatchFXEntry(date: Date(), base: .cad, target: .usd, rates: WidgetBudgetSnapshot.defaultFXRatesVsCAD)
+    }
+
+    func snapshot(for configuration: WatchFXWidgetConfigIntent, in context: Context) async -> WatchFXEntry {
+        WatchFXEntry(
+            date: Date(),
+            base: configuration.baseCurrency,
+            target: configuration.targetCurrency,
+            rates: BudgetSharedBridge.resolvedFXRatesVsCAD()
+        )
+    }
+
+    func recommendations() -> [AppIntentRecommendation<WatchFXWidgetConfigIntent>] {
+        [
+            AppIntentRecommendation(intent: WatchFXWidgetConfigIntent(baseCurrency: .cad, targetCurrency: .usd), description: "CAD → USD"),
+            AppIntentRecommendation(intent: WatchFXWidgetConfigIntent(baseCurrency: .cad, targetCurrency: .omr), description: "CAD → OMR"),
+            AppIntentRecommendation(intent: WatchFXWidgetConfigIntent(baseCurrency: .cad, targetCurrency: .eur), description: "CAD → EUR"),
+            AppIntentRecommendation(intent: WatchFXWidgetConfigIntent(baseCurrency: .usd, targetCurrency: .cad), description: "USD → CAD")
+        ]
+    }
+
+    func timeline(for configuration: WatchFXWidgetConfigIntent, in context: Context) async -> Timeline<WatchFXEntry> {
+        let now = Date()
+        let next = Calendar.current.date(byAdding: .hour, value: 1, to: now) ?? now.addingTimeInterval(3600)
+        return Timeline(
+            entries: [WatchFXEntry(date: now, base: configuration.baseCurrency, target: configuration.targetCurrency, rates: BudgetSharedBridge.resolvedFXRatesVsCAD())],
+            policy: .after(next)
+        )
+    }
+}
+
+struct WatchFXQuickComplication: Widget {
+    let kind = "WatchFXQuickComplication"
+
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: kind, intent: WatchFXWidgetConfigIntent.self, provider: WatchFXProvider()) { entry in
+            WatchFXQuickView(entry: entry)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName("Live Currency FX")
+        .description("Live cached currency exchange pair right on your Apple Watch face.")
+        .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+private struct WatchFXQuickView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: WatchFXEntry
+
+    private var unitRate: Double {
+        BudgetSharedBridge.convertFX(1.0, from: entry.base.rawValue, to: entry.target.rawValue, ratesVsCAD: entry.rates)
+    }
+    private var rateText: String {
+        unitRate >= 10 ? String(format: "%.2f", unitRate) : String(format: "%.3f", unitRate)
+    }
+
+    var body: some View {
+        Group {
+            switch family {
+            case .accessoryCircular:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    VStack(spacing: 0) {
+                        Text("\(entry.base.rawValue)→\(entry.target.rawValue)")
+                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                        Text(rateText)
+                            .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.green)
+                    }
+                    .minimumScaleFactor(0.6)
+                    .padding(3)
+                }
+                .widgetAccentable()
+            case .accessoryCorner:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    Text(entry.target.rawValue)
+                        .font(.system(size: 12, weight: .black, design: .rounded))
+                        .foregroundStyle(.green)
+                        .widgetAccentable()
+                }
+                .widgetLabel {
+                    Text("1 \(entry.base.rawValue) = \(rateText)")
+                }
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("\(entry.base.rawValue) → \(entry.target.rawValue) FX", systemImage: "dollarsign.arrow.circlepath")
+                        .font(.system(size: 9.5, weight: .black, design: .rounded))
+                        .foregroundStyle(.green)
+                    Text("1 = \(rateText) \(entry.target.rawValue)")
+                        .font(.system(size: 14, weight: .heavy, design: .rounded))
+                    Text("100 = \(String(format: "%.2f", unitRate * 100)) \(entry.target.rawValue)")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            case .accessoryInline:
+                Label("1 \(entry.base.rawValue) = \(rateText) \(entry.target.rawValue)", systemImage: "dollarsign.arrow.circlepath")
+            @unknown default:
+                Text(rateText)
+            }
+        }
+        .widgetURL(URL(string: "budgetapp://watch/today"))
+    }
+}
+
+// MARK: - 16. Watch No-Spend Streak & Badges Complication
+
+struct WatchStreakComplication: Widget {
+    let kind = "WatchStreakComplication"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: WatchSnapshotProvider()) { entry in
+            WatchStreakView(entry: entry)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName("Streaks & Badges")
+        .description("Zero-spend day streak, monthly quiet days, and unlocked BUDget badges.")
+        .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+private struct WatchStreakView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: WatchSnapshotEntry
+
+    private var snap: WidgetBudgetSnapshot { entry.snapshot }
+    private var streak: Int { snap.activeStreakDays ?? 0 }
+    private var quiet: Int { snap.noSpendDaysThisMonth ?? 0 }
+    private var earned: Int { snap.earnedBadgesCount ?? 0 }
+    private var total: Int { max(1, snap.totalBadgesCount ?? 8) }
+
+    var body: some View {
+        Group {
+            switch family {
+            case .accessoryCircular:
+                Gauge(value: min(1, Double(earned) / Double(total))) {
+                    Image(systemName: "flame.fill")
+                } currentValueLabel: {
+                    Text("\(streak)d")
+                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                }
+                .gaugeStyle(.accessoryCircularCapacity)
+                .tint(.orange)
+                .widgetAccentable()
+            case .accessoryCorner:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.orange)
+                        .widgetAccentable()
+                }
+                .widgetLabel {
+                    Text("\(streak)d streak · \(earned)/\(total)")
+                }
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("STREAK · \(streak) DAYS", systemImage: "flame.fill")
+                        .font(.system(size: 9.5, weight: .black, design: .rounded))
+                        .foregroundStyle(.orange)
+                    Text("\(quiet) quiet days this mo")
+                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                    Text("\(earned)/\(total) Badges Unlocked")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            case .accessoryInline:
+                Label("\(streak)d streak · \(earned)/\(total) badges", systemImage: "flame.fill")
+            @unknown default:
+                Text("\(streak)d")
+            }
+        }
+        .widgetURL(URL(string: "budgetapp://watch/today"))
+    }
+}
+
+// MARK: - 17. Watch Health Steps & Move Rings Complication
+
+private struct WatchHealthEntry: TimelineEntry {
+    let date: Date
+    let steps: Double?
+    let stepsGoal: Double
+    let move: Double?
+    let moveGoal: Double
+}
+
+private struct WatchHealthProvider: TimelineProvider {
+    private static func makeEntry(at now: Date, isPreview: Bool) -> WatchHealthEntry {
+        let defaults = UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard
+        guard let saved = defaults.dictionary(forKey: "h2_widget_body_v1") else {
+            if isPreview {
+                return WatchHealthEntry(date: now, steps: 6_240, stepsGoal: 8_000, move: 320, moveGoal: 400)
+            }
+            return WatchHealthEntry(date: now, steps: nil, stepsGoal: 8_000, move: nil, moveGoal: 400)
+        }
+        let isToday = (saved["day"] as? Double).map {
+            Calendar.current.isDate(Date(timeIntervalSince1970: $0), inSameDayAs: now)
+        } ?? false
+        let stepsPair = saved["steps"] as? [Double] ?? []
+        let movePair = saved["move"] as? [Double] ?? []
+        return WatchHealthEntry(
+            date: now,
+            steps: isToday ? (stepsPair.first ?? 0) : 0,
+            stepsGoal: max(1, stepsPair.last ?? 8_000),
+            move: isToday ? (movePair.first ?? 0) : 0,
+            moveGoal: max(1, movePair.last ?? 400)
+        )
+    }
+
+    func placeholder(in context: Context) -> WatchHealthEntry {
+        Self.makeEntry(at: Date(), isPreview: true)
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (WatchHealthEntry) -> Void) {
+        completion(Self.makeEntry(at: Date(), isPreview: context.isPreview))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<WatchHealthEntry>) -> Void) {
+        let now = Date()
+        let next = Calendar.current.date(byAdding: .minute, value: 30, to: now) ?? now.addingTimeInterval(1800)
+        completion(Timeline(entries: [Self.makeEntry(at: now, isPreview: false)], policy: .after(next)))
+    }
+}
+
+struct WatchHealthStepsComplication: Widget {
+    let kind = "WatchHealthStepsComplication"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: WatchHealthProvider()) { entry in
+            WatchHealthStepsView(entry: entry)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName("Steps & Move Goal")
+        .description("Daily steps and move calories synced safely from BUDget Health.")
+        .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+private struct WatchHealthStepsView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: WatchHealthEntry
+
+    private func num(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(0)))
+    }
+
+    var body: some View {
+        Group {
+            if let steps = entry.steps {
+                let share = min(1.0, max(0.0, steps / max(1, entry.stepsGoal)))
+                let moveVal = entry.move ?? 0
+                switch family {
+                case .accessoryCircular:
+                    Gauge(value: share) {
+                        Image(systemName: "shoeprints.fill")
+                    } currentValueLabel: {
+                        Text(steps >= 1000 ? String(format: "%.1fk", steps / 1000) : num(steps))
+                            .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    }
+                    .gaugeStyle(.accessoryCircularCapacity)
+                    .tint(.green)
+                    .widgetAccentable()
+                case .accessoryCorner:
+                    ZStack {
+                        AccessoryWidgetBackground()
+                        Image(systemName: "shoeprints.fill")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.green)
+                            .widgetAccentable()
+                    }
+                    .widgetLabel {
+                        Gauge(value: share, in: 0...1) {
+                            Text("Steps")
+                        } currentValueLabel: {
+                            Text(num(steps))
+                        }
+                        .tint(.green)
+                    }
+                case .accessoryRectangular:
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("ACTIVITY & STEPS", systemImage: "shoeprints.fill")
+                            .font(.system(size: 9.5, weight: .black, design: .rounded))
+                            .foregroundStyle(.green)
+                        Text("\(num(steps)) steps")
+                            .font(.system(size: 14, weight: .heavy, design: .rounded))
+                        Text("Move \(num(moveVal)) / \(num(entry.moveGoal)) kcal")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                case .accessoryInline:
+                    Label("\(num(steps)) steps · \(num(moveVal)) kcal", systemImage: "shoeprints.fill")
+                @unknown default:
+                    Text(num(steps))
+                }
+            } else {
+                Label("Open Health", systemImage: "heart.fill")
+                    .font(.caption.bold())
+            }
+        }
+        .privacySensitive()
+        .widgetURL(URL(string: "budgetapp://watch/today"))
+    }
+}
+

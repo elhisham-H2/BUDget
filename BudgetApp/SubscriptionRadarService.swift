@@ -216,3 +216,77 @@ enum SubscriptionRadarService {
         )
     }
 }
+
+struct SubscriptionRadarSummary: Equatable, Sendable {
+    let activeCount: Int
+    let monthlyTotal: Double
+    let annualTotal: Double
+    let priceHikeCount: Int
+    let duplicateCount: Int
+    let alertSummary: String?
+    let endingSoonTrialSummary: String?
+}
+
+extension SubscriptionRadarService {
+    static func summary(
+        transactions: [AppTransaction],
+        bills: [MonthlyBill],
+        freeTrials: [FreeTrial] = [],
+        categories: [BudgetCategory] = [],
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> SubscriptionRadarSummary {
+        let everydayIds = Set(
+            categories
+                .filter { cat in everydayCategoryWords.contains { cat.name.localizedCaseInsensitiveContains($0) } }
+                .map(\.id)
+        )
+        let detected = detect(transactions: transactions, bills: bills, everyday: everydayIds, now: now)
+        let monthlyFromDetected = detected.reduce(0.0) { $0 + $1.monthlyEquivalent }
+        let trackedSubBills = bills.filter {
+            $0.group.localizedCaseInsensitiveContains("sub")
+        }
+        let detectedKeys = Set(detected.map(\.merchantKey))
+        let extraBillsMonthly = trackedSubBills
+            .filter { !detectedKeys.contains(MerchantNormalizer.merchantKey($0.name)) }
+            .reduce(0.0) { $0 + max(0, $1.netAmount) }
+
+        let totalMonthly = monthlyFromDetected + extraBillsMonthly
+        let totalCount = detected.count + trackedSubBills.filter { !detectedKeys.contains(MerchantNormalizer.merchantKey($0.name)) }.count
+        let hikes = detected.filter(\.isPriceHike)
+        let dupes = detected.filter(\.hasDuplicateCharge)
+
+        let alertText: String? = {
+            if let hike = hikes.first {
+                return "\(hike.displayName) +\(BudgetSharedBridge.formatCurrency(hike.priceChange, compact: true))"
+            }
+            if let dupe = dupes.first {
+                return "Possible double charge: \(dupe.displayName)"
+            }
+            return nil
+        }()
+
+        let today = calendar.startOfDay(for: now)
+        let endingTrial = freeTrials
+            .filter { $0.ends >= today }
+            .sorted { $0.ends < $1.ends }
+            .compactMap { trial -> String? in
+                let days = calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: trial.ends)).day ?? 99
+                guard days <= 3 else { return nil }
+                if days == 0 { return "\(trial.name) ends today" }
+                if days == 1 { return "\(trial.name) ends tomorrow" }
+                return "\(trial.name) ends in \(days)d"
+            }
+            .first
+
+        return SubscriptionRadarSummary(
+            activeCount: totalCount,
+            monthlyTotal: totalMonthly,
+            annualTotal: totalMonthly * 12.0,
+            priceHikeCount: hikes.count,
+            duplicateCount: dupes.count,
+            alertSummary: alertText,
+            endingSoonTrialSummary: endingTrial
+        )
+    }
+}

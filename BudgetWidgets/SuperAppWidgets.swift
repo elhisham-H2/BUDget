@@ -1300,3 +1300,1022 @@ struct PlannerNotesWidgetView: View {
         }
     }
 }
+
+// MARK: - Shared Super-App Timeline Provider
+
+private struct SuperWidgetEntry: TimelineEntry {
+    let date: Date
+    let snapshot: WidgetBudgetSnapshot
+    let isPrivacyMode: Bool
+}
+
+private struct SuperSnapshotProvider: TimelineProvider {
+    private func resolved(_ isPreview: Bool) -> WidgetBudgetSnapshot {
+        let saved = BudgetSharedBridge.loadSnapshot()
+        return (isPreview && !saved.hasActiveData) ? .placeholder : saved
+    }
+
+    func placeholder(in context: Context) -> SuperWidgetEntry {
+        SuperWidgetEntry(date: Date(), snapshot: .placeholder, isPrivacyMode: false)
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (SuperWidgetEntry) -> Void) {
+        completion(SuperWidgetEntry(
+            date: Date(),
+            snapshot: resolved(context.isPreview),
+            isPrivacyMode: BudgetSharedBridge.isPrivacyModeEnabled()
+        ))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<SuperWidgetEntry>) -> Void) {
+        let now = Date()
+        let entry = SuperWidgetEntry(
+            date: now,
+            snapshot: BudgetSharedBridge.loadSnapshot(),
+            isPrivacyMode: BudgetSharedBridge.isPrivacyModeEnabled()
+        )
+        let next = Calendar.current.date(byAdding: .minute, value: 30, to: now) ?? now.addingTimeInterval(1800)
+        completion(Timeline(entries: [entry], policy: .after(next)))
+    }
+}
+
+// MARK: - 4. Focus, Streaks & Badges Widget
+
+struct StreakAndChallengeWidget: Widget {
+    let kind = "StreakAndChallengeWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: SuperSnapshotProvider()) { entry in
+            StreakAndChallengeWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Streaks & Badges")
+        .description("Track your No-Spend days, active streak, and unlocked BUDget milestone badges.")
+        .supportedFamilies(superAppFamilies(
+            [.systemSmall, .systemMedium],
+            lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]
+        ))
+    }
+}
+
+private struct StreakAndChallengeWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: SuperWidgetEntry
+
+    private var snap: WidgetBudgetSnapshot { entry.snapshot }
+    private var quietDays: Int { snap.noSpendDaysThisMonth ?? 0 }
+    private var streak: Int { snap.activeStreakDays ?? 0 }
+    private var earned: Int { snap.earnedBadgesCount ?? 0 }
+    private var total: Int { max(1, snap.totalBadgesCount ?? 8) }
+    private var isHome: Bool { family == .systemSmall || family == .systemMedium }
+
+    var body: some View {
+        Group {
+            switch family {
+            #if os(iOS)
+            case .accessoryCircular:
+                Gauge(value: min(1.0, Double(earned) / Double(total))) {
+                    Image(systemName: "flame.fill")
+                } currentValueLabel: {
+                    Text("\(streak)d")
+                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                }
+                .gaugeStyle(.accessoryCircular)
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("STREAK · \(streak)D ZERO-SPEND", systemImage: "flame.fill")
+                        .font(.system(size: 10, weight: .black, design: .rounded))
+                        .foregroundStyle(.orange)
+                    Text("\(quietDays) No-Spend days this month")
+                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        .lineLimit(1)
+                    Text("\(earned)/\(total) Badges Unlocked")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            case .accessoryInline:
+                Label("\(streak)d streak · \(quietDays) quiet · \(earned)/\(total) badges", systemImage: "flame.fill")
+            #endif
+            case .systemMedium:
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        BuddyHeroEyebrow(title: "NO-SPEND STREAK", systemImage: "flame.fill", tint: .orange)
+                        Text("\(streak) Days")
+                            .font(.system(size: 28, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Text("\(quietDays) quiet days this month")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.green)
+                        Spacer(minLength: 0)
+                        BuddyHeroPill(title: "Focus Timer", systemImage: "timer", tint: .orange)
+                    }
+                    BuddyHeroCard(cornerRadius: 14) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("BADGES UNLOCKED")
+                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                .foregroundStyle(WidgetLook.glow)
+                            Text("\(earned) / \(total)")
+                                .font(.system(size: 24, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
+                            ProgressView(value: Double(earned) / Double(total))
+                                .tint(.orange)
+                            Spacer(minLength: 0)
+                            Text("Tap to open Focus & Badges")
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.68))
+                        }
+                    }
+                }
+            default:
+                VStack(alignment: .leading, spacing: 6) {
+                    BuddyHeroEyebrow(title: "STREAK", systemImage: "flame.fill", tint: .orange)
+                    Text("\(streak)d")
+                        .font(.system(size: 30, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text("\(quietDays) quiet days")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(.green)
+                    Spacer(minLength: 0)
+                    ProgressView(value: Double(earned) / Double(total))
+                        .tint(.orange)
+                    Text("\(earned)/\(total) Badges")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .widgetURL(URL(string: "budgetapp://tool/badges"))
+        .containerBackground(for: .widget) {
+            if isHome {
+                BuddyHeroBackdrop(place: .grow, buddyOpacity: 0.20, orbOpacity: 0.24)
+            } else {
+                Color.clear
+            }
+        }
+    }
+}
+
+// MARK: - 5. Best Card & Perks Optimizer Widget
+
+private struct CardPerksEntry: TimelineEntry {
+    let date: Date
+    let category: WidgetPerkCategoryChoice
+    let perks: [WidgetCardPerkSummary]
+}
+
+private struct CardPerksProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> CardPerksEntry {
+        CardPerksEntry(date: Date(), category: .groceries, perks: WidgetBudgetSnapshot.placeholder.bestCardPerks ?? [])
+    }
+
+    func snapshot(for configuration: CardPerksWidgetConfigIntent, in context: Context) async -> CardPerksEntry {
+        let saved = BudgetSharedBridge.loadSnapshot()
+        let perks = (saved.bestCardPerks?.isEmpty == false ? saved.bestCardPerks : WidgetBudgetSnapshot.placeholder.bestCardPerks) ?? []
+        return CardPerksEntry(date: Date(), category: configuration.category, perks: perks)
+    }
+
+    func timeline(for configuration: CardPerksWidgetConfigIntent, in context: Context) async -> Timeline<CardPerksEntry> {
+        let saved = BudgetSharedBridge.loadSnapshot()
+        let perks = saved.bestCardPerks ?? []
+        let now = Date()
+        let next = Calendar.current.date(byAdding: .minute, value: 45, to: now) ?? now.addingTimeInterval(2700)
+        return Timeline(entries: [CardPerksEntry(date: now, category: configuration.category, perks: perks)], policy: .after(next))
+    }
+}
+
+struct CardPerksOptimizerWidget: Widget {
+    let kind = "CardPerksOptimizerWidget"
+
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: kind, intent: CardPerksWidgetConfigIntent.self, provider: CardPerksProvider()) { entry in
+            CardPerksOptimizerWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Best Card to Swipe")
+        .description("See your highest-rewards card for Groceries, Dining, Gas, Travel or Everyday spend.")
+        .supportedFamilies(superAppFamilies(
+            [.systemSmall, .systemMedium],
+            lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]
+        ))
+    }
+}
+
+private struct CardPerksOptimizerWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: CardPerksEntry
+
+    private var selectedPick: WidgetCardPerkSummary? {
+        entry.perks.first(where: { $0.category.localizedCaseInsensitiveContains(entry.category.rawValue) })
+            ?? entry.perks.first
+    }
+    private var isHome: Bool { family == .systemSmall || family == .systemMedium }
+
+    var body: some View {
+        Group {
+            switch family {
+            #if os(iOS)
+            case .accessoryCircular:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    if let pick = selectedPick {
+                        VStack(spacing: 0) {
+                            Image(systemName: "creditcard.fill")
+                                .font(.system(size: 11, weight: .bold))
+                            Text(String(format: "%.1f%%", pick.cashbackPercent))
+                                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            Text(pick.last4.isEmpty ? "Card" : "•\(pick.last4)")
+                                .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                        }
+                    } else {
+                        Image(systemName: "creditcard")
+                    }
+                }
+            case .accessoryRectangular:
+                if let pick = selectedPick {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("BEST FOR \(entry.category.rawValue.uppercased())", systemImage: "sparkles")
+                            .font(.system(size: 9.5, weight: .black, design: .rounded))
+                            .foregroundStyle(.purple)
+                        Text(pick.cardName)
+                            .font(.system(size: 14, weight: .heavy, design: .rounded))
+                            .lineLimit(1)
+                        Text("\(String(format: "%.1f", pick.cashbackPercent))% rewards · •••• \(pick.last4)")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Label("Add Wallet Cards", systemImage: "creditcard")
+                }
+            case .accessoryInline:
+                if let pick = selectedPick {
+                    Label("Swipe \(pick.cardName) (\(String(format: "%.1f", pick.cashbackPercent))%)", systemImage: "creditcard.fill")
+                } else {
+                    Label("Best Card Optimizer", systemImage: "creditcard")
+                }
+            #endif
+            case .systemMedium:
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        BuddyHeroEyebrow(title: "BEST FOR \(entry.category.rawValue.uppercased())", systemImage: "sparkles", tint: .purple)
+                        if let pick = selectedPick {
+                            Text(pick.cardName)
+                                .font(.system(size: 20, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.75)
+                            Text("\(String(format: "%.1f", pick.cashbackPercent))% rewards · ••\(pick.last4)")
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .foregroundStyle(.green)
+                        } else {
+                            Text("Add a Wallet Card")
+                                .font(.system(size: 16, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    BuddyHeroCard(cornerRadius: 14) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("TOP PICKS")
+                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                .foregroundStyle(WidgetLook.glow)
+                            if entry.perks.isEmpty {
+                                Text("Open Wallet to sync cards.")
+                                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                                    .foregroundStyle(.white.opacity(0.7))
+                            } else {
+                                ForEach(entry.perks.prefix(3)) { item in
+                                    HStack {
+                                        Text(item.category)
+                                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                                            .foregroundStyle(.white.opacity(0.78))
+                                        Spacer()
+                                        Text("\(item.cardName) \(String(format: "%.1f", item.cashbackPercent))%")
+                                            .font(.system(size: 10, weight: .heavy, design: .rounded))
+                                            .foregroundStyle(.white)
+                                            .lineLimit(1)
+                                    }
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
+            default:
+                VStack(alignment: .leading, spacing: 6) {
+                    BuddyHeroEyebrow(title: entry.category.rawValue.uppercased(), systemImage: "creditcard.fill", tint: .purple)
+                    if let pick = selectedPick {
+                        Text("\(String(format: "%.1f", pick.cashbackPercent))%")
+                            .font(.system(size: 28, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.green)
+                        Text(pick.cardName)
+                            .font(.system(size: 14, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                        Spacer(minLength: 0)
+                        Text("Swipe •••• \(pick.last4)")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.75))
+                    } else {
+                        Text("Add Card")
+                            .font(.system(size: 16, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
+                        Spacer(minLength: 0)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .widgetURL(URL(string: "budgetapp://tab/wallet"))
+        .containerBackground(for: .widget) {
+            if isHome {
+                BuddyHeroBackdrop(place: .money, buddyOpacity: 0.18, orbOpacity: 0.24)
+            } else {
+                Color.clear
+            }
+        }
+    }
+}
+
+// MARK: - 6. Subscriptions Radar & Free Trials Widget
+
+struct SubscriptionsRadarWidget: Widget {
+    let kind = "SubscriptionsRadarWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: SuperSnapshotProvider()) { entry in
+            SubscriptionsRadarWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Subscription Radar")
+        .description("Monthly recurring burn, price hikes, duplicate alerts, and trials ending soon.")
+        .supportedFamilies(superAppFamilies(
+            [.systemSmall, .systemMedium],
+            lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]
+        ))
+    }
+}
+
+private struct SubscriptionsRadarWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: SuperWidgetEntry
+
+    private var snap: WidgetBudgetSnapshot { entry.snapshot }
+    private var hidden: Bool { entry.isPrivacyMode }
+    private var monthly: Double { snap.subscriptionMonthlyTotal ?? 0 }
+    private var count: Int { snap.subscriptionCount ?? 0 }
+    private var isHome: Bool { family == .systemSmall || family == .systemMedium }
+
+    var body: some View {
+        Group {
+            switch family {
+            #if os(iOS)
+            case .accessoryCircular:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    VStack(spacing: 0) {
+                        Image(systemName: "dot.radiowaves.left.and.right")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("\(count) sub")
+                            .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                        Text(BudgetSharedBridge.formatLockScreenCurrency(monthly, privacyHidden: hidden))
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    }
+                    .minimumScaleFactor(0.6)
+                }
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("SUBSCRIPTIONS (\(count))", systemImage: "dot.radiowaves.left.and.right")
+                        .font(.system(size: 9.5, weight: .black, design: .rounded))
+                        .foregroundStyle(.purple)
+                    Text("\(BudgetSharedBridge.formatCurrency(monthly, privacyHidden: hidden))/mo")
+                        .font(.system(size: 14, weight: .heavy, design: .rounded))
+                    Text(snap.upcomingTrialAlert ?? snap.subscriptionAlertSummary ?? "No urgent hikes")
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(snap.upcomingTrialAlert != nil || snap.subscriptionAlertSummary != nil ? .orange : .secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            case .accessoryInline:
+                Label("\(count) subs · \(BudgetSharedBridge.formatLockScreenCurrency(monthly, privacyHidden: hidden))/mo", systemImage: "dot.radiowaves.left.and.right")
+            #endif
+            case .systemMedium:
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        BuddyHeroEyebrow(title: "SUBSCRIPTION RADAR", systemImage: "dot.radiowaves.left.and.right", tint: .purple)
+                        Text(BudgetSharedBridge.formatCurrency(monthly, privacyHidden: hidden, compact: true))
+                            .font(.system(size: 28, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Text("\(count) active / month · \(BudgetSharedBridge.formatCurrency(monthly * 12, privacyHidden: hidden, compact: true))/yr")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.78))
+                        Spacer(minLength: 0)
+                    }
+                    BuddyHeroCard(cornerRadius: 14) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("ALERTS & TRIALS")
+                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                .foregroundStyle(.orange)
+                            if let trial = snap.upcomingTrialAlert {
+                                Label(trial, systemImage: "bell.badge.fill")
+                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.orange)
+                                    .lineLimit(2)
+                            }
+                            if let alert = snap.subscriptionAlertSummary {
+                                Label(alert, systemImage: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.yellow)
+                                    .lineLimit(2)
+                            }
+                            if snap.upcomingTrialAlert == nil && snap.subscriptionAlertSummary == nil {
+                                Text("All recurring charges look steady this month.")
+                                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                                    .foregroundStyle(.green)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
+            default:
+                VStack(alignment: .leading, spacing: 6) {
+                    BuddyHeroEyebrow(title: "RADAR", systemImage: "dot.radiowaves.left.and.right", tint: .purple)
+                    Text(BudgetSharedBridge.formatCurrency(monthly, privacyHidden: hidden, compact: true))
+                        .font(.system(size: 24, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Text("\(count) recurring / mo")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.78))
+                    Spacer(minLength: 0)
+                    if let alert = snap.upcomingTrialAlert ?? snap.subscriptionAlertSummary {
+                        Text(alert)
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundStyle(.orange)
+                            .lineLimit(2)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .privacySensitive()
+        .widgetURL(URL(string: "budgetapp://tool/subscriptions"))
+        .containerBackground(for: .widget) {
+            if isHome {
+                BuddyHeroBackdrop(place: .slow, buddyOpacity: 0.16, orbOpacity: 0.24)
+            } else {
+                Color.clear
+            }
+        }
+    }
+}
+
+// MARK: - 7. My Car & Fuel Tracker Widget
+
+struct CarAndFuelWidget: Widget {
+    let kind = "CarAndFuelWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: SuperSnapshotProvider()) { entry in
+            CarAndFuelWidgetView(entry: entry)
+        }
+        .configurationDisplayName("My Car & Fuel")
+        .description("Latest gas fill-up, upcoming service interval, and work kilometres driven.")
+        .supportedFamilies(superAppFamilies(
+            [.systemSmall, .systemMedium],
+            lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]
+        ))
+    }
+}
+
+private struct CarAndFuelWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: SuperWidgetEntry
+
+    private var snap: WidgetBudgetSnapshot { entry.snapshot }
+    private var hidden: Bool { entry.isPrivacyMode }
+    private var fuel: Double? { snap.carLastFuelSpend }
+    private var serviceText: String { snap.carNextServiceText ?? "Log fill-ups & services" }
+    private var isHome: Bool { family == .systemSmall || family == .systemMedium }
+
+    var body: some View {
+        Group {
+            switch family {
+            #if os(iOS)
+            case .accessoryCircular:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    VStack(spacing: 0) {
+                        Image(systemName: "car.fill")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("Fuel")
+                            .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                        Text(fuel.map { BudgetSharedBridge.formatLockScreenCurrency($0, privacyHidden: hidden) } ?? "—")
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    }
+                    .minimumScaleFactor(0.6)
+                }
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("MY CAR & FUEL", systemImage: "car.fill")
+                        .font(.system(size: 9.5, weight: .black, design: .rounded))
+                        .foregroundStyle(.blue)
+                    Text(fuel.map { "Last fill \(BudgetSharedBridge.formatCurrency($0, privacyHidden: hidden))" } ?? "No fill-ups yet")
+                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        .lineLimit(1)
+                    Text(serviceText)
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            case .accessoryInline:
+                Label(serviceText, systemImage: "car.fill")
+            #endif
+            case .systemMedium:
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        BuddyHeroEyebrow(title: "MY CAR", systemImage: "car.fill", tint: .blue)
+                        Text(fuel.map { BudgetSharedBridge.formatCurrency($0, privacyHidden: hidden) } ?? "Ready")
+                            .font(.system(size: 26, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Text(fuel == nil ? "Tap to add fill-up" : "Last fuel fill-up")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.75))
+                        Spacer(minLength: 0)
+                    }
+                    BuddyHeroCard(cornerRadius: 14) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("NEXT SERVICE")
+                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                .foregroundStyle(.cyan)
+                            Text(serviceText)
+                                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
+                                .lineLimit(2)
+                            if let km = snap.workKmDriven, km > 0 {
+                                Text("\(Int(km.rounded())) work km YTD")
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.green)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
+            default:
+                VStack(alignment: .leading, spacing: 6) {
+                    BuddyHeroEyebrow(title: "MY CAR", systemImage: "car.fill", tint: .blue)
+                    Text(fuel.map { BudgetSharedBridge.formatCurrency($0, privacyHidden: hidden, compact: true) } ?? "—")
+                        .font(.system(size: 26, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text(fuel == nil ? "Track gas & service" : "Last fill-up")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.75))
+                    Spacer(minLength: 0)
+                    Text(serviceText)
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundStyle(.cyan)
+                        .lineLimit(2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .privacySensitive()
+        .widgetURL(URL(string: "budgetapp://tool/car"))
+        .containerBackground(for: .widget) {
+            if isHome {
+                BuddyHeroBackdrop(place: .plan, buddyOpacity: 0.16, orbOpacity: 0.24)
+            } else {
+                Color.clear
+            }
+        }
+    }
+}
+
+// MARK: - 8. Work, Kilometres & Tax Reserve Widget
+
+struct TaxAndWorkEstimatorWidget: Widget {
+    let kind = "TaxAndWorkEstimatorWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: SuperSnapshotProvider()) { entry in
+            TaxAndWorkEstimatorWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Work & Tax Reserve")
+        .description("Year-to-date job & gig earnings, suggested CRA tax set-aside, and business km.")
+        .supportedFamilies(superAppFamilies(
+            [.systemSmall, .systemMedium],
+            lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]
+        ))
+    }
+}
+
+private struct TaxAndWorkEstimatorWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: SuperWidgetEntry
+
+    private var snap: WidgetBudgetSnapshot { entry.snapshot }
+    private var hidden: Bool { entry.isPrivacyMode }
+    private var ytd: Double { snap.workYTDEarnings ?? 0 }
+    private var reserve: Double { snap.workTaxReserve ?? 0 }
+    private var km: Double { snap.workKmDriven ?? 0 }
+    private var isHome: Bool { family == .systemSmall || family == .systemMedium }
+
+    var body: some View {
+        Group {
+            switch family {
+            #if os(iOS)
+            case .accessoryCircular:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    VStack(spacing: 0) {
+                        Image(systemName: "briefcase.fill")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("Tax")
+                            .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                        Text(BudgetSharedBridge.formatLockScreenCurrency(reserve, privacyHidden: hidden))
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    }
+                    .minimumScaleFactor(0.6)
+                }
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("WORK & TAX YTD", systemImage: "briefcase.fill")
+                        .font(.system(size: 9.5, weight: .black, design: .rounded))
+                        .foregroundStyle(.yellow)
+                    Text("Earned \(BudgetSharedBridge.formatCurrency(ytd, privacyHidden: hidden, compact: true))")
+                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                    Text("Tax hold \(BudgetSharedBridge.formatCurrency(reserve, privacyHidden: hidden, compact: true)) · \(Int(km.rounded())) km")
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            case .accessoryInline:
+                Label("YTD \(BudgetSharedBridge.formatLockScreenCurrency(ytd, privacyHidden: hidden)) · Tax \(BudgetSharedBridge.formatLockScreenCurrency(reserve, privacyHidden: hidden))", systemImage: "briefcase.fill")
+            #endif
+            case .systemMedium:
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        BuddyHeroEyebrow(title: "WORK EARNINGS YTD", systemImage: "briefcase.fill", tint: .yellow)
+                        Text(BudgetSharedBridge.formatCurrency(ytd, privacyHidden: hidden, compact: true))
+                            .font(.system(size: 28, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Text("\(Int(km.rounded())) work km logged")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.cyan)
+                        Spacer(minLength: 0)
+                    }
+                    BuddyHeroCard(cornerRadius: 14) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("TAX SET-ASIDE")
+                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                .foregroundStyle(.orange)
+                            Text(BudgetSharedBridge.formatCurrency(reserve, privacyHidden: hidden))
+                                .font(.system(size: 20, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.orange)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                            Text("Export CRA CSV inside Work & Taxes.")
+                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.7))
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
+            default:
+                VStack(alignment: .leading, spacing: 6) {
+                    BuddyHeroEyebrow(title: "WORK & TAX", systemImage: "briefcase.fill", tint: .yellow)
+                    Text(BudgetSharedBridge.formatCurrency(ytd, privacyHidden: hidden, compact: true))
+                        .font(.system(size: 24, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text("Hold \(BudgetSharedBridge.formatCurrency(reserve, privacyHidden: hidden, compact: true))")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(.orange)
+                    Spacer(minLength: 0)
+                    Text("\(Int(km.rounded())) km YTD")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .privacySensitive()
+        .widgetURL(URL(string: "budgetapp://tool/work"))
+        .containerBackground(for: .widget) {
+            if isHome {
+                BuddyHeroBackdrop(place: .plan, buddyOpacity: 0.16, orbOpacity: 0.22)
+            } else {
+                Color.clear
+            }
+        }
+    }
+}
+
+// MARK: - 9. Live FX & Calculator Quick-Ref Widget
+
+private struct FXWidgetEntry: TimelineEntry {
+    let date: Date
+    let base: WidgetFXCurrencyChoice
+    let target: WidgetFXCurrencyChoice
+    let rates: [String: Double]
+}
+
+private struct FXWidgetProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> FXWidgetEntry {
+        FXWidgetEntry(date: Date(), base: .CAD, target: .USD, rates: WidgetBudgetSnapshot.defaultFXRatesVsCAD)
+    }
+
+    func snapshot(for configuration: FXConverterWidgetConfigIntent, in context: Context) async -> FXWidgetEntry {
+        FXWidgetEntry(
+            date: Date(),
+            base: configuration.baseCurrency,
+            target: configuration.targetCurrency,
+            rates: BudgetSharedBridge.resolvedFXRatesVsCAD()
+        )
+    }
+
+    func timeline(for configuration: FXConverterWidgetConfigIntent, in context: Context) async -> Timeline<FXWidgetEntry> {
+        let now = Date()
+        let entry = FXWidgetEntry(
+            date: now,
+            base: configuration.baseCurrency,
+            target: configuration.targetCurrency,
+            rates: BudgetSharedBridge.resolvedFXRatesVsCAD()
+        )
+        let next = Calendar.current.date(byAdding: .hour, value: 1, to: now) ?? now.addingTimeInterval(3600)
+        return Timeline(entries: [entry], policy: .after(next))
+    }
+}
+
+struct CalculatorAndFXWidget: Widget {
+    let kind = "CalculatorAndFXWidget"
+
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: kind, intent: FXConverterWidgetConfigIntent.self, provider: FXWidgetProvider()) { entry in
+            CalculatorAndFXWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Live Currency & FX")
+        .description("Instant currency conversion cheat-sheet with configurable base and target pairs.")
+        .supportedFamilies(superAppFamilies(
+            [.systemSmall, .systemMedium],
+            lock: [.accessoryCircular, .accessoryRectangular, .accessoryInline]
+        ))
+    }
+}
+
+private struct CalculatorAndFXWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: FXWidgetEntry
+
+    private var unitRate: Double {
+        BudgetSharedBridge.convertFX(1.0, from: entry.base.rawValue, to: entry.target.rawValue, ratesVsCAD: entry.rates)
+    }
+    private var rateText: String {
+        unitRate >= 10 ? String(format: "%.2f", unitRate) : String(format: "%.3f", unitRate)
+    }
+    private var isHome: Bool { family == .systemSmall || family == .systemMedium }
+
+    var body: some View {
+        Group {
+            switch family {
+            #if os(iOS)
+            case .accessoryCircular:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    VStack(spacing: 0) {
+                        Text("\(entry.base.rawValue)→\(entry.target.rawValue)")
+                            .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                        Text(rateText)
+                            .font(.system(size: 13, weight: .heavy, design: .rounded))
+                    }
+                    .minimumScaleFactor(0.6)
+                }
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("\(entry.base.rawValue) → \(entry.target.rawValue) FX", systemImage: "arrow.left.arrow.right")
+                        .font(.system(size: 9.5, weight: .black, design: .rounded))
+                        .foregroundStyle(.green)
+                    Text("1 \(entry.base.rawValue) = \(rateText) \(entry.target.rawValue)")
+                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        .lineLimit(1)
+                    Text("100 = \(String(format: "%.2f", unitRate * 100)) \(entry.target.rawValue)")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            case .accessoryInline:
+                Label("1 \(entry.base.rawValue) = \(rateText) \(entry.target.rawValue)", systemImage: "dollarsign.arrow.circlepath")
+            #endif
+            case .systemMedium:
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        BuddyHeroEyebrow(title: "FX CONVERTER", systemImage: "arrow.left.arrow.right", tint: .green)
+                        Text("1 \(entry.base.rawValue)")
+                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.75))
+                        Text("\(rateText) \(entry.target.rawValue)")
+                            .font(.system(size: 24, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.green)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Spacer(minLength: 0)
+                        Text("Open Calculator & Units")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.7))
+                    }
+                    BuddyHeroCard(cornerRadius: 14) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("QUICK TABLE")
+                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                .foregroundStyle(WidgetLook.glow)
+                            ForEach([10, 50, 100, 500], id: \.self) { amt in
+                                let out = BudgetSharedBridge.convertFX(Double(amt), from: entry.base.rawValue, to: entry.target.rawValue, ratesVsCAD: entry.rates)
+                                HStack {
+                                    Text("\(amt) \(entry.base.rawValue)")
+                                        .foregroundStyle(.white.opacity(0.75))
+                                    Spacer()
+                                    Text("\(String(format: "%.1f", out)) \(entry.target.rawValue)")
+                                        .fontWeight(.heavy)
+                                        .foregroundStyle(.white)
+                                }
+                                .font(.system(size: 10.5, design: .rounded))
+                            }
+                        }
+                    }
+                }
+            default:
+                VStack(alignment: .leading, spacing: 6) {
+                    BuddyHeroEyebrow(title: "\(entry.base.rawValue) → \(entry.target.rawValue)", systemImage: "dollarsign.arrow.circlepath", tint: .green)
+                    Text(rateText)
+                        .font(.system(size: 28, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.green)
+                        .lineLimit(1)
+                    Text(entry.target.rawValue)
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Spacer(minLength: 0)
+                    Text("100 = \(String(format: "%.1f", unitRate * 100))")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .widgetURL(URL(string: "budgetapp://tool/calculator"))
+        .containerBackground(for: .widget) {
+            if isHome {
+                BuddyHeroBackdrop(place: .money, buddyOpacity: 0.14, orbOpacity: 0.22)
+            } else {
+                Color.clear
+            }
+        }
+    }
+}
+
+// MARK: - 10. Super Hub All-in-One Command Widget
+
+struct SuperHubCommandWidget: Widget {
+    let kind = "SuperHubCommandWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: SuperSnapshotProvider()) { entry in
+            SuperHubCommandWidgetView(entry: entry)
+        }
+        .configurationDisplayName("BUDget Super Hub")
+        .description("All-in-one command deck with Safe Today, Password Vault, VPN Shield & 1-tap tool launchers.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    }
+}
+
+private struct SuperHubCommandWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: SuperWidgetEntry
+
+    private var snap: WidgetBudgetSnapshot { entry.snapshot }
+    private var hidden: Bool { entry.isPrivacyMode }
+    private var vpnOn: Bool { snap.vpnShieldActive ?? BudgetSharedBridge.isVPNShieldActive() }
+
+    var body: some View {
+        Group {
+            switch family {
+            case .systemLarge:
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        BuddyHeroEyebrow(title: "BUDGET SUPER HUB", systemImage: "square.grid.2x2.fill", tint: WidgetLook.glow)
+                        Spacer()
+                        Button(intent: ToggleVPNShieldWidgetIntent()) {
+                            BuddyHeroPill(title: vpnOn ? "VPN On" : "VPN Off", systemImage: vpnOn ? "lock.shield.fill" : "shield.slash", tint: vpnOn ? .green : .orange)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    HStack(spacing: 8) {
+                        hubStatBox(title: "SAFE TODAY", value: BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden, compact: true), tint: .green)
+                        hubStatBox(title: "STREAK", value: "\(snap.activeStreakDays ?? 0)d", tint: .orange)
+                        hubStatBox(title: "VAULT", value: "\(snap.passwordHealthScore ?? 100)%", tint: .cyan)
+                    }
+
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                        hubTile(title: "Log Transaction", icon: "plus.circle.fill", tint: .green, url: "budgetapp://tab/add")
+                        hubTile(title: "Clock & Timers", icon: "timer", tint: .orange, url: "budgetapp://tool/clock")
+                        hubTile(title: "Calculator & FX", icon: "function", tint: .indigo, url: "budgetapp://tool/calculator")
+                        hubTile(title: "Notes Studio", icon: "note.text", tint: .yellow, url: "budgetapp://tool/notes")
+                        hubTile(title: "Password Vault", icon: "key.viewfinder", tint: .mint, url: "budgetapp://tool/passwords")
+                        hubTile(title: "Focus & Badges", icon: "flame.circle.fill", tint: .pink, url: "budgetapp://tool/badges")
+                    }
+
+                    Spacer(minLength: 0)
+                }
+            case .systemMedium:
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        BuddyHeroEyebrow(title: "BUDGET COMMAND", systemImage: "square.grid.2x2.fill", tint: WidgetLook.glow)
+                        Spacer()
+                        Text("Safe \(BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden, compact: true))")
+                            .font(.system(size: 11, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.green)
+                    }
+                    HStack(spacing: 8) {
+                        hubTile(title: "Log", icon: "plus.circle.fill", tint: .green, url: "budgetapp://tab/add")
+                        hubTile(title: "Clock", icon: "timer", tint: .orange, url: "budgetapp://tool/clock")
+                        hubTile(title: "Calc FX", icon: "function", tint: .indigo, url: "budgetapp://tool/calculator")
+                        hubTile(title: "Vault", icon: "key.viewfinder", tint: .mint, url: "budgetapp://tool/passwords")
+                    }
+                    HStack(spacing: 8) {
+                        hubTile(title: "Notes", icon: "note.text", tint: .yellow, url: "budgetapp://tool/notes")
+                        hubTile(title: "Badges", icon: "flame.circle.fill", tint: .pink, url: "budgetapp://tool/badges")
+                    }
+                }
+            default:
+                VStack(alignment: .leading, spacing: 6) {
+                    BuddyHeroEyebrow(title: "SUPER HUB", systemImage: "square.grid.2x2.fill", tint: WidgetLook.glow)
+                    Text(BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden, compact: true))
+                        .font(.system(size: 26, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.green)
+                    Text("Safe to spend today")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.75))
+                    Spacer(minLength: 0)
+                    HStack {
+                        Text("\(snap.earnedBadgesCount ?? 0)/\(snap.totalBadgesCount ?? 8) Badges")
+                        Spacer()
+                        Text(vpnOn ? "VPN On" : "VPN Off")
+                            .foregroundStyle(vpnOn ? .green : .orange)
+                    }
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.8))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .privacySensitive()
+        .widgetURL(URL(string: "budgetapp://ai-coach"))
+        .containerBackground(for: .widget) {
+            BuddyHeroBackdrop(place: .money, buddyOpacity: 0.22, orbOpacity: 0.24)
+        }
+    }
+
+    private func hubStatBox(title: String, value: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 8.5, weight: .black, design: .rounded))
+                .foregroundStyle(.white.opacity(0.65))
+            Text(value)
+                .font(.system(size: 14, weight: .heavy, design: .rounded))
+                .foregroundStyle(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 12, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func hubTile(title: String, icon: String, tint: Color, url: String) -> some View {
+        if let dest = URL(string: url) {
+            Link(destination: dest) {
+                HStack(spacing: 6) {
+                    Image(systemName: icon)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(tint)
+                    Text(title)
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 8)
+                .background(Color.white.opacity(0.09), in: .rect(cornerRadius: 12, style: .continuous))
+            }
+        }
+    }
+}
+

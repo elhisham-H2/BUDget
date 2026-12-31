@@ -131,21 +131,164 @@ struct OpenH2ScreenAppIntent: AppIntent {
 
 enum H2PowerToolDestination: String, AppEnum {
     case vault
-    case subscriptions
+    case clock
+    case calendar
+    case notes
+    case calculator
+    case badges
+    case weather
+    case lists
+    case business
+    case receipts
+    case work
+    case car
+    case health
+    case payday
+    case afford
+    case recap
     case friends
+    case subscriptions
     case rules
     case report
     case security
+    case passwords
+    case vpn
+    case mailSync
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "BUDget Tool"
     static var caseDisplayRepresentations: [H2PowerToolDestination: DisplayRepresentation] = [
         .vault: "Card & ID Vault",
-        .subscriptions: "Subscription Radar",
+        .clock: "Clock & Timers",
+        .calendar: "Calendar & Reminders",
+        .notes: "Notes Studio",
+        .calculator: "Calculator & FX Pro",
+        .badges: "Focus & Badges",
+        .weather: "Weather",
+        .lists: "School & Lists",
+        .business: "My Business",
+        .receipts: "Receipts & Warranties",
+        .work: "Work & Taxes",
+        .car: "My Car",
+        .health: "Health",
+        .payday: "Payday Mode",
+        .afford: "Can I Afford It?",
+        .recap: "Weekly Recap",
         .friends: "Friends & Going Out",
+        .subscriptions: "Subscription Radar",
         .rules: "Merchant Rules",
         .report: "Monthly Report",
-        .security: "Security Center"
+        .security: "Security Center",
+        .passwords: "Password Vault",
+        .vpn: "VPN & DNS Shield",
+        .mailSync: "Mail & Alert Sync"
     ]
+}
+
+enum IntentSpendPerkCategory: String, AppEnum {
+    case groceries = "Groceries"
+    case dining = "Dining"
+    case gas = "Gas"
+    case travel = "Travel"
+    case everyday = "Everyday"
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Purchase Category"
+    static var caseDisplayRepresentations: [IntentSpendPerkCategory: DisplayRepresentation] = [
+        .groceries: "Groceries",
+        .dining: "Dining",
+        .gas: "Gas & EV",
+        .travel: "Travel",
+        .everyday: "Everyday"
+    ]
+}
+
+struct BestCardToSwipeAppIntent: AppIntent {
+    static var title: LocalizedStringResource = "Best Card to Swipe"
+    static var description = IntentDescription("Ask Siri which wallet card earns the highest rewards for your purchase category.")
+
+    @Parameter(title: "Category", default: .groceries)
+    var category: IntentSpendPerkCategory
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let snapshot = BudgetSharedBridge.loadSnapshot()
+        let perks = snapshot.bestCardPerks ?? []
+        let pick = perks.first(where: { $0.category.caseInsensitiveCompare(category.rawValue) == .orderedSame })
+            ?? perks.first
+        guard let pick else {
+            return .result(dialog: "Add a card in BUDget Wallet to unlock Best Card recommendations.")
+        }
+        return .result(dialog: "For \(category.rawValue), swipe \(pick.cardName) ending in \(pick.last4) for \(String(format: "%.1f", pick.cashbackPercent))% rewards.")
+    }
+}
+
+enum IntentFXCurrency: String, AppEnum {
+    case CAD, USD, EUR, GBP, OMR, SAR, AED, JPY, AUD, CHF, KWD, QAR, BHD, INR
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Currency"
+    static var caseDisplayRepresentations: [IntentFXCurrency: DisplayRepresentation] = [
+        .CAD: "CAD (Canadian Dollar)",
+        .USD: "USD (US Dollar)",
+        .EUR: "EUR (Euro)",
+        .GBP: "GBP (British Pound)",
+        .OMR: "OMR (Omani Rial)",
+        .SAR: "SAR (Saudi Riyal)",
+        .AED: "AED (UAE Dirham)",
+        .JPY: "JPY (Japanese Yen)",
+        .AUD: "AUD (Australian Dollar)",
+        .CHF: "CHF (Swiss Franc)",
+        .KWD: "KWD (Kuwaiti Dinar)",
+        .QAR: "QAR (Qatari Riyal)",
+        .BHD: "BHD (Bahraini Dinar)",
+        .INR: "INR (Indian Rupee)"
+    ]
+}
+
+struct ConvertCurrencyAppIntent: AppIntent {
+    static var title: LocalizedStringResource = "Convert Currency in BUDget"
+    static var description = IntentDescription("Convert between live cached world currencies powered by BUDget FX.")
+
+    @Parameter(title: "Amount", default: 100.0)
+    var amount: Double
+
+    @Parameter(title: "From", default: .CAD)
+    var fromCurrency: IntentFXCurrency
+
+    @Parameter(title: "To", default: .USD)
+    var toCurrency: IntentFXCurrency
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let converted = BudgetSharedBridge.convertFX(amount, from: fromCurrency.rawValue, to: toCurrency.rawValue)
+        let formattedOut = String(format: "%.2f", converted)
+        return .result(dialog: "\(String(format: "%.2f", amount)) \(fromCurrency.rawValue) equals \(formattedOut) \(toCurrency.rawValue).")
+    }
+}
+
+struct StartFocusTimerAppIntent: AppIntent {
+    static var title: LocalizedStringResource = "Start Focus Timer"
+    static var description = IntentDescription("Start a Pomodoro focus countdown in BUDget Clock Studio and Dynamic Island.")
+
+    @Parameter(title: "Minutes", default: 25)
+    var minutes: Int
+
+    @Parameter(title: "Label", default: "Deep Focus")
+    var label: String
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Start \(\.$minutes)m \(\.$label) timer")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let clampedMinutes = min(max(1, minutes), 180)
+        let seconds = TimeInterval(clampedMinutes * 60)
+        ClockStudioStore.shared.startNewTimer(label: label, seconds: seconds)
+        ClockSharedBridge.startTimerFromWidget(label: label, seconds: seconds)
+        #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadTimelines(ofKind: "ClockProWidget")
+        #endif
+        return .result(dialog: "Started \(clampedMinutes)-minute \(label) timer in BUDget.")
+    }
 }
 
 struct OpenPowerToolAppIntent: AppIntent {
@@ -237,6 +380,24 @@ struct BudgetAppShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Open Screen",
             systemImageName: "sparkles"
+        )
+        AppShortcut(
+            intent: BestCardToSwipeAppIntent(),
+            phrases: [
+                "Which card should I use in \(.applicationName)",
+                "Best card for \(\.$category) in \(.applicationName)"
+            ],
+            shortTitle: "Best Card",
+            systemImageName: "creditcard.and.123"
+        )
+        AppShortcut(
+            intent: StartFocusTimerAppIntent(),
+            phrases: [
+                "Start a focus timer in \(.applicationName)",
+                "Start Pomodoro in \(.applicationName)"
+            ],
+            shortTitle: "Focus Timer",
+            systemImageName: "timer"
         )
     }
 }
