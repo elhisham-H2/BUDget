@@ -252,7 +252,7 @@ struct DashboardView: View {
                     withAnimation(reducesMotion ? nil : .snappy(duration: 0.25)) {
                         store.setWorkspaceMode(mode)
                     }
-                    H2Haptic.tap()
+                    H2Haptic.selection()
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: mode.iconName)

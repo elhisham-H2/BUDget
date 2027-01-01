@@ -2558,4 +2558,46 @@ struct Upgrade2026Tests {
         #expect(copyAll.contains("[Scientific] sin(30)+2 = 2.5"))
         #expect(copyAll.contains("[Programmer] 0x2A AND 0x0F = 0xA (10)"))
     }
+
+    @MainActor
+    @Test func appleWalletPassPresenterAndEnhancedHapticsWork() {
+        let prevEnabled = H2Haptic.isEnabled
+        let prevStrength = H2Haptic.strengthLevel
+        defer {
+            H2Haptic.isEnabled = prevEnabled
+            H2Haptic.strengthLevel = prevStrength
+        }
+
+        H2Haptic.isEnabled = true
+        H2Haptic.strengthLevel = .strong
+        #expect(H2Haptic.strengthLevel.scale > H2Haptic.StrengthLevel.crisp.scale)
+        H2Haptic.warmUp()
+        H2Haptic.selection()
+        H2Haptic.light()
+        H2Haptic.rigid()
+        H2Haptic.heavy()
+        H2Haptic.soft()
+        H2Haptic.cardPop()
+        H2Haptic.doubleTap()
+        H2Haptic.warning()
+
+        H2Haptic.isEnabled = false
+        #expect(H2Haptic.isEnabled == false)
+
+        var loyalty = VaultItem(kind: .membership, title: "PC Optimum")
+        loyalty.number = "603412345678"
+        loyalty.barcodeValue = "603412345678"
+        loyalty.barcodeFormat = .code128
+
+        let prevEndpoint = DigitalWalletExportService.passSignerEndpoint
+        DigitalWalletExportService.passSignerEndpoint = ""
+        defer { DigitalWalletExportService.passSignerEndpoint = prevEndpoint }
+
+        let presenter = AppleWalletPassPresenter()
+        presenter.presentAddToAppleWallet(for: loyalty)
+        #expect(presenter.previewItem?.id == loyalty.id)
+        #expect(DigitalWalletExportService.buildPKPassArchive(for: loyalty) != nil)
+        #expect(H2L10n.t("Tactile Haptics", language: .arabic) != "Tactile Haptics")
+        #expect(H2L10n.t("Add .pkpass to Apple Wallet", language: .arabic) != "Add .pkpass to Apple Wallet")
+    }
 }

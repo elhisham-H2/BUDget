@@ -470,7 +470,7 @@ struct CalculatorProView: View {
                             ForEach(CalcMode.allCases) { item in
                                 let selected = mode == item
                                 Button {
-                                    H2Haptic.tap()
+                                    H2Haptic.selection()
                                     mode = item
                                 } label: {
                                     Text(store.l(item.rawValue))
@@ -1701,7 +1701,7 @@ struct CalculatorProView: View {
 
     private func sciMiniButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button {
-            H2Haptic.tap()
+            H2Haptic.rigid(0.68)
             action()
         } label: {
             Text(title)
@@ -1710,7 +1710,7 @@ struct CalculatorProView: View {
                 .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 12))
                 .foregroundStyle(store.activeAccent.inkHighlight)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.h2Press)
     }
 
     private func keyColor(_ style: KeyStyle) -> Color {
@@ -1723,17 +1723,19 @@ struct CalculatorProView: View {
     }
 
     private func pressKey(_ key: String) {
-        H2Haptic.tap()
         switch key {
         case "AC":
+            H2Haptic.soft(0.75)
             expression = ""
             displayResult = "0"
         case "⌫":
+            H2Haptic.soft(0.55)
             if !expression.isEmpty {
                 expression.removeLast()
                 livePreview()
             }
         case "±":
+            H2Haptic.rigid(0.65)
             if expression.hasPrefix("-") {
                 expression.removeFirst()
             } else if !expression.isEmpty {
@@ -1741,17 +1743,25 @@ struct CalculatorProView: View {
             }
             livePreview()
         case "EE":
+            H2Haptic.rigid(0.65)
             expression += "E"
         case "=":
             if let value = CalculatorEngine.evaluate(expression, angleUnit: angleUnit) {
+                H2Haptic.heavy(0.92)
                 let formatted = CalculatorEngine.formatDisplay(value)
                 recordHistory(mode: mode, expression: expression, result: value, formatted: formatted)
                 displayResult = formatted
                 expression = formatted
             } else {
+                H2Haptic.failure()
                 displayResult = "Error"
             }
+        case "+", "-", "×", "÷", "(", ")":
+            H2Haptic.rigid(0.72)
+            expression += key
+            livePreview()
         default:
+            H2Haptic.light(0.56)
             expression += key
             livePreview()
         }
@@ -1778,7 +1788,7 @@ struct CalculatorProView: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         #endif
-        H2Haptic.success()
+        H2Haptic.doubleTap()
         loggedBanner = banner
     }
 

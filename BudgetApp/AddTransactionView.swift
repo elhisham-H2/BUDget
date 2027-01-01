@@ -199,6 +199,7 @@ struct AddTransactionView: View {
                             HStack(spacing: 8) {
                                 ForEach(amountPresets, id: \.self) { preset in
                                     Button {
+                                        H2Haptic.light(0.6)
                                         let currentVal = Double(amountString) ?? 0
                                         let newVal = currentVal + Double(preset)
                                         amountString = String(format: "%.2f", newVal)
@@ -211,11 +212,12 @@ struct AddTransactionView: View {
                                             .background(H2Theme.obsidianElevated)
                                             .clipShape(Capsule())
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(.h2Press)
                                 }
 
                                 if !amountString.isEmpty {
                                     Button {
+                                        H2Haptic.soft(0.65)
                                         amountString = ""
                                     } label: {
                                         Image(systemName: "xmark.circle.fill")
@@ -233,6 +235,7 @@ struct AddTransactionView: View {
                                         .foregroundStyle(.secondary)
                                     ForEach([2, 3, 4], id: \.self) { divisor in
                                         Button("÷\(divisor)") {
+                                            H2Haptic.rigid(0.7)
                                             amountString = String(format: "%.2f", currentVal / Double(divisor))
                                             if notes.isEmpty {
                                                 notes = "Split \(divisor) ways"
@@ -244,7 +247,7 @@ struct AddTransactionView: View {
                                         .background(Color.orange.opacity(0.18))
                                         .foregroundStyle(H2Theme.notice)
                                         .clipShape(Capsule())
-                                        .buttonStyle(.plain)
+                                        .buttonStyle(.h2Press)
                                     }
                                 }
                             }

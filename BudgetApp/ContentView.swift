@@ -307,6 +307,9 @@ struct ContentView: View {
             }
             .tint(store.activeAccent.isPlain ? store.activeAccent.inkHighlight : store.activeAccent.primary)
             .environmentObject(store)
+            .onChange(of: selectedTab) { _, _ in
+                H2Haptic.selection()
+            }
 
             BuddyPeek()
                 .environmentObject(store)
@@ -318,6 +321,7 @@ struct ContentView: View {
             if !showSplashScreen && isUnlocked && selectedTab != 0 {
                 GlassEffectContainer {
                     Button {
+                        H2Haptic.cardPop()
                         showingAddTransactionSheet = true
                     } label: {
                         Image(systemName: "plus")
@@ -470,6 +474,7 @@ struct ContentView: View {
             isAuthenticatingBiometrics = false
             h2ContentAuthLogger.notice("attemptBiometricUnlock result succeeded=\(outcome.succeeded) msg=\(outcome.failureMessage ?? "nil", privacy: .private)")
             if outcome.succeeded {
+                H2Haptic.success()
                 biometricErrorMessage = nil
                 isUnlocked = true
             } else if outcome.needsInteractiveRetry {
@@ -478,6 +483,7 @@ struct ContentView: View {
                 isUnlocked = false
                 shouldAutoPromptOnForeground = true
             } else {
+                H2Haptic.failure()
                 biometricErrorMessage = outcome.failureMessage
                 isUnlocked = false
             }

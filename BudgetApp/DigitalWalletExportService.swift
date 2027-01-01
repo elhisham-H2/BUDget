@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import SwiftUI
 import CoreGraphics
 import ImageIO
@@ -398,6 +399,8 @@ struct AppleWalletAddButton: UIViewRepresentable {
 
     func makeUIView(context: Context) -> PKAddPassButton {
         let button = PKAddPassButton(addPassButtonStyle: style)
+        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         button.addTarget(context.coordinator, action: #selector(Coordinator.didTap), for: .touchUpInside)
         return button
     }
@@ -414,6 +417,7 @@ struct AppleWalletAddButton: UIViewRepresentable {
         }
 
         @MainActor @objc func didTap() {
+            H2Haptic.cardPop()
             action()
         }
     }
@@ -428,6 +432,406 @@ extension DigitalWalletExportService {
             UIApplication.shared.open(walletURL)
         }
         #endif
+    }
+}
+
+// MARK: - Unified Stocard-Style Apple Wallet Coordinator & Sheet
+
+@MainActor
+final class AppleWalletPassPresenter: ObservableObject {
+    @Published var previewItem: VaultItem?
+    @Published var nativePKPass: PKPassHolder?
+    @Published var signingItemId: UUID?
+    @Published var errorMessage: String?
+
+    struct PKPassHolder: Identifiable {
+        let id = UUID()
+        #if os(iOS) && canImport(PassKit)
+        let pass: PKPass
+        #endif
+    }
+
+    func presentAddToAppleWallet(for item: VaultItem) {
+        H2Haptic.cardPop()
+        #if os(iOS) && canImport(PassKit)
+        if let signed = item.rawSignedPKPassData, let pkPass = try? PKPass(data: signed) {
+            nativePKPass = PKPassHolder(pass: pkPass)
+            return
+        }
+        if !DigitalWalletExportService.passSignerEndpoint.isEmpty {
+            signingItemId = item.id
+            Task {
+                defer { signingItemId = nil }
+                do {
+                    let signed = try await DigitalWalletExportService.signAndFetchPKPass(for: item)
+                    var updated = item
+                    updated.rawSignedPKPassData = signed
+                    try SecureVaultStore.shared.upsert(updated)
+                    if let pkPass = try? PKPass(data: signed) {
+                        H2Haptic.doubleTap()
+                        nativePKPass = PKPassHolder(pass: pkPass)
+                    } else {
+                        previewItem = updated
+                    }
+                } catch {
+                    H2Haptic.failure()
+                    errorMessage = error.localizedDescription
+                }
+            }
+            return
+        }
+        #endif
+        previewItem = item
+    }
+}
+
+private struct AppleWalletPresenterModifier: ViewModifier {
+    @EnvironmentObject private var store: AppDataStore
+    @ObservedObject var presenter: AppleWalletPassPresenter
+
+    func body(content: Content) -> some View {
+        content
+            #if os(iOS) && canImport(PassKit)
+            .sheet(item: $presenter.nativePKPass) { holder in
+                VaultPKPassAddController(pass: holder.pass)
+            }
+            #endif
+            .sheet(item: $presenter.previewItem) { item in
+                AppleWalletPassPreviewSheet(item: item) { signedPass in
+                    presenter.previewItem = nil
+                    #if os(iOS) && canImport(PassKit)
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(350))
+                        presenter.nativePKPass = AppleWalletPassPresenter.PKPassHolder(pass: signedPass)
+                    }
+                    #endif
+                }
+                .h2Sheet(store)
+            }
+            .alert(store.l("Apple Wallet"), isPresented: Binding(
+                get: { presenter.errorMessage != nil },
+                set: { if !$0 { presenter.errorMessage = nil } }
+            )) {
+                Button(store.l("OK"), role: .cancel) { presenter.errorMessage = nil }
+            } message: {
+                Text(presenter.errorMessage ?? "")
+            }
+    }
+}
+
+extension View {
+    func appleWalletPresenter(_ presenter: AppleWalletPassPresenter) -> some View {
+        modifier(AppleWalletPresenterModifier(presenter: presenter))
+    }
+}
+
+/// Stocard-style Add to Apple Wallet sheet showing a live Wallet Pass card preview + barcode,
+/// 1-tap `.pkpass` import (launches native `PKAddPassesViewController`), `.pkpass` Share/Open-In,
+/// Apple Wallet launch, and 1-tap Watch & Widget pinning.
+struct AppleWalletPassPreviewSheet: View {
+    @EnvironmentObject private var store: AppDataStore
+    @Environment(\.dismiss) private var dismiss
+
+    let item: VaultItem
+    #if os(iOS) && canImport(PassKit)
+    var onSignedPassReady: (PKPass) -> Void = { _ in }
+    #else
+    var onSignedPassReady: (Any) -> Void = { _ in }
+    #endif
+
+    @State private var pkpassURL: URL?
+    @State private var showingFileImporter = false
+    @State private var isPinnedToWatch = false
+    @State private var statusMessage: String?
+    @State private var errorMessage: String?
+    @State private var showSignerSetup = false
+    @State private var signerEndpointInput = DigitalWalletExportService.passSignerEndpoint
+    @State private var isSigning = false
+
+    private var barcodeCGImage: CGImage? {
+        let codeValue = item.barcodeValue.isEmpty ? item.number : item.barcodeValue
+        let format: VaultBarcodeFormat = item.barcodeFormat == .none ? .code128 : item.barcodeFormat
+        return VaultBarcodeService.image(for: codeValue, format: format)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 16) {
+                    walletPassPreviewCard
+
+                    if let statusMessage {
+                        Label(statusMessage, systemImage: "checkmark.circle.fill")
+                            .font(.caption.bold())
+                            .foregroundStyle(.green)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 4)
+                    }
+
+                    if let errorMessage {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption.bold())
+                            .foregroundStyle(.red)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 4)
+                    }
+
+                    VStack(spacing: 10) {
+                        #if os(iOS) && canImport(PassKit)
+                        Button {
+                            H2Haptic.tap()
+                            showingFileImporter = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "wallet.pass.fill")
+                                Text(store.l("Add .pkpass to Apple Wallet"))
+                            }
+                            .font(.system(.subheadline, design: .rounded, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(.black, in: .rect(cornerRadius: 14, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .stroke(Color.white.opacity(0.32), lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.h2Press)
+                        #endif
+
+                        if let pkpassURL {
+                            ShareLink(item: pkpassURL, preview: SharePreview("\(item.title.isEmpty ? "Pass" : item.title).pkpass")) {
+                                Label(store.l("Open or Share .pkpass"), systemImage: "square.and.arrow.up")
+                                    .font(.system(.subheadline, design: .rounded, weight: .bold))
+                                    .frame(maxWidth: .infinity, minHeight: 46)
+                                    .background(store.activeAccent.primary, in: .rect(cornerRadius: 14, style: .continuous))
+                                    .foregroundStyle(.white)
+                            }
+                            .buttonStyle(.h2Press)
+                            .simultaneousGesture(TapGesture().onEnded { H2Haptic.tap() })
+                        }
+
+                        HStack(spacing: 10) {
+                            Button {
+                                H2Haptic.tap()
+                                DigitalWalletExportService.openAppleWalletApp()
+                            } label: {
+                                Label(store.l("Open Apple Wallet App"), systemImage: "wallet.bifold.fill")
+                                    .font(.caption.bold())
+                                    .frame(maxWidth: .infinity, minHeight: 42)
+                                    .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 12, style: .continuous))
+                                    .foregroundStyle(H2Theme.primaryText)
+                            }
+                            .buttonStyle(.h2Press)
+
+                            Button {
+                                isPinnedToWatch = SecureVaultStore.shared.togglePinForOpenPass(id: item.id, forcePin: true)
+                                H2Haptic.doubleTap()
+                                statusMessage = store.l("Pinned to Apple Watch & Home Widgets")
+                            } label: {
+                                Label(
+                                    store.l(isPinnedToWatch ? "Pinned" : "Pin to Watch & Widgets"),
+                                    systemImage: isPinnedToWatch ? "checkmark.circle.fill" : "applewatch"
+                                )
+                                .font(.caption.bold())
+                                .frame(maxWidth: .infinity, minHeight: 42)
+                                .background(
+                                    isPinnedToWatch ? Color.green.opacity(0.22) : H2Theme.obsidianElevated,
+                                    in: .rect(cornerRadius: 12, style: .continuous)
+                                )
+                                .foregroundStyle(isPinnedToWatch ? .green : store.activeAccent.inkHighlight)
+                            }
+                            .buttonStyle(.h2Press)
+                        }
+                    }
+
+                    DisclosureGroup(store.l("Direct Issuer & Pass Signer Setup"), isExpanded: $showSignerSetup) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(store.l("Apple requires a signed Pass Type ID certificate (.pkpass) to add directly inside Apple Wallet. Import a signed .pkpass from your card issuer or connect a Pass Signer URL."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+
+                            TextField("https://your-pass-signer.example/sign", text: $signerEndpointInput)
+                                .h2EmailKeyboard()
+                                .font(.caption)
+                                .padding(10)
+                                .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+
+                            HStack(spacing: 8) {
+                                Button(store.l("Save Signer URL")) {
+                                    DigitalWalletExportService.passSignerEndpoint = signerEndpointInput
+                                    H2Haptic.success()
+                                    statusMessage = store.l("Saved Pass Signer URL")
+                                }
+                                .font(.caption.bold())
+                                .buttonStyle(.bordered)
+
+                                if !signerEndpointInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    Button {
+                                        DigitalWalletExportService.passSignerEndpoint = signerEndpointInput
+                                        Task {
+                                            isSigning = true
+                                            defer { isSigning = false }
+                                            do {
+                                                let signed = try await DigitalWalletExportService.signAndFetchPKPass(for: item)
+                                                var updated = item
+                                                updated.rawSignedPKPassData = signed
+                                                try SecureVaultStore.shared.upsert(updated)
+                                                #if os(iOS) && canImport(PassKit)
+                                                let pkPass = try PKPass(data: signed)
+                                                H2Haptic.doubleTap()
+                                                onSignedPassReady(pkPass)
+                                                #endif
+                                            } catch {
+                                                H2Haptic.failure()
+                                                errorMessage = error.localizedDescription
+                                            }
+                                        }
+                                    } label: {
+                                        if isSigning { ProgressView().controlSize(.small) }
+                                        else { Text(store.l("Sign & Add")) }
+                                    }
+                                    .font(.caption.bold())
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(store.activeAccent.primary)
+                                }
+                            }
+                        }
+                        .padding(.top, 8)
+                    }
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+                    .padding(14)
+                    .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+                }
+                .padding()
+            }
+            .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
+            .navigationTitle(store.l("Add to Apple Wallet"))
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(store.l("Cancel")) {
+                        H2Haptic.light()
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear {
+                isPinnedToWatch = item.isFavorite || SecureVaultStore.pinnedOpenPassIDs().contains(item.id)
+                let baseName = item.title.isEmpty ? "Pass" : item.title
+                if let pkData = DigitalWalletExportService.buildPKPassArchive(for: item) {
+                    pkpassURL = DigitalWalletExportService.writeTemporaryExportFile(data: pkData, fileName: "\(baseName).pkpass")
+                }
+            }
+            .fileImporter(
+                isPresented: $showingFileImporter,
+                allowedContentTypes: [UTType(filenameExtension: "pkpass") ?? .data]
+            ) { result in
+                guard case .success(let url) = result else { return }
+                let accessing = url.startAccessingSecurityScopedResource()
+                defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    let raw = try Data(contentsOf: url)
+                    #if os(iOS) && canImport(PassKit)
+                    let pkPass = try PKPass(data: raw)
+                    var updated = item
+                    updated.rawSignedPKPassData = raw
+                    try SecureVaultStore.shared.upsert(updated)
+                    H2Haptic.doubleTap()
+                    onSignedPassReady(pkPass)
+                    #endif
+                } catch {
+                    H2Haptic.failure()
+                    errorMessage = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private var walletPassPreviewCard: some View {
+        let primary = Color(hex: item.colorHex) ?? store.activeAccent.primary
+        let secondary = Color(hex: item.secondaryColorHex ?? item.colorHex) ?? primary.opacity(0.72)
+        let ink = item.effectiveTextColor
+        let title = item.title.isEmpty ? store.l(item.kind.rawValue) : item.title
+
+        return VStack(spacing: 16) {
+            HStack(spacing: 12) {
+                if let emoji = item.customEmoji, !emoji.isEmpty {
+                    Text(emoji)
+                        .font(.title2)
+                        .frame(width: 42, height: 42)
+                        .background(.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                } else {
+                    Image(systemName: item.customIcon ?? item.kind.icon)
+                        .font(.title3.bold())
+                        .frame(width: 42, height: 42)
+                        .background(.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(.title3, design: .rounded, weight: .heavy))
+                    Text(item.issuer.isEmpty ? store.l(item.kind.rawValue) : item.issuer)
+                        .font(.caption.bold())
+                        .opacity(0.85)
+                }
+                Spacer()
+                if let badge = item.tierBadge, !badge.isEmpty {
+                    Text(badge.uppercased())
+                        .font(.system(size: 10, weight: .black, design: .rounded))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(.white.opacity(0.22), in: Capsule())
+                }
+            }
+
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(store.l(item.kind.numberLabel).uppercased())
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .opacity(0.75)
+                    Text(item.number.isEmpty ? (item.barcodeValue.isEmpty ? "—" : item.barcodeValue) : item.number)
+                        .font(.system(.subheadline, design: .monospaced, weight: .bold))
+                }
+                Spacer()
+                if !item.secondaryValue.isEmpty {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(store.l(item.kind.secondaryLabel ?? "Balance").uppercased())
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .opacity(0.75)
+                        Text(item.secondaryValue)
+                            .font(.system(.headline, design: .rounded, weight: .heavy))
+                    }
+                }
+            }
+
+            if let cg = barcodeCGImage {
+                VStack(spacing: 4) {
+                    Image(decorative: cg, scale: 1)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxHeight: item.barcodeFormat == .qr || item.barcodeFormat == .aztec ? 130 : 72)
+                    Text(item.barcodeValue.isEmpty ? item.number : item.barcodeValue)
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.black.opacity(0.82))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity)
+                .background(.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+        }
+        .foregroundStyle(ink)
+        .padding(20)
+        .background(
+            LinearGradient(colors: [primary, secondary], startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(.white.opacity(0.24), lineWidth: 1)
+        )
+        .shadow(color: primary.opacity(0.35), radius: 16, y: 8)
     }
 }
 

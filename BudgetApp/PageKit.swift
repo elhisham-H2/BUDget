@@ -87,7 +87,14 @@ struct PillPicker<Value: Hashable>: View {
                 HStack(spacing: 8) {
                     ForEach(options, id: \.value) { option in
                         let isOn = option.value == selection
-                        Button { withAnimation(reducesMotion ? nil : .spring(response: 0.32, dampingFraction: 0.8)) { selection = option.value } } label: {
+                        Button {
+                            if selection != option.value {
+                                H2Haptic.selection()
+                            } else {
+                                H2Haptic.light(0.45)
+                            }
+                            withAnimation(reducesMotion ? nil : .spring(response: 0.32, dampingFraction: 0.8)) { selection = option.value }
+                        } label: {
                             Text(option.title)
                                 .font(.system(.headline, design: .rounded, weight: .heavy))
                                 .foregroundStyle(isOn ? H2Theme.obsidianBlack : H2Theme.primaryText)

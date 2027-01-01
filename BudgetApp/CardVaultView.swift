@@ -797,48 +797,214 @@ struct VaultCards: View {
     let layout: VaultLayout
     var onOpen: (VaultItem) -> Void
 
+    @StateObject private var walletPresenter = AppleWalletPassPresenter()
+
+    private func supportsAppleWallet(_ item: VaultItem) -> Bool {
+        item.kind.opensFreely || item.kind == .insurance || item.kind == .other
+    }
+
+    private func copyNumber(_ item: VaultItem) {
+        let value = item.barcodeValue.isEmpty ? item.number : item.barcodeValue
+        guard !value.isEmpty else { return }
+        #if canImport(UIKit) && !os(tvOS)
+        UIPasteboard.general.string = value
+        #endif
+        H2Haptic.doubleTap()
+    }
+
     var body: some View {
-        switch layout {
-        case .stack:
-            // One behind the other, like a real wallet.
-            VStack(spacing: -48) {
-                ForEach(items) { item in card(item) { VaultCardFace(item: item, compact: true) } }
-            }
-        case .swipe:
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
+        Group {
+            switch layout {
+            case .stack:
+                // One behind the other, like a real wallet, with 1-tap Add to Apple Wallet on every pass.
+                VStack(spacing: -44) {
                     ForEach(items) { item in
-                        card(item) { VaultCardFace(item: item) }
+                        ZStack(alignment: .topTrailing) {
+                            card(item) { VaultCardFace(item: item, compact: true) }
+
+                            if supportsAppleWallet(item) {
+                                compactWalletPill(for: item)
+                                    .padding(.top, 54)
+                                    .padding(.trailing, 18)
+                            }
+                        }
+                    }
+                }
+            case .swipe:
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(items) { item in
+                            VStack(spacing: 10) {
+                                card(item) { VaultCardFace(item: item) }
+                                if supportsAppleWallet(item) {
+                                    swipeWalletBar(for: item)
+                                }
+                            }
                             .containerRelativeFrame(.horizontal) { width, _ in items.count > 1 ? min(width * 0.86, 380) : min(width, 420) }
                             .scrollTransition { face, phase in
                                 face.scaleEffect(phase.isIdentity ? 1 : 0.92).opacity(phase.isIdentity ? 1 : 0.6)
                             }
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollTargetBehavior(.viewAligned)
+                .scrollClipDisabled()
+            case .grid:
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                    ForEach(items) { item in
+                        ZStack(alignment: .bottomTrailing) {
+                            card(item) { VaultTile(item: item) }
+
+                            if supportsAppleWallet(item) {
+                                iconWalletButton(for: item)
+                                    .padding(12)
+                            }
+                        }
                     }
                 }
-                .scrollTargetLayout()
-            }
-            .scrollTargetBehavior(.viewAligned)
-            .scrollClipDisabled()
-        case .grid:
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-                ForEach(items) { item in card(item) { VaultTile(item: item) } }
-            }
-        case .list:
-            VStack(spacing: 0) {
-                ForEach(items) { item in
-                    card(item) { VaultRow(item: item) }
-                    if item.id != items.last?.id { Divider().padding(.leading, 86) }
+            case .list:
+                VStack(spacing: 0) {
+                    ForEach(items) { item in
+                        HStack(spacing: 8) {
+                            card(item) { VaultRow(item: item) }
+                            if supportsAppleWallet(item) {
+                                iconWalletButton(for: item)
+                                    .padding(.trailing, 14)
+                            }
+                        }
+                        if item.id != items.last?.id { Divider().padding(.leading, 86) }
+                    }
                 }
+                .padding(.vertical, 6)
+                .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 34, style: .continuous))
             }
-            .padding(.vertical, 6)
-            .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 34, style: .continuous))
         }
+        .appleWalletPresenter(walletPresenter)
     }
 
     private func card(_ item: VaultItem, @ViewBuilder face: () -> some View) -> some View {
-        Button { onOpen(item) } label: { face().contentShape(.rect) }
+        Button {
+            H2Haptic.cardPop()
+            onOpen(item)
+        } label: {
+            face().contentShape(.rect)
+        }
+        .buttonStyle(.h2Press)
+        .accessibilityElement(children: .combine)
+        .contextMenu {
+            Button {
+                H2Haptic.cardPop()
+                onOpen(item)
+            } label: {
+                Label(H2L10n.t("Show Barcode"), systemImage: "barcode.viewfinder")
+            }
+            if supportsAppleWallet(item) {
+                Button {
+                    walletPresenter.presentAddToAppleWallet(for: item)
+                } label: {
+                    Label(H2L10n.t("Add to Apple Wallet"), systemImage: "wallet.pass.fill")
+                }
+            }
+            if !(item.barcodeValue.isEmpty && item.number.isEmpty) {
+                Button {
+                    copyNumber(item)
+                } label: {
+                    Label(H2L10n.t("Copy Number"), systemImage: "doc.on.doc")
+                }
+            }
+            Button {
+                _ = SecureVaultStore.shared.togglePinForOpenPass(id: item.id)
+                H2Haptic.doubleTap()
+            } label: {
+                Label(H2L10n.t("Pin to Watch & Widgets"), systemImage: "star.fill")
+            }
+        }
+    }
+
+    private func compactWalletPill(for item: VaultItem) -> some View {
+        Button {
+            walletPresenter.presentAddToAppleWallet(for: item)
+        } label: {
+            HStack(spacing: 4) {
+                if walletPresenter.signingItemId == item.id {
+                    ProgressView().controlSize(.mini).tint(.white)
+                } else {
+                    Image(systemName: "wallet.pass.fill")
+                        .font(.system(size: 10, weight: .bold))
+                }
+                Text(H2L10n.t("Add to Apple Wallet"))
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(.black.opacity(0.86), in: Capsule())
+            .overlay(Capsule().stroke(.white.opacity(0.32), lineWidth: 0.9))
+            .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+        }
+        .buttonStyle(.h2Press)
+    }
+
+    private func iconWalletButton(for item: VaultItem) -> some View {
+        Button {
+            walletPresenter.presentAddToAppleWallet(for: item)
+        } label: {
+            Group {
+                if walletPresenter.signingItemId == item.id {
+                    ProgressView().controlSize(.mini).tint(.white)
+                } else {
+                    Image(systemName: "wallet.pass.fill")
+                        .font(.system(size: 12, weight: .bold))
+                }
+            }
+            .foregroundStyle(.white)
+            .frame(width: 30, height: 30)
+            .background(.black.opacity(0.86), in: Circle())
+            .overlay(Circle().stroke(.white.opacity(0.34), lineWidth: 1))
+        }
+        .buttonStyle(.h2Press)
+        .accessibilityLabel(H2L10n.t("Add to Apple Wallet"))
+    }
+
+    @ViewBuilder
+    private func swipeWalletBar(for item: VaultItem) -> some View {
+        HStack(spacing: 8) {
+            #if os(iOS) && canImport(PassKit)
+            if PKAddPassesViewController.canAddPasses() {
+                AppleWalletAddButton(style: .blackOutline) {
+                    walletPresenter.presentAddToAppleWallet(for: item)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+            }
+            #else
+            Button {
+                walletPresenter.presentAddToAppleWallet(for: item)
+            } label: {
+                Label(H2L10n.t("Add to Apple Wallet"), systemImage: "wallet.pass.fill")
+                    .font(.caption.bold())
+                    .frame(maxWidth: .infinity, minHeight: 42)
+                    .background(.black, in: .rect(cornerRadius: 12, style: .continuous))
+                    .foregroundStyle(.white)
+            }
             .buttonStyle(.h2Press)
-            .accessibilityElement(children: .combine)
+            #endif
+
+            Button {
+                H2Haptic.cardPop()
+                onOpen(item)
+            } label: {
+                Label(H2L10n.t("Barcode"), systemImage: item.barcodeFormat == .qr ? "qrcode" : "barcode")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 14)
+                    .frame(height: 44)
+                    .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 12, style: .continuous))
+                    .foregroundStyle(H2Theme.primaryText)
+            }
+            .buttonStyle(.h2Press)
+        }
     }
 }
 
@@ -1834,10 +2000,7 @@ struct VaultItemDetailView: View {
     @State private var redeemedGoalFeedback = false
     @State private var shareCardURL: URL?
     @State private var showingWalletExportSheet = false
-    @State private var showingDirectPKAddPass = false
-    @State private var showingWalletActionDialog = false
-    @State private var showingAttachSignedPKPass = false
-    @State private var isSigningWalletPass = false
+    @StateObject private var walletPresenter = AppleWalletPassPresenter()
     /// The driver's licence, passport & ID ask for the documents PIN every time they're opened.
     @State private var enteredPIN = false
     @State private var showingPINSetup = false
@@ -1876,6 +2039,33 @@ struct VaultItemDetailView: View {
                     ScrollView {
                         VStack(spacing: 16) {
                             photoOrFace(item)
+                            if item.kind.opensFreely || item.kind == .insurance || item.kind == .other {
+                                #if os(iOS) && canImport(PassKit)
+                                if PKAddPassesViewController.canAddPasses() {
+                                    if walletPresenter.signingItemId == item.id {
+                                        HStack(spacing: 8) {
+                                            ProgressView().controlSize(.small).tint(.white)
+                                            Text(store.l("Add to Apple Wallet"))
+                                                .font(.subheadline.bold())
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 48)
+                                        .background(.black, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .stroke(Color.white.opacity(0.32), lineWidth: 1)
+                                        )
+                                        .foregroundStyle(.white)
+                                    } else {
+                                        AppleWalletAddButton(style: .blackOutline) {
+                                            walletPresenter.presentAddToAppleWallet(for: item)
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 48)
+                                    }
+                                }
+                                #endif
+                            }
                             if item.kind == .membership {
                                 membershipPointsPanel(item)
                             }
@@ -1884,6 +2074,7 @@ struct VaultItemDetailView: View {
                             }
                             if let onEdit {
                                 Button {
+                                    H2Haptic.tap()
                                     onEdit(item)
                                 } label: {
                                     Label(store.l("Customize Pass & Edit Details"), systemImage: "paintpalette.fill")
@@ -1893,12 +2084,12 @@ struct VaultItemDetailView: View {
                                         .background(H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                         .foregroundStyle(store.activeAccent.inkHighlight)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.h2Press)
                             }
                             let isPinned = item.isFavorite || SecureVaultStore.pinnedOpenPassIDs().contains(item.id)
                             HStack(spacing: 8) {
                                 Button {
-                                    H2Haptic.tap()
+                                    H2Haptic.doubleTap()
                                     if item.kind.opensFreely && !vault.isUnlocked {
                                         _ = vault.togglePinForOpenPass(id: item.id)
                                     } else {
@@ -1920,7 +2111,7 @@ struct VaultItemDetailView: View {
                                     .background(isPinned ? Color.yellow.opacity(0.2) : H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                     .foregroundStyle(isPinned ? .yellow : H2Theme.primaryText)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.h2Press)
 
                                 #if canImport(UIKit) && os(iOS)
                                 if item.kind.opensFreely && item.kind != .healthCard, let shareCardURL {
@@ -1933,53 +2124,8 @@ struct VaultItemDetailView: View {
                                             .background(store.activeAccent.primary.opacity(0.2), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                             .foregroundStyle(store.activeAccent.inkHighlight)
                                     }
-                                    .buttonStyle(.plain)
-                                }
-                                #endif
-                            }
-                            if item.kind.opensFreely || item.kind == .insurance || item.kind == .other {
-                                #if os(iOS) && canImport(PassKit)
-                                if PKAddPassesViewController.canAddPasses() {
-                                    if isSigningWalletPass {
-                                        HStack(spacing: 8) {
-                                            ProgressView().controlSize(.small).tint(.white)
-                                            Text(store.l("Add to Apple Wallet"))
-                                                .font(.subheadline.bold())
-                                        }
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: 48)
-                                        .background(.black, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                .stroke(Color.white.opacity(0.32), lineWidth: 1)
-                                        )
-                                        .foregroundStyle(.white)
-                                    } else {
-                                        AppleWalletAddButton(style: .blackOutline) {
-                                            H2Haptic.tap()
-                                            if let signedData = item.rawSignedPKPassData, (try? PKPass(data: signedData)) != nil {
-                                                showingDirectPKAddPass = true
-                                            } else if !DigitalWalletExportService.passSignerEndpoint.isEmpty {
-                                                isSigningWalletPass = true
-                                                Task {
-                                                    defer { isSigningWalletPass = false }
-                                                    do {
-                                                        let signed = try await DigitalWalletExportService.signAndFetchPKPass(for: item)
-                                                        var updated = item
-                                                        updated.rawSignedPKPassData = signed
-                                                        try vault.upsert(updated)
-                                                        showingDirectPKAddPass = true
-                                                    } catch {
-                                                        actionError = error.localizedDescription
-                                                    }
-                                                }
-                                            } else {
-                                                showingWalletActionDialog = true
-                                            }
-                                        }
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: 48)
-                                    }
+                                    .buttonStyle(.h2Press)
+                                    .simultaneousGesture(TapGesture().onEnded { H2Haptic.tap() })
                                 }
                                 #endif
                             }
@@ -2053,46 +2199,10 @@ struct VaultItemDetailView: View {
                         .h2Sheet(store)
                 }
             }
-            #if os(iOS) && canImport(PassKit)
-            .sheet(isPresented: $showingDirectPKAddPass) {
-                if let signedData = item?.rawSignedPKPassData, let pkPass = try? PKPass(data: signedData) {
-                    VaultPKPassAddController(pass: pkPass)
-                }
-            }
-            .confirmationDialog(store.l("Add to Apple Wallet"), isPresented: $showingWalletActionDialog, titleVisibility: .visible) {
-                Button(store.l("Open Apple Wallet App")) {
-                    DigitalWalletExportService.openAppleWalletApp()
-                }
-                Button(store.l("Attach Signed .pkpass File")) {
-                    showingAttachSignedPKPass = true
-                }
-                Button(store.l("Export & Wallet Options")) {
-                    showingWalletExportSheet = true
-                }
-                Button(store.l("Cancel"), role: .cancel) {}
-            } message: {
-                Text(store.l("Apple Wallet only accepts loyalty cards signed with a paid Apple Developer Pass Type ID certificate or issuer .pkpass file. Open Apple Wallet directly or attach a .pkpass from your card issuer."))
-            }
-            .fileImporter(
-                isPresented: $showingAttachSignedPKPass,
-                allowedContentTypes: [UTType(filenameExtension: "pkpass") ?? .data]
-            ) { result in
-                guard case .success(let url) = result, var updated = item else { return }
-                let accessing = url.startAccessingSecurityScopedResource()
-                defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-                do {
-                    let raw = try Data(contentsOf: url)
-                    _ = try PKPass(data: raw)
-                    updated.rawSignedPKPassData = raw
-                    try vault.upsert(updated)
-                    showingDirectPKAddPass = true
-                } catch {
-                    actionError = error.localizedDescription
-                }
-            }
-            #endif
+            .appleWalletPresenter(walletPresenter)
             .confirmationDialog("Delete this card?", isPresented: $showingDeleteConfirm, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
+                    H2Haptic.warning()
                     change {
                         try vault.delete(id: itemId)
                         dismiss()

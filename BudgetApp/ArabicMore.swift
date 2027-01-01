@@ -786,6 +786,20 @@ extension H2L10n {
         "Copied all bases": "تم نسخ جميع الأنظمة",
         "No Calculation History": "لا يوجد سجل عمليات بعد",
         "Evaluate an expression or save from any calculator mode to build history.": "احسب معادلة أو احفظ من أي وضع لبناء السجل.",
-        "Saved calculations appear here. Tap Copy on any row or Copy All.": "تظهر العمليات المحفوظة هنا. اضغط نسخ لأي صف أو نسخ الكل."
+        "Saved calculations appear here. Tap Copy on any row or Copy All.": "تظهر العمليات المحفوظة هنا. اضغط نسخ لأي صف أو نسخ الكل.",
+        "Add .pkpass to Apple Wallet": "إضافة .pkpass إلى محفظة أبل",
+        "Open or Share .pkpass": "فتح أو مشاركة .pkpass",
+        "Direct Issuer & Pass Signer Setup": "إعداد الجهة المُصدِرة وخادم التوقيع",
+        "Apple requires a signed Pass Type ID certificate (.pkpass) to add directly inside Apple Wallet. Import a signed .pkpass from your card issuer or connect a Pass Signer URL.": "تشترط أبل شهادة Pass Type ID موقّعة (.pkpass) للإضافة المباشرة في محفظة أبل. استورد ملف .pkpass موقّعاً أو اربط رابط التوقيع.",
+        "Saved Pass Signer URL": "تم حفظ رابط توقيع البطاقات",
+        "Sign & Add": "توقيع وإضافة",
+        "Show Barcode": "عرض الباركود",
+        "Barcode": "باركود",
+        "Copy Number": "نسخ الرقم",
+        "Tactile Haptics": "الاهتزاز التفاعلي",
+        "Haptic Strength": "قوة الاهتزاز",
+        "Subtle": "خفيف",
+        "Crisp": "متوازن",
+        "Strong": "قوي"
     ]
 }

@@ -35,6 +35,7 @@ struct WalletCardsView: View {
     @State private var selectedCardForTap: WalletCard?
     @State private var tapAmountString = "8.50"
     @State private var tapMerchant = "Corner Cafe"
+    @StateObject private var walletPresenter = AppleWalletPassPresenter()
 
     // Bank Connections & Statement Importer State
     @State private var showingConnectBank = false
@@ -176,6 +177,7 @@ struct WalletCardsView: View {
             .h2Sheet(store)
         }
         .modifier(PassImporter(isPresented: $importingPasses))
+        .appleWalletPresenter(walletPresenter)
         .onAppear { vault.loadOpenItems() }
         .fileImporter(
             isPresented: $showingStatementImporter,
@@ -503,53 +505,93 @@ struct WalletCardsView: View {
                         ForEach(filteredQuickPasses) { item in
                             let startColor = Color(hex: item.colorHex) ?? store.activeAccent.primary
                             let endColor = Color(hex: item.secondaryColorHex ?? item.colorHex) ?? startColor.opacity(0.75)
-                            Button {
-                                H2Haptic.tap()
-                                viewingPass = item
-                            } label: {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack(spacing: 6) {
-                                        if let emoji = item.customEmoji, !emoji.isEmpty {
-                                            Text(emoji).font(.title3)
-                                        } else {
-                                            Image(systemName: item.customIcon ?? item.kind.icon)
-                                                .font(.subheadline.bold())
+                            ZStack(alignment: .bottomTrailing) {
+                                Button {
+                                    H2Haptic.cardPop()
+                                    viewingPass = item
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        HStack(spacing: 6) {
+                                            if let emoji = item.customEmoji, !emoji.isEmpty {
+                                                Text(emoji).font(.title3)
+                                            } else {
+                                                Image(systemName: item.customIcon ?? item.kind.icon)
+                                                    .font(.subheadline.bold())
+                                            }
+                                            Spacer()
+                                            if let badge = item.tierBadge, !badge.isEmpty {
+                                                Text(badge.uppercased())
+                                                    .font(.system(size: 9, weight: .black, design: .rounded))
+                                                    .padding(.horizontal, 6)
+                                                    .padding(.vertical, 2)
+                                                    .background(.white.opacity(0.22), in: Capsule())
+                                            }
+                                            if item.isFavorite {
+                                                Image(systemName: "star.fill")
+                                                    .font(.caption2.bold())
+                                            }
                                         }
-                                        Spacer()
-                                        if let badge = item.tierBadge, !badge.isEmpty {
-                                            Text(badge.uppercased())
-                                                .font(.system(size: 9, weight: .black, design: .rounded))
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
-                                                .background(.white.opacity(0.22), in: Capsule())
-                                        }
-                                        if item.isFavorite {
-                                            Image(systemName: "star.fill")
-                                                .font(.caption2.bold())
+                                        Spacer(minLength: 2)
+                                        Text(item.title.isEmpty ? store.l(item.kind.rawValue) : item.title)
+                                            .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                                            .lineLimit(1)
+                                        Text(item.secondaryValue.isEmpty ? (item.maskedNumber.isEmpty ? store.l(item.kind.rawValue) : item.maskedNumber) : item.secondaryValue)
+                                            .font(.caption2.bold())
+                                            .opacity(0.9)
+                                            .lineLimit(1)
+                                            .padding(.trailing, 30)
+                                    }
+                                    .foregroundStyle(item.effectiveTextColor)
+                                    .padding(12)
+                                    .frame(width: 164, height: 106, alignment: .leading)
+                                    .background(
+                                        LinearGradient(colors: [startColor, endColor], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                        in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                            .stroke(.white.opacity(0.22), lineWidth: 1)
+                                    )
+                                }
+                                .buttonStyle(.h2Press)
+                                .contextMenu {
+                                    Button {
+                                        H2Haptic.cardPop()
+                                        viewingPass = item
+                                    } label: {
+                                        Label(store.l("Show Barcode"), systemImage: "barcode.viewfinder")
+                                    }
+                                    Button {
+                                        walletPresenter.presentAddToAppleWallet(for: item)
+                                    } label: {
+                                        Label(store.l("Add to Apple Wallet"), systemImage: "wallet.pass.fill")
+                                    }
+                                    if !(item.barcodeValue.isEmpty && item.number.isEmpty) {
+                                        Button {
+                                            #if canImport(UIKit) && !os(tvOS)
+                                            UIPasteboard.general.string = item.barcodeValue.isEmpty ? item.number : item.barcodeValue
+                                            #endif
+                                            H2Haptic.doubleTap()
+                                        } label: {
+                                            Label(store.l("Copy Number"), systemImage: "doc.on.doc")
                                         }
                                     }
-                                    Spacer(minLength: 2)
-                                    Text(item.title.isEmpty ? store.l(item.kind.rawValue) : item.title)
-                                        .font(.system(.subheadline, design: .rounded, weight: .heavy))
-                                        .lineLimit(1)
-                                    Text(item.secondaryValue.isEmpty ? (item.maskedNumber.isEmpty ? store.l(item.kind.rawValue) : item.maskedNumber) : item.secondaryValue)
-                                        .font(.caption2.bold())
-                                        .opacity(0.9)
-                                        .lineLimit(1)
                                 }
-                                .foregroundStyle(item.effectiveTextColor)
-                                .padding(12)
-                                .frame(width: 158, height: 102, alignment: .leading)
-                                .background(
-                                    LinearGradient(colors: [startColor, endColor], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                    in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                        .stroke(.white.opacity(0.22), lineWidth: 1)
-                                )
+
+                                Button {
+                                    walletPresenter.presentAddToAppleWallet(for: item)
+                                } label: {
+                                    Image(systemName: "wallet.pass.fill")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 28, height: 28)
+                                        .background(.black.opacity(0.86), in: Circle())
+                                        .overlay(Circle().stroke(.white.opacity(0.32), lineWidth: 1))
+                                }
+                                .buttonStyle(.h2Press)
+                                .padding(8)
+                                .accessibilityLabel(store.l("Add to Apple Wallet"))
                             }
-                            .buttonStyle(.h2Press)
                         }
                     }
                     .padding(.vertical, 2)

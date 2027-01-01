@@ -26,6 +26,8 @@ struct SettingsAndToolsView: View {
     @State private var showingEraseAlert = false
     @State private var showingPINSetup = false
     @AppStorage(SimpleHomeView.enabledKey) private var usesSimpleView = false
+    @AppStorage(H2Haptic.enabledDefaultsKey) private var hapticsEnabled = true
+    @AppStorage(H2Haptic.strengthDefaultsKey) private var hapticsStrengthRaw = H2Haptic.StrengthLevel.crisp.rawValue
     @State private var showingPlans = false
     @State private var legal: LegalDocument?
     @State private var hasPIN = AppPIN.isSet
@@ -164,8 +166,30 @@ struct SettingsAndToolsView: View {
                         }
                         .tint(store.activeAccent.primary)
 
+                        Toggle(isOn: $hapticsEnabled) {
+                            Label(store.l("Tactile Haptics"), systemImage: "iphone.radiowaves.left.and.right")
+                        }
+                        .tint(store.activeAccent.primary)
+                        .onChange(of: hapticsEnabled) { _, on in
+                            if on { H2Haptic.doubleTap() }
+                        }
+
+                        if hapticsEnabled {
+                            Picker(store.l("Haptic Strength"), selection: $hapticsStrengthRaw) {
+                                ForEach(H2Haptic.StrengthLevel.allCases) { level in
+                                    Text(store.l(level.rawValue)).tag(level.rawValue)
+                                }
+                            }
+                            .onChange(of: hapticsStrengthRaw) { _, _ in
+                                H2Haptic.cardPop()
+                            }
+                        }
+
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
+                    .onChange(of: store.appearanceMode) { _, _ in H2Haptic.selection() }
+                    .onChange(of: store.appLanguage) { _, _ in H2Haptic.selection() }
+                    .onChange(of: selectedAccent) { _, _ in H2Haptic.selection() }
                     }
 
                     if group == .safety {

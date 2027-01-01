@@ -2,17 +2,26 @@ import SwiftUI
 
 // All the movement in BUDget lives here, & all of it rests when Reduce Motion is on.
 
-/// Buttons give a little under a finger.
+/// Buttons give a little under a finger, with optional tactile feedback.
 struct H2Press: ButtonStyle {
+    var firesHaptic: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed && !reducesMotion ? 0.95 : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)
             .animation(.spring(response: 0.26, dampingFraction: 0.58), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, pressed in
+                if pressed && firesHaptic {
+                    H2Haptic.light(0.55)
+                }
+            }
     }
 }
-extension ButtonStyle where Self == H2Press { static var h2Press: H2Press { H2Press() } }
+extension ButtonStyle where Self == H2Press {
+    static var h2Press: H2Press { H2Press() }
+    static var h2TactilePress: H2Press { H2Press(firesHaptic: true) }
+}
 
 /// The digits roll from zero to the real number the first time it's seen, then again whenever it changes.
 struct RollingText: View {

@@ -4,26 +4,175 @@ import UserNotifications
 import UIKit
 #endif
 
-/// One small buzz for each outcome, so it feels the same everywhere.
+/// Shared low-latency Taptic Engine feedback controller used across the entire app.
 @MainActor
 enum H2Haptic {
-    static func success() { notify(0) }
-    static func failure() { notify(2) }
-    static func tap(_ strength: Double = 0.7) {
+    static let enabledDefaultsKey = "h2_haptics_enabled_v1"
+    static let strengthDefaultsKey = "h2_haptics_strength_v1"
+
+    enum StrengthLevel: String, CaseIterable, Identifiable {
+        case subtle = "Subtle"
+        case crisp = "Crisp"
+        case strong = "Strong"
+        var id: String { rawValue }
+        var scale: Double {
+            switch self {
+            case .subtle: return 0.68
+            case .crisp: return 1.0
+            case .strong: return 1.32
+            }
+        }
+    }
+
+    static var isEnabled: Bool {
+        get {
+            if UserDefaults.standard.object(forKey: enabledDefaultsKey) == nil { return true }
+            return UserDefaults.standard.bool(forKey: enabledDefaultsKey)
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: enabledDefaultsKey)
+        }
+    }
+
+    static var strengthLevel: StrengthLevel {
+        get {
+            let raw = UserDefaults.standard.string(forKey: strengthDefaultsKey) ?? StrengthLevel.crisp.rawValue
+            return StrengthLevel(rawValue: raw) ?? .crisp
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: strengthDefaultsKey)
+        }
+    }
+
+    private static var scale: Double { strengthLevel.scale }
+
+    #if os(iOS)
+    private static let lightGen = UIImpactFeedbackGenerator(style: .light)
+    private static let mediumGen = UIImpactFeedbackGenerator(style: .medium)
+    private static let heavyGen = UIImpactFeedbackGenerator(style: .heavy)
+    private static let softGen = UIImpactFeedbackGenerator(style: .soft)
+    private static let rigidGen = UIImpactFeedbackGenerator(style: .rigid)
+    private static let selectionGen = UISelectionFeedbackGenerator()
+    private static let notifyGen = UINotificationFeedbackGenerator()
+    #endif
+
+    static func warmUp() {
+        guard isEnabled else { return }
         #if os(iOS)
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: strength)
+        lightGen.prepare()
+        mediumGen.prepare()
+        selectionGen.prepare()
+        notifyGen.prepare()
         #endif
     }
+
+    private static func clamped(_ strength: Double) -> CGFloat {
+        CGFloat(min(1.0, max(0.15, strength * scale)))
+    }
+
+    static func selection() {
+        guard isEnabled else { return }
+        #if os(iOS)
+        selectionGen.prepare()
+        selectionGen.selectionChanged()
+        selectionGen.prepare()
+        #endif
+    }
+
+    static func light(_ strength: Double = 0.6) {
+        guard isEnabled else { return }
+        #if os(iOS)
+        lightGen.prepare()
+        lightGen.impactOccurred(intensity: clamped(strength))
+        lightGen.prepare()
+        #endif
+    }
+
+    static func tap(_ strength: Double = 0.72) {
+        guard isEnabled else { return }
+        #if os(iOS)
+        mediumGen.prepare()
+        mediumGen.impactOccurred(intensity: clamped(strength))
+        mediumGen.prepare()
+        #endif
+    }
+
+    static func heavy(_ strength: Double = 0.92) {
+        guard isEnabled else { return }
+        #if os(iOS)
+        heavyGen.prepare()
+        heavyGen.impactOccurred(intensity: clamped(strength))
+        heavyGen.prepare()
+        #endif
+    }
+
+    static func soft(_ strength: Double = 0.72) {
+        guard isEnabled else { return }
+        #if os(iOS)
+        softGen.prepare()
+        softGen.impactOccurred(intensity: clamped(strength))
+        softGen.prepare()
+        #endif
+    }
+
+    static func rigid(_ strength: Double = 0.8) {
+        guard isEnabled else { return }
+        #if os(iOS)
+        rigidGen.prepare()
+        rigidGen.impactOccurred(intensity: clamped(strength))
+        rigidGen.prepare()
+        #endif
+    }
+
     static func bead() {
+        rigid(0.82)
+    }
+
+    static func success() { notify(.success) }
+    static func warning() { notify(.warning) }
+    static func failure() { notify(.error) }
+
+    /// Crisp 2-beat tactile pop when opening cards, passes, or Apple Wallet sheets.
+    static func cardPop() {
+        guard isEnabled else { return }
         #if os(iOS)
-        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.8)
+        mediumGen.prepare()
+        mediumGen.impactOccurred(intensity: clamped(0.78))
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(55))
+            guard isEnabled else { return }
+            lightGen.prepare()
+            lightGen.impactOccurred(intensity: clamped(0.58))
+        }
         #endif
     }
-    private static func notify(_ kind: Int) {
+
+    /// Snappy double pulse for copying, scanning, pinning passes, or major confirms.
+    static func doubleTap() {
+        guard isEnabled else { return }
         #if os(iOS)
-        UINotificationFeedbackGenerator().notificationOccurred(kind == 0 ? .success : .error)
+        rigidGen.prepare()
+        rigidGen.impactOccurred(intensity: clamped(0.76))
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(60))
+            guard isEnabled else { return }
+            lightGen.prepare()
+            lightGen.impactOccurred(intensity: clamped(0.68))
+        }
         #endif
     }
+
+    #if os(iOS)
+    private static func notify(_ type: UINotificationFeedbackGenerator.FeedbackType) {
+        guard isEnabled else { return }
+        notifyGen.prepare()
+        notifyGen.notificationOccurred(type)
+        notifyGen.prepare()
+    }
+    #else
+    private enum StubNotify { case success, warning, error }
+    private static func notify(_ type: StubNotify) {}
+    #endif
 }
 
 /// If BUDget is closed halfway through typing a purchase, a quiet reminder comes a little later.
