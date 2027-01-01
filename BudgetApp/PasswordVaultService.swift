@@ -447,6 +447,149 @@ nonisolated struct PasswordVaultEntry: Identifiable, Codable, Hashable, Sendable
         )
     }
 
+    /// Parses standard Wi-Fi QR payloads (`WIFI:T:WPA;S:Network;P:Secret;H:false;;`) with backslash unescaping.
+    static func parseWiFiQR(_ raw: String) -> PasswordVaultEntry? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.uppercased().hasPrefix("WIFI:") else { return nil }
+        let body = String(trimmed.dropFirst(5))
+
+        var fields: [String: String] = [:]
+        var keyBuf = ""
+        var valBuf = ""
+        var readingKey = true
+        var escaped = false
+
+        for ch in body {
+            if escaped {
+                if readingKey { keyBuf.append(ch) } else { valBuf.append(ch) }
+                escaped = false
+                continue
+            }
+            if ch == "\\" {
+                escaped = true
+                continue
+            }
+            if readingKey && ch == ":" {
+                readingKey = false
+                continue
+            }
+            if !readingKey && ch == ";" {
+                let k = keyBuf.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                if !k.isEmpty { fields[k] = valBuf }
+                keyBuf = ""
+                valBuf = ""
+                readingKey = true
+                continue
+            }
+            if readingKey { keyBuf.append(ch) } else { valBuf.append(ch) }
+        }
+        if !readingKey {
+            let k = keyBuf.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            if !k.isEmpty { fields[k] = valBuf }
+        }
+
+        let ssid = (fields["S"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !ssid.isEmpty else { return nil }
+        let pass = fields["P"] ?? ""
+        let rawType = (fields["T"] ?? "WPA").uppercased()
+        let security: String
+        if rawType.contains("WEP") {
+            security = "WEP"
+        } else if rawType.contains("NOPASS") || rawType.contains("OPEN") || rawType.isEmpty && pass.isEmpty {
+            security = "Open"
+        } else if rawType.contains("WPA2") && !rawType.contains("WPA3") {
+            security = "WPA2"
+        } else {
+            security = "WPA2/WPA3"
+        }
+        let hidden = (fields["H"] ?? "").lowercased() == "true"
+
+        return PasswordVaultEntry(
+            title: ssid,
+            username: "",
+            password: pass,
+            notes: hidden ? "Hidden Wi-Fi Network" : "",
+            category: .other,
+            tags: ["Wi-Fi"],
+            itemKind: .wifi,
+            wifiSSID: ssid,
+            wifiSecurity: security
+        )
+    }
+
+    /// Parses copied router/Wi-Fi info blocks (`SSID: ...` / `Password: ...` / `Security: ...`) or multi-line `WIFI:` QRs.
+    static func parseWiFiTextBlock(_ raw: String) -> [PasswordVaultEntry] {
+        let normalized = raw
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        let lines = normalized.split(separator: "\n", omittingEmptySubsequences: false).map { String($0) }
+
+        var results: [PasswordVaultEntry] = []
+        for line in lines {
+            if let qr = parseWiFiQR(line) {
+                results.append(qr)
+            }
+        }
+        if !results.isEmpty { return results }
+
+        var currentSSID = ""
+        var currentPass = ""
+        var currentSec = "WPA2/WPA3"
+        var currentTitle = ""
+        var sawSSIDKey = false
+
+        func flushBlock() {
+            let ssid = currentSSID.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !ssid.isEmpty, sawSSIDKey else {
+                currentSSID = ""; currentPass = ""; currentSec = "WPA2/WPA3"; currentTitle = ""; sawSSIDKey = false
+                return
+            }
+            let title = currentTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? ssid : currentTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            results.append(PasswordVaultEntry(
+                title: title,
+                username: "",
+                password: currentPass,
+                category: .other,
+                tags: ["Wi-Fi"],
+                itemKind: .wifi,
+                wifiSSID: ssid,
+                wifiSecurity: currentSec
+            ))
+            currentSSID = ""; currentPass = ""; currentSec = "WPA2/WPA3"; currentTitle = ""; sawSSIDKey = false
+        }
+
+        for rawLine in lines {
+            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.isEmpty || line == "---" {
+                flushBlock()
+                continue
+            }
+            let separators: [Character] = [":", "="]
+            guard let sepIdx = line.firstIndex(where: { separators.contains($0) }) else { continue }
+            let key = String(line[..<sepIdx]).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let val = String(line[line.index(after: sepIdx)...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !key.isEmpty else { continue }
+
+            if ["ssid", "network name", "network", "wifi", "wi-fi", "wifi name", "wi-fi name", "wlan"].contains(key) {
+                if sawSSIDKey && !currentSSID.isEmpty { flushBlock() }
+                currentSSID = val
+                sawSSIDKey = true
+            } else if ["password", "pass", "wifi password", "wi-fi password", "psk", "passphrase", "network key", "key"].contains(key) {
+                currentPass = val
+            } else if ["security", "encryption", "auth", "type"].contains(key) {
+                let u = val.uppercased()
+                if u.contains("WEP") { currentSec = "WEP" }
+                else if u.contains("OPEN") || u.contains("NONE") || u.contains("NOPASS") { currentSec = "Open" }
+                else if u == "WPA2" { currentSec = "WPA2" }
+                else { currentSec = "WPA2/WPA3" }
+            } else if ["name", "title", "location", "router"].contains(key) {
+                currentTitle = val
+            }
+        }
+        flushBlock()
+        return results
+    }
+
     var domainLabel: String {
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return passkeyRelyingParty }
@@ -478,6 +621,7 @@ nonisolated struct PasswordCSVImportSummary: Equatable, Sendable {
     var added: Int
     var skippedDuplicates: Int
     var withTOTPCount: Int
+    var wifiCount: Int = 0
 }
 
 nonisolated struct PasswordImportPreview: Equatable, Sendable {
@@ -485,6 +629,7 @@ nonisolated struct PasswordImportPreview: Equatable, Sendable {
     var parsedTotal: Int
     var loginCount: Int
     var totpCount: Int
+    var wifiCount: Int = 0
     var duplicateCount: Int
     var sourceLabel: String
 }
@@ -866,7 +1011,7 @@ final class PasswordVaultStore: ObservableObject {
         return bestCount > 0 ? best : ","
     }
 
-    /// Parses Apple Passwords, Chrome, Edge, Microsoft Authenticator CSV/TSV exports, and raw `otpauth://` or `otpauth-migration://` lines strictly in memory.
+    /// Parses Apple Passwords, Chrome, Edge, 1Password, Bitwarden, Microsoft Authenticator, and Wi-Fi CSV/TSV exports cleanly in memory.
     static func parseCSV(_ rawCSV: String) -> [PasswordVaultEntry] {
         let normalized = rawCSV
             .replacingOccurrences(of: "\u{FEFF}", with: "")
@@ -883,6 +1028,8 @@ final class PasswordVaultStore: ObservableObject {
         var passCol = 3
         var notesCol = 4
         var otpCol: Int? = 5
+        var ssidCol: Int? = nil
+        var securityCol: Int? = nil
         var startIndex = 0
 
         let headerCols = parseCSVLineStatic(rows[0], delimiter: delimiter)
@@ -892,7 +1039,8 @@ final class PasswordVaultStore: ObservableObject {
             "title", "name", "service", "account", "site", "label", "issuer",
             "url", "website", "login_uri", "urls", "origin",
             "username", "login_username", "email", "user", "accountname", "account_name", "login",
-            "password", "login_password", "pass",
+            "password", "login_password", "pass", "wifi_password", "psk", "passphrase",
+            "ssid", "wifi", "wi-fi", "network", "network_name", "network name", "security", "encryption",
             "otpauth", "login_totp", "totp", "otp", "2fa", "secret", "totp_secret", "totp secret", "verification code", "verification_code"
         ]
         if headerCols.contains(where: { knownHeaders.contains($0) }) {
@@ -903,10 +1051,16 @@ final class PasswordVaultStore: ObservableObject {
             issuerCol = headerCols.firstIndex(where: { $0 == "issuer" || $0 == "service" })
             urlCol = headerCols.firstIndex(where: { ["url", "website", "login_uri", "urls", "origin"].contains($0) }) ?? 1
             userCol = headerCols.firstIndex(where: { ["username", "login_username", "email", "user", "accountname", "account_name", "account", "login"].contains($0) }) ?? 2
-            passCol = headerCols.firstIndex(where: { ["password", "login_password", "pass"].contains($0) }) ?? 3
+            passCol = headerCols.firstIndex(where: { ["password", "login_password", "pass", "wifi_password", "psk", "passphrase"].contains($0) }) ?? 3
             notesCol = headerCols.firstIndex(where: { ["notes", "note", "extra"].contains($0) }) ?? 4
             otpCol = headerCols.firstIndex(where: {
                 ["otpauth", "login_totp", "totp", "otp", "2fa", "secret", "totp_secret", "totp secret", "verification code", "verification_code"].contains($0)
+            })
+            ssidCol = headerCols.firstIndex(where: {
+                ["ssid", "wifi", "wi-fi", "network", "network_name", "network name"].contains($0)
+            })
+            securityCol = headerCols.firstIndex(where: {
+                ["security", "encryption"].contains($0)
             })
         }
 
@@ -915,6 +1069,11 @@ final class PasswordVaultStore: ObservableObject {
             let line = rows[index]
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { continue }
+
+            if trimmed.uppercased().hasPrefix("WIFI:"), let wifiEntry = PasswordVaultEntry.parseWiFiQR(trimmed) {
+                parsed.append(wifiEntry)
+                continue
+            }
 
             if trimmed.lowercased().hasPrefix("otpauth-migration://") {
                 parsed.append(contentsOf: PasswordVaultEntry.parseOtpauthMigration(trimmed))
@@ -971,12 +1130,38 @@ final class PasswordVaultStore: ObservableObject {
                 }
             }
 
+            let ssidVal = ssidCol.map { col($0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+            let secVal = securityCol.map { col($0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
             let rawTitle = col(titleCol).trimmingCharacters(in: .whitespacesAndNewlines)
             let issuerVal = issuerCol.map { col($0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
             let url = col(urlCol).trimmingCharacters(in: .whitespacesAndNewlines)
             let username = col(userCol).trimmingCharacters(in: .whitespacesAndNewlines)
             let password = col(passCol)
             let notes = col(notesCol)
+
+            if !ssidVal.isEmpty {
+                let mappedSec: String = {
+                    let u = secVal.uppercased()
+                    if u.contains("WEP") { return "WEP" }
+                    if u.contains("OPEN") || u.contains("NONE") || (u.isEmpty && password.isEmpty) { return "Open" }
+                    if u == "WPA2" { return "WPA2" }
+                    return "WPA2/WPA3"
+                }()
+                let wifiTitle = rawTitle.isEmpty ? ssidVal : rawTitle
+                parsed.append(PasswordVaultEntry(
+                    title: wifiTitle,
+                    username: "",
+                    password: password,
+                    notes: notes,
+                    category: .other,
+                    tags: ["Wi-Fi"],
+                    itemKind: .wifi,
+                    wifiSSID: ssidVal,
+                    wifiSecurity: mappedSec
+                ))
+                continue
+            }
+
             let rawOtp = otpCol.map { col($0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
             guard !rawTitle.isEmpty || !issuerVal.isEmpty || !url.isEmpty || !rawOtp.isEmpty || !username.isEmpty else { continue }
 
@@ -1012,7 +1197,7 @@ final class PasswordVaultStore: ObservableObject {
         return parsed
     }
 
-    /// Parses Microsoft Authenticator / Edge / 2FAS / Aegis / Bitwarden JSON exports cleanly in memory.
+    /// Parses Microsoft Authenticator / Edge / 2FAS / Aegis / Bitwarden / Wi-Fi JSON exports cleanly in memory.
     static func parseAuthenticatorJSON(_ rawJSON: String) -> [PasswordVaultEntry] {
         guard let data = rawJSON.trimmingCharacters(in: .whitespacesAndNewlines).data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) else {
@@ -1023,7 +1208,11 @@ final class PasswordVaultStore: ObservableObject {
         if let arr = json as? [[String: Any]] {
             objectItems = arr
         } else if let dict = json as? [String: Any] {
-            if let services = dict["services"] as? [[String: Any]] {
+            if let networks = dict["wifi"] as? [[String: Any]] {
+                objectItems = networks
+            } else if let networks = dict["networks"] as? [[String: Any]] {
+                objectItems = networks
+            } else if let services = dict["services"] as? [[String: Any]] {
                 objectItems = services
             } else if let entries = dict["entries"] as? [[String: Any]] {
                 objectItems = entries
@@ -1053,6 +1242,30 @@ final class PasswordVaultStore: ObservableObject {
 
         var results: [PasswordVaultEntry] = []
         for obj in objectItems {
+            let ssid = stringField(obj, keys: ["wifiSSID", "ssid", "network", "networkName"])
+            let kindTag = stringField(obj, keys: ["itemKind", "kind", "type"]).lowercased()
+            if !ssid.isEmpty || kindTag == "wifi" || kindTag == "wi-fi" {
+                let wifiTitle = stringField(obj, keys: ["title", "name"]).isEmpty ? ssid : stringField(obj, keys: ["title", "name"])
+                let wifiPass = stringField(obj, keys: ["password", "pass", "psk", "key"])
+                let sec = stringField(obj, keys: ["wifiSecurity", "security", "encryption"])
+                let notes = stringField(obj, keys: ["notes", "note"])
+                let finalSSID = ssid.isEmpty ? wifiTitle : ssid
+                if !finalSSID.isEmpty {
+                    results.append(PasswordVaultEntry(
+                        title: wifiTitle.isEmpty ? finalSSID : wifiTitle,
+                        username: "",
+                        password: wifiPass,
+                        notes: notes,
+                        category: .other,
+                        tags: ["Wi-Fi"],
+                        itemKind: .wifi,
+                        wifiSSID: finalSSID,
+                        wifiSecurity: sec.isEmpty ? (wifiPass.isEmpty ? "Open" : "WPA2/WPA3") : sec
+                    ))
+                    continue
+                }
+            }
+
             let otpDict = (obj["otp"] as? [String: Any]) ?? (obj["info"] as? [String: Any]) ?? [:]
             let loginDict = (obj["login"] as? [String: Any]) ?? [:]
 
@@ -1110,7 +1323,7 @@ final class PasswordVaultStore: ObservableObject {
         return results
     }
 
-    /// Auto-detects Apple Passwords CSV/TSV, Microsoft Authenticator CSV/JSON, `otpauth-migration://`, `otpauth://` URIs, or Base32 setup keys.
+    /// Auto-detects Apple Passwords CSV/TSV, Chrome/Edge/1Password/Bitwarden CSV/JSON, Microsoft Authenticator, `otpauth://`, and Wi-Fi QRs or router info blocks.
     static func detectAndParseUniversal(_ rawInput: String) -> (entries: [PasswordVaultEntry], sourceLabel: String) {
         let trimmed = rawInput
             .replacingOccurrences(of: "\u{FEFF}", with: "")
@@ -1120,7 +1333,8 @@ final class PasswordVaultStore: ObservableObject {
         if trimmed.hasPrefix("{") || trimmed.hasPrefix("[") {
             let jsonEntries = parseAuthenticatorJSON(trimmed)
             if !jsonEntries.isEmpty {
-                return (jsonEntries, "Authenticator JSON")
+                let hasWiFi = jsonEntries.contains(where: { $0.itemKind == .wifi })
+                return (jsonEntries, hasWiFi ? "Vault / Wi-Fi JSON" : "Authenticator / Vault JSON")
             }
         }
 
@@ -1132,14 +1346,20 @@ final class PasswordVaultStore: ObservableObject {
 
         if lines.allSatisfy({
             let lower = $0.lowercased()
-            return lower.hasPrefix("otpauth-migration://")
+            return lower.hasPrefix("wifi:")
+                || lower.hasPrefix("otpauth-migration://")
                 || lower.hasPrefix("otpauth://")
                 || PasswordVaultEntry.parseStandaloneSecret($0) != nil
         }) {
             var collected: [PasswordVaultEntry] = []
             var hadMigration = false
+            var hadWiFi = false
             for line in lines {
-                if line.lowercased().hasPrefix("otpauth-migration://") {
+                let lower = line.lowercased()
+                if lower.hasPrefix("wifi:"), let wifi = PasswordVaultEntry.parseWiFiQR(line) {
+                    hadWiFi = true
+                    collected.append(wifi)
+                } else if lower.hasPrefix("otpauth-migration://") {
                     hadMigration = true
                     collected.append(contentsOf: PasswordVaultEntry.parseOtpauthMigration(line))
                 } else if let entry = PasswordVaultEntry.parseStandaloneSecret(line) {
@@ -1147,7 +1367,15 @@ final class PasswordVaultStore: ObservableObject {
                 }
             }
             if !collected.isEmpty {
-                return (collected, hadMigration ? "Batch 2FA Migration QR" : "2FA Setup Key / Link")
+                let label: String
+                if hadWiFi && collected.allSatisfy({ $0.itemKind == .wifi }) {
+                    label = "Wi-Fi Network QR"
+                } else if hadWiFi {
+                    label = "Wi-Fi & 2FA QR Import"
+                } else {
+                    label = hadMigration ? "Batch 2FA Migration QR" : "2FA Setup Key / Link"
+                }
+                return (collected, label)
             }
         }
 
@@ -1155,16 +1383,29 @@ final class PasswordVaultStore: ObservableObject {
         if !csvEntries.isEmpty {
             let firstLower = lines.first?.lowercased() ?? ""
             let isAppleFormat = firstLower.contains("title") && firstLower.contains("otpauth")
+            let isWiFiCSV = csvEntries.allSatisfy { $0.itemKind == .wifi }
             let isAllTOTP = csvEntries.allSatisfy { $0.password.isEmpty && $0.hasTOTP }
-            let label = isAppleFormat ? "Apple Passwords CSV" : (isAllTOTP ? "2FA CSV Export" : "Passwords CSV")
+            let label = isWiFiCSV ? "Wi-Fi Networks CSV" : (isAppleFormat ? "Apple Passwords CSV" : (isAllTOTP ? "2FA CSV Export" : "Passwords CSV"))
             return (csvEntries, label)
         }
+
+        let wifiBlockEntries = PasswordVaultEntry.parseWiFiTextBlock(rawInput)
+        if !wifiBlockEntries.isEmpty {
+            return (wifiBlockEntries, "Wi-Fi Info Block")
+        }
+
         return ([], "Unrecognized Format")
     }
 
     static func isDuplicateCandidate(_ candidate: PasswordVaultEntry, existing: [PasswordVaultEntry]) -> Bool {
         existing.contains { item in
             guard !item.isDeleted else { return false }
+            if item.itemKind == .wifi && candidate.itemKind == .wifi {
+                let itemSSID = item.wifiSSID.isEmpty ? item.title : item.wifiSSID
+                let candSSID = candidate.wifiSSID.isEmpty ? candidate.title : candidate.wifiSSID
+                return itemSSID.caseInsensitiveCompare(candSSID) == .orderedSame
+                    && item.password == candidate.password
+            }
             if item.itemKind == .totp && candidate.itemKind == .totp && !candidate.totpSecret.isEmpty {
                 return item.totpSecret.caseInsensitiveCompare(candidate.totpSecret) == .orderedSame
                     && item.title.caseInsensitiveCompare(candidate.title) == .orderedSame
@@ -1183,12 +1424,17 @@ final class PasswordVaultStore: ObservableObject {
         var duplicateCount = 0
         var loginCount = 0
         var totpCount = 0
+        var wifiCount = 0
         for candidate in detected.entries {
             if Self.isDuplicateCandidate(candidate, existing: entries) {
                 duplicateCount += 1
             } else {
-                if candidate.hasTOTP { totpCount += 1 }
-                if candidate.itemKind == .login || !candidate.password.isEmpty { loginCount += 1 }
+                if candidate.itemKind == .wifi {
+                    wifiCount += 1
+                } else {
+                    if candidate.hasTOTP { totpCount += 1 }
+                    if candidate.itemKind == .login || !candidate.password.isEmpty { loginCount += 1 }
+                }
             }
         }
         return PasswordImportPreview(
@@ -1196,6 +1442,7 @@ final class PasswordVaultStore: ObservableObject {
             parsedTotal: detected.entries.count,
             loginCount: loginCount,
             totpCount: totpCount,
+            wifiCount: wifiCount,
             duplicateCount: duplicateCount,
             sourceLabel: detected.sourceLabel
         )
@@ -1225,15 +1472,15 @@ final class PasswordVaultStore: ObservableObject {
     }
 
     @discardableResult
-    func importUniversalDetailed(_ rawInput: String, favoriteImported: Bool = false) -> PasswordCSVImportSummary {
-        let imported = Self.detectAndParseUniversal(rawInput).entries
-        guard !imported.isEmpty else {
-            return PasswordCSVImportSummary(parsedTotal: 0, added: 0, skippedDuplicates: 0, withTOTPCount: 0)
+    func importSelectedEntries(_ selected: [PasswordVaultEntry], favoriteImported: Bool = false) -> PasswordCSVImportSummary {
+        guard !selected.isEmpty else {
+            return PasswordCSVImportSummary(parsedTotal: 0, added: 0, skippedDuplicates: 0, withTOTPCount: 0, wifiCount: 0)
         }
         var added = 0
         var skipped = 0
         var withTOTP = 0
-        for var candidate in imported {
+        var wifiAdded = 0
+        for var candidate in selected {
             if Self.isDuplicateCandidate(candidate, existing: entries) {
                 skipped += 1
             } else {
@@ -1241,15 +1488,23 @@ final class PasswordVaultStore: ObservableObject {
                 entries.append(candidate)
                 added += 1
                 if candidate.hasTOTP { withTOTP += 1 }
+                if candidate.itemKind == .wifi { wifiAdded += 1 }
             }
         }
         if added > 0 { saveVault() }
         return PasswordCSVImportSummary(
-            parsedTotal: imported.count,
+            parsedTotal: selected.count,
             added: added,
             skippedDuplicates: skipped,
-            withTOTPCount: withTOTP
+            withTOTPCount: withTOTP,
+            wifiCount: wifiAdded
         )
+    }
+
+    @discardableResult
+    func importUniversalDetailed(_ rawInput: String, favoriteImported: Bool = false) -> PasswordCSVImportSummary {
+        let imported = Self.detectAndParseUniversal(rawInput).entries
+        return importSelectedEntries(imported, favoriteImported: favoriteImported)
     }
 
     @discardableResult

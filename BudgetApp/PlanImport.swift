@@ -234,33 +234,143 @@ extension SecureVaultStore {
         return format.date(from: text)
     }
 
-    /// Adds the passes that aren't in the vault yet. Returns how many were added.
-    func importPasses(_ data: Data) throws -> Int {
+    /// Pure in-memory parser for BUDget JSON and Stocard/Klarna JSON or CSV loyalty exports.
+    static func parseStocardOrPassData(_ data: Data, existing: [VaultItem] = []) -> [VaultItem] {
         if let file = try? JSONDecoder().decode(PassFile.self, from: data) {
-            var added = 0
+            var parsed: [VaultItem] = []
             for pass in file.passes.reversed() {
                 let barcode = pass.barcode ?? ""
                 let kind = pass.kind ?? .membership
-                let known = items.contains {
+                let known = existing.contains {
                     barcode.isEmpty ? $0.kind == kind && $0.title == pass.title && $0.number == (pass.number ?? "") : $0.barcodeValue == barcode
                 }
                 guard !known else { continue }
-                var item = VaultItem(kind: kind, title: pass.title)
-                item.issuer = pass.issuer ?? ""
+                var item = VaultPassPreset.matchingPreset(for: pass.title)?.makeVaultItem() ?? VaultItem(kind: kind, title: pass.title)
+                item.kind = kind
+                item.title = pass.title
+                if let issuer = pass.issuer, !issuer.isEmpty { item.issuer = issuer }
                 item.number = pass.number ?? ""
                 item.holderName = pass.holder ?? ""
                 item.barcodeValue = barcode
-                item.barcodeFormat = barcode.isEmpty ? .none : pass.format ?? .code128
-                item.linkedPlaces = pass.places ?? []
+                item.barcodeFormat = barcode.isEmpty ? .none : pass.format ?? item.barcodeFormat
+                if let places = pass.places, !places.isEmpty { item.linkedPlaces = places }
                 item.issueDate = pass.issued.flatMap(Self.day)
                 item.expiryDate = pass.expires.flatMap(Self.day)
                 item.notes = pass.notes ?? ""
                 item.frontImageData = pass.photo
                 if let color = pass.color { item.colorHex = color }
-                try upsert(item)
-                added += 1
+                parsed.append(item)
             }
-            return added
+            return parsed
+        }
+
+        // Stocard / Klarna Loyalty JSON array or `{ "cards": [...] }` / `{ "loyaltyCards": [...] }`
+        if let jsonObj = try? JSONSerialization.jsonObject(with: data) {
+            var rows: [[String: Any]] = []
+            if let arr = jsonObj as? [[String: Any]] {
+                rows = arr
+            } else if let dict = jsonObj as? [String: Any] {
+                rows = (dict["cards"] as? [[String: Any]])
+                    ?? (dict["loyaltyCards"] as? [[String: Any]])
+                    ?? (dict["loyalty_cards"] as? [[String: Any]])
+                    ?? []
+            }
+            if !rows.isEmpty {
+                var parsed: [VaultItem] = []
+                for row in rows {
+                    let title = ((row["title"] as? String) ?? (row["name"] as? String) ?? (row["merchant"] as? String) ?? (row["provider"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    let barcode = ((row["barcode"] as? String) ?? (row["code"] as? String) ?? (row["card_number"] as? String) ?? (row["number"] as? String) ?? (row["cardId"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    let fmtRaw = ((row["format"] as? String) ?? (row["barcodeFormat"] as? String) ?? (row["barcode_type"] as? String) ?? (row["barcodeType"] as? String) ?? "").lowercased()
+                    guard !title.isEmpty || !barcode.isEmpty else { continue }
+                    let finalTitle = title.isEmpty ? "Loyalty Card" : title
+                    let known = existing.contains {
+                        barcode.isEmpty ? $0.title.caseInsensitiveCompare(finalTitle) == .orderedSame : $0.barcodeValue == barcode
+                    }
+                    guard !known else { continue }
+                    var item = VaultPassPreset.matchingPreset(for: finalTitle)?.makeVaultItem() ?? VaultItem(kind: .membership, title: finalTitle)
+                    item.title = finalTitle
+                    item.number = (row["number"] as? String) ?? barcode
+                    item.barcodeValue = barcode
+                    item.barcodeFormat = Self.resolveBarcodeFormat(fmtRaw, fallback: barcode.isEmpty ? .none : item.barcodeFormat)
+                    if let pts = row["points"] as? Int { item.secondaryValue = "\(pts) pts" }
+                    if let bal = (row["balance"] as? Double) ?? (row["balance"] as? Int).map(Double.init) {
+                        item.secondaryValue = String(format: "$%.2f", bal)
+                        if row["points"] == nil {
+                            item.kind = .giftCard
+                        }
+                    }
+                    if let kindStr = (row["kind"] as? String)?.lowercased() {
+                        if kindStr.contains("gift") { item.kind = .giftCard }
+                        else if kindStr.contains("ticket") || kindStr.contains("board") { item.kind = .ticket }
+                    }
+                    item.notes = (row["notes"] as? String) ?? ""
+                    parsed.append(item)
+                }
+                return parsed
+            }
+        }
+
+        // Stocard / Klarna CSV/TSV Loyalty Export (`Merchant,Card Number,Barcode Format,Points,Notes`)
+        if let csvText = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) {
+            let lines = csvText
+                .replacingOccurrences(of: "\u{FEFF}", with: "")
+                .replacingOccurrences(of: "\r\n", with: "\n")
+                .replacingOccurrences(of: "\r", with: "\n")
+                .split(separator: "\n", omittingEmptySubsequences: true)
+                .map(String.init)
+            if !lines.isEmpty, (csvText.contains(",") || csvText.contains("\t") || csvText.contains(";")) {
+                let delim: Character = lines[0].contains("\t") ? "\t" : (lines[0].contains(";") && !lines[0].contains(",") ? ";" : ",")
+                let headers = lines[0].split(separator: delim, omittingEmptySubsequences: false)
+                    .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \"")).lowercased() }
+                let hasHeader = headers.contains {
+                    ["name", "merchant", "store", "title", "provider", "card_number", "number", "barcode", "code"].contains($0)
+                }
+                let titleIdx = headers.firstIndex { ["name", "merchant", "store", "title", "provider"].contains($0) } ?? 0
+                let numIdx = headers.firstIndex { ["card_number", "number", "barcode", "code", "id", "card"].contains($0) } ?? 1
+                let fmtIdx = headers.firstIndex { ["format", "barcode_format", "type", "barcode_type"].contains($0) }
+                let ptsIdx = headers.firstIndex { ["points", "balance"].contains($0) }
+                let noteIdx = headers.firstIndex { ["notes", "note"].contains($0) }
+                var parsed: [VaultItem] = []
+                for idx in (hasHeader ? 1 : 0)..<lines.count {
+                    let cols = lines[idx].split(separator: delim, omittingEmptySubsequences: false)
+                        .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \"")) }
+                    guard cols.count >= 2 else { continue }
+                    let rawTitle = titleIdx < cols.count ? cols[titleIdx] : ""
+                    let rawCode = numIdx < cols.count ? cols[numIdx] : ""
+                    guard !rawTitle.isEmpty || !rawCode.isEmpty else { continue }
+                    let finalTitle = rawTitle.isEmpty ? "Loyalty Card" : rawTitle
+                    let known = existing.contains {
+                        rawCode.isEmpty ? $0.title.caseInsensitiveCompare(finalTitle) == .orderedSame : $0.barcodeValue == rawCode
+                    }
+                    guard !known else { continue }
+                    var item = VaultPassPreset.matchingPreset(for: finalTitle)?.makeVaultItem() ?? VaultItem(kind: .membership, title: finalTitle)
+                    item.title = finalTitle
+                    item.number = rawCode
+                    item.barcodeValue = rawCode
+                    let rawFmt = fmtIdx.flatMap { $0 < cols.count ? cols[$0].lowercased() : nil } ?? ""
+                    item.barcodeFormat = Self.resolveBarcodeFormat(rawFmt, fallback: rawCode.isEmpty ? .none : item.barcodeFormat)
+                    if let ptsIdx, ptsIdx < cols.count, let pts = Int(cols[ptsIdx]) {
+                        item.secondaryValue = "\(pts) pts"
+                    }
+                    if let noteIdx, noteIdx < cols.count, !cols[noteIdx].isEmpty {
+                        item.notes = cols[noteIdx]
+                    }
+                    parsed.append(item)
+                }
+                if !parsed.isEmpty || hasHeader { return parsed }
+            }
+        }
+        return []
+    }
+
+    /// Adds passes from BUDget JSON, Stocard/Klarna JSON or CSV, or `.pkpass` archives that aren't in the vault yet.
+    func importPasses(_ data: Data) throws -> Int {
+        let parsed = Self.parseStocardOrPassData(data, existing: items)
+        if !parsed.isEmpty {
+            for item in parsed {
+                try upsert(item)
+            }
+            return parsed.count
         }
         #if canImport(PassKit) && (os(iOS) || os(macOS) || os(visionOS))
         let pkPass = try PKPass(data: data)
@@ -285,6 +395,20 @@ extension SecureVaultStore {
         return 0
         #endif
     }
+
+    private static func resolveBarcodeFormat(_ raw: String, fallback: VaultBarcodeFormat) -> VaultBarcodeFormat {
+        let lower = raw.lowercased()
+        if lower.contains("qr") { return .qr }
+        if lower.contains("ean") && lower.contains("13") { return .ean13 }
+        if lower.contains("ean") && lower.contains("8") { return .ean8 }
+        if lower.contains("upc") { return .ean13 }
+        if lower.contains("aztec") { return .aztec }
+        if lower.contains("pdf417") { return .pdf417 }
+        if lower.contains("codabar") { return .code39 }
+        if lower.contains("128") { return .code128 }
+        if lower.contains("39") { return .code39 }
+        return fallback
+    }
 }
 
 /// "Import cards" in the vault's + menu.
@@ -296,7 +420,7 @@ struct PassImporter: ViewModifier {
     func body(content: Content) -> some View {
         let pkpassType = UTType(filenameExtension: "pkpass") ?? .data
         content
-            .fileImporter(isPresented: $isPresented, allowedContentTypes: [.json, pkpassType]) { result in
+            .fileImporter(isPresented: $isPresented, allowedContentTypes: [.json, pkpassType, .commaSeparatedText, .tabSeparatedText, .plainText]) { result in
                 guard case .success(let url) = result else { return }
                 let accessing = url.startAccessingSecurityScopedResource()
                 defer { if accessing { url.stopAccessingSecurityScopedResource() } }

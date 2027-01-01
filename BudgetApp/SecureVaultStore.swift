@@ -241,7 +241,7 @@ enum VaultPlacePresets {
     static func suggestions(for title: String) -> [String] {
         let lower = title.lowercased()
         if lower.contains("scene") { return ["Cineplex", "Rec Room", "Playdium", "Sobeys", "Safeway", "FreshCo", "Foodland", "IGA", "Home Hardware"] }
-        if lower.contains("pc optimum") || lower.contains("optimum") { return ["Shoppers Drug Mart", "Loblaws", "No Frills", "Real Canadian Superstore", "Zehrs", "Fortinos", "Esso"] }
+        if lower.contains("pc optimum") || lower.contains("optimum") || lower.contains("shoppers") { return ["Shoppers Drug Mart", "Loblaws", "No Frills", "Real Canadian Superstore", "Zehrs", "Fortinos", "Esso"] }
         if lower.contains("air miles") || lower.contains("airmiles") { return ["Metro", "Rexall", "Shell"] }
         if lower.contains("triangle") || lower.contains("canadian tire") { return ["Canadian Tire", "Sport Chek", "Mark's", "Party City", "Gas+"] }
         if lower.contains("tim") { return ["Tim Hortons"] }
@@ -249,10 +249,30 @@ enum VaultPlacePresets {
         if lower.contains("costco") { return ["Costco"] }
         if lower.contains("aeroplan") { return ["Air Canada"] }
         if lower.contains("petro") { return ["Petro-Canada"] }
+        if lower.contains("esso") || lower.contains("mobil") { return ["Esso", "Mobil"] }
+        if lower.contains("shell") { return ["Shell"] }
+        if lower.contains("journie") || lower.contains("pioneer") || lower.contains("ultramar") { return ["Pioneer", "Ultramar", "Chevron"] }
+        if lower.contains("moi") || lower.contains("metro") || lower.contains("jean coutu") { return ["Metro", "Super C", "Jean Coutu", "Brunet"] }
+        if lower.contains("rexall") { return ["Rexall"] }
+        if lower.contains("ikea") { return ["IKEA"] }
+        if lower.contains("sephora") { return ["Sephora"] }
+        if lower.contains("best buy") { return ["Best Buy"] }
+        if lower.contains("walmart") { return ["Walmart"] }
         if lower.contains("indigo") || lower.contains("plum") { return ["Indigo", "Chapters", "Coles"] }
+        if lower.contains("landmark") { return ["Landmark Cinemas"] }
         if lower.contains("cineplex") { return ["Cineplex", "Rec Room"] }
         return []
     }
+}
+
+nonisolated enum VaultPassBrandCategory: String, CaseIterable, Identifiable, Sendable {
+    case all = "All Brands"
+    case grocery = "Grocery & Pharmacy"
+    case coffee = "Coffee & Cinema"
+    case fuelTransit = "Fuel & Transit"
+    case retail = "Retail & Home"
+    case travelFitness = "Travel & Gym"
+    var id: String { rawValue }
 }
 
 /// Cute 1-tap pass & points card presets so adding cards to Wallet feels effortless.
@@ -272,6 +292,23 @@ struct VaultPassPreset: Identifiable, Hashable, Sendable {
     let pointsGoal: Int?
     let linkedPlaces: [String]
     let defaultSecondaryValue: String
+
+    var brandCategory: VaultPassBrandCategory {
+        switch id {
+        case "pc-optimum", "shoppers-optimum", "moi-metro", "sobeys-voila", "rexall-bewell", "costco", "walmart-rewards":
+            return .grocery
+        case "tim-hortons", "starbucks", "scene-plus", "mcdonalds", "landmark-extras", "dunkin":
+            return .coffee
+        case "petro-points", "esso-extra", "shell-go", "journie", "presto", "opus-transit", "compass-transit", "caa-aaa":
+            return .fuelTransit
+        case "triangle", "ikea-family", "sephora-insider", "best-buy", "indigo-plum", "lululemon", "hudsons-bay", "target-circle", "library-card":
+            return .retail
+        case "aeroplan", "air-miles", "marriott-bonvoy", "hilton-honors", "goodlife-fitness", "planet-fitness":
+            return .travelFitness
+        default:
+            return .retail
+        }
+    }
 
     func makeVaultItem() -> VaultItem {
         var item = VaultItem(kind: kind, title: title)
@@ -461,6 +498,44 @@ struct VaultPassPreset: Identifiable, Hashable, Sendable {
             linkedPlaces: [],
             defaultSecondaryValue: ""
         )
+    ]
+
+    static func matchingPreset(for title: String) -> VaultPassPreset? {
+        let lower = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !lower.isEmpty else { return nil }
+        return stocardCatalog.first {
+            lower.contains($0.title.lowercased())
+            || $0.title.lowercased().contains(lower)
+            || lower.contains($0.issuer.lowercased())
+        }
+    }
+
+    static let stocardCatalog: [VaultPassPreset] = all + [
+        VaultPassPreset(id: "shoppers-optimum", title: "Shoppers Drug Mart", issuer: "PC Optimum", emoji: "💊", symbol: "cross.case.fill", startHex: "E11D48", endHex: "881337", finish: .gloss, textHex: "FFFFFF", badge: "OPTIMUM", kind: .membership, barcodeFormat: .code128, pointsGoal: 10000, linkedPlaces: VaultPlacePresets.suggestions(for: "Shoppers"), defaultSecondaryValue: "0 pts"),
+        VaultPassPreset(id: "moi-metro", title: "Moi Rewards", issuer: "Metro & Jean Coutu", emoji: "🫐", symbol: "cart.fill", startHex: "1D4ED8", endHex: "172554", finish: .gloss, textHex: "FFFFFF", badge: "MOI", kind: .membership, barcodeFormat: .ean13, pointsGoal: 500, linkedPlaces: VaultPlacePresets.suggestions(for: "Metro"), defaultSecondaryValue: "0 pts"),
+        VaultPassPreset(id: "sobeys-voila", title: "Sobeys / FreshCo", issuer: "Scene+ Grocery", emoji: "🥬", symbol: "leaf.fill", startHex: "15803D", endHex: "052E16", finish: .matte, textHex: "FFFFFF", badge: "GROCERY", kind: .membership, barcodeFormat: .code128, pointsGoal: 1000, linkedPlaces: VaultPlacePresets.suggestions(for: "Scene"), defaultSecondaryValue: "0 pts"),
+        VaultPassPreset(id: "rexall-bewell", title: "Rexall Be Well", issuer: "Rexall Pharmacy", emoji: "🩺", symbol: "heart.text.square.fill", startHex: "0E7490", endHex: "164E63", finish: .gloss, textHex: "FFFFFF", badge: "BE WELL", kind: .membership, barcodeFormat: .code128, pointsGoal: 25000, linkedPlaces: VaultPlacePresets.suggestions(for: "Rexall"), defaultSecondaryValue: "0 pts"),
+        VaultPassPreset(id: "petro-points", title: "Petro-Points", issuer: "Petro-Canada", emoji: "⛽️", symbol: "fuelpump.fill", startHex: "DC2626", endHex: "450A0A", finish: .metallic, textHex: "FFFFFF", badge: "FUEL", kind: .membership, barcodeFormat: .code128, pointsGoal: 10000, linkedPlaces: VaultPlacePresets.suggestions(for: "Petro"), defaultSecondaryValue: "0 pts"),
+        VaultPassPreset(id: "esso-extra", title: "Esso & Mobil", issuer: "PC Optimum Fuel", emoji: "🚗", symbol: "fuelpump.fill", startHex: "2563EB", endHex: "1E3A8A", finish: .gloss, textHex: "FFFFFF", badge: "ESSO", kind: .membership, barcodeFormat: .code128, pointsGoal: 4000, linkedPlaces: VaultPlacePresets.suggestions(for: "Esso"), defaultSecondaryValue: "0 pts"),
+        VaultPassPreset(id: "shell-go", title: "Shell Go+", issuer: "Shell Stations", emoji: "🐚", symbol: "fuelpump.fill", startHex: "CA8A04", endHex: "713F12", finish: .gloss, textHex: "FFFFFF", badge: "SHELL", kind: .membership, barcodeFormat: .code128, pointsGoal: 500, linkedPlaces: VaultPlacePresets.suggestions(for: "Shell"), defaultSecondaryValue: "0 pts"),
+        VaultPassPreset(id: "journie", title: "Journie Rewards", issuer: "Pioneer & Ultramar", emoji: "🛣️", symbol: "road.lanes", startHex: "7C2D12", endHex: "431407", finish: .matte, textHex: "FED7AA", badge: "JOURNIE", kind: .membership, barcodeFormat: .code128, pointsGoal: 300, linkedPlaces: VaultPlacePresets.suggestions(for: "Journie"), defaultSecondaryValue: "0 pts"),
+        VaultPassPreset(id: "ikea-family", title: "IKEA Family", issuer: "IKEA", emoji: "🛋️", symbol: "sofa.fill", startHex: "1D4ED8", endHex: "1E40AF", finish: .matte, textHex: "FEF08A", badge: "FAMILY", kind: .membership, barcodeFormat: .code128, pointsGoal: nil, linkedPlaces: VaultPlacePresets.suggestions(for: "IKEA"), defaultSecondaryValue: ""),
+        VaultPassPreset(id: "sephora-insider", title: "Beauty Insider", issuer: "Sephora", emoji: "✨", symbol: "sparkles", startHex: "18181B", endHex: "000000", finish: .metallic, textHex: "FFFFFF", badge: "ROUGE", kind: .membership, barcodeFormat: .code128, pointsGoal: 500, linkedPlaces: VaultPlacePresets.suggestions(for: "Sephora"), defaultSecondaryValue: "0 pts"),
+        VaultPassPreset(id: "best-buy", title: "Best Buy", issuer: "Best Buy Member", emoji: "💻", symbol: "laptopcomputer", startHex: "0369A1", endHex: "0C4A6E", finish: .gloss, textHex: "FEF08A", badge: "MEMBER", kind: .membership, barcodeFormat: .code128, pointsGoal: nil, linkedPlaces: VaultPlacePresets.suggestions(for: "Best Buy"), defaultSecondaryValue: ""),
+        VaultPassPreset(id: "walmart-rewards", title: "Walmart", issuer: "Walmart Rewards", emoji: "🛍️", symbol: "bag.fill", startHex: "0284C7", endHex: "075985", finish: .gloss, textHex: "FEF08A", badge: "REWARDS", kind: .membership, barcodeFormat: .code128, pointsGoal: nil, linkedPlaces: VaultPlacePresets.suggestions(for: "Walmart"), defaultSecondaryValue: ""),
+        VaultPassPreset(id: "indigo-plum", title: "plum Rewards", issuer: "Indigo & Chapters", emoji: "📚", symbol: "book.fill", startHex: "6D28D9", endHex: "4C1D95", finish: .matte, textHex: "FFFFFF", badge: "PLUM", kind: .membership, barcodeFormat: .code128, pointsGoal: 2500, linkedPlaces: VaultPlacePresets.suggestions(for: "Indigo"), defaultSecondaryValue: "0 pts"),
+        VaultPassPreset(id: "lululemon", title: "lululemon", issuer: "lululemon Membership", emoji: "🧘", symbol: "figure.mind.and.body", startHex: "991B1B", endHex: "18181B", finish: .matte, textHex: "FFFFFF", badge: "SWEAT", kind: .membership, barcodeFormat: .qr, pointsGoal: nil, linkedPlaces: ["lululemon"], defaultSecondaryValue: ""),
+        VaultPassPreset(id: "hudsons-bay", title: "Hudson's Bay", issuer: "HBC Rewards", emoji: "🧥", symbol: "tag.fill", startHex: "3F3F46", endHex: "18181B", finish: .metallic, textHex: "FDE68A", badge: "HBC", kind: .membership, barcodeFormat: .code128, pointsGoal: 2000, linkedPlaces: ["Hudson's Bay"], defaultSecondaryValue: "0 pts"),
+        VaultPassPreset(id: "landmark-extras", title: "Landmark Extras", issuer: "Landmark Cinemas", emoji: "🎬", symbol: "film.fill", startHex: "B45309", endHex: "451A03", finish: .gloss, textHex: "FFFFFF", badge: "MOVIES", kind: .membership, barcodeFormat: .qr, pointsGoal: 1200, linkedPlaces: VaultPlacePresets.suggestions(for: "Landmark"), defaultSecondaryValue: "0 pts"),
+        VaultPassPreset(id: "presto", title: "PRESTO Card", issuer: "Metrolinx Transit", emoji: "🚆", symbol: "tram.fill", startHex: "15803D", endHex: "14532D", finish: .matte, textHex: "FFFFFF", badge: "TRANSIT", kind: .membership, barcodeFormat: .code128, pointsGoal: nil, linkedPlaces: [], defaultSecondaryValue: "$0.00"),
+        VaultPassPreset(id: "opus-transit", title: "OPUS Transit", issuer: "ARTM Montréal", emoji: "🚌", symbol: "bus.fill", startHex: "0284C7", endHex: "0F172A", finish: .matte, textHex: "FFFFFF", badge: "OPUS", kind: .membership, barcodeFormat: .code128, pointsGoal: nil, linkedPlaces: [], defaultSecondaryValue: ""),
+        VaultPassPreset(id: "compass-transit", title: "Compass Card", issuer: "TransLink Vancouver", emoji: "🚝", symbol: "tram.fill", startHex: "0369A1", endHex: "1E293B", finish: .gloss, textHex: "FFFFFF", badge: "COMPASS", kind: .membership, barcodeFormat: .code128, pointsGoal: nil, linkedPlaces: [], defaultSecondaryValue: "$0.00"),
+        VaultPassPreset(id: "caa-aaa", title: "CAA / AAA", issuer: "Roadside Membership", emoji: "🛟", symbol: "car.side.fill", startHex: "1E40AF", endHex: "172554", finish: .metallic, textHex: "FFFFFF", badge: "MEMBER", kind: .membership, barcodeFormat: .code128, pointsGoal: nil, linkedPlaces: [], defaultSecondaryValue: ""),
+        VaultPassPreset(id: "marriott-bonvoy", title: "Marriott Bonvoy", issuer: "Marriott Hotels", emoji: "🏨", symbol: "bed.double.fill", startHex: "9A3412", endHex: "27272A", finish: .metallic, textHex: "FFFFFF", badge: "BONVOY", kind: .membership, barcodeFormat: .qr, pointsGoal: 25000, linkedPlaces: [], defaultSecondaryValue: "0 pts"),
+        VaultPassPreset(id: "hilton-honors", title: "Hilton Honors", issuer: "Hilton Hotels", emoji: "🛎️", symbol: "building.2.fill", startHex: "1E3A8A", endHex: "09090B", finish: .metallic, textHex: "FFFFFF", badge: "HONORS", kind: .membership, barcodeFormat: .qr, pointsGoal: 25000, linkedPlaces: [], defaultSecondaryValue: "0 pts"),
+        VaultPassPreset(id: "goodlife-fitness", title: "GoodLife Fitness", issuer: "Gym Access Pass", emoji: "🏋️", symbol: "dumbbell.fill", startHex: "DC2626", endHex: "18181B", finish: .matte, textHex: "FFFFFF", badge: "GYM", kind: .membership, barcodeFormat: .code128, pointsGoal: nil, linkedPlaces: ["GoodLife Fitness"], defaultSecondaryValue: ""),
+        VaultPassPreset(id: "planet-fitness", title: "Planet Fitness", issuer: "Black Card / Club", emoji: "💪", symbol: "dumbbell.fill", startHex: "6B21A8", endHex: "3B0764", finish: .gloss, textHex: "FDE047", badge: "PF", kind: .membership, barcodeFormat: .code128, pointsGoal: nil, linkedPlaces: ["Planet Fitness"], defaultSecondaryValue: ""),
+        VaultPassPreset(id: "library-card", title: "Public Library", issuer: "City Library Pass", emoji: "📖", symbol: "books.vertical.fill", startHex: "0F766E", endHex: "134E4A", finish: .matte, textHex: "FFFFFF", badge: "LIBRARY", kind: .membership, barcodeFormat: .code39, pointsGoal: nil, linkedPlaces: [], defaultSecondaryValue: "")
     ]
 }
 

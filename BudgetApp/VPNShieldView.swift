@@ -2,6 +2,9 @@ import SwiftUI
 #if canImport(SafariServices) && os(iOS)
 import SafariServices
 #endif
+#if canImport(AppKit)
+import AppKit
+#endif
 
 #if canImport(SafariServices) && os(iOS)
 private struct InAppSafariInstallerSheet: UIViewControllerRepresentable {
@@ -208,7 +211,7 @@ struct VPNShieldView: View {
                 .buttonStyle(.h2Press)
 
                 VStack(spacing: 6) {
-                    Text(isShieldActive ? store.l("Your DNS traffic is protected") : store.l("One tap protects your banking & Wi-Fi"))
+                    Text(isShieldActive ? store.l("Your traffic & DNS are protected") : store.l("Install 3 VPN & AdBlock shields into iPhone Settings"))
                         .font(.headline.bold())
 
                     Label(shieldModeBadgeText, systemImage: isShieldActive ? "lock.shield.fill" : "shield")
@@ -218,34 +221,54 @@ struct VPNShieldView: View {
                         .padding(.vertical, 4)
                         .background((isShieldActive ? Color.green : Color.white).opacity(0.12), in: Capsule())
 
-                    Text(vpn.config.preset.summary)
+                    Text(store.l(vpn.config.selectedProfileKind.summary))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
 
-                #if os(iOS)
-                HStack(spacing: 8) {
-                    Button {
-                        H2Haptic.tap()
-                        Task { _ = await vpn.prepareInAppDNSProfileInstall() }
-                    } label: {
-                        Label(store.l("1-Tap Install DNS Profile"), systemImage: "checkmark.shield.fill")
-                            .font(.caption.bold())
-                            .frame(maxWidth: .infinity, minHeight: 38)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.cyan)
+                #if os(iOS) || os(macOS)
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Button {
+                            H2Haptic.tap()
+                            Task { _ = await vpn.prepareInAppProfileInstall(for: vpn.config.selectedProfileKind, allInOne: false) }
+                        } label: {
+                            Label(store.l("Add to Settings → VPN"), systemImage: "checkmark.shield.fill")
+                                .font(.caption.bold())
+                                .frame(maxWidth: .infinity, minHeight: 38)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.cyan)
 
-                    Button {
-                        H2Haptic.tap()
-                        vpn.openIOSSettingsForProfile()
-                    } label: {
-                        Label(store.l("Settings"), systemImage: "gear")
-                            .font(.caption.bold())
-                            .frame(minHeight: 38)
+                        Button {
+                            H2Haptic.tap()
+                            Task { _ = await vpn.prepareInAppProfileInstall(allInOne: true) }
+                        } label: {
+                            Label(store.l("All 3 in Settings"), systemImage: "rectangle.stack.badge.plus")
+                                .font(.caption.bold())
+                                .frame(minHeight: 38)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(store.activeAccent.primary)
+
+                        #if os(iOS)
+                        Button {
+                            H2Haptic.tap()
+                            vpn.openIOSSettingsForProfile()
+                        } label: {
+                            Image(systemName: "gear")
+                                .font(.caption.bold())
+                                .frame(minWidth: 34, minHeight: 38)
+                        }
+                        .buttonStyle(.bordered)
+                        #endif
                     }
-                    .buttonStyle(.bordered)
+
+                    Text(store.l("Installs into Settings → General → VPN & Device Management → VPN & DNS (iPhone) or System Settings → VPN (Mac)."))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
                 #endif
 
@@ -261,6 +284,15 @@ struct VPNShieldView: View {
             .padding(20)
             .frame(maxWidth: .infinity)
             .h2ObsidianCard(cornerRadius: 24, accent: store.activeAccent)
+
+            // 3 Dedicated VPN / Shield Profiles (General Purpose, App Data / ME Calling, AdBlock)
+            threeDedicatedVPNsCard
+
+            // Routing Scope: Whole Phone vs Calling Apps (Middle East Unblock) vs Safari vs Specific Apps
+            routingScopeAndAppsCard
+
+            // Mac & Safari Support Card
+            macAndSafariCard
 
             // 3 Plain-English Presets
             VStack(alignment: .leading, spacing: 10) {
@@ -428,6 +460,257 @@ struct VPNShieldView: View {
             .padding(14)
             .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
         }
+    }
+
+    // MARK: - 3 Dedicated VPNs, Routing Scope (ME Calling / Safari / Apps), & Mac/Safari Cards
+
+    private var threeDedicatedVPNsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(store.l("Pick VPN / Shield Profile (3 Dedicated Modes)"))
+                    .h2Heading()
+                Spacer()
+            }
+
+            ForEach(VPNShieldProfileKind.allCases) { kind in
+                let selected = vpn.config.selectedProfileKind == kind
+                let tint = Color(hex: kind.colorHex) ?? store.activeAccent.inkHighlight
+                HStack(spacing: 10) {
+                    Button {
+                        H2Haptic.tap()
+                        withAnimation(.snappy) { vpn.applyProfileKind(kind) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: kind.icon)
+                                .font(.title3.bold())
+                                .foregroundStyle(tint)
+                                .frame(width: 40, height: 40)
+                                .background(tint.opacity(0.18), in: Circle())
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(store.l(kind.rawValue))
+                                    .font(.subheadline.bold())
+                                    .foregroundStyle(H2Theme.primaryText)
+                                Text(store.l(kind.summary))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            Spacer()
+                            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(selected ? tint : .secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    #if os(iOS) || os(macOS)
+                    Button {
+                        H2Haptic.tap()
+                        vpn.applyProfileKind(kind)
+                        Task { _ = await vpn.prepareInAppProfileInstall(for: kind, allInOne: false) }
+                    } label: {
+                        Text(store.l("Install"))
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6)
+                            .background(tint.opacity(0.22), in: Capsule())
+                            .foregroundStyle(tint)
+                    }
+                    .buttonStyle(.plain)
+                    #endif
+                }
+                .padding(11)
+                .background(selected ? tint.opacity(0.16) : H2Theme.obsidianSurface, in: .rect(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(selected ? tint.opacity(0.6) : H2Theme.subtleStroke, lineWidth: 1))
+            }
+
+            // Quick Gateway Host & WireGuard / Proton / Windscribe paste
+            VStack(alignment: .leading, spacing: 8) {
+                Text(store.l("Gateway Host for System Settings → VPN Toggle"))
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    TextField(store.l("e.g. ca-tor.protonvpn.net or your router IP"), text: $vpn.config.customServerHost)
+                        .h2EmailKeyboard()
+                        .font(.caption)
+                        .padding(9)
+                        .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+                    Button {
+                        #if canImport(UIKit)
+                        let clip = UIPasteboard.general.string ?? ""
+                        #elseif canImport(AppKit)
+                        let clip = NSPasteboard.general.string(forType: .string) ?? ""
+                        #else
+                        let clip = ""
+                        #endif
+                        if !clip.isEmpty {
+                            _ = vpn.importWireGuardOrServerConfig(clip)
+                            H2Haptic.success()
+                        }
+                    } label: {
+                        Label(store.l("Paste Conf"), systemImage: "doc.on.clipboard")
+                            .font(.caption2.bold())
+                    }
+                    .buttonStyle(.bordered)
+                }
+                if vpn.config.customServerHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(store.l("Tip: AdBlock Shield works immediately via encrypted DNS. For General & Calling VPN tunnels, paste your Proton Free, Windscribe, Mullvad, or home router host before tapping Install."))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(10)
+            .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 12))
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+    }
+
+    private var routingScopeAndAppsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(store.l("Where VPN Applies (Whole Phone / ME Calling / Safari / Apps)"), systemImage: "arrow.triangle.branch")
+                .font(.subheadline.bold())
+                .foregroundStyle(.cyan)
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
+                ForEach(VPNRoutingScope.allCases) { scope in
+                    let on = vpn.config.routingScope == scope
+                    Button {
+                        H2Haptic.tap()
+                        withAnimation(.snappy) { vpn.config.routingScope = scope }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: scope.icon)
+                                .font(.caption.bold())
+                            Text(store.l(scope.rawValue))
+                                .font(.caption2.bold())
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                        .background(on ? Color.cyan.opacity(0.24) : H2Theme.obsidianSurface, in: .rect(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? Color.cyan : H2Theme.subtleStroke, lineWidth: 1))
+                        .foregroundStyle(on ? .white : H2Theme.primaryText)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            Text(store.l(vpn.config.routingScope.detail))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+
+            if vpn.config.routingScope == .callingAppsMiddleEast || vpn.config.routingScope == .customSelectedApps {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(store.l("Calling & Target Apps (Auto-Connect Domains):"))
+                        .font(.caption.bold())
+                        .foregroundStyle(.secondary)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 6)], spacing: 6) {
+                        ForEach(VPNTargetApp.allCases) { app in
+                            let active = vpn.config.routingScope == .callingAppsMiddleEast ? app.isCallingApp : vpn.config.selectedApps.contains(app)
+                            Button {
+                                H2Haptic.tap()
+                                if vpn.config.routingScope == .callingAppsMiddleEast {
+                                    vpn.config.routingScope = .customSelectedApps
+                                }
+                                vpn.toggleTargetApp(app)
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: app.icon).font(.caption2)
+                                    Text(app.rawValue).font(.caption2.bold()).lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 7)
+                                .padding(.horizontal, 8)
+                                .background(active ? Color.green.opacity(0.22) : H2Theme.obsidianElevated, in: Capsule())
+                                .overlay(Capsule().stroke(active ? Color.green.opacity(0.7) : .clear, lineWidth: 1))
+                                .foregroundStyle(active ? .green : .secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    if vpn.config.routingScope == .customSelectedApps {
+                        TextField(store.l("Extra App / Calling Domains (comma separated)"), text: $vpn.config.customAppDomains)
+                            .h2EmailKeyboard()
+                            .font(.caption)
+                            .padding(9)
+                            .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+                    }
+                }
+            } else if vpn.config.routingScope == .safariBrowserOnly {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(store.l("Safari Trigger Domains (Safari-only VPN):"))
+                        .font(.caption.bold())
+                        .foregroundStyle(.secondary)
+                    TextField("youtube.com, google.com, x.com, reddit.com", text: $vpn.config.safariDomains)
+                        .h2EmailKeyboard()
+                        .font(.caption)
+                        .padding(9)
+                        .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+                }
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+    }
+
+    private var macAndSafariCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label(store.l("Add to Mac & Safari AdBlock"), systemImage: "desktopcomputer")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+                Spacer()
+                Text("macOS + Safari")
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(store.activeAccent.primary.opacity(0.2), in: Capsule())
+            }
+
+            Text(store.l("Send the exact same 3-in-1 .mobileconfig to your Mac (System Settings → Privacy & Security → Profiles) or export Safari Content Blocker JSON & Auto-Proxy PAC rules."))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 8) {
+                if let suiteURL = vpn.exportMobileConfigURL(allInOne: true) {
+                    ShareLink(item: suiteURL, preview: SharePreview("BUDget-Complete-VPN-Suite.mobileconfig")) {
+                        Label(store.l("AirDrop / Save to Mac"), systemImage: "laptopcomputer.and.iphone")
+                            .font(.caption.bold())
+                            .frame(maxWidth: .infinity, minHeight: 38)
+                            .background(store.activeAccent.primary, in: .rect(cornerRadius: 10))
+                            .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if let blockerURL = vpn.exportTextFile(named: "budget-safari-adblock.json", content: vpn.generatedSafariContentBlockerJSON()) {
+                    ShareLink(item: blockerURL, preview: SharePreview("budget-safari-adblock.json")) {
+                        Label(store.l("Safari AdBlock JSON"), systemImage: "safari.fill")
+                            .font(.caption.bold())
+                            .frame(maxWidth: .infinity, minHeight: 38)
+                            .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+                            .foregroundStyle(H2Theme.primaryText)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if let pacURL = vpn.exportTextFile(named: "budget-adblock.pac", content: vpn.generatedAdBlockPACScript()) {
+                ShareLink(item: pacURL, preview: SharePreview("budget-adblock.pac")) {
+                    Label(store.l("Export macOS / Safari AdBlock Auto-Proxy (.pac)"), systemImage: "network.badge.shield.half.filled")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background(Color.orange.opacity(0.16), in: .rect(cornerRadius: 10))
+                        .foregroundStyle(.orange)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
     }
 
     // MARK: - Nerd Lab Mode

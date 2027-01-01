@@ -818,7 +818,7 @@ private struct ShareImportReviewSheet: View {
                                                     .buttonStyle(.bordered)
                                                 }
 
-                                                Button(store.l("Import Passwords / 2FA")) {
+                                                Button(store.l("Import Passwords / 2FA / Wi-Fi")) {
                                                     Task { await importAsPasswordsOr2FA(item) }
                                                 }
                                                 .buttonStyle(.bordered)
@@ -830,8 +830,9 @@ private struct ShareImportReviewSheet: View {
                                             .buttonStyle(.bordered)
 
                                             if let text = item.text, !text.isEmpty {
-                                                if text.lowercased().contains("otpauth") || text.contains(",") {
-                                                    Button(store.l("Import 2FA / Logins")) {
+                                                let lowerText = text.lowercased()
+                                                if lowerText.contains("otpauth") || lowerText.contains("wifi:") || lowerText.contains("ssid") || text.contains(",") || text.contains("{") {
+                                                    Button(store.l("Import 2FA / Wi-Fi / Logins")) {
                                                         Task { await importAsPasswordsOr2FA(item) }
                                                     }
                                                     .buttonStyle(.bordered)
@@ -986,12 +987,12 @@ private struct ShareImportReviewSheet: View {
         }
         let cleaned = payloadText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else {
-            statusBanner = store.l("No passwords or 2FA codes detected in this shared item.")
+            statusBanner = store.l("No passwords, 2FA codes, or Wi-Fi networks detected in this shared item.")
             return
         }
         let preview = PasswordVaultStore.shared.previewImport(cleaned)
         guard preview.parsedTotal > 0 else {
-            statusBanner = store.l("No Apple Passwords CSV or 2FA secrets found in shared item.")
+            statusBanner = store.l("No Apple Passwords CSV, Wi-Fi QR, or 2FA secrets found in shared item.")
             return
         }
         let vault = PasswordVaultStore.shared
@@ -1001,7 +1002,7 @@ private struct ShareImportReviewSheet: View {
             guard unlocked else { return }
         }
         let summary = vault.importUniversalDetailed(cleaned)
-        statusBanner = "\(store.l("Imported")) \(summary.added) (\(summary.withTOTPCount) 2FA) — \(store.l("temporary share copy wiped"))"
+        statusBanner = "\(store.l("Imported")) \(summary.added) (\(summary.withTOTPCount) 2FA, \(summary.wifiCount) Wi-Fi) — \(store.l("temporary share copy wiped"))"
         removeItem(item)
         H2Haptic.success()
     }

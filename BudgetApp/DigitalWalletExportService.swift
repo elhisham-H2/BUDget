@@ -343,10 +343,42 @@ enum DigitalWalletExportService {
 
         return archive
     }
+    // MARK: - Optional Remote Apple Pass Type Signer Endpoint
+
+    static let passSignerEndpointKey = "h2_pkpass_signer_url_v1"
+
+    static var passSignerEndpoint: String {
+        get { UserDefaults.standard.string(forKey: passSignerEndpointKey) ?? "" }
+        set { UserDefaults.standard.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: passSignerEndpointKey) }
+    }
+
+    static func signAndFetchPKPass(for item: VaultItem) async throws -> Data {
+        let rawEndpoint = passSignerEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: rawEndpoint),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else {
+            throw NSError(domain: "DigitalWalletExport", code: 1, userInfo: [NSLocalizedDescriptionKey: "Enter a valid HTTPS Pass Type Signer URL first."])
+        }
+        guard let payload = buildPassJSON(for: item) else {
+            throw NSError(domain: "DigitalWalletExport", code: 2, userInfo: [NSLocalizedDescriptionKey: "Could not encode pass.json payload."])
+        }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = payload
+        let (data, response) = try await URLSession.shared.data(for: req)
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            throw NSError(domain: "DigitalWalletExport", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "Signer server returned HTTP \(http.statusCode)."])
+        }
+        #if canImport(PassKit) && (os(iOS) || os(macOS) || os(visionOS))
+        _ = try PKPass(data: data)
+        #endif
+        return data
+    }
 }
 
 #if os(iOS) && canImport(PassKit)
-private struct VaultPKPassAddController: UIViewControllerRepresentable {
+struct VaultPKPassAddController: UIViewControllerRepresentable {
     let pass: PKPass
 
     func makeUIViewController(context: Context) -> UIViewController {
@@ -375,6 +407,9 @@ struct WalletPassExportSheet: View {
     @State private var isPinnedToWatchAndWidgets = false
     @State private var watchPinConfirmation: String?
     @State private var showFileExports = false
+    @State private var signerURLInput = DigitalWalletExportService.passSignerEndpoint
+    @State private var isSigningRemotePass = false
+    @State private var showSignerConfig = false
 
     #if os(iOS) && canImport(PassKit)
     private var nativeSignedPass: PKPass? {
@@ -545,12 +580,57 @@ struct WalletPassExportSheet: View {
                             )
                     }
                     .buttonStyle(.h2Press)
+                } else if !signerURLInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Button {
+                        H2Haptic.tap()
+                        isSigningRemotePass = true
+                        Task {
+                            defer { isSigningRemotePass = false }
+                            do {
+                                let signed = try await DigitalWalletExportService.signAndFetchPKPass(for: item)
+                                var updated = item
+                                updated.rawSignedPKPassData = signed
+                                try SecureVaultStore.shared.upsert(updated)
+                                pkpassURL = DigitalWalletExportService.writeTemporaryExportFile(data: signed, fileName: "\(item.title.isEmpty ? "pass" : item.title).pkpass")
+                                attachError = nil
+                                showingPKAddPass = true
+                            } catch {
+                                attachError = error.localizedDescription
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isSigningRemotePass {
+                                ProgressView().controlSize(.small).tint(.white)
+                            } else {
+                                Image(systemName: "plus.circle.fill")
+                            }
+                            Text(store.l("Sign & Add to Apple Wallet"))
+                                .font(.subheadline.bold())
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .background(.black, in: .rect(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.h2Press)
+                    .disabled(isSigningRemotePass)
                 } else {
-                    Text(store.l("Apple requires a merchant-signed Pass Type certificate to import into Apple Wallet directly. Use 1-Tap Watch & Widget pinning above, or attach an official signed .pkpass below."))
+                    Text(store.l("iOS Apple Wallet requires a merchant/Apple Pass Type certificate signature. Use 1-Tap Pass2U / WalletPasses below, pin to Apple Watch & Widgets, or attach a signed .pkpass."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 #endif
+
+                if let pkpassURL {
+                    ShareLink(item: pkpassURL, preview: SharePreview("\(item.title).pkpass")) {
+                        Label(store.l("Open .pkpass (Pass2U / WalletPasses)"), systemImage: "wallet.pass")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .background(store.activeAccent.primary.opacity(0.85), in: .rect(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
 
                 Button {
                     showingAttachSignedPKPass = true
@@ -562,6 +642,25 @@ struct WalletPassExportSheet: View {
                         .foregroundStyle(H2Theme.primaryText)
                 }
                 .buttonStyle(.plain)
+
+                DisclosureGroup(store.l("Optional Remote Pass Type Signer"), isExpanded: $showSignerConfig) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        TextField("https://your-pass-signer.example/sign", text: $signerURLInput)
+                            .h2EmailKeyboard()
+                            .font(.caption)
+                            .padding(9)
+                            .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 8))
+                        Button(store.l("Save Signer URL")) {
+                            DigitalWalletExportService.passSignerEndpoint = signerURLInput
+                            H2Haptic.success()
+                        }
+                        .font(.caption.bold())
+                        .buttonStyle(.bordered)
+                    }
+                    .padding(.top, 6)
+                }
+                .font(.caption.bold())
+                .foregroundStyle(.secondary)
 
                 if let attachError {
                     Text(attachError)

@@ -27,6 +27,7 @@ struct WalletCardsView: View {
     @State private var editingPass: VaultItem?
     @State private var viewingPass: VaultItem?
     @State private var importingPasses = false
+    @State private var showingStocardPicker = false
     @State private var showingApplePayQuickCharge = false
     @State private var selectedCardForTap: WalletCard?
     @State private var tapAmountString = "8.50"
@@ -164,6 +165,12 @@ struct WalletCardsView: View {
         .sheet(isPresented: $showingReorderPasses) {
             VaultReorderSheet(sortMode: $passSortMode, passesOnly: true)
                 .h2Sheet(store)
+        }
+        .sheet(isPresented: $showingStocardPicker) {
+            StocardQuickAddSheet { saved in
+                viewingPass = saved
+            }
+            .h2Sheet(store)
         }
         .modifier(PassImporter(isPresented: $importingPasses))
         .onAppear { vault.loadOpenItems() }
@@ -403,6 +410,12 @@ struct WalletCardsView: View {
                         }
                     }
                     Divider()
+                    Button {
+                        H2Haptic.tap()
+                        showingStocardPicker = true
+                    } label: {
+                        Label(store.l("Browse 35+ Brands (Stocard Style)"), systemImage: "square.grid.2x2.fill")
+                    }
                     Button {
                         H2Haptic.tap()
                         editingPass = VaultItem(kind: .membership, title: "")

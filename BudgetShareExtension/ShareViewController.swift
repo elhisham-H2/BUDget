@@ -260,7 +260,7 @@ private struct ShareSheetRootView: View {
                     return
                 }
 
-                for docType in [UTType.commaSeparatedText.identifier, UTType.plainText.identifier, UTType.data.identifier] {
+                for docType in [UTType.json.identifier, UTType.commaSeparatedText.identifier, UTType.tabSeparatedText.identifier, UTType.plainText.identifier, UTType.data.identifier] {
                     if provider.hasItemConformingToTypeIdentifier(docType),
                        let loaded = await loadFileURLOrData(provider: provider, typeIdentifier: docType) {
                         let name = loaded.fileName ?? provider.suggestedName ?? "statement.csv"
@@ -270,8 +270,8 @@ private struct ShareSheetRootView: View {
                         found.title = (name as NSString).deletingPathExtension
                         found.fileName = name
                         found.fileData = loaded.data
-                        if !isStatement, let text = String(data: loaded.data, encoding: .utf8) {
-                            found.text = String(text.prefix(4000))
+                        if !isStatement, let text = String(data: loaded.data, encoding: .utf8) ?? String(data: loaded.data, encoding: .isoLatin1) {
+                            found.text = String(text.prefix(12000))
                         }
                         selectedKind = found.kind
                         draft = found

@@ -5,6 +5,9 @@ import Vision
 #if canImport(UIKit)
 import UIKit
 #endif
+#if canImport(PassKit)
+import PassKit
+#endif
 #if canImport(VisionKit) && os(iOS)
 import VisionKit
 #endif
@@ -31,6 +34,7 @@ struct CardVaultView: View {
     @State private var passwordVaultImportFocus: PasswordImportFocus = .applePasswords
     @State private var showingDocLocker = false
     @State private var showingReorderSheet = false
+    @State private var showingStocardCatalog = false
     @AppStorage("h2_vault_sort_mode_v1") private var sortMode: VaultSortMode = .mostUsed
     @AppStorage(VaultLayout.key) private var layout = VaultLayout.stack
     @AppStorage(SecureVaultStore.watchSyncDefaultsKey) private var watchPassSync = true
@@ -77,12 +81,18 @@ struct CardVaultView: View {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
                             Button {
+                                H2Haptic.tap()
+                                showingStocardCatalog = true
+                            } label: {
+                                Label(store.l("Add Loyalty Card (Stocard Style)"), systemImage: "barcode.viewfinder")
+                            }
+                            Button {
                                 Task {
                                     if !vault.isUnlocked { await unlock() }
                                     if vault.isUnlocked { importingPasses = true }
                                 }
                             } label: {
-                                Label(store.l("Import cards"), systemImage: "square.and.arrow.down")
+                                Label(store.l("Import cards / Stocard CSV"), systemImage: "square.and.arrow.down")
                             }
                             Button {
                                 passwordVaultImportFocus = .applePasswords
@@ -128,6 +138,12 @@ struct CardVaultView: View {
             .sheet(isPresented: $showingReorderSheet) {
                 VaultReorderSheet(sortMode: $sortMode)
                     .environmentObject(store)
+            }
+            .sheet(isPresented: $showingStocardCatalog) {
+                StocardQuickAddSheet { saved in
+                    viewingItem = saved
+                }
+                .environmentObject(store)
             }
             .sheet(item: $viewingItem) { item in
                 VaultItemDetailView(itemId: item.id) { toEdit in
@@ -978,6 +994,7 @@ struct PassesAndPointsWalletView: View {
     @State private var showingFullVault = false
     @State private var showingReorderSheet = false
     @State private var importingPasses = false
+    @State private var showingStocardCatalog = false
     @State private var isUnlocking = false
 
     private var openAndUnlockedItems: [VaultItem] {
@@ -1084,34 +1101,13 @@ struct PassesAndPointsWalletView: View {
                     HeroAmount(label: store.l("Gift Balances"), amount: store.money(totalGiftBalances))
                 }
                 HStack(spacing: 10) {
-                    Menu {
-                        ForEach(VaultPassPreset.all) { preset in
-                            Button {
-                                H2Haptic.tap()
-                                editingItem = preset.makeVaultItem()
-                            } label: {
-                                Label("\(preset.emoji) \(preset.title)", systemImage: preset.symbol)
-                            }
-                        }
-                        Divider()
-                        Button {
-                            H2Haptic.tap()
-                            editingItem = VaultItem(kind: .membership, title: "")
-                        } label: {
-                            Label(store.l("Custom / Scan Barcode"), systemImage: "barcode.viewfinder")
-                        }
-                        Button {
-                            Task {
-                                if !vault.isUnlocked { _ = await vault.unlock() }
-                                if vault.isUnlocked { importingPasses = true }
-                            }
-                        } label: {
-                            Label(store.l("Import .pkpass / JSON"), systemImage: "square.and.arrow.down")
-                        }
+                    Button {
+                        H2Haptic.tap()
+                        showingStocardCatalog = true
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "plus.circle.fill")
-                            Text(store.l("Add Pass"))
+                            Text(store.l("Add Card"))
                                 .fixedSize(horizontal: true, vertical: false)
                         }
                         .font(.system(.subheadline, design: .rounded, weight: .heavy))
@@ -1122,6 +1118,7 @@ struct PassesAndPointsWalletView: View {
                         .background(.white, in: Capsule())
                         .foregroundStyle(.black)
                     }
+                    .buttonStyle(.plain)
                     .fixedSize(horizontal: true, vertical: false)
 
                     Button {
@@ -1165,12 +1162,10 @@ struct PassesAndPointsWalletView: View {
                 }
                 Spacer(minLength: 4)
                 Button {
-                    Task {
-                        if !vault.isUnlocked { _ = await vault.unlock() }
-                        if vault.isUnlocked { importingPasses = true }
-                    }
+                    H2Haptic.tap()
+                    showingStocardCatalog = true
                 } label: {
-                    Label(store.l("Import .pkpass / JSON"), systemImage: "square.and.arrow.down")
+                    Label(store.l("All Brands"), systemImage: "square.grid.2x2.fill")
                         .font(.caption.bold())
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
@@ -1547,6 +1542,7 @@ struct HomeVault: View {
     @State private var shown: VaultItem?
     @State private var editingItem: VaultItem?
     @State private var showingVault = false
+    @State private var showingStocardPicker = false
 
     /// The health card is always first, so it's easy to find in an emergency.
     private var cards: [VaultItem] {
@@ -1571,6 +1567,11 @@ struct HomeVault: View {
                             }
                         }
                         Divider()
+                        Button {
+                            showingStocardPicker = true
+                        } label: {
+                            Label(store.l("Browse 35+ Brands (Stocard Style)"), systemImage: "bag.fill")
+                        }
                         Button {
                             editingItem = VaultItem(kind: .membership, title: "")
                         } label: {
@@ -1660,6 +1661,12 @@ struct HomeVault: View {
                 .h2Sheet(store)
             }
             .sheet(isPresented: $showingVault) { CardVaultView().h2Sheet(store) }
+            .sheet(isPresented: $showingStocardPicker) {
+                StocardQuickAddSheet { saved in
+                    shown = saved
+                }
+                .h2Sheet(store)
+            }
         }
     }
 }
@@ -1826,7 +1833,10 @@ struct VaultItemDetailView: View {
     @State private var loggedGiftExpenseFeedback = false
     @State private var redeemedGoalFeedback = false
     @State private var shareCardURL: URL?
+    @State private var pkpassFileURL: URL?
     @State private var showingWalletExportSheet = false
+    @State private var showingDirectPKAddPass = false
+    @State private var isSigningWalletPass = false
     /// The driver's licence, passport & ID ask for the documents PIN every time they're opened.
     @State private var enteredPIN = false
     @State private var showingPINSetup = false
@@ -1927,22 +1937,92 @@ struct VaultItemDetailView: View {
                                 #endif
                             }
                             if item.kind.opensFreely || item.kind == .insurance || item.kind == .other {
-                                Button {
-                                    H2Haptic.tap()
-                                    showingWalletExportSheet = true
-                                } label: {
-                                    Label(store.l("Apple Wallet, Watch & Widgets"), systemImage: "wallet.pass.fill")
-                                        .font(.caption.bold())
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 11)
-                                        .background(.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                .stroke(store.activeAccent.inkHighlight.opacity(0.45), lineWidth: 1)
-                                        )
-                                        .foregroundStyle(.white)
+                                HStack(spacing: 8) {
+                                    #if os(iOS) && canImport(PassKit)
+                                    if let signedData = item.rawSignedPKPassData, (try? PKPass(data: signedData)) != nil {
+                                        Button {
+                                            H2Haptic.success()
+                                            showingDirectPKAddPass = true
+                                        } label: {
+                                            Label(store.l("Add to Apple Wallet"), systemImage: "wallet.pass.fill")
+                                                .font(.caption.bold())
+                                                .frame(maxWidth: .infinity)
+                                                .padding(.vertical, 12)
+                                                .background(.black, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                        .stroke(Color.white.opacity(0.32), lineWidth: 1)
+                                                )
+                                                .foregroundStyle(.white)
+                                        }
+                                        .buttonStyle(.h2Press)
+                                    } else if !DigitalWalletExportService.passSignerEndpoint.isEmpty {
+                                        Button {
+                                            H2Haptic.tap()
+                                            isSigningWalletPass = true
+                                            Task {
+                                                defer { isSigningWalletPass = false }
+                                                do {
+                                                    let signed = try await DigitalWalletExportService.signAndFetchPKPass(for: item)
+                                                    var updated = item
+                                                    updated.rawSignedPKPassData = signed
+                                                    try vault.upsert(updated)
+                                                    showingDirectPKAddPass = true
+                                                } catch {
+                                                    actionError = error.localizedDescription
+                                                }
+                                            }
+                                        } label: {
+                                            HStack(spacing: 6) {
+                                                if isSigningWalletPass {
+                                                    ProgressView().controlSize(.small).tint(.white)
+                                                } else {
+                                                    Image(systemName: "wallet.pass.fill")
+                                                }
+                                                Text(store.l("Add to Apple Wallet"))
+                                            }
+                                            .font(.caption.bold())
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 12)
+                                            .background(.black, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                    .stroke(Color.white.opacity(0.32), lineWidth: 1)
+                                            )
+                                            .foregroundStyle(.white)
+                                        }
+                                        .buttonStyle(.h2Press)
+                                        .disabled(isSigningWalletPass)
+                                    } else if let pkpassFileURL {
+                                        ShareLink(item: pkpassFileURL, preview: SharePreview("\(item.title).pkpass")) {
+                                            Label(store.l("Add to Wallet / Pass2U"), systemImage: "wallet.pass.fill")
+                                                .font(.caption.bold())
+                                                .frame(maxWidth: .infinity)
+                                                .padding(.vertical, 12)
+                                                .background(.black, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                        .stroke(Color.white.opacity(0.32), lineWidth: 1)
+                                                )
+                                                .foregroundStyle(.white)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                    #endif
+
+                                    Button {
+                                        H2Haptic.tap()
+                                        showingWalletExportSheet = true
+                                    } label: {
+                                        Label(store.l("Watch & Signer"), systemImage: "applewatch")
+                                            .font(.caption.bold())
+                                            .padding(.vertical, 12)
+                                            .padding(.horizontal, 12)
+                                            .background(store.activeAccent.primary.opacity(0.22), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                            .foregroundStyle(store.activeAccent.inkHighlight)
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
                             }
                             if let cg = VaultBarcodeService.image(for: item.barcodeValue, format: item.barcodeFormat) {
                                 VStack(spacing: 8) {
@@ -2007,6 +2087,13 @@ struct VaultItemDetailView: View {
                         .h2Sheet(store)
                 }
             }
+            #if os(iOS) && canImport(PassKit)
+            .sheet(isPresented: $showingDirectPKAddPass) {
+                if let signedData = item?.rawSignedPKPassData, let pkPass = try? PKPass(data: signedData) {
+                    VaultPKPassAddController(pass: pkPass)
+                }
+            }
+            #endif
             .confirmationDialog("Delete this card?", isPresented: $showingDeleteConfirm, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
                     change {
@@ -2035,11 +2122,17 @@ struct VaultItemDetailView: View {
                 }
                 if let item {
                     shareCardURL = renderShareCardURL(for: item)
+                    if let pkData = DigitalWalletExportService.buildPKPassArchive(for: item) {
+                        pkpassFileURL = DigitalWalletExportService.writeTemporaryExportFile(data: pkData, fileName: "\(item.title.isEmpty ? "Pass" : item.title).pkpass")
+                    }
                 }
             }
             .onChange(of: item?.updatedAt) { _, _ in
                 if let item {
                     shareCardURL = renderShareCardURL(for: item)
+                    if let pkData = DigitalWalletExportService.buildPKPassArchive(for: item) {
+                        pkpassFileURL = DigitalWalletExportService.writeTemporaryExportFile(data: pkData, fileName: "\(item.title.isEmpty ? "Pass" : item.title).pkpass")
+                    }
                 }
             }
             .onDisappear {
@@ -3161,3 +3254,335 @@ struct NearbyCardBanner: View {
         }
     }
 }
+// MARK: - Stocard-Style Instant Brand Picker & Barcode Capture
+
+struct StocardQuickAddSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: AppDataStore
+
+    var onAdded: (VaultItem) -> Void = { _ in }
+
+    @State private var searchText = ""
+    @State private var selectedCategory: VaultPassBrandCategory = .all
+    @State private var activeDraft: VaultItem?
+    @State private var importingStocard = false
+
+    private var filteredBrands: [VaultPassPreset] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return VaultPassPreset.stocardCatalog.filter { preset in
+            let catMatch = selectedCategory == .all || preset.brandCategory == selectedCategory
+            guard catMatch else { return false }
+            guard !query.isEmpty else { return true }
+            return preset.title.localizedCaseInsensitiveContains(query)
+                || preset.issuer.localizedCaseInsensitiveContains(query)
+                || preset.badge.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                H2Theme.obsidianBackdrop(accent: store.activeAccent)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "magnifyingglass")
+                                .foregroundStyle(.secondary)
+                            TextField(store.l("Search 35+ brands (Scene+, PC Optimum, Starbucks, Aeroplan...)"), text: $searchText)
+                                .h2Autocap(.never)
+                                .autocorrectionDisabled()
+                            if !searchText.isEmpty {
+                                Button { searchText = "" } label: {
+                                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(11)
+                        .h2ObsidianCard(cornerRadius: 14, accent: store.activeAccent)
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(VaultPassBrandCategory.allCases) { cat in
+                                    let on = selectedCategory == cat
+                                    Button {
+                                        H2Haptic.tap()
+                                        selectedCategory = cat
+                                    } label: {
+                                        Text(store.l(cat.rawValue))
+                                            .font(.caption.bold())
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 7)
+                                            .background(on ? store.activeAccent.primary : H2Theme.obsidianElevated, in: Capsule())
+                                            .foregroundStyle(.white)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+
+                        HStack(spacing: 10) {
+                            Button {
+                                H2Haptic.tap()
+                                let custom = VaultItem(kind: .membership, title: searchText.trimmingCharacters(in: .whitespacesAndNewlines))
+                                activeDraft = custom
+                            } label: {
+                                Label(store.l("Scan Custom Card"), systemImage: "barcode.viewfinder")
+                                    .font(.caption.bold())
+                                    .frame(maxWidth: .infinity, minHeight: 42)
+                                    .background(store.activeAccent.primary.opacity(0.22), in: .rect(cornerRadius: 12, style: .continuous))
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                H2Haptic.tap()
+                                importingStocard = true
+                            } label: {
+                                Label(store.l("Import Stocard / .pkpass"), systemImage: "square.and.arrow.down")
+                                    .font(.caption.bold())
+                                    .frame(maxWidth: .infinity, minHeight: 42)
+                                    .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 12, style: .continuous))
+                                    .foregroundStyle(H2Theme.primaryText)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+                            ForEach(filteredBrands) { preset in
+                                Button {
+                                    H2Haptic.tap()
+                                    activeDraft = preset.makeVaultItem()
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        HStack {
+                                            Text(preset.emoji)
+                                                .font(.title2)
+                                                .frame(width: 34, height: 34)
+                                                .background(.white.opacity(0.2), in: .rect(cornerRadius: 10, style: .continuous))
+                                            Spacer()
+                                            Text(preset.badge)
+                                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(.white.opacity(0.22), in: Capsule())
+                                        }
+                                        Spacer(minLength: 4)
+                                        Text(preset.title)
+                                            .font(.subheadline.bold())
+                                            .lineLimit(1)
+                                        Text(preset.issuer)
+                                            .font(.caption2)
+                                            .opacity(0.84)
+                                            .lineLimit(1)
+                                    }
+                                    .foregroundStyle(Color(hex: preset.textHex) ?? .white)
+                                    .padding(12)
+                                    .frame(maxWidth: .infinity, minHeight: 102, alignment: .leading)
+                                    .background(
+                                        LinearGradient(
+                                            colors: [Color(hex: preset.startHex) ?? .purple, Color(hex: preset.endHex) ?? .black],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        ),
+                                        in: .rect(cornerRadius: 18, style: .continuous)
+                                    )
+                                }
+                                .buttonStyle(.h2Press)
+                            }
+                        }
+                    }
+                    .padding()
+                }
+            }
+            .navigationTitle(store.l("Add Loyalty Card"))
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(store.l("Cancel")) { dismiss() }
+                }
+            }
+            .modifier(PassImporter(isPresented: $importingStocard))
+            .sheet(item: $activeDraft) { draft in
+                StocardBarcodeCaptureSheet(draft: draft) { saved in
+                    activeDraft = nil
+                    onAdded(saved)
+                    dismiss()
+                }
+                .environmentObject(store)
+            }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+    }
+}
+
+private struct StocardBarcodeCaptureSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: AppDataStore
+
+    @State var draft: VaultItem
+    var onSaved: (VaultItem) -> Void
+
+    @State private var pinToWatch = true
+    @State private var photoPick: PhotosPickerItem?
+    @State private var isReadingPhoto = false
+    @State private var cameraAvailable = false
+    @State private var statusText: String?
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                H2Theme.obsidianBackdrop(accent: store.activeAccent)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        #if canImport(VisionKit) && os(iOS)
+                        if cameraAvailable {
+                            LiveBarcodeScannerView { scannedValue, detectedFmt in
+                                applyDetectedCode(value: scannedValue, format: detectedFmt, source: store.l("Scanned live"))
+                            }
+                            .frame(height: 230)
+                            .clipShape(.rect(cornerRadius: 18, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .stroke(store.activeAccent.inkHighlight.opacity(0.65), lineWidth: 2)
+                            )
+                        }
+                        #endif
+
+                        if let statusText {
+                            Label(statusText, systemImage: "checkmark.circle.fill")
+                                .font(.caption.bold())
+                                .foregroundStyle(.green)
+                        }
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            TextField(store.l("Card Name (e.g. Scene+, PC Optimum)"), text: $draft.title)
+                                .padding(10)
+                                .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+                            TextField(store.l("Card or Membership Number"), text: $draft.barcodeValue)
+                                .autocorrectionDisabled()
+                                .font(.system(.body, design: .monospaced))
+                                .padding(10)
+                                .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+                                .onChange(of: draft.barcodeValue) { _, val in
+                                    if draft.number.isEmpty || draft.number != val {
+                                        draft.number = val
+                                    }
+                                    if draft.barcodeFormat == .none && !val.isEmpty {
+                                        draft.barcodeFormat = .code128
+                                    }
+                                }
+
+                            Picker(store.l("Barcode Format"), selection: $draft.barcodeFormat) {
+                                ForEach(VaultBarcodeFormat.allCases) { fmt in
+                                    Text(fmt.rawValue).tag(fmt)
+                                }
+                            }
+                            .pickerStyle(.menu)
+
+                            let pickTitle = store.l("Read Barcode from Screenshot / Photo")
+                            let accentInk = store.activeAccent.inkHighlight
+                            PhotosPicker(selection: $photoPick, matching: .images) {
+                                HStack(spacing: 8) {
+                                    if isReadingPhoto { ProgressView().controlSize(.small) } else { Image(systemName: "photo.on.rectangle.angled") }
+                                    Text(pickTitle)
+                                        .font(.caption.bold())
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 40)
+                                .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+                                .foregroundStyle(accentInk)
+                            }
+                            .buttonStyle(.plain)
+
+                            Toggle(store.l("Pin to Apple Watch & Home Widgets"), isOn: $pinToWatch)
+                                .font(.caption.bold())
+                                .tint(store.activeAccent.primary)
+                        }
+                        .padding(14)
+                        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+
+                        if let cg = VaultBarcodeService.image(for: draft.barcodeValue, format: draft.barcodeFormat) {
+                            Image(decorative: cg, scale: 1)
+                                .interpolation(.none)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(maxHeight: 110)
+                                .frame(maxWidth: .infinity)
+                                .padding(12)
+                                .background(.white, in: .rect(cornerRadius: 14, style: .continuous))
+                        }
+
+                        Button {
+                            saveNow()
+                        } label: {
+                            Label(store.l("Save Card & Generate Barcode"), systemImage: "checkmark.circle.fill")
+                                .font(.headline.bold())
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(store.activeAccent.primary)
+                        .disabled(draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.barcodeValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    .padding()
+                }
+            }
+            .navigationTitle(draft.title.isEmpty ? store.l("Scan Card") : draft.title)
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(store.l("Cancel")) { dismiss() }
+                }
+            }
+            .task {
+                #if canImport(VisionKit) && os(iOS)
+                if DataScannerViewController.isSupported {
+                    let granted = await AVCaptureDevice.requestAccess(for: .video)
+                    cameraAvailable = granted && DataScannerViewController.isAvailable
+                }
+                #endif
+            }
+            .onChange(of: photoPick) { _, item in
+                guard let item else { return }
+                Task {
+                    isReadingPhoto = true
+                    defer { isReadingPhoto = false }
+                    if let data = try? await item.loadTransferable(type: Data.self),
+                       let detected = await VaultBarcodeService.detectBarcode(in: data) {
+                        applyDetectedCode(value: detected.value, format: detected.format, source: store.l("Detected from photo"))
+                    } else {
+                        statusText = store.l("No barcode found in photo — type number below.")
+                    }
+                }
+            }
+        }
+        .preferredColorScheme(store.preferredColorScheme)
+    }
+
+    private func applyDetectedCode(value: String, format: VaultBarcodeFormat, source: String) {
+        draft.barcodeValue = value
+        draft.number = value
+        if format != .none { draft.barcodeFormat = format }
+        statusText = "\(source): \(value)"
+        H2Haptic.success()
+    }
+
+    private func saveNow() {
+        var finalItem = draft
+        let cleanTitle = finalItem.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        finalItem.title = cleanTitle.isEmpty ? (finalItem.issuer.isEmpty ? "Loyalty Card" : finalItem.issuer) : cleanTitle
+        if finalItem.number.isEmpty { finalItem.number = finalItem.barcodeValue }
+        if finalItem.linkedPlaces.isEmpty {
+            finalItem.linkedPlaces = VaultPlacePresets.suggestions(for: finalItem.title)
+        }
+        finalItem.isFavorite = pinToWatch
+        try? SecureVaultStore.shared.upsert(finalItem)
+        if pinToWatch {
+            _ = SecureVaultStore.shared.togglePinForOpenPass(id: finalItem.id, forcePin: true)
+        }
+        SecureVaultStore.shared.syncWatchPasses(enabled: true)
+        H2Haptic.success()
+        onSaved(finalItem)
+    }
+}
+
+

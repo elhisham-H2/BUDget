@@ -5,6 +5,9 @@ import SwiftUI
 #if canImport(UIKit)
 import UIKit
 #endif
+#if canImport(AppKit)
+import AppKit
+#endif
 #if canImport(NetworkExtension)
 import NetworkExtension
 #endif
@@ -393,6 +396,132 @@ nonisolated enum VPNTunnelState: String, Sendable {
     case entitlementRequired = "Developer Capability Required"
 }
 
+nonisolated enum VPNShieldProfileKind: String, Codable, CaseIterable, Identifiable, Sendable {
+    case generalPurpose = "General Purpose VPN"
+    case appDataCalling = "App Data & Calling VPN"
+    case adblock = "AdBlock & Tracker Shield"
+
+    var id: String { rawValue }
+
+    var shortName: String {
+        switch self {
+        case .generalPurpose: return "General VPN"
+        case .appDataCalling: return "Calling & Apps"
+        case .adblock: return "AdBlock"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .generalPurpose: return "globe.americas.fill"
+        case .appDataCalling: return "phone.connection.fill"
+        case .adblock: return "hand.raised.slash.fill"
+        }
+    }
+
+    var profileDisplayName: String {
+        switch self {
+        case .generalPurpose: return "BUDget General VPN"
+        case .appDataCalling: return "BUDget Calling & App Data VPN"
+        case .adblock: return "BUDget AdBlock Shield"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .generalPurpose:
+            return "Encrypts your whole iPhone, iPad, or Mac on public Wi-Fi and cellular networks."
+        case .appDataCalling:
+            return "Optimized for WhatsApp, FaceTime, Telegram & Discord calling in restricted regions or selected apps."
+        case .adblock:
+            return "Blocks ads, trackers, telemetry & scam domains system-wide, on Mac & inside Safari."
+        }
+    }
+
+    var colorHex: String {
+        switch self {
+        case .generalPurpose: return "10B981"
+        case .appDataCalling: return "06B6D4"
+        case .adblock: return "F97316"
+        }
+    }
+}
+
+nonisolated enum VPNRoutingScope: String, Codable, CaseIterable, Identifiable, Sendable {
+    case wholePhone = "Whole Phone / All Traffic"
+    case callingAppsMiddleEast = "Calling Apps (Middle East Unblock)"
+    case safariBrowserOnly = "Safari Browser Only"
+    case customSelectedApps = "Specific Selected Apps"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .wholePhone: return "iphone.gen3"
+        case .callingAppsMiddleEast: return "phone.and.waveform.fill"
+        case .safariBrowserOnly: return "safari.fill"
+        case .customSelectedApps: return "app.badge.checkmark.fill"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .wholePhone:
+            return "Routes every app and background connection through the tunnel."
+        case .callingAppsMiddleEast:
+            return "Connects on demand for VoIP & calling apps (WhatsApp, FaceTime, Telegram, Discord, Signal, Zoom) via nearby Gulf/EU gateways."
+        case .safariBrowserOnly:
+            return "Activates exclusively for Safari browsing domains & protects Safari without slowing non-browser apps."
+        case .customSelectedApps:
+            return "Triggers only for the specific calling, social, or browser apps and domains you check below."
+        }
+    }
+}
+
+nonisolated enum VPNTargetApp: String, Codable, CaseIterable, Identifiable, Sendable {
+    case whatsapp = "WhatsApp"
+    case facetime = "FaceTime"
+    case telegram = "Telegram"
+    case signal = "Signal"
+    case discord = "Discord"
+    case zoom = "Zoom"
+    case teams = "Microsoft Teams"
+    case botim = "BOTIM"
+    case safari = "Safari"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .whatsapp: return "message.fill"
+        case .facetime: return "video.fill"
+        case .telegram: return "paperplane.fill"
+        case .signal: return "lock.bubble.fill"
+        case .discord: return "headphones"
+        case .zoom: return "video.badge.checkmark"
+        case .teams: return "person.3.fill"
+        case .botim: return "phone.fill"
+        case .safari: return "safari.fill"
+        }
+    }
+
+    var isCallingApp: Bool { self != .safari }
+
+    var domains: [String] {
+        switch self {
+        case .whatsapp: return ["whatsapp.net", "whatsapp.com", "wa.me", "g.whatsapp.net"]
+        case .facetime: return ["facetime.apple.com", "ess.apple.com", "init.ess.apple.com"]
+        case .telegram: return ["telegram.org", "t.me", "venus.web.telegram.org"]
+        case .signal: return ["signal.org", "chat.signal.org", "turn1.whispersystems.org"]
+        case .discord: return ["discord.com", "discord.gg", "discordapp.com"]
+        case .zoom: return ["zoom.us", "zmcdn.com"]
+        case .teams: return ["teams.microsoft.com", "skype.com", "teams.live.com"]
+        case .botim: return ["botim.me", "aloha.botim.me"]
+        case .safari: return ["apple.com", "google.com", "youtube.com", "reddit.com"]
+        }
+    }
+}
+
 // MARK: - VPN & Encrypted DNS Manager
 
 @MainActor
@@ -428,9 +557,15 @@ final class VPNShieldManager: ObservableObject {
         var favoriteRegionRaws: [String] = ["Canada · Toronto", "USA · New York", "UK · London", "Switzerland · Zurich", "UAE · Dubai", "Japan · Tokyo"]
         var hasCompletedSetupGuide: Bool = false
         var providerTemplate: VPNProviderTemplate = .cloudflareDNS
+        var selectedProfileKind: VPNShieldProfileKind = .generalPurpose
+        var routingScope: VPNRoutingScope = .wholePhone
+        var selectedApps: [VPNTargetApp] = [.whatsapp, .facetime, .telegram, .signal, .discord, .zoom]
+        var customAppDomains: String = "whatsapp.net, telegram.org, zoom.us, signal.org"
+        var safariDomains: String = "youtube.com, google.com, x.com, reddit.com"
+        var adblockProvider: DNSShieldProvider = .adguard
 
         enum CodingKeys: String, CodingKey {
-            case experience, preset, dnsEnabled, dnsProvider, dnsTransport, customDOHURL, customBootstrapIP, vpnRegion, vpnProtocol, cipherSuite, mtu, customServerHost, customRemoteIdentifier, vpnUsername, killSwitchEnabled, ipv6LeakGuard, onDemandPolicy, trustedSSIDs, splitTunnelExclusions, wireguardPublicKey, excludeLocalLAN, favoriteRegionRaws, hasCompletedSetupGuide, providerTemplate
+            case experience, preset, dnsEnabled, dnsProvider, dnsTransport, customDOHURL, customBootstrapIP, vpnRegion, vpnProtocol, cipherSuite, mtu, customServerHost, customRemoteIdentifier, vpnUsername, killSwitchEnabled, ipv6LeakGuard, onDemandPolicy, trustedSSIDs, splitTunnelExclusions, wireguardPublicKey, excludeLocalLAN, favoriteRegionRaws, hasCompletedSetupGuide, providerTemplate, selectedProfileKind, routingScope, selectedApps, customAppDomains, safariDomains, adblockProvider
         }
 
         init() {}
@@ -461,6 +596,35 @@ final class VPNShieldManager: ObservableObject {
             favoriteRegionRaws = try c.decodeIfPresent([String].self, forKey: .favoriteRegionRaws) ?? ["Canada · Toronto", "USA · New York", "UK · London", "Switzerland · Zurich", "UAE · Dubai", "Japan · Tokyo"]
             hasCompletedSetupGuide = try c.decodeIfPresent(Bool.self, forKey: .hasCompletedSetupGuide) ?? false
             providerTemplate = try c.decodeIfPresent(VPNProviderTemplate.self, forKey: .providerTemplate) ?? .cloudflareDNS
+            selectedProfileKind = try c.decodeIfPresent(VPNShieldProfileKind.self, forKey: .selectedProfileKind) ?? .generalPurpose
+            routingScope = try c.decodeIfPresent(VPNRoutingScope.self, forKey: .routingScope) ?? .wholePhone
+            selectedApps = try c.decodeIfPresent([VPNTargetApp].self, forKey: .selectedApps) ?? [.whatsapp, .facetime, .telegram, .signal, .discord, .zoom]
+            customAppDomains = try c.decodeIfPresent(String.self, forKey: .customAppDomains) ?? "whatsapp.net, telegram.org, zoom.us, signal.org"
+            safariDomains = try c.decodeIfPresent(String.self, forKey: .safariDomains) ?? "youtube.com, google.com, x.com, reddit.com"
+            adblockProvider = try c.decodeIfPresent(DNSShieldProvider.self, forKey: .adblockProvider) ?? .adguard
+        }
+
+        var activeRoutingDomains: [String] {
+            var set: [String] = []
+            switch routingScope {
+            case .wholePhone:
+                return []
+            case .callingAppsMiddleEast:
+                for app in VPNTargetApp.allCases where app.isCallingApp {
+                    set.append(contentsOf: app.domains)
+                }
+            case .safariBrowserOnly:
+                let extras = safariDomains.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                set.append(contentsOf: extras.isEmpty ? VPNTargetApp.safari.domains : extras)
+            case .customSelectedApps:
+                for app in selectedApps {
+                    set.append(contentsOf: app.domains)
+                }
+                let custom = customAppDomains.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                set.append(contentsOf: custom)
+            }
+            var seen = Set<String>()
+            return set.filter { seen.insert($0.lowercased()).inserted }
         }
 
         var parsedSplitTunnelCIDRs: [String] {
@@ -513,17 +677,111 @@ final class VPNShieldManager: ObservableObject {
         }
     }
 
-    /// Generates an Apple Configuration Profile (.mobileconfig) that activates system-wide Encrypted DNS
-    /// (and optional IKEv2 VPN if a real server host is configured) on iOS WITHOUT requiring paid NetworkExtension entitlements.
-    func generatedAppleMobileConfigProfile() -> String {
-        let profileUUID = "E3A8B912-4F5A-47D1-9C22-484255444754"
-        let dnsUUID = "A1C2D3E4-1234-4ABC-8DEF-112233445566"
-        let vpnUUID = "F9E8D7C6-5432-4DEF-9ABC-665544332211"
-        let targetURL = xmlEscaped(config.dnsProvider == .custom ? config.customDOHURL : config.dnsProvider.dohURLString)
-        let dotHost = xmlEscaped(config.dnsProvider.dotHost)
+    func applyProfileKind(_ kind: VPNShieldProfileKind) {
+        config.selectedProfileKind = kind
+        switch kind {
+        case .generalPurpose:
+            config.routingScope = .wholePhone
+            config.dnsProvider = config.vpnRegion.recommendedDNSProvider
+            config.customBootstrapIP = config.dnsProvider.primaryIPs.first ?? "1.1.1.2"
+            config.mtu = 1420
+            config.killSwitchEnabled = true
+        case .appDataCalling:
+            config.routingScope = .callingAppsMiddleEast
+            config.cipherSuite = .chacha20Poly1305
+            config.mtu = 1280
+            if config.vpnRegion.continent != .middleEastAfrica && config.vpnRegion.continent != .europe {
+                config.vpnRegion = .dubai
+            }
+            config.dnsProvider = .cloudflareMalware
+            config.customBootstrapIP = "1.1.1.2"
+        case .adblock:
+            config.dnsProvider = config.adblockProvider == .custom ? .adguard : config.adblockProvider
+            config.customBootstrapIP = config.dnsProvider.primaryIPs.first ?? "94.140.14.14"
+            config.killSwitchEnabled = false
+        }
+    }
+
+    func toggleTargetApp(_ app: VPNTargetApp) {
+        if let idx = config.selectedApps.firstIndex(of: app) {
+            config.selectedApps.remove(at: idx)
+        } else {
+            config.selectedApps.append(app)
+        }
+    }
+
+    @discardableResult
+    func importWireGuardOrServerConfig(_ rawText: String) -> Bool {
+        let lines = rawText
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        var matchedAny = false
+        for line in lines where !line.hasPrefix("#") {
+            let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            guard parts.count == 2 else { continue }
+            let key = parts[0].lowercased()
+            let val = parts[1]
+            switch key {
+            case "endpoint", "server", "remote", "host":
+                let hostOnly = val.split(separator: ":").first.map(String.init) ?? val
+                if !hostOnly.isEmpty {
+                    config.customServerHost = hostOnly
+                    matchedAny = true
+                }
+            case "publickey", "peer_public_key":
+                config.wireguardPublicKey = val
+                config.vpnProtocol = .wireguardProfile
+                matchedAny = true
+            case "mtu":
+                if let parsedMTU = Int(val) {
+                    config.mtu = min(1500, max(1280, parsedMTU))
+                    matchedAny = true
+                }
+            case "dns":
+                if let firstIP = val.split(separator: ",").first.map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }), !firstIP.isEmpty {
+                    config.customBootstrapIP = firstIP
+                    matchedAny = true
+                }
+            case "username", "user", "authname":
+                config.vpnUsername = val
+                matchedAny = true
+            default:
+                break
+            }
+        }
+        statusMessage = matchedAny
+            ? "Imported gateway settings into VPN profile (\(config.customServerHost.isEmpty ? "DNS updated" : config.customServerHost))."
+            : "No Endpoint, Host, DNS, or PublicKey lines found in pasted config."
+        return matchedAny
+    }
+
+    private func deterministicUUID(seed: String) -> String {
+        switch seed {
+        case "generalPurpose": return "E3A8B912-4F5A-47D1-9C22-484255440001"
+        case "appDataCalling": return "E3A8B912-4F5A-47D1-9C22-484255440002"
+        case "adblock": return "E3A8B912-4F5A-47D1-9C22-484255440003"
+        case "all": return "E3A8B912-4F5A-47D1-9C22-484255440099"
+        default: return "E3A8B912-4F5A-47D1-9C22-484255444754"
+        }
+    }
+
+    private func dnsPayloadXML(for kind: VPNShieldProfileKind) -> String {
+        let provider: DNSShieldProvider = (kind == .adblock)
+            ? (config.adblockProvider == .custom ? .adguard : config.adblockProvider)
+            : config.dnsProvider
+        let targetURL = xmlEscaped(provider == .custom ? config.customDOHURL : provider.dohURLString)
+        let dotHost = xmlEscaped(provider.dotHost)
         let bootstrap = config.customBootstrapIP.trimmingCharacters(in: .whitespacesAndNewlines)
-        let servers = bootstrap.isEmpty ? config.dnsProvider.primaryIPs : [bootstrap]
+        let servers = (kind == .adblock || bootstrap.isEmpty) ? provider.primaryIPs : [bootstrap]
         let serverTags = servers.map { "                <string>\(xmlEscaped($0))</string>" }.joined(separator: "\n")
+        let dnsUUID: String = {
+            switch kind {
+            case .generalPurpose: return "A1C2D3E4-1234-4ABC-8DEF-112233440001"
+            case .appDataCalling: return "A1C2D3E4-1234-4ABC-8DEF-112233440002"
+            case .adblock: return "A1C2D3E4-1234-4ABC-8DEF-112233440003"
+            }
+        }()
 
         let dnsSettingsBody: String
         if config.dnsTransport == .dot {
@@ -550,19 +808,21 @@ final class VPNShieldManager: ObservableObject {
             """
         }
 
-        var payloads: [String] = [
-            """
+        let displayName = kind == .adblock
+            ? "BUDget AdBlock Shield (\(xmlEscaped(provider.rawValue)))"
+            : "BUDget Encrypted DNS (\(xmlEscaped(provider.rawValue)))"
+        return """
                     <dict>
                         <key>DNSSettings</key>
                         <dict>
             \(dnsSettingsBody)
                         </dict>
                         <key>PayloadDescription</key>
-                        <string>Enables system-wide encrypted DNS via \(xmlEscaped(config.dnsProvider.rawValue))</string>
+                        <string>System-wide encrypted DNS via \(xmlEscaped(provider.rawValue)) (\(xmlEscaped(config.vpnRegion.shortName)))</string>
                         <key>PayloadDisplayName</key>
-                        <string>BUDget Encrypted DNS (\(xmlEscaped(config.dnsProvider.rawValue)))</string>
+                        <string>\(displayName)</string>
                         <key>PayloadIdentifier</key>
-                        <string>ca.sheridancollege.BudgetApp.dns.shield</string>
+                        <string>ca.sheridancollege.BudgetApp.dns.\(xmlEscaped(kind.shortName.lowercased().replacingOccurrences(of: " ", with: "-")))</string>
                         <key>PayloadType</key>
                         <string>com.apple.dnsSettings.managed</string>
                         <key>PayloadUUID</key>
@@ -570,15 +830,92 @@ final class VPNShieldManager: ObservableObject {
                         <key>PayloadVersion</key>
                         <integer>1</integer>
                     </dict>
-            """
-        ]
+        """
+    }
 
+    private func ikev2PayloadXML(for kind: VPNShieldProfileKind, includeEvenWithoutCustomHost: Bool = false) -> String? {
         let cleanHost = config.customServerHost.trimmingCharacters(in: .whitespacesAndNewlines)
-        if config.vpnProtocol == .ikev2 && !cleanHost.isEmpty {
-            let remoteId = xmlEscaped(config.customRemoteIdentifier.isEmpty ? cleanHost : config.customRemoteIdentifier)
-            let userName = xmlEscaped(config.vpnUsername.isEmpty ? "budget-user" : config.vpnUsername)
-            payloads.append(
-                """
+        guard !cleanHost.isEmpty || includeEvenWithoutCustomHost else { return nil }
+        let resolvedHost = cleanHost.isEmpty ? config.vpnRegion.defaultHost : cleanHost
+        let remoteId = xmlEscaped(config.customRemoteIdentifier.isEmpty ? resolvedHost : config.customRemoteIdentifier)
+        let userName = xmlEscaped(config.vpnUsername.isEmpty ? "budget-user" : config.vpnUsername)
+        let vpnUUID: String = {
+            switch kind {
+            case .generalPurpose: return "F9E8D7C6-5432-4DEF-9ABC-665544330001"
+            case .appDataCalling: return "F9E8D7C6-5432-4DEF-9ABC-665544330002"
+            case .adblock: return "F9E8D7C6-5432-4DEF-9ABC-665544330003"
+            }
+        }()
+
+        let routingDomains: [String] = {
+            switch kind {
+            case .appDataCalling:
+                let active = config.activeRoutingDomains
+                return active.isEmpty ? VPNTargetApp.whatsapp.domains + VPNTargetApp.telegram.domains + VPNTargetApp.facetime.domains : active
+            case .generalPurpose:
+                return config.activeRoutingDomains
+            case .adblock:
+                return config.routingScope == .safariBrowserOnly ? config.activeRoutingDomains : []
+            }
+        }()
+
+        let onDemandXML: String
+        if routingDomains.isEmpty {
+            onDemandXML = """
+                            <key>OnDemandEnabled</key>
+                            <integer>1</integer>
+                            <key>OnDemandRules</key>
+                            <array>
+                                <dict>
+                                    <key>Action</key>
+                                    <string>Connect</string>
+                                </dict>
+                            </array>
+            """
+        } else {
+            let domainTags = routingDomains.map { "                                        <string>\(xmlEscaped($0))</string>" }.joined(separator: "\n")
+            onDemandXML = """
+                            <key>OnDemandEnabled</key>
+                            <integer>1</integer>
+                            <key>OnDemandRules</key>
+                            <array>
+                                <dict>
+                                    <key>Action</key>
+                                    <string>EvaluateConnection</string>
+                                    <key>ActionParameters</key>
+                                    <array>
+                                        <dict>
+                                            <key>DomainAction</key>
+                                            <string>ConnectIfNeeded</string>
+                                            <key>Domains</key>
+                                            <array>
+            \(domainTags)
+                                            </array>
+                                        </dict>
+                                    </array>
+                                </dict>
+                            </array>
+            """
+        }
+
+        let safariDomainsBlock: String
+        if config.routingScope == .safariBrowserOnly, !routingDomains.isEmpty {
+            let tags = routingDomains.map { "                    <string>\(xmlEscaped($0))</string>" }.joined(separator: "\n")
+            safariDomainsBlock = """
+                            <key>SafariDomains</key>
+                            <array>
+            \(tags)
+                            </array>
+            """
+        } else {
+            safariDomainsBlock = ""
+        }
+
+        let includeAll = (kind == .generalPurpose && config.killSwitchEnabled && routingDomains.isEmpty) ? 1 : 0
+        let labelSuffix = kind == .appDataCalling ? config.vpnRegion.airportCode : config.vpnRegion.shortName
+        let idSlug = kind == .generalPurpose ? "general" : (kind == .appDataCalling ? "calling" : "adblock")
+
+        return """
                         <dict>
                             <key>IKEv2</key>
                             <dict>
@@ -589,18 +926,20 @@ final class VPNShieldManager: ObservableObject {
                                 <key>AuthName</key>
                                 <string>\(userName)</string>
                                 <key>RemoteAddress</key>
-                                <string>\(xmlEscaped(cleanHost))</string>
+                                <string>\(xmlEscaped(resolvedHost))</string>
                                 <key>RemoteIdentifier</key>
                                 <string>\(remoteId)</string>
                                 <key>LocalIdentifier</key>
-                                <string>budget-ios</string>
+                                <string>budget-\(idSlug)</string>
                                 <key>IncludeAllNetworks</key>
-                                <integer>\(config.killSwitchEnabled ? 1 : 0)</integer>
+                                <integer>\(includeAll)</integer>
                             </dict>
+            \(onDemandXML)
+            \(safariDomainsBlock)
                             <key>PayloadDisplayName</key>
-                            <string>BUDget IKEv2 (\(xmlEscaped(config.vpnRegion.shortName)))</string>
+                            <string>\(xmlEscaped(kind.profileDisplayName)) (\(xmlEscaped(labelSuffix)))</string>
                             <key>PayloadIdentifier</key>
-                            <string>ca.sheridancollege.BudgetApp.vpn.ikev2</string>
+                            <string>ca.sheridancollege.BudgetApp.vpn.\(idSlug)</string>
                             <key>PayloadType</key>
                             <string>com.apple.vpn.managed</string>
                             <key>PayloadUUID</key>
@@ -608,13 +947,26 @@ final class VPNShieldManager: ObservableObject {
                             <key>PayloadVersion</key>
                             <integer>1</integer>
                             <key>UserDefinedName</key>
-                            <string>BUDget Shield (\(xmlEscaped(config.vpnRegion.shortName)))</string>
+                            <string>\(xmlEscaped(kind.profileDisplayName)) (\(xmlEscaped(labelSuffix)))</string>
                             <key>VPNType</key>
                             <string>IKEv2</string>
                         </dict>
-                """
-            )
+        """
+    }
+
+    /// Generates an Apple Configuration Profile (.mobileconfig) that shows up natively in iOS Settings & Mac System Settings (VPN & DNS).
+    func generatedAppleMobileConfigProfile() -> String {
+        generatedAppleMobileConfigProfile(for: config.selectedProfileKind, includeSystemVPNEntry: !config.customServerHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    func generatedAppleMobileConfigProfile(for kind: VPNShieldProfileKind, includeSystemVPNEntry: Bool = true) -> String {
+        let profileUUID = deterministicUUID(seed: String(describing: kind))
+        var payloads: [String] = [dnsPayloadXML(for: kind)]
+        if (kind != .adblock || config.routingScope == .safariBrowserOnly),
+           let vpnPayload = ikev2PayloadXML(for: kind, includeEvenWithoutCustomHost: includeSystemVPNEntry) {
+            payloads.append(vpnPayload)
         }
+        let idSlug = kind == .generalPurpose ? "general" : (kind == .appDataCalling ? "calling" : "adblock")
 
         return """
         <?xml version="1.0" encoding="UTF-8"?>
@@ -626,11 +978,11 @@ final class VPNShieldManager: ObservableObject {
         \(payloads.joined(separator: "\n"))
             </array>
             <key>PayloadDescription</key>
-            <string>BUDget Encrypted DNS &amp; Privacy Shield (\(xmlEscaped(config.vpnRegion.rawValue)))</string>
+            <string>\(xmlEscaped(kind.summary))</string>
             <key>PayloadDisplayName</key>
-            <string>BUDget Shield (\(xmlEscaped(config.dnsProvider.rawValue)))</string>
+            <string>\(xmlEscaped(kind.profileDisplayName))</string>
             <key>PayloadIdentifier</key>
-            <string>ca.sheridancollege.BudgetApp.shield.profile</string>
+            <string>ca.sheridancollege.BudgetApp.profile.\(idSlug)</string>
             <key>PayloadRemovalDisallowed</key>
             <false/>
             <key>PayloadType</key>
@@ -644,10 +996,91 @@ final class VPNShieldManager: ObservableObject {
         """
     }
 
-    func exportMobileConfigURL() -> URL? {
+    /// Combines General Purpose VPN + Calling/App Data VPN + AdBlock DNS in one `.mobileconfig` so all appear together in iPhone/Mac Settings.
+    func generatedAllInOneMobileConfigProfile() -> String {
+        var payloads: [String] = [
+            dnsPayloadXML(for: .adblock)
+        ]
+        if let genVPN = ikev2PayloadXML(for: .generalPurpose, includeEvenWithoutCustomHost: true) {
+            payloads.append(genVPN)
+        }
+        if let callVPN = ikev2PayloadXML(for: .appDataCalling, includeEvenWithoutCustomHost: true) {
+            payloads.append(callVPN)
+        }
+        return """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>PayloadContent</key>
+            <array>
+        \(payloads.joined(separator: "\n"))
+            </array>
+            <key>PayloadDescription</key>
+            <string>BUDget 3-in-1 Suite: General VPN, Calling &amp; App Data VPN, and System-Wide AdBlock Shield</string>
+            <key>PayloadDisplayName</key>
+            <string>BUDget Complete VPN &amp; AdBlock Suite</string>
+            <key>PayloadIdentifier</key>
+            <string>ca.sheridancollege.BudgetApp.profile.suite</string>
+            <key>PayloadRemovalDisallowed</key>
+            <false/>
+            <key>PayloadType</key>
+            <string>Configuration</string>
+            <key>PayloadUUID</key>
+            <string>\(deterministicUUID(seed: "all"))</string>
+            <key>PayloadVersion</key>
+            <integer>1</integer>
+        </dict>
+        </plist>
+        """
+    }
+
+    /// Valid Apple WebKit / Safari Content Blocker JSON rule list for ads, trackers, telemetry, and popups.
+    func generatedSafariContentBlockerJSON() -> String {
+        let rules: [[String: Any]] = [
+            ["trigger": ["url-filter": ".*(doubleclick\\.net|googlesyndication\\.com|googleadservices\\.com|adservice\\.google\\.).*"], "action": ["type": "block"]],
+            ["trigger": ["url-filter": ".*(google-analytics\\.com|googletagmanager\\.com|scorecardresearch\\.com|quantserve\\.com).*"], "action": ["type": "block"]],
+            ["trigger": ["url-filter": ".*(connect\\.facebook\\.net|pixel\\.facebook\\.com|ads-twitter\\.com|analytics\\.tiktok\\.com).*"], "action": ["type": "block"]],
+            ["trigger": ["url-filter": ".*(taboola\\.com|outbrain\\.com|criteo\\.com|pubmatic\\.com|rubiconproject\\.com|openx\\.net).*"], "action": ["type": "block"]],
+            ["trigger": ["url-filter": ".*(hotjar\\.com|mixpanel\\.com|segment\\.io|amplitude\\.com|sentry\\.io).*"], "action": ["type": "block"]],
+            ["trigger": ["url-filter": ".*(popads\\.net|propellerads\\.com|adnxs\\.com|doubleverify\\.com).*"], "action": ["type": "block"]]
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: rules, options: [.prettyPrinted, .sortedKeys]),
+              let str = String(data: data, encoding: .utf8) else { return "[]" }
+        return str
+    }
+
+    /// Safari / macOS Network Auto-Proxy (`.pac`) blocking common ad/tracker hostnames locally without any external proxy.
+    func generatedAdBlockPACScript() -> String {
+        """
+        // BUDget Safari & macOS AdBlock PAC
+        function FindProxyForURL(url, host) {
+            var blocked = [
+                "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+                "google-analytics.com", "googletagmanager.com", "connect.facebook.net",
+                "taboola.com", "outbrain.com", "criteo.com", "pubmatic.com",
+                "scorecardresearch.com", "analytics.tiktok.com", "hotjar.com",
+                "mixpanel.com", "popads.net", "adnxs.com"
+            ];
+            for (var i = 0; i < blocked.length; i++) {
+                if (dnsDomainIs(host, blocked[i]) || shExpMatch(host, "*." + blocked[i])) {
+                    return "PROXY 127.0.0.1:0";
+                }
+            }
+            return "DIRECT";
+        }
+        """
+    }
+
+    func exportMobileConfigURL(for kind: VPNShieldProfileKind? = nil, allInOne: Bool = false) -> URL? {
         let dir = FileManager.default.temporaryDirectory
-        let url = dir.appendingPathComponent("BUDget-DNS-Shield.mobileconfig")
-        let content = generatedAppleMobileConfigProfile()
+        let fileName: String = allInOne
+            ? "BUDget-Complete-VPN-Suite.mobileconfig"
+            : "BUDget-\((kind ?? config.selectedProfileKind).shortName.replacingOccurrences(of: " ", with: "-")).mobileconfig"
+        let url = dir.appendingPathComponent(fileName)
+        let content = allInOne
+            ? generatedAllInOneMobileConfigProfile()
+            : generatedAppleMobileConfigProfile(for: kind ?? config.selectedProfileKind, includeSystemVPNEntry: true)
         do {
             try content.write(to: url, atomically: true, encoding: .utf8)
             return url
@@ -655,6 +1088,58 @@ final class VPNShieldManager: ObservableObject {
             statusMessage = "Could not create profile: \(error.localizedDescription)"
             return nil
         }
+    }
+
+    func exportTextFile(named fileName: String, content: String) -> URL? {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+        do {
+            try content.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    @MainActor
+    func prepareInAppProfileInstall(for kind: VPNShieldProfileKind? = nil, allInOne: Bool = false) async -> URL? {
+        let profileXML = allInOne
+            ? generatedAllInOneMobileConfigProfile()
+            : generatedAppleMobileConfigProfile(for: kind ?? config.selectedProfileKind, includeSystemVPNEntry: true)
+        let profileData = Data(profileXML.utf8)
+        let server = LocalMobileConfigServer(payload: profileData)
+        localConfigServer?.stop()
+        localConfigServer = server
+        #if canImport(UIKit) && os(iOS)
+        endInstallBackgroundTask()
+        installBackgroundTaskID = UIApplication.shared.beginBackgroundTask(withName: "BUDgetMobileConfigServe") { [weak self] in
+            Task { @MainActor in
+                self?.endInstallBackgroundTask()
+            }
+        }
+        server.onServed = { [weak self] in
+            Task { @MainActor in
+                self?.setInAppShieldActive(true)
+                try? await Task.sleep(for: .seconds(4))
+                self?.endInstallBackgroundTask()
+            }
+        }
+        #elseif os(macOS) && canImport(AppKit)
+        if let fileURL = exportMobileConfigURL(for: kind, allInOne: allInOne) {
+            NSWorkspace.shared.open(fileURL)
+            statusMessage = "Opened profile in macOS System Settings → Privacy & Security → Profiles."
+            return fileURL
+        }
+        #endif
+        guard let localURL = await server.start() else {
+            #if canImport(UIKit) && os(iOS)
+            endInstallBackgroundTask()
+            #endif
+            statusMessage = "Could not start local installer. Tap the orb to keep In-App Shield active."
+            return nil
+        }
+        pendingInAppProfileURL = localURL
+        statusMessage = "Tap Allow when prompted, then enable BUDget VPN/DNS in Settings → General → VPN & Device Management."
+        return localURL
     }
 
     private var localConfigServer: LocalMobileConfigServer?

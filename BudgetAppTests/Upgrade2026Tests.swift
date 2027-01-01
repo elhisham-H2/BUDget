@@ -2421,4 +2421,122 @@ struct Upgrade2026Tests {
         let codeOrNumber = passNoBarcode.barcodeValue.isEmpty ? passNoBarcode.number : passNoBarcode.barcodeValue
         #expect(codeOrNumber == "603400123456")
     }
+
+    @MainActor
+    @Test func stocardCatalogAndBulkImportSupport() {
+        #expect(VaultPassPreset.all.count == 10)
+        #expect(VaultPassPreset.stocardCatalog.count == 35)
+        let ikea = VaultPassPreset.matchingPreset(for: "IKEA Family")
+        #expect(ikea?.title == "IKEA Family")
+
+        let stocardCSV = """
+        name,card_number,barcode_format,points,notes
+        Costco Wholesale,111222333444,QR,0,Executive
+        Aeroplan,9080706050,Code 128,45000,Flight rewards
+        """
+        let importedCSV = SecureVaultStore.parseStocardOrPassData(Data(stocardCSV.utf8))
+        #expect(importedCSV.count == 2)
+        #expect(importedCSV[0].title == "Costco Wholesale")
+        #expect(importedCSV[0].barcodeFormat == .qr)
+        #expect(importedCSV[1].pointsNumericBalance == 45_000)
+
+        let stocardJSON = """
+        {
+          "cards": [
+            { "name": "Starbucks Rewards", "cardId": "610499887766", "barcodeType": "PDF417", "balance": 25.5 }
+          ]
+        }
+        """
+        let importedJSON = SecureVaultStore.parseStocardOrPassData(Data(stocardJSON.utf8))
+        #expect(importedJSON.count == 1)
+        #expect(importedJSON[0].kind == .giftCard)
+        #expect(importedJSON[0].barcodeFormat == .pdf417)
+        #expect(importedJSON[0].secondaryValue == "$25.50")
+    }
+
+    @MainActor
+    @Test func threeDedicatedVPNProfilesRoutingAndSafariAdBlockExport() {
+        let manager = VPNShieldManager.shared
+        let original = manager.config
+        defer { manager.config = original }
+
+        manager.applyProfileKind(.appDataCalling)
+        manager.config.routingScope = .callingAppsMiddleEast
+        manager.config.customServerHost = "edge.budgetvpn.local"
+        manager.config.customRemoteIdentifier = "edge.budgetvpn.local"
+        manager.config.vpnUsername = "hisham"
+
+        let callingProfile = manager.generatedAppleMobileConfigProfile(for: .appDataCalling, includeSystemVPNEntry: true)
+        #expect(callingProfile.contains("com.apple.vpn.managed"))
+        #expect(callingProfile.contains("com.apple.dnsSettings.managed"))
+        #expect(callingProfile.contains("EvaluateConnection"))
+        #expect(callingProfile.contains("whatsapp.net"))
+
+        manager.config.routingScope = .safariBrowserOnly
+        let safariProfile = manager.generatedAppleMobileConfigProfile(for: .adblock, includeSystemVPNEntry: true)
+        #expect(safariProfile.contains("SafariDomains"))
+
+        let suiteProfile = manager.generatedAllInOneMobileConfigProfile()
+        #expect(suiteProfile.contains("BUDget General VPN"))
+        #expect(suiteProfile.contains("BUDget Calling &amp; App Data VPN"))
+        #expect(suiteProfile.contains("BUDget AdBlock Shield"))
+
+        let safariJSON = manager.generatedSafariContentBlockerJSON()
+        #expect(safariJSON.contains("url-filter"))
+        #expect(safariJSON.contains("block"))
+
+        let pac = manager.generatedAdBlockPACScript()
+        #expect(pac.contains("FindProxyForURL"))
+        #expect(pac.contains("doubleclick.net"))
+
+        let wgConfig = """
+        [Interface]
+        Address = 10.7.0.2/32
+        DNS = 94.140.14.14
+        [Peer]
+        Endpoint = nyc.wireguard.example:51820
+        """
+        let parsedWG = manager.importWireGuardOrServerConfig(wgConfig)
+        #expect(parsedWG)
+        #expect(manager.config.customServerHost == "nyc.wireguard.example")
+    }
+
+    @MainActor
+    @Test func wifiQRTextCSVImportAndSelectiveSelection() {
+        let wifiEntry = PasswordVaultEntry.parseWiFiQR("WIFI:T:WPA;S:H2\\;Studio;P:Super\\:Secret123;;")
+        #expect(wifiEntry != nil)
+        #expect(wifiEntry?.itemKind == .wifi)
+        #expect(wifiEntry?.wifiSSID == "H2;Studio")
+        #expect(wifiEntry?.password == "Super:Secret123")
+
+        let block = """
+        SSID: Office-5G
+        Password: OfficePassword!99
+        Security: WPA2/WPA3
+        """
+        let blockParsed = PasswordVaultEntry.parseWiFiTextBlock(block)
+        #expect(blockParsed.count == 1)
+        #expect(blockParsed[0].wifiSSID == "Office-5G")
+        #expect(blockParsed[0].password == "OfficePassword!99")
+
+        let mixedCSV = """
+        Title,URL,Username,Password,Notes,OTPAuth,SSID,Security
+        GitHub,https://github.com,h2dev,G1tHub!Pass#2026,,JBSWY3DPEHPK3PXP,,
+        Guest Wi-Fi,,,GuestPass99,,,GuestNet,WPA2
+        """
+        let vault = PasswordVaultStore.shared
+        let preview = vault.previewImport(mixedCSV)
+        #expect(preview.parsedTotal == 2)
+        #expect(preview.wifiCount == 1)
+        #expect(preview.totpCount == 1)
+
+        // Selective import of only the Wi-Fi entry
+        let wifiOnly = preview.entries.filter { $0.itemKind == .wifi }
+        let selectedSummary = vault.importSelectedEntries(wifiOnly, favoriteImported: false)
+        #expect(selectedSummary.added == 1)
+        #expect(selectedSummary.wifiCount == 1)
+        for added in wifiOnly {
+            vault.permanentlyDelete(id: added.id)
+        }
+    }
 }

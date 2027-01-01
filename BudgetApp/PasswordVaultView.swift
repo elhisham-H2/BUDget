@@ -12,9 +12,46 @@ import VisionKit
 #endif
 
 enum PasswordImportFocus: String, Identifiable, CaseIterable {
+    case autoAll = "Auto-Detect All"
     case applePasswords = "Apple Passwords"
     case microsoftAuthenticator = "Microsoft 2FA"
+    case browsers = "Chrome / Edge / Brave"
+    case passwordManagers = "1Password / Bitwarden"
+    case wifiNetworks = "Wi-Fi & Routers"
     var id: String { rawValue }
+
+    var shortLabel: String {
+        switch self {
+        case .autoAll: return "Auto All"
+        case .applePasswords: return "Apple Passwords"
+        case .microsoftAuthenticator: return "Microsoft 2FA"
+        case .browsers: return "Browsers"
+        case .passwordManagers: return "1Password / Bit"
+        case .wifiNetworks: return "Wi-Fi QR"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .autoAll: return "sparkles"
+        case .applePasswords: return "key.fill"
+        case .microsoftAuthenticator: return "qrcode.viewfinder"
+        case .browsers: return "globe"
+        case .passwordManagers: return "lock.rectangle.stack.fill"
+        case .wifiNetworks: return "wifi"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .autoAll: return .purple
+        case .applePasswords: return .green
+        case .microsoftAuthenticator: return .cyan
+        case .browsers: return .blue
+        case .passwordManagers: return .indigo
+        case .wifiNetworks: return .teal
+        }
+    }
 }
 
 // MARK: - Password Vault Main View
@@ -186,6 +223,11 @@ struct PasswordVaultView: View {
                             }
                             Divider()
                             Button {
+                                Task { await beginCSVImportFlow(focus: .autoAll) }
+                            } label: {
+                                Label(store.l("Auto-Detect / Choose App Import"), systemImage: "sparkles")
+                            }
+                            Button {
                                 Task { await beginCSVImportFlow(focus: .applePasswords) }
                             } label: {
                                 Label(store.l("Import from Apple Passwords"), systemImage: "key.fill")
@@ -194,6 +236,11 @@ struct PasswordVaultView: View {
                                 Task { await beginCSVImportFlow(focus: .microsoftAuthenticator) }
                             } label: {
                                 Label(store.l("Import 2FA (Microsoft Authenticator)"), systemImage: "qrcode.viewfinder")
+                            }
+                            Button {
+                                Task { await beginCSVImportFlow(focus: .wifiNetworks) }
+                            } label: {
+                                Label(store.l("Import Wi-Fi QR & Passwords"), systemImage: "wifi")
                             }
                             Button {
                                 showingExportSheet = true
@@ -283,6 +330,8 @@ struct PasswordVaultView: View {
                 PasswordCSVImportSheet(initialFocus: importFocus) { focusImported in
                     if focusImported == .microsoftAuthenticator {
                         withAnimation(.snappy) { smartSection = .codes }
+                    } else if focusImported == .wifiNetworks {
+                        withAnimation(.snappy) { smartSection = .wifi }
                     }
                 }
                 .environmentObject(store)
@@ -471,19 +520,25 @@ struct PasswordVaultView: View {
                 quickActionPill(title: "New Login", icon: "plus.circle.fill", tint: store.activeAccent.inkHighlight) {
                     editingEntry = PasswordVaultEntry(title: "", username: "", password: PasswordVaultGenerator.generatePassword(), itemKind: .login)
                 }
+                quickActionPill(title: "Smart Import", icon: "sparkles", tint: .purple) {
+                    Task { await beginCSVImportFlow(focus: .autoAll) }
+                }
                 quickActionPill(title: "Apple Passwords", icon: "key.fill", tint: .green) {
                     Task { await beginCSVImportFlow(focus: .applePasswords) }
                 }
                 quickActionPill(title: "Microsoft 2FA", icon: "qrcode.viewfinder", tint: .cyan) {
                     Task { await beginCSVImportFlow(focus: .microsoftAuthenticator) }
                 }
+                quickActionPill(title: "Wi-Fi QR", icon: "wifi", tint: .teal) {
+                    Task { await beginCSVImportFlow(focus: .wifiNetworks) }
+                }
                 quickActionPill(title: "2FA Codes", icon: "lock.shield.fill", tint: .mint) {
                     withAnimation(.snappy) { smartSection = .codes }
                 }
-                quickActionPill(title: "Generator", icon: "wand.and.stars", tint: .purple) {
+                quickActionPill(title: "Generator", icon: "wand.and.stars", tint: .indigo) {
                     showingGenerator = true
                 }
-                quickActionPill(title: "Recovery Kit", icon: "doc.text.magnifyingglass", tint: .indigo) {
+                quickActionPill(title: "Recovery Kit", icon: "doc.text.magnifyingglass", tint: .blue) {
                     showingRecoveryKit = true
                 }
                 quickActionPill(title: PINLock.vault.isSet ? "Vault PIN ✓" : "Set Vault PIN", icon: "key.radiowaves.forward.fill", tint: .orange) {
@@ -1479,7 +1534,7 @@ struct PasswordGeneratorSheet: View {
     }
 }
 
-// MARK: - Easy Apple Passwords & Microsoft Authenticator 2FA Import Sheet
+// MARK: - Easy Multi-App Password, 2FA & Wi-Fi Import Sheet
 
 struct PasswordCSVImportSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -1487,6 +1542,14 @@ struct PasswordCSVImportSheet: View {
 
     var initialFocus: PasswordImportFocus = .applePasswords
     var onImported: (PasswordImportFocus) -> Void = { _ in }
+
+    enum PreviewKindFilter: String, CaseIterable, Identifiable {
+        case all = "All"
+        case logins = "Logins"
+        case totp = "2FA"
+        case wifi = "Wi-Fi"
+        var id: String { rawValue }
+    }
 
     @State private var activeFocus: PasswordImportFocus = .applePasswords
     @State private var rawInputText = ""
@@ -1500,6 +1563,12 @@ struct PasswordCSVImportSheet: View {
     @State private var isReadingQRPhoto = false
     @State private var showingManualPaste = false
     @State private var favoriteImported = true
+    @State private var autoImportAutomatically = false
+
+    // Interactive selective import state
+    @State private var previewEntries: [PasswordVaultEntry] = []
+    @State private var selectedPreviewIDs: Set<UUID> = []
+    @State private var previewKindFilter: PreviewKindFilter = .all
 
     // Inline quick-label helper when user pastes/types a raw Base32 Microsoft setup key
     @State private var pendingRawSecret: String?
@@ -1516,8 +1585,18 @@ struct PasswordCSVImportSheet: View {
     private var livePreview: PasswordImportPreview? {
         let trimmed = rawInputText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        let preview = PasswordVaultStore.shared.previewImport(trimmed)
-        return preview.parsedTotal > 0 ? preview : nil
+        let base = PasswordVaultStore.shared.previewImport(trimmed)
+        guard base.parsedTotal > 0 else { return nil }
+        let activeEntries = previewEntries.count == base.entries.count ? previewEntries : base.entries
+        return PasswordImportPreview(
+            entries: activeEntries,
+            parsedTotal: activeEntries.count,
+            loginCount: base.loginCount,
+            totpCount: base.totpCount,
+            wifiCount: base.wifiCount,
+            duplicateCount: base.duplicateCount,
+            sourceLabel: base.sourceLabel
+        )
     }
 
     var body: some View {
@@ -1525,13 +1604,8 @@ struct PasswordCSVImportSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     securityBadge
-
-                    Picker(store.l("Import Source"), selection: $activeFocus) {
-                        ForEach(PasswordImportFocus.allCases) { focus in
-                            Text(store.l(focus.rawValue)).tag(focus)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    appSourceSelectorStrip
+                    importModeBar
 
                     if let status {
                         HStack(spacing: 8) {
@@ -1558,11 +1632,7 @@ struct PasswordCSVImportSheet: View {
                         .background(Color.red.opacity(0.14), in: .rect(cornerRadius: 12))
                     }
 
-                    if activeFocus == .applePasswords {
-                        applePasswordsImportCard
-                    } else {
-                        microsoft2FAImportCard
-                    }
+                    activeSourceCard
 
                     if let rawSecret = pendingRawSecret {
                         rawSecretLabelCard(secret: rawSecret)
@@ -1581,7 +1651,7 @@ struct PasswordCSVImportSheet: View {
                 .padding()
             }
             .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
-            .navigationTitle(store.l(activeFocus == .applePasswords ? "Apple Passwords Import" : "Microsoft 2FA Import"))
+            .navigationTitle(store.l(activeFocus.rawValue))
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -1605,7 +1675,7 @@ struct PasswordCSVImportSheet: View {
                         }
                     }
                     .ignoresSafeArea()
-                    .navigationTitle(store.l("Scan 2FA QR Code"))
+                    .navigationTitle(store.l(activeFocus == .wifiNetworks ? "Scan Wi-Fi QR Code" : "Scan 2FA / Wi-Fi QR Code"))
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
@@ -1617,7 +1687,7 @@ struct PasswordCSVImportSheet: View {
             #endif
             .fileImporter(
                 isPresented: $showingCSVImporter,
-                allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText]
+                allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText, .json]
             ) { result in
                 handleImportedFileResult(result, offerDeleteAfterImport: true)
             }
@@ -1654,7 +1724,8 @@ struct PasswordCSVImportSheet: View {
             } message: {
                 let added = pendingSummary?.added ?? 0
                 let otp = pendingSummary?.withTOTPCount ?? 0
-                Text(store.l("Imported \(added) items (\(otp) with live 2FA codes) into local Keychain storage. Delete the unencrypted export file from storage now to stay safe."))
+                let wifi = pendingSummary?.wifiCount ?? 0
+                Text(store.l("Imported \(added) items (\(otp) live 2FA, \(wifi) Wi-Fi) into local Keychain storage. Delete the unencrypted export file from storage now to stay safe."))
             }
             .alert(store.l("Decrypt Vault Backup"), isPresented: Binding(get: { encryptedBackupData != nil }, set: { if !$0 { encryptedBackupData = nil } })) {
                 SecureField(store.l("Backup password"), text: $encryptedPassword)
@@ -1698,6 +1769,302 @@ struct PasswordCSVImportSheet: View {
         .h2ObsidianCard(cornerRadius: 14, accent: store.activeAccent)
     }
 
+    private var appSourceSelectorStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(PasswordImportFocus.allCases) { focus in
+                    let selected = activeFocus == focus
+                    Button {
+                        H2Haptic.tap()
+                        withAnimation(.snappy) { activeFocus = focus }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: focus.icon)
+                                .font(.caption.bold())
+                            Text(store.l(focus.shortLabel))
+                                .font(.caption.bold())
+                                .lineLimit(1)
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(selected ? focus.tint.opacity(0.28) : H2Theme.obsidianElevated, in: Capsule())
+                        .overlay(Capsule().stroke(selected ? focus.tint : H2Theme.subtleStroke, lineWidth: 1))
+                        .foregroundStyle(selected ? .white : H2Theme.primaryText)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var importModeBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Button {
+                    H2Haptic.tap()
+                    pasteFromClipboardIntoPreview()
+                } label: {
+                    Label(store.l("Auto-Detect Clipboard"), systemImage: "wand.and.stars")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(store.activeAccent.primary.opacity(0.22), in: Capsule())
+                        .overlay(Capsule().stroke(store.activeAccent.primary.opacity(0.5), lineWidth: 1))
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Picker(store.l("Import Behavior"), selection: $autoImportAutomatically) {
+                    Text(store.l("Choose Items")).tag(false)
+                    Text(store.l("Auto-Import")).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 200)
+            }
+            Text(autoImportAutomatically
+                 ? store.l("Auto-Import ON: Detected logins, 2FA, and Wi-Fi save automatically after scanning or picking a file.")
+                 : store.l("Choose Items ON: Preview every item first and select specific logins, 2FA codes, or Wi-Fi networks."))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .h2ObsidianCard(cornerRadius: 14, accent: store.activeAccent)
+    }
+
+    @ViewBuilder
+    private var activeSourceCard: some View {
+        switch activeFocus {
+        case .autoAll:
+            universalAutoImportCard
+        case .applePasswords:
+            applePasswordsImportCard
+        case .microsoftAuthenticator:
+            microsoft2FAImportCard
+        case .browsers:
+            browserImportCard
+        case .passwordManagers:
+            passwordManagerImportCard
+        case .wifiNetworks:
+            wifiImportCard
+        }
+    }
+
+    private var universalAutoImportCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .font(.headline)
+                    .foregroundStyle(.purple)
+                Text(store.l("Universal Smart Auto-Detect"))
+                    .font(.headline.bold())
+                    .foregroundStyle(H2Theme.primaryText)
+            }
+            Text(store.l("Automatically detects Apple Passwords, Chrome, Edge, 1Password, Bitwarden, Microsoft Authenticator 2FA, and Wi-Fi QR codes or router text."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 10) {
+                Button {
+                    H2Haptic.tap()
+                    showingAuthenticatorFileImporter = true
+                } label: {
+                    Label(store.l("Pick Any File"), systemImage: "doc.badge.plus")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.purple)
+
+                Button {
+                    H2Haptic.tap()
+                    pasteFromClipboardIntoPreview()
+                } label: {
+                    Label(store.l("Clipboard Scan"), systemImage: "doc.on.clipboard.fill")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+            }
+
+            qrAndPhotoButtonsRow(cameraLabel: "Scan 2FA / Wi-Fi QR", photoLabel: "Photo QR Screenshot", tint: .purple)
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+
+    private var browserImportCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "globe")
+                    .font(.headline)
+                    .foregroundStyle(.blue)
+                Text(store.l("Chrome, Edge, Brave & Firefox"))
+                    .font(.headline.bold())
+                    .foregroundStyle(H2Theme.primaryText)
+            }
+            Text(store.l("In Chrome/Edge Settings → Password Manager → Export Passwords (.csv), then pick the file or paste below to choose which logins to keep."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 10) {
+                Button {
+                    H2Haptic.tap()
+                    showingCSVImporter = true
+                } label: {
+                    Label(store.l("Pick Browser CSV"), systemImage: "tablecells.badge.ellipsis")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.blue)
+
+                Button {
+                    H2Haptic.tap()
+                    pasteFromClipboardIntoPreview()
+                } label: {
+                    Label(store.l("Paste CSV Text"), systemImage: "doc.on.clipboard.fill")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+
+    private var passwordManagerImportCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "lock.rectangle.stack.fill")
+                    .font(.headline)
+                    .foregroundStyle(.indigo)
+                Text(store.l("1Password, Bitwarden, 2FAS & Aegis"))
+                    .font(.headline.bold())
+                    .foregroundStyle(H2Theme.primaryText)
+            }
+            Text(store.l("Supports CSV & JSON exports including nested logins, TOTP secrets, URLs, notes, and Wi-Fi fields."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 10) {
+                Button {
+                    H2Haptic.tap()
+                    showingAuthenticatorFileImporter = true
+                } label: {
+                    Label(store.l("Pick CSV / JSON"), systemImage: "doc.text.fill")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.indigo)
+
+                Button {
+                    H2Haptic.tap()
+                    showingEncryptedImporter = true
+                } label: {
+                    Label(store.l("Restore .h2vault"), systemImage: "lock.doc.fill")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+
+    private var wifiImportCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "wifi")
+                    .font(.headline)
+                    .foregroundStyle(.teal)
+                Text(store.l("Import Wi-Fi Networks & Router Info"))
+                    .font(.headline.bold())
+                    .foregroundStyle(H2Theme.primaryText)
+            }
+            Text(store.l("Scan a router or iPhone Wi-Fi Share QR code, pick a Wi-Fi QR screenshot from Photos, paste router details (SSID / Password), or import a Wi-Fi CSV/JSON list."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            qrAndPhotoButtonsRow(cameraLabel: "Scan Wi-Fi QR (Camera)", photoLabel: "Wi-Fi QR from Photos", tint: .teal)
+
+            HStack(spacing: 10) {
+                Button {
+                    H2Haptic.tap()
+                    pasteFromClipboardIntoPreview()
+                } label: {
+                    Label(store.l("Paste Wi-Fi Text"), systemImage: "doc.on.clipboard.fill")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                }
+                .buttonStyle(.bordered)
+
+                Button {
+                    H2Haptic.tap()
+                    showingAuthenticatorFileImporter = true
+                } label: {
+                    Label(store.l("Wi-Fi CSV / JSON"), systemImage: "tablecells.fill")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+
+    @ViewBuilder
+    private func qrAndPhotoButtonsRow(cameraLabel: String, photoLabel: String, tint: Color) -> some View {
+        let resolvedPhotoLabel = store.l(photoLabel)
+        VStack(spacing: 8) {
+            #if canImport(VisionKit) && os(iOS)
+            Button {
+                H2Haptic.tap()
+                if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
+                    showingCameraQRScanner = true
+                } else {
+                    error = store.l("Live camera scanner is unavailable on this device — use Import QR Screenshot from Photos or Paste below.")
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "qrcode.viewfinder").font(.title3.bold())
+                    Text(store.l(cameraLabel)).font(.subheadline.bold())
+                    Spacer()
+                    Image(systemName: "camera.fill").font(.caption.bold())
+                }
+                .foregroundStyle(.white)
+                .padding(12)
+                .background(tint, in: .rect(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.h2Press)
+            #endif
+
+            PhotosPicker(selection: $qrPhotoPick, matching: .images) {
+                HStack(spacing: 10) {
+                    if isReadingQRPhoto {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "photo.badge.checkmark.fill").foregroundStyle(tint)
+                    }
+                    Text(resolvedPhotoLabel)
+                        .font(.subheadline.bold())
+                        .foregroundStyle(H2Theme.primaryText)
+                    Spacer()
+                }
+                .padding(12)
+                .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(tint.opacity(0.42), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
     private var applePasswordsImportCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
@@ -1734,7 +2101,7 @@ struct PasswordCSVImportSheet: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(store.l("Pick Apple Passwords CSV File"))
                             .font(.subheadline.bold())
-                        Text(store.l("Auto-imports logins, URLs & 2FA codes in 1 tap"))
+                        Text(store.l("Choose all or individual logins & 2FA codes to import"))
                             .font(.caption2)
                             .opacity(0.88)
                     }
@@ -1762,7 +2129,7 @@ struct PasswordCSVImportSheet: View {
                         Text(store.l("Paste from Clipboard"))
                             .font(.subheadline.bold())
                             .foregroundStyle(H2Theme.primaryText)
-                        Text(store.l("Detects Apple Passwords, Chrome, Edge, 1Password, or Bitwarden text"))
+                        Text(store.l("Detects Apple Passwords, Chrome, Edge, 1Password, Bitwarden, or Wi-Fi text"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -1804,64 +2171,7 @@ struct PasswordCSVImportSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.white.opacity(0.05), in: .rect(cornerRadius: 10))
 
-            #if canImport(VisionKit) && os(iOS)
-            Button {
-                H2Haptic.tap()
-                if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
-                    showingCameraQRScanner = true
-                } else {
-                    error = store.l("Live camera scanner is unavailable on this device — use Import QR Screenshot from Photos or Paste Setup Key below.")
-                }
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "qrcode.viewfinder")
-                        .font(.title3.bold())
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(store.l("Scan 2FA QR Code (Camera)"))
-                            .font(.subheadline.bold())
-                        Text(store.l("Supports single otpauth:// & batch migration QRs"))
-                            .font(.caption2)
-                            .opacity(0.88)
-                    }
-                    Spacer()
-                    Image(systemName: "camera.fill").font(.caption.bold())
-                }
-                .foregroundStyle(.white)
-                .padding(14)
-                .background(
-                    LinearGradient(colors: [.cyan, .blue], startPoint: .leading, endPoint: .trailing),
-                    in: .rect(cornerRadius: 14, style: .continuous)
-                )
-            }
-            .buttonStyle(.h2Press)
-            #endif
-
-            let qrPhotoTitle = store.l("Import QR Screenshot from Photos")
-            let qrPhotoSubtitle = store.l("Reads QR code directly off any saved screenshot on your iPhone")
-            PhotosPicker(selection: $qrPhotoPick, matching: .images) {
-                HStack(spacing: 10) {
-                    if isReadingQRPhoto {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Image(systemName: "photo.badge.checkmark.fill")
-                            .font(.title3.bold())
-                            .foregroundStyle(.cyan)
-                    }
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(qrPhotoTitle)
-                            .font(.subheadline.bold())
-                            .foregroundStyle(H2Theme.primaryText)
-                        Text(qrPhotoSubtitle)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                }
-                .padding(13)
-                .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.cyan.opacity(0.38), lineWidth: 1))
-            }
-            .buttonStyle(.plain)
+            qrAndPhotoButtonsRow(cameraLabel: "Scan 2FA QR Code (Camera)", photoLabel: "Import QR Screenshot from Photos", tint: .cyan)
 
             HStack(spacing: 10) {
                 Button {
@@ -1966,6 +2276,8 @@ struct PasswordCSVImportSheet: View {
                 error = nil
                 pendingRawSecret = nil
                 rawInputText = ""
+                previewEntries = []
+                selectedPreviewIDs = []
                 onImported(.microsoftAuthenticator)
                 H2Haptic.success()
             } label: {
@@ -1981,14 +2293,26 @@ struct PasswordCSVImportSheet: View {
     }
 
     private func detectedPreviewCard(_ preview: PasswordImportPreview) -> some View {
+        let existing = PasswordVaultStore.shared.entries
+        let nonDuplicateEntries = preview.entries.filter { !PasswordVaultStore.isDuplicateCandidate($0, existing: existing) }
+        let filteredEntries = preview.entries.filter { entry in
+            switch previewKindFilter {
+            case .all: return true
+            case .logins: return entry.itemKind == .login || (!entry.password.isEmpty && entry.itemKind != .wifi)
+            case .totp: return entry.hasTOTP || entry.itemKind == .totp
+            case .wifi: return entry.itemKind == .wifi
+            }
+        }
+        let chosenEntries = nonDuplicateEntries.filter { selectedPreviewIDs.contains($0.id) }
         let readyCount = max(0, preview.parsedTotal - preview.duplicateCount)
+
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label(preview.sourceLabel, systemImage: "sparkles")
                     .font(.subheadline.bold())
                     .foregroundStyle(.green)
                 Spacer()
-                Text("\(readyCount) new")
+                Text("\(chosenEntries.count)/\(readyCount) selected")
                     .font(.caption.bold())
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
@@ -1996,31 +2320,86 @@ struct PasswordCSVImportSheet: View {
                     .foregroundStyle(.green)
             }
 
-            Text(store.l("Detected \(preview.loginCount) logins, \(preview.totpCount) live 2FA codes (\(preview.duplicateCount) duplicates skipped)."))
+            Text(store.l("Detected \(preview.loginCount) logins, \(preview.totpCount) live 2FA, \(preview.wifiCount) Wi-Fi (\(preview.duplicateCount) already in vault)."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(PreviewKindFilter.allCases) { f in
+                        let on = previewKindFilter == f
+                        Button {
+                            previewKindFilter = f
+                        } label: {
+                            Text(store.l(f.rawValue))
+                                .font(.caption2.bold())
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(on ? store.activeAccent.primary : H2Theme.obsidianSurface, in: Capsule())
+                                .foregroundStyle(on ? .white : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Spacer(minLength: 6)
+                    Button {
+                        let allNewIDs = Set(nonDuplicateEntries.map(\.id))
+                        if selectedPreviewIDs == allNewIDs {
+                            selectedPreviewIDs.removeAll()
+                        } else {
+                            selectedPreviewIDs = allNewIDs
+                        }
+                    } label: {
+                        Text(selectedPreviewIDs.count == nonDuplicateEntries.count && !nonDuplicateEntries.isEmpty
+                             ? store.l("Deselect All")
+                             : store.l("Select All New"))
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.cyan.opacity(0.18), in: Capsule())
+                            .foregroundStyle(.cyan)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            ScrollView {
+                LazyVStack(spacing: 6) {
+                    ForEach(filteredEntries) { entry in
+                        let isDup = PasswordVaultStore.isDuplicateCandidate(entry, existing: existing)
+                        let isChecked = !isDup && selectedPreviewIDs.contains(entry.id)
+                        previewChecklistRow(entry: entry, isDup: isDup, isChecked: isChecked)
+                    }
+                }
+            }
+            .frame(maxHeight: 240)
 
             Toggle(store.l("Star newly imported items as Favorites"), isOn: $favoriteImported)
                 .font(.caption.bold())
                 .tint(store.activeAccent.primary)
 
             Button {
-                let summary = PasswordVaultStore.shared.importUniversalDetailed(rawInputText, favoriteImported: favoriteImported)
+                let toImport = chosenEntries.isEmpty && readyCount == 0 ? preview.entries : chosenEntries
+                let summary = PasswordVaultStore.shared.importSelectedEntries(toImport, favoriteImported: favoriteImported)
                 if summary.added > 0 {
-                    captureRecentlyAddedTOTPs(from: preview.entries)
-                    status = store.l("Imported \(summary.added) items (\(summary.withTOTPCount) live 2FA codes) into local Keychain AES-256-GCM storage.")
+                    captureRecentlyAddedTOTPs(from: toImport)
+                    status = store.l("Imported \(summary.added) items (\(summary.withTOTPCount) 2FA, \(summary.wifiCount) Wi-Fi) into local Keychain AES-256-GCM storage.")
                     error = nil
                     rawInputText = ""
-                    onImported(activeFocus)
+                    previewEntries = []
+                    selectedPreviewIDs = []
+                    if summary.wifiCount > 0 && summary.withTOTPCount == 0 {
+                        onImported(.wifiNetworks)
+                    } else {
+                        onImported(activeFocus)
+                    }
                     H2Haptic.success()
-                } else if summary.parsedTotal > 0 {
-                    status = store.l("All \(summary.parsedTotal) items were already in your vault.")
+                } else if preview.parsedTotal > 0 {
+                    status = store.l("All \(preview.parsedTotal) items were already in your vault.")
                     error = nil
-                    rawInputText = ""
                 }
             } label: {
                 Label(
-                    readyCount > 0 ? store.l("Import \(readyCount) Items Now") : store.l("Check Duplicates"),
+                    chosenEntries.isEmpty ? store.l("Select Items Above to Import") : store.l("Import Selected (\(chosenEntries.count))"),
                     systemImage: "arrow.down.circle.fill"
                 )
                 .font(.subheadline.bold())
@@ -2028,9 +2407,73 @@ struct PasswordCSVImportSheet: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(.green)
+            .disabled(chosenEntries.isEmpty && readyCount > 0)
         }
         .padding(14)
         .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+
+    private func previewChecklistRow(entry: PasswordVaultEntry, isDup: Bool, isChecked: Bool) -> some View {
+        let checkTint: Color = isDup ? Color.secondary : (isChecked ? Color.green : Color.secondary)
+        let titleTint: Color = isDup ? Color.secondary : H2Theme.primaryText
+        let iconTint: Color = entry.itemKind == .wifi ? Color.teal : (entry.hasTOTP ? Color.cyan : store.activeAccent.inkHighlight)
+
+        return Button {
+            guard !isDup else { return }
+            if isChecked {
+                selectedPreviewIDs.remove(entry.id)
+            } else {
+                selectedPreviewIDs.insert(entry.id)
+            }
+            H2Haptic.tap()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: isDup ? "checkmark.seal.fill" : (isChecked ? "checkmark.circle.fill" : "circle"))
+                    .foregroundStyle(checkTint)
+                Image(systemName: entry.itemKind == .wifi ? "wifi" : (entry.itemKind == .totp ? "lock.shield.fill" : "key.fill"))
+                    .font(.caption.bold())
+                    .foregroundStyle(iconTint)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(entry.title.isEmpty ? entry.wifiSSID : entry.title)
+                        .font(.caption.bold())
+                        .foregroundStyle(titleTint)
+                        .lineLimit(1)
+                    Text(entry.itemKind == .wifi
+                         ? "Wi-Fi · \(entry.wifiSecurity)"
+                         : (entry.username.isEmpty ? entry.domainLabel : entry.username))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                if isDup {
+                    Text(store.l("Saved"))
+                        .font(.system(size: 10, weight: .bold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.white.opacity(0.08), in: Capsule())
+                        .foregroundStyle(.secondary)
+                } else if entry.hasTOTP {
+                    Text("2FA")
+                        .font(.system(size: 10, weight: .black))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.cyan.opacity(0.22), in: Capsule())
+                        .foregroundStyle(.cyan)
+                } else if entry.itemKind == .wifi {
+                    Text("Wi-Fi")
+                        .font(.system(size: 10, weight: .black))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.teal.opacity(0.22), in: Capsule())
+                        .foregroundStyle(.teal)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(H2Theme.obsidianSurface.opacity(isDup ? 0.5 : 1), in: .rect(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
     }
 
     private var importedLiveCodesCard: some View {
@@ -2077,6 +2520,9 @@ struct PasswordCSVImportSheet: View {
                         .font(.system(.caption, design: .monospaced))
                         .padding(6)
                         .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 10))
+                        .onChange(of: rawInputText) { _, newValue in
+                            syncPreviewSelection(for: newValue)
+                        }
 
                     Button {
                         showingEncryptedImporter = true
@@ -2099,6 +2545,24 @@ struct PasswordCSVImportSheet: View {
 
     // MARK: - Actions & Clipboard Helpers
 
+    private func syncPreviewSelection(for raw: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            previewEntries = []
+            selectedPreviewIDs = []
+            return
+        }
+        let preview = PasswordVaultStore.shared.previewImport(trimmed)
+        previewEntries = preview.entries
+        let existing = PasswordVaultStore.shared.entries
+        selectedPreviewIDs = Set(
+            preview.entries
+                .filter { !PasswordVaultStore.isDuplicateCandidate($0, existing: existing) }
+                .map(\.id)
+        )
+        previewKindFilter = .all
+    }
+
     private func readClipboardString() -> String {
         #if canImport(UIKit)
         return UIPasteboard.general.string ?? ""
@@ -2114,7 +2578,7 @@ struct PasswordCSVImportSheet: View {
         deleteFeedback = nil
         let clip = readClipboardString().trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clip.isEmpty else {
-            error = store.l("Your clipboard is empty. Copy passwords, CSV, otpauth:// links, or a 2FA setup key first.")
+            error = store.l("Your clipboard is empty. Copy passwords, CSV, otpauth:// links, a 2FA setup key, or Wi-Fi info first.")
             return
         }
         processScannedOrPastedPayload(clip, source: "Clipboard")
@@ -2126,8 +2590,9 @@ struct PasswordCSVImportSheet: View {
         pendingRawSecret = nil
 
         let trimmed = payload.trimmingCharacters(in: .whitespacesAndNewlines)
-        // If it's a single raw Base32 setup key (no URL/CSV metadata), let the user tag its name in 1 tap.
+        // If it's a single raw Base32 setup key (no URL/CSV/Wi-Fi metadata), let the user tag its name in 1 tap.
         if !trimmed.contains("://"),
+           !trimmed.uppercased().hasPrefix("WIFI:"),
            !trimmed.contains(","),
            !trimmed.contains("\n"),
            let single = PasswordVaultEntry.parseStandaloneSecret(trimmed) {
@@ -2138,27 +2603,33 @@ struct PasswordCSVImportSheet: View {
         }
 
         rawInputText = trimmed
+        syncPreviewSelection(for: trimmed)
         let preview = PasswordVaultStore.shared.previewImport(trimmed)
         if preview.parsedTotal == 0 {
             showingManualPaste = true
-            error = store.l("No valid passwords or 2FA secrets found in \(source). Check format or edit below.")
+            error = store.l("No valid passwords, 2FA secrets, or Wi-Fi networks found in \(source). Check format or edit below.")
             return
         }
 
-        // For single camera scans or batch QR scans, save immediately into Keychain!
-        if source == "QR Camera" || source == "QR Photo" {
-            let summary = PasswordVaultStore.shared.importUniversalDetailed(trimmed, favoriteImported: favoriteImported)
-            captureRecentlyAddedTOTPs(from: preview.entries)
+        let shouldAutoSave = autoImportAutomatically || source == "QR Camera" || source == "QR Photo"
+        if shouldAutoSave {
+            let summary = PasswordVaultStore.shared.importSelectedEntries(previewEntries, favoriteImported: favoriteImported)
+            captureRecentlyAddedTOTPs(from: previewEntries)
             if summary.added > 0 {
-                status = store.l("Imported \(summary.added) live 2FA account(s) from \(source)!")
+                status = store.l("Auto-imported \(summary.added) items (\(summary.withTOTPCount) 2FA, \(summary.wifiCount) Wi-Fi) from \(source)!")
                 rawInputText = ""
-                onImported(.microsoftAuthenticator)
+                previewEntries = []
+                selectedPreviewIDs = []
+                onImported(summary.wifiCount > 0 && summary.withTOTPCount == 0 ? .wifiNetworks : activeFocus)
                 H2Haptic.success()
             } else {
-                status = store.l("All \(summary.parsedTotal) 2FA accounts from \(source) are already saved.")
+                status = store.l("All \(summary.parsedTotal) items from \(source) are already saved.")
                 rawInputText = ""
+                previewEntries = []
+                selectedPreviewIDs = []
             }
         } else {
+            status = store.l("Found \(preview.parsedTotal) items (\(preview.sourceLabel)). Uncheck any items you want to skip, then tap Import Selected.")
             H2Haptic.tap()
         }
     }
@@ -2174,7 +2645,7 @@ struct PasswordCSVImportSheet: View {
             return
         }
         guard let detected = await VaultBarcodeService.detectBarcode(in: data) else {
-            error = store.l("No QR code detected in that photo. Make sure the full 2FA QR square is visible.")
+            error = store.l("No QR code detected in that photo. Make sure the full 2FA or Wi-Fi QR square is visible.")
             return
         }
         processScannedOrPastedPayload(detected.value, source: "QR Photo")
@@ -2187,22 +2658,33 @@ struct PasswordCSVImportSheet: View {
         if let data = try? Data(contentsOf: url),
            let raw = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) {
             let preview = PasswordVaultStore.shared.previewImport(raw)
-            let summary = PasswordVaultStore.shared.importUniversalDetailed(raw, favoriteImported: favoriteImported)
-            pendingSummary = summary
-            captureRecentlyAddedTOTPs(from: preview.entries)
-            if summary.added > 0 {
-                status = store.l("Imported \(summary.added) items from \(url.lastPathComponent) (\(summary.withTOTPCount) with live 2FA).")
-                error = nil
-                if offerDeleteAfterImport { pendingCSVURLToDelete = url }
-                onImported(activeFocus)
-                H2Haptic.success()
-            } else if summary.parsedTotal > 0 {
-                status = store.l("All \(summary.parsedTotal) items from \(url.lastPathComponent) were already in your vault.")
-                error = nil
-                if offerDeleteAfterImport { pendingCSVURLToDelete = url }
-            } else {
+            guard preview.parsedTotal > 0 else {
                 status = nil
-                error = store.l("No valid password or 2FA entries found in \(url.lastPathComponent).")
+                error = store.l("No valid password, 2FA, or Wi-Fi entries found in \(url.lastPathComponent).")
+                return
+            }
+
+            if autoImportAutomatically {
+                let summary = PasswordVaultStore.shared.importUniversalDetailed(raw, favoriteImported: favoriteImported)
+                pendingSummary = summary
+                captureRecentlyAddedTOTPs(from: preview.entries)
+                if summary.added > 0 {
+                    status = store.l("Auto-imported \(summary.added) items from \(url.lastPathComponent) (\(summary.withTOTPCount) 2FA, \(summary.wifiCount) Wi-Fi).")
+                    error = nil
+                    if offerDeleteAfterImport { pendingCSVURLToDelete = url }
+                    onImported(summary.wifiCount > 0 && summary.withTOTPCount == 0 ? .wifiNetworks : activeFocus)
+                    H2Haptic.success()
+                } else {
+                    status = store.l("All \(summary.parsedTotal) items from \(url.lastPathComponent) were already in your vault.")
+                    error = nil
+                    if offerDeleteAfterImport { pendingCSVURLToDelete = url }
+                }
+            } else {
+                rawInputText = raw
+                syncPreviewSelection(for: raw)
+                status = store.l("Loaded \(preview.parsedTotal) items from \(url.lastPathComponent). Choose specific entries below or tap Import Selected.")
+                error = nil
+                H2Haptic.tap()
             }
         } else {
             error = store.l("Could not read \(url.lastPathComponent) in memory.")
