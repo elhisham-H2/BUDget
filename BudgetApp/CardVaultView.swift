@@ -370,6 +370,8 @@ struct CardVaultView: View {
                     Image(systemName: "chevron.down").font(.caption2)
                 }
                 .font(.caption.bold())
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
                 .background(store.activeAccent.primary.opacity(0.2), in: Capsule())
@@ -387,6 +389,8 @@ struct CardVaultView: View {
             } label: {
                 Label(store.l("Reorganize"), systemImage: "arrow.up.arrow.down.circle.fill")
                     .font(.caption.bold())
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .background(H2Theme.obsidianElevated, in: Capsule())
@@ -1103,15 +1107,18 @@ struct PassesAndPointsWalletView: View {
 
     private var quickAddPresetStrip: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.l("Quick Add Pass or Brand"))
                         .h2Heading()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     Text(store.l("Tap a brand to add in 1 second"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-                Spacer()
+                Spacer(minLength: 4)
                 Button {
                     Task {
                         if !vault.isUnlocked { _ = await vault.unlock() }
@@ -1120,6 +1127,8 @@ struct PassesAndPointsWalletView: View {
                 } label: {
                     Label(store.l("Import .pkpass / JSON"), systemImage: "square.and.arrow.down")
                         .font(.caption.bold())
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background(store.activeAccent.primary.opacity(0.18), in: Capsule())
@@ -1231,63 +1240,71 @@ struct PassesAndPointsWalletView: View {
                 }
             }
 
-            HStack(spacing: 8) {
-                ForEach(VaultLayout.allCases) { choice in
-                    let isOn = choice == layout
-                    Button {
-                        H2Haptic.tap()
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) { layout = choice }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(VaultLayout.allCases) { choice in
+                        let isOn = choice == layout
+                        Button {
+                            H2Haptic.tap()
+                            withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) { layout = choice }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: choice.icon)
+                                Text(store.l(choice.title))
+                            }
+                            .font(.caption.bold())
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(isOn ? H2Theme.obsidianBlack : H2Theme.primaryText)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(isOn ? H2Theme.primaryText : H2Theme.obsidianElevated, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Menu {
+                        Picker(store.l("Sort Order"), selection: $sortMode) {
+                            ForEach(VaultSortMode.allCases) { mode in
+                                Label(store.l(mode.rawValue), systemImage: mode.icon).tag(mode)
+                            }
+                        }
+                        Divider()
+                        Button {
+                            H2Haptic.tap()
+                            showingReorderSheet = true
+                        } label: {
+                            Label(store.l("Drag to Reorganize"), systemImage: "arrow.up.arrow.down")
+                        }
                     } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: choice.icon)
-                            Text(store.l(choice.title))
+                            Image(systemName: sortMode.icon)
+                            Text(store.l("Sort"))
                         }
                         .font(.caption.bold())
-                        .foregroundStyle(isOn ? H2Theme.obsidianBlack : H2Theme.primaryText)
-                        .frame(maxWidth: .infinity)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(isOn ? H2Theme.primaryText : H2Theme.obsidianElevated, in: Capsule())
+                        .background(H2Theme.obsidianElevated, in: Capsule())
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                     }
-                    .buttonStyle(.plain)
-                }
 
-                Menu {
-                    Picker(store.l("Sort Order"), selection: $sortMode) {
-                        ForEach(VaultSortMode.allCases) { mode in
-                            Label(store.l(mode.rawValue), systemImage: mode.icon).tag(mode)
-                        }
-                    }
-                    Divider()
                     Button {
                         H2Haptic.tap()
                         showingReorderSheet = true
                     } label: {
-                        Label(store.l("Drag to Reorganize"), systemImage: "arrow.up.arrow.down")
+                        Label(store.l("Reorganize"), systemImage: "arrow.up.arrow.down")
+                            .font(.caption.bold())
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(store.activeAccent.primary.opacity(0.20), in: Capsule())
+                            .foregroundStyle(store.activeAccent.inkHighlight)
                     }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: sortMode.icon)
-                        Text(store.l("Sort"))
-                    }
-                    .font(.caption.bold())
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(H2Theme.obsidianElevated, in: Capsule())
-                    .foregroundStyle(store.activeAccent.inkHighlight)
+                    .buttonStyle(.plain)
                 }
-
-                Button {
-                    H2Haptic.tap()
-                    showingReorderSheet = true
-                } label: {
-                    Label(store.l("Reorganize"), systemImage: "arrow.up.arrow.down")
-                        .font(.caption.bold())
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(store.activeAccent.primary.opacity(0.20), in: Capsule())
-                        .foregroundStyle(store.activeAccent.inkHighlight)
-                }
-                .buttonStyle(.plain)
             }
         }
     }
