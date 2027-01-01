@@ -2539,4 +2539,23 @@ struct Upgrade2026Tests {
             vault.permanentlyDelete(id: added.id)
         }
     }
+
+    @Test func calculatorHistoryPersistenceAndCopyFormattingWork() {
+        let suiteName = "ca.sheridancollege.BudgetApp.calchistory.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
+
+        let e1 = CalcTapeEntry(modeLabel: "Scientific", expression: "sin(30)+2", result: 2.5, formattedResult: "2.5")
+        let e2 = CalcTapeEntry(modeLabel: "Programmer", expression: "0x2A AND 0x0F", result: 10, formattedResult: "0xA (10)")
+        CalculatorEngine.saveHistory([e1, e2], defaults: defaults)
+
+        let loaded = CalculatorEngine.loadHistory(defaults: defaults)
+        #expect(loaded.count == 2)
+        #expect(loaded[0].expression == "sin(30)+2")
+        #expect(CalculatorEngine.formatCopyLine(for: e1) == "sin(30)+2 = 2.5")
+
+        let copyAll = CalculatorEngine.formatCopyAll(entries: loaded)
+        #expect(copyAll.contains("[Scientific] sin(30)+2 = 2.5"))
+        #expect(copyAll.contains("[Programmer] 0x2A AND 0x0F = 0xA (10)"))
+    }
 }

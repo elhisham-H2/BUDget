@@ -1,5 +1,10 @@
 import SwiftUI
 import Combine
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 // MARK: - Pure Mathematical, Programmer, Graphing & Finance Engine
 
@@ -347,13 +352,43 @@ nonisolated enum CalculatorEngine {
     }
 }
 
-// MARK: - History Item
+// MARK: - History Item & Persistence
 
-nonisolated struct CalcTapeEntry: Identifiable, Equatable, Sendable {
+nonisolated struct CalcTapeEntry: Identifiable, Equatable, Codable, Sendable {
     var id: UUID = UUID()
+    var modeLabel: String = "Standard"
     var expression: String
     var result: Double
     var formattedResult: String
+    var createdAt: Date = Date()
+}
+
+extension CalculatorEngine {
+    nonisolated static let historyStorageKey = "h2_calc_history_v1"
+
+    nonisolated static func loadHistory(defaults: UserDefaults = .standard) -> [CalcTapeEntry] {
+        guard let data = defaults.data(forKey: historyStorageKey),
+              let decoded = try? JSONDecoder().decode([CalcTapeEntry].self, from: data) else {
+            return []
+        }
+        return decoded
+    }
+
+    nonisolated static func saveHistory(_ entries: [CalcTapeEntry], defaults: UserDefaults = .standard) {
+        let trimmed = Array(entries.prefix(120))
+        if let data = try? JSONEncoder().encode(trimmed) {
+            defaults.set(data, forKey: historyStorageKey)
+        }
+    }
+
+    nonisolated static func formatCopyLine(for entry: CalcTapeEntry) -> String {
+        "\(entry.expression) = \(entry.formattedResult)"
+    }
+
+    nonisolated static func formatCopyAll(entries: [CalcTapeEntry]) -> String {
+        entries.map { "[\($0.modeLabel)] \($0.expression) = \($0.formattedResult)" }
+            .joined(separator: "\n")
+    }
 }
 
 // MARK: - Calculator Pro View (6 Modes)
@@ -375,11 +410,12 @@ struct CalculatorProView: View {
     @State private var mode: CalcMode = .scientific
     @State private var expression = ""
     @State private var displayResult = "0"
-    @State private var tape: [CalcTapeEntry] = []
+    @State private var tape: [CalcTapeEntry] = CalculatorEngine.loadHistory()
     @State private var memoryValue: Double = 0
     @State private var angleUnit: CalculatorAngleUnit = .deg
     @State private var secondFunctions = false
     @State private var loggedBanner: String?
+    @State private var showingHistorySheet = false
 
     // Programmer state
     @State private var progValue: UInt64 = 42
@@ -428,7 +464,7 @@ struct CalculatorProView: View {
             ZStack {
                 H2Theme.obsidianBackdrop(accent: store.activeAccent)
 
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(CalcMode.allCases) { item in
@@ -459,24 +495,23 @@ struct CalculatorProView: View {
                             .background(Color.green.opacity(0.16), in: Capsule())
                     }
 
-                    switch mode {
-                    case .standard:
-                        standardCalculatorBody
-                    case .scientific:
-                        scientificCalculatorBody
-                    case .programmer:
-                        programmerCalculatorBody
-                    case .graphing:
-                        graphingCalculatorBody
-                    case .finance:
-                        financeConverterBody
-                    case .unitsFX:
-                        ScrollView {
-                            unitConverterCard
-                                .padding(.horizontal)
-                                .padding(.bottom, 20)
+                    GeometryReader { pageGeo in
+                        switch mode {
+                        case .standard:
+                            standardCalculatorBody(height: pageGeo.size.height)
+                        case .scientific:
+                            scientificCalculatorBody(height: pageGeo.size.height)
+                        case .programmer:
+                            programmerCalculatorBody(height: pageGeo.size.height)
+                        case .graphing:
+                            graphingCalculatorBody(height: pageGeo.size.height)
+                        case .finance:
+                            financeConverterBody(height: pageGeo.size.height)
+                        case .unitsFX:
+                            unitsFXBody(height: pageGeo.size.height)
                         }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .padding(.top, 4)
             }
@@ -484,7 +519,46 @@ struct CalculatorProView: View {
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { AskBuddyButton() }
-                ToolbarItem(placement: .confirmationAction) { Button(store.l("Done")) { dismiss() } }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        H2Haptic.tap()
+                        showingHistorySheet = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "clock.arrow.circlepath")
+                            if !tape.isEmpty {
+                                Text("\(tape.count)")
+                                    .font(.caption2.bold().monospacedDigit())
+                            }
+                        }
+                    }
+                    .accessibilityLabel(store.l("History"))
+
+                    Button(store.l("Done")) { dismiss() }
+                        .fontWeight(.bold)
+                }
+            }
+            .sheet(isPresented: $showingHistorySheet) {
+                CalcHistorySheet(
+                    entries: $tape,
+                    activeAccent: store.activeAccent,
+                    onCopyText: { text, feedback in
+                        copyCalcText(text, banner: feedback)
+                    },
+                    onSelectEntry: { entry in
+                        expression = entry.expression
+                        displayResult = entry.formattedResult
+                        if entry.modeLabel == CalcMode.standard.rawValue { mode = .standard }
+                        else if entry.modeLabel == CalcMode.scientific.rawValue { mode = .scientific }
+                        showingHistorySheet = false
+                    },
+                    onClearAll: {
+                        tape.removeAll()
+                        CalculatorEngine.saveHistory(tape)
+                    }
+                )
+                .environmentObject(store)
+                .preferredColorScheme(store.preferredColorScheme)
             }
         }
         .preferredColorScheme(store.preferredColorScheme)
@@ -495,23 +569,66 @@ struct CalculatorProView: View {
     private var calcDisplayCard: some View {
         VStack(alignment: .trailing, spacing: 6) {
             if !tape.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(tape.prefix(8)) { item in
-                            Button {
-                                expression = item.formattedResult
-                                displayResult = item.formattedResult
-                            } label: {
-                                Text("\(item.expression) = \(item.formattedResult)")
-                                    .font(.caption2.monospaced())
+                HStack(spacing: 6) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(tape.prefix(8)) { item in
+                                Button {
+                                    expression = item.formattedResult
+                                    displayResult = item.formattedResult
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text("\(item.expression) = \(item.formattedResult)")
+                                            .font(.caption2.monospaced())
+                                        Image(systemName: "doc.on.doc")
+                                            .font(.system(size: 9))
+                                            .opacity(0.75)
+                                    }
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
                                     .background(H2Theme.obsidianElevated, in: Capsule())
                                     .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button {
+                                        copyCalcText(item.formattedResult, banner: store.l("Copied result"))
+                                    } label: {
+                                        Label(store.l("Copy Result"), systemImage: "doc.on.doc")
+                                    }
+                                    Button {
+                                        copyCalcText(CalculatorEngine.formatCopyLine(for: item), banner: store.l("Copied equation"))
+                                    } label: {
+                                        Label(store.l("Copy Equation"), systemImage: "equal.square")
+                                    }
+                                }
                             }
-                            .buttonStyle(.plain)
                         }
                     }
+
+                    Button {
+                        copyCalcText(CalculatorEngine.formatCopyAll(entries: tape), banner: "\(store.l("Copied")) \(tape.count)")
+                    } label: {
+                        Image(systemName: "doc.on.doc.fill")
+                            .font(.caption2.bold())
+                            .padding(6)
+                            .background(store.activeAccent.primary.opacity(0.22), in: Circle())
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(store.l("Copy All History"))
+
+                    Button {
+                        showingHistorySheet = true
+                    } label: {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.caption2.bold())
+                            .padding(6)
+                            .background(H2Theme.obsidianElevated, in: Circle())
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(store.l("History"))
                 }
             }
 
@@ -530,7 +647,19 @@ struct CalculatorProView: View {
                     .lineLimit(1)
             }
 
-            HStack(alignment: .lastTextBaseline, spacing: 10) {
+            HStack(alignment: .lastTextBaseline, spacing: 8) {
+                Button {
+                    copyCalcText(displayResult, banner: "\(store.l("Copied")): \(displayResult)")
+                } label: {
+                    Label(store.l("Copy"), systemImage: "doc.on.doc")
+                        .font(.caption2.bold())
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
+                        .background(H2Theme.obsidianElevated, in: Capsule())
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+                .buttonStyle(.plain)
+
                 if let val = Double(displayResult), val > 0 {
                     Button {
                         let catId = store.categories.first?.id ?? UUID()
@@ -540,7 +669,7 @@ struct CalculatorProView: View {
                     } label: {
                         Label(store.l("Log Expense"), systemImage: "plus.circle.fill")
                             .font(.caption2.bold())
-                            .padding(.horizontal, 10)
+                            .padding(.horizontal, 9)
                             .padding(.vertical, 6)
                             .background(Color.green.opacity(0.18), in: Capsule())
                             .foregroundStyle(.green)
@@ -560,121 +689,130 @@ struct CalculatorProView: View {
         .padding(.horizontal)
     }
 
-    // MARK: - 1. Standard Mode
+    // MARK: - 1. Standard Mode (Full Page)
 
-    private var standardCalculatorBody: some View {
-        VStack(spacing: 12) {
+    private func standardCalculatorBody(height: CGFloat) -> some View {
+        VStack(spacing: 10) {
             calcDisplayCard
 
             VStack(spacing: 10) {
-                keypadRow([
-                    ("AC", .utility), ("⌫", .utility), ("%", .utility), ("÷", .op)
-                ])
-                keypadRow([
-                    ("7", .digit), ("8", .digit), ("9", .digit), ("×", .op)
-                ])
-                keypadRow([
-                    ("4", .digit), ("5", .digit), ("6", .digit), ("−", .op)
-                ])
-                keypadRow([
-                    ("1", .digit), ("2", .digit), ("3", .digit), ("+", .op)
-                ])
-                keypadRow([
-                    ("(", .utility), ("0", .digit), (".", .digit), ("=", .equals)
-                ])
+                keypadRow([("AC", .utility), ("⌫", .utility), ("%", .utility), ("÷", .op)], expandHeight: true)
+                keypadRow([("7", .digit), ("8", .digit), ("9", .digit), ("×", .op)], expandHeight: true)
+                keypadRow([("4", .digit), ("5", .digit), ("6", .digit), ("−", .op)], expandHeight: true)
+                keypadRow([("1", .digit), ("2", .digit), ("3", .digit), ("+", .op)], expandHeight: true)
+                keypadRow([("(", .utility), ("0", .digit), (".", .digit), ("=", .equals)], expandHeight: true)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal)
+            .padding(.bottom, 10)
+        }
+        .frame(width: nil, height: max(320, height), alignment: .top)
+    }
+
+    // MARK: - 2. Scientific Mode (Full Page)
+
+    private func scientificCalculatorBody(height: CGFloat) -> some View {
+        Group {
+            if height >= 560 {
+                scientificStack(expandKeys: true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.bottom, 10)
+            } else {
+                ScrollView {
+                    scientificStack(expandKeys: false)
+                        .padding(.bottom, 16)
+                }
+            }
+        }
+    }
+
+    private func scientificStack(expandKeys: Bool) -> some View {
+        VStack(spacing: 8) {
+            calcDisplayCard
+
+            HStack(spacing: 8) {
+                Picker("Angle", selection: $angleUnit) {
+                    ForEach(CalculatorAngleUnit.allCases) { u in
+                        Text(u.rawValue).tag(u)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                Button {
+                    secondFunctions.toggle()
+                    H2Haptic.tap()
+                } label: {
+                    Text("2nd")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(secondFunctions ? store.activeAccent.primary : H2Theme.obsidianElevated, in: Capsule())
+                        .foregroundStyle(.white)
+                }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal)
 
-            Spacer(minLength: 0)
-        }
-    }
-
-    // MARK: - 2. Scientific Mode
-
-    private var scientificCalculatorBody: some View {
-        ScrollView {
-            VStack(spacing: 10) {
-                calcDisplayCard
-
-                HStack(spacing: 8) {
-                    Picker("Angle", selection: $angleUnit) {
-                        ForEach(CalculatorAngleUnit.allCases) { u in
-                            Text(u.rawValue).tag(u)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-
-                    Button {
-                        secondFunctions.toggle()
-                        H2Haptic.tap()
-                    } label: {
-                        Text("2nd")
-                            .font(.caption.bold())
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(secondFunctions ? store.activeAccent.primary : H2Theme.obsidianElevated, in: Capsule())
-                            .foregroundStyle(.white)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal)
-
-                // Memory & Constants
-                HStack(spacing: 8) {
-                    sciMiniButton("MC") { memoryValue = 0 }
-                    sciMiniButton("MR") { appendToken(CalculatorEngine.formatDisplay(memoryValue)) }
-                    sciMiniButton("M+") { memoryValue += (Double(displayResult) ?? 0) }
-                    sciMiniButton("M-") { memoryValue -= (Double(displayResult) ?? 0) }
-                    sciMiniButton("π") { appendToken("pi") }
-                    sciMiniButton("e") { appendToken("e") }
-                }
-                .padding(.horizontal)
-
-                // Scientific Function Grid
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        sciMiniButton(secondFunctions ? "asin" : "sin") { appendToken(secondFunctions ? "asin(" : "sin(") }
-                        sciMiniButton(secondFunctions ? "acos" : "cos") { appendToken(secondFunctions ? "acos(" : "cos(") }
-                        sciMiniButton(secondFunctions ? "atan" : "tan") { appendToken(secondFunctions ? "atan(" : "tan(") }
-                        sciMiniButton(secondFunctions ? "sinh" : "ln") { appendToken(secondFunctions ? "sinh(" : "ln(") }
-                        sciMiniButton(secondFunctions ? "cosh" : "log₁₀") { appendToken(secondFunctions ? "cosh(" : "log10(") }
-                    }
-                    HStack(spacing: 8) {
-                        sciMiniButton("x²") { appendToken("^2") }
-                        sciMiniButton("x³") { appendToken("^3") }
-                        sciMiniButton("xʸ") { appendToken("^") }
-                        sciMiniButton(secondFunctions ? "∛x" : "√x") { appendToken(secondFunctions ? "cbrt(" : "sqrt(") }
-                        sciMiniButton(secondFunctions ? "2ˣ" : "eˣ") { appendToken(secondFunctions ? "2^(" : "exp(") }
-                    }
-                    HStack(spacing: 8) {
-                        sciMiniButton("10ˣ") { appendToken("10^(") }
-                        sciMiniButton("log₂") { appendToken("log2(") }
-                        sciMiniButton("n!") { appendToken("!") }
-                        sciMiniButton("1/x") { wrapInverse() }
-                        sciMiniButton("|x|") { appendToken("abs(") }
-                    }
-                }
-                .padding(.horizontal)
-
-                VStack(spacing: 8) {
-                    keypadRow([("(", .utility), (")", .utility), ("AC", .utility), ("⌫", .utility), ("÷", .op)])
-                    keypadRow([("7", .digit), ("8", .digit), ("9", .digit), ("EE", .utility), ("×", .op)])
-                    keypadRow([("4", .digit), ("5", .digit), ("6", .digit), ("%", .utility), ("−", .op)])
-                    keypadRow([("1", .digit), ("2", .digit), ("3", .digit), ("±", .utility), ("+", .op)])
-                    keypadRow([("0", .digit), (".", .digit), ("=", .equals)])
-                }
-                .padding(.horizontal)
+            HStack(spacing: 8) {
+                sciMiniButton("MC") { memoryValue = 0 }
+                sciMiniButton("MR") { appendToken(CalculatorEngine.formatDisplay(memoryValue)) }
+                sciMiniButton("M+") { memoryValue += (Double(displayResult) ?? 0) }
+                sciMiniButton("M-") { memoryValue -= (Double(displayResult) ?? 0) }
+                sciMiniButton("π") { appendToken("pi") }
+                sciMiniButton("e") { appendToken("e") }
             }
-            .padding(.bottom, 16)
+            .padding(.horizontal)
+
+            VStack(spacing: 6) {
+                HStack(spacing: 6) {
+                    sciMiniButton(secondFunctions ? "asin" : "sin") { appendToken(secondFunctions ? "asin(" : "sin(") }
+                    sciMiniButton(secondFunctions ? "acos" : "cos") { appendToken(secondFunctions ? "acos(" : "cos(") }
+                    sciMiniButton(secondFunctions ? "atan" : "tan") { appendToken(secondFunctions ? "atan(" : "tan(") }
+                    sciMiniButton(secondFunctions ? "sinh" : "ln") { appendToken(secondFunctions ? "sinh(" : "ln(") }
+                    sciMiniButton(secondFunctions ? "cosh" : "log₁₀") { appendToken(secondFunctions ? "cosh(" : "log10(") }
+                }
+                HStack(spacing: 6) {
+                    sciMiniButton("x²") { appendToken("^2") }
+                    sciMiniButton("x³") { appendToken("^3") }
+                    sciMiniButton("xʸ") { appendToken("^") }
+                    sciMiniButton(secondFunctions ? "∛x" : "√x") { appendToken(secondFunctions ? "cbrt(" : "sqrt(") }
+                    sciMiniButton(secondFunctions ? "2ˣ" : "eˣ") { appendToken(secondFunctions ? "2^(" : "exp(") }
+                }
+                HStack(spacing: 6) {
+                    sciMiniButton("10ˣ") { appendToken("10^(") }
+                    sciMiniButton("log₂") { appendToken("log2(") }
+                    sciMiniButton("n!") { appendToken("!") }
+                    sciMiniButton("1/x") { wrapInverse() }
+                    sciMiniButton("|x|") { appendToken("abs(") }
+                }
+            }
+            .padding(.horizontal)
+
+            VStack(spacing: 7) {
+                keypadRow([("(", .utility), (")", .utility), ("AC", .utility), ("⌫", .utility), ("÷", .op)], expandHeight: expandKeys)
+                keypadRow([("7", .digit), ("8", .digit), ("9", .digit), ("EE", .utility), ("×", .op)], expandHeight: expandKeys)
+                keypadRow([("4", .digit), ("5", .digit), ("6", .digit), ("%", .utility), ("−", .op)], expandHeight: expandKeys)
+                keypadRow([("1", .digit), ("2", .digit), ("3", .digit), ("±", .utility), ("+", .op)], expandHeight: expandKeys)
+                keypadRow([("0", .digit), (".", .digit), ("=", .equals)], expandHeight: expandKeys)
+            }
+            .frame(maxWidth: .infinity, maxHeight: expandKeys ? .infinity : nil)
+            .padding(.horizontal)
         }
     }
 
-    // MARK: - 3. Programmer Mode
+    // MARK: - 3. Programmer Mode (Full Page)
 
-    private var programmerCalculatorBody: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 8) {
+    private func programmerCalculatorBody(height: CGFloat) -> some View {
+        let masked = progValue & progWidth.mask
+        let hexStr = String(masked, radix: 16, uppercase: true)
+        let decStr = progSigned ? "\(progWidth.formatSigned(masked))" : "\(masked)"
+        let octStr = String(masked, radix: 8)
+        let binStr = String(masked, radix: 2)
+        let expandFits = progWidth == .w8 || progWidth == .w16
+
+        return ScrollView(showsIndicators: !expandFits) {
+            VStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 7) {
                     HStack {
                         Picker("Width", selection: $progWidth) {
                             ForEach(CalculatorBitWidth.allCases) { w in
@@ -694,18 +832,50 @@ struct CalculatorProView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    let masked = progValue & progWidth.mask
-                    let decString = progSigned ? "\(progWidth.formatSigned(masked))" : "\(masked)"
-                    baseRow("HEX", value: String(masked, radix: 16, uppercase: true))
-                    baseRow("DEC", value: decString)
-                    baseRow("OCT", value: String(masked, radix: 8))
-                    baseRow("BIN", value: String(masked, radix: 2))
+                    baseRow("HEX", value: hexStr)
+                    baseRow("DEC", value: decStr)
+                    baseRow("OCT", value: octStr)
+                    baseRow("BIN", value: binStr)
+
+                    HStack(spacing: 8) {
+                        Button {
+                            let all = "HEX: 0x\(hexStr)\nDEC: \(decStr)\nOCT: \(octStr)\nBIN: \(binStr)"
+                            copyCalcText(all, banner: store.l("Copied all bases"))
+                        } label: {
+                            Label(store.l("Copy All"), systemImage: "doc.on.doc")
+                                .font(.caption2.bold())
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(H2Theme.obsidianElevated, in: Capsule())
+                                .foregroundStyle(store.activeAccent.inkHighlight)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            recordHistory(
+                                mode: .programmer,
+                                expression: "DEC \(decStr) (0x\(hexStr))",
+                                result: Double(decStr) ?? Double(masked),
+                                formatted: "0x\(hexStr) | \(decStr)"
+                            )
+                            H2Haptic.success()
+                        } label: {
+                            Label(store.l("Save History"), systemImage: "clock.badge.checkmark")
+                                .font(.caption2.bold())
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(store.activeAccent.primary.opacity(0.22), in: Capsule())
+                                .foregroundStyle(store.activeAccent.inkHighlight)
+                        }
+                        .buttonStyle(.plain)
+                        Spacer()
+                    }
                 }
-                .padding(14)
+                .padding(12)
                 .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
 
                 // Clickable Bit-Toggle Grid
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text(store.l("Interactive Bit Grid (Tap any bit to flip)")).font(.caption.bold()).foregroundStyle(.secondary)
                         Spacer()
@@ -714,7 +884,7 @@ struct CalculatorProView: View {
                     }
                     let bitCount = progWidth.rawValue
                     let cols = Array(repeating: GridItem(.flexible(), spacing: 4), count: 8)
-                    LazyVGrid(columns: cols, spacing: 6) {
+                    LazyVGrid(columns: cols, spacing: 5) {
                         ForEach((0..<bitCount).reversed(), id: \.self) { bitIndex in
                             let isSet = ((progValue >> bitIndex) & 1) == 1
                             Button {
@@ -730,7 +900,7 @@ struct CalculatorProView: View {
                                         .font(.system(size: 8))
                                         .foregroundStyle(.secondary)
                                 }
-                                .frame(maxWidth: .infinity, minHeight: 32)
+                                .frame(maxWidth: .infinity, minHeight: expandFits ? 34 : 28)
                                 .background(isSet ? store.activeAccent.primary.opacity(0.6) : H2Theme.obsidianElevated, in: .rect(cornerRadius: 6))
                             }
                             .buttonStyle(.plain)
@@ -746,7 +916,8 @@ struct CalculatorProView: View {
                         ForEach(["AND", "OR", "XOR", "<<", ">>", "NOT"], id: \.self) { op in
                             Button(op) { applyBitwiseOp(op) }
                                 .font(.caption.bold())
-                                .frame(maxWidth: .infinity, minHeight: 38)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .frame(minHeight: 40)
                                 .background(progPendingOp == op ? store.activeAccent.primary : H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
                                 .foregroundStyle(.white)
                                 .buttonStyle(.plain)
@@ -756,7 +927,8 @@ struct CalculatorProView: View {
                         ForEach(["A", "B", "C", "D", "E", "F"], id: \.self) { hexDigit in
                             Button(hexDigit) { appendProgHexDigit(hexDigit) }
                                 .font(.subheadline.monospaced().bold())
-                                .frame(maxWidth: .infinity, minHeight: 40)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .frame(minHeight: 42)
                                 .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
                                 .buttonStyle(.plain)
                         }
@@ -765,7 +937,8 @@ struct CalculatorProView: View {
                         ForEach(["7", "8", "9", "4", "5", "6"], id: \.self) { d in
                             Button(d) { appendProgDecDigit(d) }
                                 .font(.subheadline.monospaced().bold())
-                                .frame(maxWidth: .infinity, minHeight: 40)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .frame(minHeight: 42)
                                 .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 10))
                                 .buttonStyle(.plain)
                         }
@@ -774,25 +947,30 @@ struct CalculatorProView: View {
                         ForEach(["1", "2", "3", "0"], id: \.self) { d in
                             Button(d) { appendProgDecDigit(d) }
                                 .font(.subheadline.monospaced().bold())
-                                .frame(maxWidth: .infinity, minHeight: 40)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .frame(minHeight: 42)
                                 .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 10))
                                 .buttonStyle(.plain)
                         }
                         Button("⌫") { progValue >>= 4 }
                             .font(.subheadline.bold())
-                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .frame(minHeight: 42)
                             .background(Color.orange.opacity(0.22), in: .rect(cornerRadius: 10))
                             .buttonStyle(.plain)
                         Button("=") { finishProgBinaryOp() }
                             .font(.subheadline.bold())
-                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .frame(minHeight: 42)
                             .background(store.activeAccent.primary, in: .rect(cornerRadius: 10))
                             .buttonStyle(.plain)
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: expandFits ? .infinity : nil)
             }
+            .frame(maxWidth: .infinity, minHeight: max(320, height), alignment: .top)
             .padding(.horizontal)
-            .padding(.bottom, 16)
+            .padding(.bottom, 10)
         }
     }
 
@@ -807,12 +985,29 @@ struct CalculatorProView: View {
                 .textSelection(.enabled)
                 .lineLimit(2)
             Spacer()
+            Button {
+                copyCalcText(value, banner: "\(label): \(store.l("Copied"))")
+            } label: {
+                Image(systemName: "doc.on.doc")
+                    .font(.caption2.bold())
+                    .foregroundStyle(.secondary)
+                    .padding(5)
+                    .background(H2Theme.obsidianElevated, in: Circle())
+            }
+            .buttonStyle(.plain)
         }
     }
 
     private func applyBitwiseOp(_ op: String) {
         if op == "NOT" {
+            let before = progValue & progWidth.mask
             progValue = (~progValue) & progWidth.mask
+            recordHistory(
+                mode: .programmer,
+                expression: "NOT 0x\(String(before, radix: 16, uppercase: true))",
+                result: Double(progValue),
+                formatted: "0x\(String(progValue, radix: 16, uppercase: true)) (\(progValue))"
+            )
             return
         }
         progStoredOperand = progValue
@@ -822,6 +1017,8 @@ struct CalculatorProView: View {
 
     private func finishProgBinaryOp() {
         guard let op = progPendingOp else { return }
+        let lhs = progStoredOperand & progWidth.mask
+        let rhs = progValue & progWidth.mask
         switch op {
         case "AND": progValue = (progStoredOperand & progValue) & progWidth.mask
         case "OR": progValue = (progStoredOperand | progValue) & progWidth.mask
@@ -830,6 +1027,13 @@ struct CalculatorProView: View {
         case ">>": progValue = (progStoredOperand >> min(63, progValue)) & progWidth.mask
         default: break
         }
+        let hexRes = String(progValue, radix: 16, uppercase: true)
+        recordHistory(
+            mode: .programmer,
+            expression: "0x\(String(lhs, radix: 16, uppercase: true)) \(op) 0x\(String(rhs, radix: 16, uppercase: true))",
+            result: Double(progValue),
+            formatted: "0x\(hexRes) (\(progValue))"
+        )
         progPendingOp = nil
     }
 
@@ -843,10 +1047,16 @@ struct CalculatorProView: View {
         progValue = ((progValue &* 10) &+ v) & progWidth.mask
     }
 
-    // MARK: - 4. Graphing Mode
+    // MARK: - 4. Graphing Mode (Full Page)
 
-    private var graphingCalculatorBody: some View {
-        ScrollView {
+    private func graphingCalculatorBody(height: CGFloat) -> some View {
+        let canvasHeight = max(230, height * 0.45)
+        let y1Val = CalculatorEngine.evaluate(graphExpr1, x: traceX, angleUnit: .rad)
+        let y2Val = CalculatorEngine.evaluate(graphExpr2, x: traceX, angleUnit: .rad)
+        let y1Str = y1Val.map { String(format: "%.4f", $0) } ?? "—"
+        let y2Str = y2Val.map { String(format: "%.4f", $0) } ?? "—"
+
+        return ScrollView {
             VStack(spacing: 12) {
                 ZStack(alignment: .topTrailing) {
                     Canvas { context, size in
@@ -856,7 +1066,6 @@ struct CalculatorProView: View {
                         let originY = h / 2 + graphOffsetY
                         let step = max(16.0, graphScale)
 
-                        // Grid lines
                         var gridPath = Path()
                         var gx = originX.truncatingRemainder(dividingBy: step)
                         while gx < w {
@@ -872,7 +1081,6 @@ struct CalculatorProView: View {
                         }
                         context.stroke(gridPath, with: .color(.white.opacity(0.08)), lineWidth: 1)
 
-                        // Axes
                         var axes = Path()
                         axes.move(to: CGPoint(x: 0, y: originY))
                         axes.addLine(to: CGPoint(x: w, y: originY))
@@ -910,7 +1118,6 @@ struct CalculatorProView: View {
                             context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
                         }
 
-                        // Live Trace Crosshair
                         let tracePx = originX + traceX * graphScale
                         var traceLine = Path()
                         traceLine.move(to: CGPoint(x: tracePx, y: 0))
@@ -926,7 +1133,7 @@ struct CalculatorProView: View {
                             }
                         }
                     }
-                    .frame(height: 250)
+                    .frame(height: canvasHeight)
                     .background(Color.black.opacity(0.55), in: .rect(cornerRadius: 18))
                     .overlay(RoundedRectangle(cornerRadius: 18).stroke(H2Theme.subtleStroke, lineWidth: 1))
                     .gesture(
@@ -951,15 +1158,47 @@ struct CalculatorProView: View {
                     .padding(8)
                 }
 
-                // Live X-Trace Scrubber
-                VStack(alignment: .leading, spacing: 4) {
-                    let y1 = CalculatorEngine.evaluate(graphExpr1, x: traceX, angleUnit: .rad).map { String(format: "%.2f", $0) } ?? "—"
-                    let y2 = CalculatorEngine.evaluate(graphExpr2, x: traceX, angleUnit: .rad).map { String(format: "%.2f", $0) } ?? "—"
-                    Text(String(format: "Trace x = %.2f   |   y₁ = %@   |   y₂ = %@", traceX, y1, y2))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(String(format: "Trace x = %.2f   |   y₁ = %@   |   y₂ = %@", traceX, y1Str, y2Str))
                         .font(.caption.monospaced().bold())
                         .foregroundStyle(.yellow)
                     Slider(value: $traceX, in: -8...8, step: 0.1)
                         .tint(.yellow)
+
+                    HStack(spacing: 8) {
+                        Button {
+                            let summary = String(format: "x=%.2f: y1(%@)=%@, y2(%@)=%@", traceX, graphExpr1, y1Str, graphExpr2, y2Str)
+                            copyCalcText(summary, banner: store.l("Copied trace"))
+                        } label: {
+                            Label(store.l("Copy Trace"), systemImage: "doc.on.doc")
+                                .font(.caption2.bold())
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(H2Theme.obsidianElevated, in: Capsule())
+                                .foregroundStyle(store.activeAccent.inkHighlight)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            let val = y1Val ?? 0
+                            recordHistory(
+                                mode: .graphing,
+                                expression: "\(graphExpr1) @ x=\(String(format: "%.2f", traceX))",
+                                result: val,
+                                formatted: y1Str
+                            )
+                            H2Haptic.success()
+                        } label: {
+                            Label(store.l("Save History"), systemImage: "clock.badge.checkmark")
+                                .font(.caption2.bold())
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(store.activeAccent.primary.opacity(0.22), in: Capsule())
+                                .foregroundStyle(store.activeAccent.inkHighlight)
+                        }
+                        .buttonStyle(.plain)
+                        Spacer()
+                    }
                 }
                 .padding(12)
                 .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
@@ -971,7 +1210,10 @@ struct CalculatorProView: View {
                 }
                 .padding(12)
                 .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+
+                inlineRecentHistoryCard(for: .graphing)
             }
+            .frame(maxWidth: .infinity, minHeight: max(320, height), alignment: .top)
             .padding(.horizontal)
             .padding(.bottom, 16)
         }
@@ -991,9 +1233,9 @@ struct CalculatorProView: View {
         }
     }
 
-    // MARK: - 5. Finance & Unit Converter Mode
+    // MARK: - 5. Finance & Unit Converter Modes (Full Page)
 
-    private var financeConverterBody: some View {
+    private func financeConverterBody(height: CGFloat) -> some View {
         ScrollView {
             VStack(spacing: 14) {
                 Picker("Finance Tool", selection: $financeTool) {
@@ -1013,7 +1255,22 @@ struct CalculatorProView: View {
                 case .units:
                     unitConverterCard
                 }
+
+                inlineRecentHistoryCard(for: .finance)
             }
+            .frame(maxWidth: .infinity, minHeight: max(320, height), alignment: .top)
+            .padding(.horizontal)
+            .padding(.bottom, 20)
+        }
+    }
+
+    private func unitsFXBody(height: CGFloat) -> some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                unitConverterCard
+                inlineRecentHistoryCard(for: .unitsFX)
+            }
+            .frame(maxWidth: .infinity, minHeight: max(320, height), alignment: .top)
             .padding(.horizontal)
             .padding(.bottom, 20)
         }
@@ -1026,6 +1283,7 @@ struct CalculatorProView: View {
         let emi = CalculatorEngine.loanMonthlyPayment(principal: p, annualRatePercent: apr, months: m)
         let total = emi * Double(m)
         let interest = max(0, total - p)
+        let summaryText = "Loan \(p.formattedCurrency()) @ \(apr)% for \(m)m -> \(emi.formattedCurrency())/mo (Interest \(interest.formattedCurrency()), Total \(total.formattedCurrency()))"
 
         return VStack(alignment: .leading, spacing: 12) {
             Text(store.l("Loan & Line of Credit EMI")).h2Heading()
@@ -1057,6 +1315,19 @@ struct CalculatorProView: View {
                 statBox("Total Interest", value: interest.formattedCurrency(), tint: .orange)
                 statBox("Total Payback", value: total.formattedCurrency(), tint: .green)
             }
+
+            historyAndCopyActionBar(
+                copyText: summaryText,
+                copyBanner: store.l("Copied loan calculation"),
+                onSave: {
+                    recordHistory(
+                        mode: .finance,
+                        expression: "Loan \(p.formattedCurrency()) @ \(apr)% (\(m)m)",
+                        result: emi,
+                        formatted: "\(emi.formattedCurrency())/mo"
+                    )
+                }
+            )
         }
         .padding(14)
         .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
@@ -1070,6 +1341,7 @@ struct CalculatorProView: View {
         let fv = CalculatorEngine.compoundFutureValue(principal: p, monthlyContribution: m, annualRatePercent: r, years: y)
         let contributed = p + m * 12 * y
         let profit = max(0, fv - contributed)
+        let summaryText = "Compound \(p.formattedCurrency()) + \(m.formattedCurrency())/mo @ \(r)% for \(y)y -> \(fv.formattedCurrency()) (Profit \(profit.formattedCurrency()))"
 
         return VStack(alignment: .leading, spacing: 12) {
             Text(store.l("Compound Savings & Investing")).h2Heading()
@@ -1084,6 +1356,19 @@ struct CalculatorProView: View {
                 statBox("Contributed", value: contributed.formattedCurrency(), tint: .cyan)
                 statBox("Growth Earned", value: profit.formattedCurrency(), tint: store.activeAccent.inkHighlight)
             }
+
+            historyAndCopyActionBar(
+                copyText: summaryText,
+                copyBanner: store.l("Copied compound result"),
+                onSave: {
+                    recordHistory(
+                        mode: .finance,
+                        expression: "Compound \(p.formattedCurrency()) + \(m.formattedCurrency())/mo (\(y)y)",
+                        result: fv,
+                        formatted: fv.formattedCurrency()
+                    )
+                }
+            )
         }
         .padding(14)
         .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
@@ -1095,6 +1380,7 @@ struct CalculatorProView: View {
         let tip = sub * (tipPercent / 100.0)
         let total = sub + tax + tip
         let perPerson = total / Double(max(1, splitPeople))
+        let summaryText = "Bill \(sub.formattedCurrency()) + \(Int(taxPercent))% tax + \(Int(tipPercent))% tip -> Total \(total.formattedCurrency()) (\(splitPeople)p = \(perPerson.formattedCurrency())/person)"
 
         return VStack(alignment: .leading, spacing: 12) {
             Text(store.l("Tip, Tax & Bill Split")).h2Heading()
@@ -1115,6 +1401,19 @@ struct CalculatorProView: View {
                 statBox("Total Bill", value: total.formattedCurrency(), tint: store.activeAccent.inkHighlight)
                 statBox("Per Person", value: perPerson.formattedCurrency(), tint: .green)
             }
+
+            historyAndCopyActionBar(
+                copyText: summaryText,
+                copyBanner: store.l("Copied bill split"),
+                onSave: {
+                    recordHistory(
+                        mode: .finance,
+                        expression: "Bill \(sub.formattedCurrency()) (÷\(splitPeople))",
+                        result: perPerson,
+                        formatted: perPerson.formattedCurrency()
+                    )
+                }
+            )
 
             Button {
                 let catId = store.categories.first?.id ?? UUID()
@@ -1144,6 +1443,8 @@ struct CalculatorProView: View {
             fromIndex: fIdx,
             toIndex: tIdx
         )
+        let formattedOut = units.isEmpty ? "0" : "\(CalculatorEngine.formatDisplay(converted)) \(units[tIdx].name)"
+        let fromName = units.isEmpty ? "" : units[fIdx].name
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -1226,10 +1527,149 @@ struct CalculatorProView: View {
             }
 
             if !units.isEmpty {
-                Text("\(CalculatorEngine.formatDisplay(converted)) \(units[tIdx].name)")
+                Text(formattedOut)
                     .font(.system(.title, design: .rounded, weight: .black))
                     .foregroundStyle(.green)
                     .monospacedDigit()
+
+                historyAndCopyActionBar(
+                    copyText: "\(CalculatorEngine.formatDisplay(inputVal)) \(fromName) = \(formattedOut)",
+                    copyBanner: store.l("Copied conversion"),
+                    onSave: {
+                        recordHistory(
+                            mode: .unitsFX,
+                            expression: "\(CalculatorEngine.formatDisplay(inputVal)) \(fromName) → \(units[tIdx].name)",
+                            result: converted,
+                            formatted: formattedOut
+                        )
+                    }
+                )
+
+                Divider()
+                Text(store.l("All Conversions")).font(.caption.bold()).foregroundStyle(.secondary)
+                VStack(spacing: 6) {
+                    ForEach(units.indices.prefix(8), id: \.self) { idx in
+                        let val = UnitFXConverterEngine.convert(inputVal, category: unitFXCategory, fromIndex: fIdx, toIndex: idx)
+                        let valStr = CalculatorEngine.formatDisplay(val)
+                        HStack {
+                            Text(units[idx].name)
+                                .font(.caption.bold())
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text(valStr)
+                                .font(.caption.monospacedDigit().bold())
+                            Button {
+                                copyCalcText("\(valStr) \(units[idx].name)", banner: "\(store.l("Copied")) \(valStr)")
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                                    .font(.caption2)
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 8))
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+    }
+
+    // MARK: - Inline History & Copy Helpers
+
+    private func historyAndCopyActionBar(copyText: String, copyBanner: String, onSave: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                copyCalcText(copyText, banner: copyBanner)
+            } label: {
+                Label(store.l("Copy"), systemImage: "doc.on.doc")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(H2Theme.obsidianElevated, in: Capsule())
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                onSave()
+                H2Haptic.success()
+            } label: {
+                Label(store.l("Save History"), systemImage: "clock.badge.checkmark")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(store.activeAccent.primary.opacity(0.22), in: Capsule())
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+            }
+            .buttonStyle(.plain)
+            Spacer()
+        }
+    }
+
+    @ViewBuilder
+    private func inlineRecentHistoryCard(for filterMode: CalcMode? = nil) -> some View {
+        let items = filterMode == nil ? tape : tape.filter { $0.modeLabel == filterMode?.rawValue }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label(store.l("History"), systemImage: "clock.arrow.circlepath")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+                Spacer()
+                if !items.isEmpty {
+                    Button {
+                        copyCalcText(CalculatorEngine.formatCopyAll(entries: items), banner: "\(store.l("Copied")) \(items.count)")
+                    } label: {
+                        Label(store.l("Copy All"), systemImage: "doc.on.doc.fill")
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(store.activeAccent.primary.opacity(0.22), in: Capsule())
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button(store.l("See All")) {
+                    showingHistorySheet = true
+                }
+                .font(.caption2.bold())
+                .foregroundStyle(.secondary)
+            }
+
+            if items.isEmpty {
+                Text(store.l("Saved calculations appear here. Tap Copy on any row or Copy All."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(items.prefix(5)) { entry in
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.expression)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Text("= \(entry.formattedResult)")
+                                .font(.subheadline.monospacedDigit().bold())
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Button {
+                            copyCalcText(entry.formattedResult, banner: "\(store.l("Copied")): \(entry.formattedResult)")
+                        } label: {
+                            Image(systemName: "doc.on.doc")
+                                .font(.caption.bold())
+                                .padding(7)
+                                .background(H2Theme.obsidianElevated, in: Circle())
+                                .foregroundStyle(store.activeAccent.inkHighlight)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(9)
+                    .background(H2Theme.obsidianElevated.opacity(0.65), in: .rect(cornerRadius: 10))
+                }
             }
         }
         .padding(14)
@@ -1240,7 +1680,7 @@ struct CalculatorProView: View {
 
     private enum KeyStyle { case digit, op, utility, equals }
 
-    private func keypadRow(_ items: [(String, KeyStyle)]) -> some View {
+    private func keypadRow(_ items: [(String, KeyStyle)], expandHeight: Bool = false) -> some View {
         HStack(spacing: 8) {
             ForEach(items, id: \.0) { title, style in
                 Button {
@@ -1248,13 +1688,15 @@ struct CalculatorProView: View {
                 } label: {
                     Text(title)
                         .font(.system(.title3, design: .rounded, weight: .bold))
-                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .frame(maxWidth: .infinity, maxHeight: expandHeight ? .infinity : nil)
+                        .frame(minHeight: 50)
                         .background(keyColor(style), in: .rect(cornerRadius: 16))
                         .foregroundStyle(style == .utility ? H2Theme.primaryText : .white)
                 }
                 .buttonStyle(.h2Press)
             }
         }
+        .frame(maxHeight: expandHeight ? .infinity : nil)
     }
 
     private func sciMiniButton(_ title: String, action: @escaping () -> Void) -> some View {
@@ -1264,7 +1706,7 @@ struct CalculatorProView: View {
         } label: {
             Text(title)
                 .font(.system(size: 13, weight: .bold, design: .rounded))
-                .frame(maxWidth: .infinity, minHeight: 38)
+                .frame(maxWidth: .infinity, minHeight: 36)
                 .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 12))
                 .foregroundStyle(store.activeAccent.inkHighlight)
         }
@@ -1303,7 +1745,7 @@ struct CalculatorProView: View {
         case "=":
             if let value = CalculatorEngine.evaluate(expression, angleUnit: angleUnit) {
                 let formatted = CalculatorEngine.formatDisplay(value)
-                tape.insert(CalcTapeEntry(expression: expression, result: value, formattedResult: formatted), at: 0)
+                recordHistory(mode: mode, expression: expression, result: value, formatted: formatted)
                 displayResult = formatted
                 expression = formatted
             } else {
@@ -1313,6 +1755,31 @@ struct CalculatorProView: View {
             expression += key
             livePreview()
         }
+    }
+
+    private func recordHistory(mode: CalcMode, expression: String, result: Double, formatted: String) {
+        let entry = CalcTapeEntry(
+            modeLabel: mode.rawValue,
+            expression: expression,
+            result: result,
+            formattedResult: formatted,
+            createdAt: Date()
+        )
+        tape.insert(entry, at: 0)
+        if tape.count > 120 { tape = Array(tape.prefix(120)) }
+        CalculatorEngine.saveHistory(tape)
+        loggedBanner = "\(store.l("Saved")): \(formatted)"
+    }
+
+    private func copyCalcText(_ text: String, banner: String) {
+        #if canImport(UIKit) && !os(tvOS)
+        UIPasteboard.general.string = text
+        #elseif canImport(AppKit)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #endif
+        H2Haptic.success()
+        loggedBanner = banner
     }
 
     private func appendToken(_ token: String) {
@@ -1357,5 +1824,173 @@ struct CalculatorProView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(8)
         .background(H2Theme.obsidianElevated, in: .rect(cornerRadius: 10))
+    }
+}
+
+// MARK: - Universal History & Copy Sheet
+
+private struct CalcHistorySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: AppDataStore
+    @Binding var entries: [CalcTapeEntry]
+    let activeAccent: H2ThemeAccent
+    var onCopyText: (String, String) -> Void
+    var onSelectEntry: (CalcTapeEntry) -> Void
+    var onClearAll: () -> Void
+
+    @State private var selectedModeFilter: String = "All"
+    @State private var toastMessage: String?
+
+    private var filteredEntries: [CalcTapeEntry] {
+        if selectedModeFilter == "All" { return entries }
+        return entries.filter { $0.modeLabel == selectedModeFilter }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                H2Theme.obsidianBackdrop(accent: activeAccent)
+
+                VStack(spacing: 10) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(["All"] + CalculatorProView.CalcMode.allCases.map(\.rawValue), id: \.self) { label in
+                                let selected = selectedModeFilter == label
+                                Button {
+                                    selectedModeFilter = label
+                                } label: {
+                                    Text(store.l(label))
+                                        .font(.caption.bold())
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .background(selected ? activeAccent.primary : H2Theme.obsidianElevated, in: Capsule())
+                                        .foregroundStyle(.white)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal)
+                    }
+
+                    if !filteredEntries.isEmpty {
+                        HStack(spacing: 8) {
+                            Button {
+                                let text = CalculatorEngine.formatCopyAll(entries: filteredEntries)
+                                onCopyText(text, "\(store.l("Copied")) \(filteredEntries.count)")
+                                toastMessage = "\(store.l("Copied")) \(filteredEntries.count)"
+                            } label: {
+                                Label(store.l("Copy All"), systemImage: "doc.on.doc.fill")
+                                    .font(.caption.bold())
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                                    .background(activeAccent.primary, in: .rect(cornerRadius: 12))
+                                    .foregroundStyle(.white)
+                            }
+                            .buttonStyle(.plain)
+
+                            Button(role: .destructive) {
+                                if selectedModeFilter == "All" {
+                                    onClearAll()
+                                } else {
+                                    entries.removeAll { $0.modeLabel == selectedModeFilter }
+                                    CalculatorEngine.saveHistory(entries)
+                                }
+                            } label: {
+                                Label(store.l("Clear"), systemImage: "trash")
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 10)
+                                    .background(Color.red.opacity(0.2), in: .rect(cornerRadius: 12))
+                                    .foregroundStyle(.red)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal)
+                    }
+
+                    if let toastMessage {
+                        Text(toastMessage)
+                            .font(.caption.bold())
+                            .foregroundStyle(.green)
+                    }
+
+                    if filteredEntries.isEmpty {
+                        Spacer()
+                        ContentUnavailableView(
+                            store.l("No Calculation History"),
+                            systemImage: "clock.arrow.circlepath",
+                            description: Text(store.l("Evaluate an expression or save from any calculator mode to build history."))
+                        )
+                        Spacer()
+                    } else {
+                        List {
+                            ForEach(filteredEntries) { entry in
+                                HStack(spacing: 10) {
+                                    Button {
+                                        onSelectEntry(entry)
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            HStack(spacing: 6) {
+                                                Text(store.l(entry.modeLabel))
+                                                    .font(.system(size: 10, weight: .bold))
+                                                    .padding(.horizontal, 6)
+                                                    .padding(.vertical, 2)
+                                                    .background(activeAccent.primary.opacity(0.2), in: Capsule())
+                                                    .foregroundStyle(activeAccent.inkHighlight)
+                                                Text(entry.createdAt, style: .time)
+                                                    .font(.caption2)
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                            Text(entry.expression)
+                                                .font(.caption.monospaced())
+                                                .foregroundStyle(.secondary)
+                                            Text(entry.formattedResult)
+                                                .font(.headline.monospacedDigit())
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        onCopyText(entry.formattedResult, "\(store.l("Copied")): \(entry.formattedResult)")
+                                        toastMessage = "\(store.l("Copied")): \(entry.formattedResult)"
+                                    } label: {
+                                        Image(systemName: "doc.on.doc")
+                                            .font(.caption.bold())
+                                            .padding(8)
+                                            .background(H2Theme.obsidianElevated, in: Circle())
+                                            .foregroundStyle(activeAccent.inkHighlight)
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        let eq = CalculatorEngine.formatCopyLine(for: entry)
+                                        onCopyText(eq, store.l("Copied equation"))
+                                        toastMessage = store.l("Copied equation")
+                                    } label: {
+                                        Image(systemName: "equal.circle")
+                                            .font(.caption.bold())
+                                            .padding(8)
+                                            .background(H2Theme.obsidianElevated, in: Circle())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .listRowBackground(H2Theme.obsidianSurface)
+                            }
+                        }
+                        .scrollContentBackground(.hidden)
+                    }
+                }
+                .padding(.top, 8)
+            }
+            .navigationTitle(store.l("Calculation History"))
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(store.l("Done")) { dismiss() }
+                }
+            }
+        }
     }
 }

@@ -387,7 +387,49 @@ struct VaultPKPassAddController: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 }
+
+struct AppleWalletAddButton: UIViewRepresentable {
+    var style: PKAddPassButtonStyle = .blackOutline
+    var action: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(action: action)
+    }
+
+    func makeUIView(context: Context) -> PKAddPassButton {
+        let button = PKAddPassButton(addPassButtonStyle: style)
+        button.addTarget(context.coordinator, action: #selector(Coordinator.didTap), for: .touchUpInside)
+        return button
+    }
+
+    func updateUIView(_ uiView: PKAddPassButton, context: Context) {
+        context.coordinator.action = action
+    }
+
+    final class Coordinator: NSObject {
+        var action: () -> Void
+
+        init(action: @escaping () -> Void) {
+            self.action = action
+        }
+
+        @MainActor @objc func didTap() {
+            action()
+        }
+    }
+}
 #endif
+
+extension DigitalWalletExportService {
+    @MainActor
+    static func openAppleWalletApp() {
+        #if canImport(UIKit) && os(iOS)
+        if let walletURL = URL(string: "shoebox://") {
+            UIApplication.shared.open(walletURL)
+        }
+        #endif
+    }
+}
 
 /// Sheet presenting zero-download 1-tap Apple Watch & Lock/Home Widget pinning,
 /// native Apple Wallet (`PKAddPassesViewController` when signed `.pkpass` data is attached),
@@ -615,22 +657,27 @@ struct WalletPassExportSheet: View {
                     .buttonStyle(.h2Press)
                     .disabled(isSigningRemotePass)
                 } else {
-                    Text(store.l("iOS Apple Wallet requires a merchant/Apple Pass Type certificate signature. Use 1-Tap Pass2U / WalletPasses below, pin to Apple Watch & Widgets, or attach a signed .pkpass."))
+                    Button {
+                        H2Haptic.tap()
+                        DigitalWalletExportService.openAppleWalletApp()
+                    } label: {
+                        Label(store.l("Open Apple Wallet App"), systemImage: "wallet.pass.fill")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .background(.black, in: .rect(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(Color.white.opacity(0.28), lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.h2Press)
+
+                    Text(store.l("iOS Apple Wallet requires a merchant/Apple Pass Type certificate signature for direct .pkpass import. Open Apple Wallet directly or attach a signed .pkpass below."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 #endif
-
-                if let pkpassURL {
-                    ShareLink(item: pkpassURL, preview: SharePreview("\(item.title).pkpass")) {
-                        Label(store.l("Open .pkpass (Pass2U / WalletPasses)"), systemImage: "wallet.pass")
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity, minHeight: 42)
-                            .background(store.activeAccent.primary.opacity(0.85), in: .rect(cornerRadius: 12, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                }
 
                 Button {
                     showingAttachSignedPKPass = true

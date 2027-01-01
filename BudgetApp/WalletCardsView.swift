@@ -5,6 +5,9 @@ import UIKit
 #elseif canImport(AppKit)
 import AppKit
 #endif
+#if canImport(PassKit)
+import PassKit
+#endif
 
 struct WalletCardsView: View {
     @EnvironmentObject var store: AppDataStore
@@ -2071,27 +2074,40 @@ struct WalletCardDetailSheet: View {
     }
 
     private func actionButtons(_ card: WalletCard) -> some View {
-        HStack(spacing: 10) {
-            Button {
-                onQuickCharge(card)
-            } label: {
-                Label(store.l("Quick Apple Pay Tap"), systemImage: "wave.3.right")
-                    .font(.subheadline.bold())
-                    .frame(maxWidth: .infinity)
+        VStack(spacing: 10) {
+            #if os(iOS) && canImport(PassKit)
+            if PKAddPassesViewController.canAddPasses() {
+                AppleWalletAddButton(style: .blackOutline) {
+                    H2Haptic.tap()
+                    DigitalWalletExportService.openAppleWalletApp()
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(store.activeAccent.primary)
+            #endif
 
-            Button {
-                lockSecrets()
-                onEdit(card)
-            } label: {
-                Label(store.l("Edit Card"), systemImage: "pencil")
-                    .font(.subheadline.bold())
-                    .frame(maxWidth: .infinity)
+            HStack(spacing: 10) {
+                Button {
+                    onQuickCharge(card)
+                } label: {
+                    Label(store.l("Quick Apple Pay Tap"), systemImage: "wave.3.right")
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(store.activeAccent.primary)
+
+                Button {
+                    lockSecrets()
+                    onEdit(card)
+                } label: {
+                    Label(store.l("Edit Card"), systemImage: "pencil")
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(store.activeAccent.inkHighlight)
             }
-            .buttonStyle(.bordered)
-            .tint(store.activeAccent.inkHighlight)
         }
     }
 

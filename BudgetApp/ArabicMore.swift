@@ -745,9 +745,10 @@ extension H2L10n {
         "Browse 35+ Brands (Stocard Style)": "تصفح ٣٥+ علامة (نمط Stocard)",
         "Add Loyalty / Store Card": "إضافة بطاقة ولاء أو متجر",
         "Add to Apple Wallet": "إضافة إلى محفظة أبل",
-        "Add to Wallet / Pass2U": "إضافة للمحفظة / Pass2U",
+        "Open Apple Wallet App": "فتح تطبيق Apple Wallet",
+        "Export & Wallet Options": "خيارات التصدير والمحفظة",
+        "Apple Wallet only accepts loyalty cards signed with a paid Apple Developer Pass Type ID certificate or issuer .pkpass file. Open Apple Wallet directly or attach a .pkpass from your card issuer.": "تقبل Apple Wallet فقط بطاقات الولاء الموقّعة بشهادة مطوّر Pass Type ID أو ملف .pkpass الرسمي. افتح Apple Wallet مباشرة أو أرفق ملف .pkpass.",
         "Open .pkpass (Pass2U / WalletPasses)": "فتح .pkpass (Pass2U / WalletPasses)",
-        "Watch & Signer": "الساعة والتوقيع",
         "Add to Settings → VPN": "إضافة إلى الإعدادات ← VPN",
         "All 3 in Settings": "إضافة الكل (٣) للإعدادات",
         "3 Dedicated VPN Profiles": "٣ ملفات VPN مخصصة",
@@ -775,6 +776,16 @@ extension H2L10n {
         "Import Wi-Fi Networks & Router Info": "استيراد شبكات Wi-Fi وبيانات الراوتر",
         "Scan Wi-Fi QR (Camera)": "مسح رمز Wi-Fi بالكاميرا",
         "Wi-Fi QR from Photos": "صورة رمز Wi-Fi من الصور",
-        "Import Passwords / 2FA / Wi-Fi": "استيراد كلمات السر / 2FA / Wi-Fi"
+        "Import Passwords / 2FA / Wi-Fi": "استيراد كلمات السر / 2FA / Wi-Fi",
+        "Calculation History": "سجل العمليات الحسابية",
+        "Save History": "حفظ في السجل",
+        "Copy Trace": "نسخ التتبع",
+        "Copy Equation": "نسخ المعادلة",
+        "Copy All History": "نسخ كل السجل",
+        "All Conversions": "جميع التحويلات",
+        "Copied all bases": "تم نسخ جميع الأنظمة",
+        "No Calculation History": "لا يوجد سجل عمليات بعد",
+        "Evaluate an expression or save from any calculator mode to build history.": "احسب معادلة أو احفظ من أي وضع لبناء السجل.",
+        "Saved calculations appear here. Tap Copy on any row or Copy All.": "تظهر العمليات المحفوظة هنا. اضغط نسخ لأي صف أو نسخ الكل."
     ]
 }
