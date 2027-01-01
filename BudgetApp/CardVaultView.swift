@@ -28,6 +28,7 @@ struct CardVaultView: View {
     @State private var importingPasses = false
     @State private var showingPasswordVault = false
     @State private var startPasswordVaultWithCSV = false
+    @State private var passwordVaultImportFocus: PasswordImportFocus = .applePasswords
     @State private var showingDocLocker = false
     @State private var showingReorderSheet = false
     @AppStorage("h2_vault_sort_mode_v1") private var sortMode: VaultSortMode = .mostUsed
@@ -84,10 +85,18 @@ struct CardVaultView: View {
                                 Label(store.l("Import cards"), systemImage: "square.and.arrow.down")
                             }
                             Button {
+                                passwordVaultImportFocus = .applePasswords
                                 startPasswordVaultWithCSV = true
                                 showingPasswordVault = true
                             } label: {
-                                Label(store.l("Import from Passwords CSV (Local Only)"), systemImage: "square.and.arrow.down.on.square")
+                                Label(store.l("Import from Apple Passwords"), systemImage: "key.fill")
+                            }
+                            Button {
+                                passwordVaultImportFocus = .microsoftAuthenticator
+                                startPasswordVaultWithCSV = true
+                                showingPasswordVault = true
+                            } label: {
+                                Label(store.l("Import 2FA (Microsoft Authenticator)"), systemImage: "qrcode.viewfinder")
                             }
                             Divider()
                             ForEach(VaultItemKind.allCases) { kind in
@@ -109,7 +118,7 @@ struct CardVaultView: View {
                     .environmentObject(store)
             }
             .sheet(isPresented: $showingPasswordVault) {
-                PasswordVaultView(startWithCSVImport: startPasswordVaultWithCSV)
+                PasswordVaultView(startWithCSVImport: startPasswordVaultWithCSV, initialImportFocus: passwordVaultImportFocus)
                     .environmentObject(store)
             }
             .sheet(isPresented: $showingDocLocker) {
@@ -258,27 +267,49 @@ struct CardVaultView: View {
 
                     Divider().opacity(0.4)
 
-                    Button {
-                        startPasswordVaultWithCSV = true
-                        showingPasswordVault = true
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "arrow.down.doc.fill")
-                                .font(.subheadline.bold())
-                                .foregroundStyle(.green)
-                            Text(store.l("Import from Passwords CSV"))
-                                .font(.caption.bold())
-                                .foregroundStyle(H2Theme.primaryText)
-                            Spacer()
-                            Text(store.l("Face ID + PIN · Local Only"))
-                                .font(.caption2.bold())
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Color.green.opacity(0.18), in: Capsule())
-                                .foregroundStyle(.green)
+                    HStack(spacing: 8) {
+                        Button {
+                            passwordVaultImportFocus = .applePasswords
+                            startPasswordVaultWithCSV = true
+                            showingPasswordVault = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "key.fill")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(.green)
+                                Text(store.l("Apple Passwords"))
+                                    .font(.caption.bold())
+                                    .foregroundStyle(H2Theme.primaryText)
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .padding(.horizontal, 10)
+                            .background(Color.green.opacity(0.14), in: Capsule())
                         }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            passwordVaultImportFocus = .microsoftAuthenticator
+                            startPasswordVaultWithCSV = true
+                            showingPasswordVault = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "qrcode.viewfinder")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(.cyan)
+                                Text(store.l("Microsoft 2FA"))
+                                    .font(.caption.bold())
+                                    .foregroundStyle(H2Theme.primaryText)
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .padding(.horizontal, 10)
+                            .background(Color.cyan.opacity(0.14), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
                 .padding(14)
                 .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)

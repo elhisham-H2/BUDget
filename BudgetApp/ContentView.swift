@@ -817,6 +817,11 @@ private struct ShareImportReviewSheet: View {
                                                     }
                                                     .buttonStyle(.bordered)
                                                 }
+
+                                                Button(store.l("Import Passwords / 2FA")) {
+                                                    Task { await importAsPasswordsOr2FA(item) }
+                                                }
+                                                .buttonStyle(.bordered)
                                             }
 
                                             Button(store.l("Save Note")) {
@@ -825,6 +830,12 @@ private struct ShareImportReviewSheet: View {
                                             .buttonStyle(.bordered)
 
                                             if let text = item.text, !text.isEmpty {
+                                                if text.lowercased().contains("otpauth") || text.contains(",") {
+                                                    Button(store.l("Import 2FA / Logins")) {
+                                                        Task { await importAsPasswordsOr2FA(item) }
+                                                    }
+                                                    .buttonStyle(.bordered)
+                                                }
                                                 Button(store.l("Log Expense")) {
                                                     Task { await logAsExpense(item, text: text) }
                                                 }
@@ -958,6 +969,39 @@ private struct ShareImportReviewSheet: View {
         ))
         store.addTransactionApplyingRuleSplits(tx)
         statusBanner = "\(store.l("Logged")): \(tx.title)"
+        removeItem(item)
+        H2Haptic.success()
+    }
+
+    private func importAsPasswordsOr2FA(_ item: SharedImportPayload) async {
+        var payloadText = item.text ?? ""
+        if let urlStr = item.urlString, urlStr.lowercased().hasPrefix("otpauth") {
+            payloadText = urlStr
+        } else if let data = ShareExtensionBridge.loadData(for: item) {
+            if item.kind == .receiptImage, let detected = await VaultBarcodeService.detectBarcode(in: data) {
+                payloadText = detected.value
+            } else if let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) {
+                payloadText = text
+            }
+        }
+        let cleaned = payloadText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else {
+            statusBanner = store.l("No passwords or 2FA codes detected in this shared item.")
+            return
+        }
+        let preview = PasswordVaultStore.shared.previewImport(cleaned)
+        guard preview.parsedTotal > 0 else {
+            statusBanner = store.l("No Apple Passwords CSV or 2FA secrets found in shared item.")
+            return
+        }
+        let vault = PasswordVaultStore.shared
+        vault.switchProfile(store.activeProfileId)
+        if !vault.isUnlocked {
+            let unlocked = await vault.unlock(profileId: store.activeProfileId)
+            guard unlocked else { return }
+        }
+        let summary = vault.importUniversalDetailed(cleaned)
+        statusBanner = "\(store.l("Imported")) \(summary.added) (\(summary.withTOTPCount) 2FA) — \(store.l("temporary share copy wiped"))"
         removeItem(item)
         H2Haptic.success()
     }

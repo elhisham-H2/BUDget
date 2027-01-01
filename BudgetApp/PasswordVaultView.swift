@@ -1,5 +1,21 @@
 import SwiftUI
+import PhotosUI
 import UniformTypeIdentifiers
+#if canImport(UIKit)
+import UIKit
+#endif
+#if canImport(AppKit)
+import AppKit
+#endif
+#if canImport(VisionKit) && os(iOS)
+import VisionKit
+#endif
+
+enum PasswordImportFocus: String, Identifiable, CaseIterable {
+    case applePasswords = "Apple Passwords"
+    case microsoftAuthenticator = "Microsoft 2FA"
+    var id: String { rawValue }
+}
 
 // MARK: - Password Vault Main View
 
@@ -10,6 +26,7 @@ struct PasswordVaultView: View {
     @ObservedObject private var vault = PasswordVaultStore.shared
 
     var startWithCSVImport: Bool = false
+    var initialImportFocus: PasswordImportFocus = .applePasswords
 
     enum SmartSection: String, CaseIterable, Identifiable {
         case all = "All"
@@ -50,6 +67,7 @@ struct PasswordVaultView: View {
     @State private var viewingEntry: PasswordVaultEntry?
     @State private var showingGenerator = false
     @State private var showingImportSheet = false
+    @State private var importFocus: PasswordImportFocus = .applePasswords
     @State private var showingExportSheet = false
     @State private var showingRecoveryKit = false
     @State private var showingVaultPINGateForImport = false
@@ -168,9 +186,14 @@ struct PasswordVaultView: View {
                             }
                             Divider()
                             Button {
-                                Task { await beginCSVImportFlow() }
+                                Task { await beginCSVImportFlow(focus: .applePasswords) }
                             } label: {
-                                Label(store.l("Import from Passwords CSV (Face ID + PIN)"), systemImage: "square.and.arrow.down")
+                                Label(store.l("Import from Apple Passwords"), systemImage: "key.fill")
+                            }
+                            Button {
+                                Task { await beginCSVImportFlow(focus: .microsoftAuthenticator) }
+                            } label: {
+                                Label(store.l("Import 2FA (Microsoft Authenticator)"), systemImage: "qrcode.viewfinder")
                             }
                             Button {
                                 showingExportSheet = true
@@ -189,9 +212,10 @@ struct PasswordVaultView: View {
                 }
             }
             .task {
+                importFocus = initialImportFocus
                 vault.switchProfile(store.activeProfileId)
                 if startWithCSVImport {
-                    await beginCSVImportFlow()
+                    await beginCSVImportFlow(focus: initialImportFocus)
                 } else if !vault.isUnlocked {
                     await triggerUnlock()
                 }
@@ -256,7 +280,12 @@ struct PasswordVaultView: View {
                 .environmentObject(store)
             }
             .sheet(isPresented: $showingImportSheet) {
-                PasswordCSVImportSheet().environmentObject(store)
+                PasswordCSVImportSheet(initialFocus: importFocus) { focusImported in
+                    if focusImported == .microsoftAuthenticator {
+                        withAnimation(.snappy) { smartSection = .codes }
+                    }
+                }
+                .environmentObject(store)
             }
             .sheet(isPresented: $showingExportSheet) {
                 PasswordVaultExportSheet().environmentObject(store)
@@ -295,11 +324,22 @@ struct PasswordVaultView: View {
                 .disabled(isUnlocking)
 
                 Button {
-                    Task { await beginCSVImportFlow() }
+                    Task { await beginCSVImportFlow(focus: .applePasswords) }
                 } label: {
-                    Label(store.l("Import from Passwords CSV (Face ID + Vault PIN)"), systemImage: "square.and.arrow.down.on.square.fill")
+                    Label(store.l("Import from Apple Passwords"), systemImage: "key.fill")
                         .font(.subheadline.bold())
-                        .foregroundStyle(store.activeAccent.inkHighlight)
+                        .foregroundStyle(.green)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(H2Theme.obsidianElevated, in: .capsule)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    Task { await beginCSVImportFlow(focus: .microsoftAuthenticator) }
+                } label: {
+                    Label(store.l("Import 2FA (Microsoft Authenticator)"), systemImage: "qrcode.viewfinder")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(.cyan)
                         .frame(maxWidth: .infinity, minHeight: 48)
                         .background(H2Theme.obsidianElevated, in: .capsule)
                 }
@@ -431,10 +471,13 @@ struct PasswordVaultView: View {
                 quickActionPill(title: "New Login", icon: "plus.circle.fill", tint: store.activeAccent.inkHighlight) {
                     editingEntry = PasswordVaultEntry(title: "", username: "", password: PasswordVaultGenerator.generatePassword(), itemKind: .login)
                 }
-                quickActionPill(title: "Import CSV", icon: "square.and.arrow.down.fill", tint: .green) {
-                    Task { await beginCSVImportFlow() }
+                quickActionPill(title: "Apple Passwords", icon: "key.fill", tint: .green) {
+                    Task { await beginCSVImportFlow(focus: .applePasswords) }
                 }
-                quickActionPill(title: "2FA Codes", icon: "lock.shield.fill", tint: .cyan) {
+                quickActionPill(title: "Microsoft 2FA", icon: "qrcode.viewfinder", tint: .cyan) {
+                    Task { await beginCSVImportFlow(focus: .microsoftAuthenticator) }
+                }
+                quickActionPill(title: "2FA Codes", icon: "lock.shield.fill", tint: .mint) {
                     withAnimation(.snappy) { smartSection = .codes }
                 }
                 quickActionPill(title: "Generator", icon: "wand.and.stars", tint: .purple) {
@@ -455,56 +498,76 @@ struct PasswordVaultView: View {
             H2Haptic.tap()
             action()
         } label: {
-            Label(store.l(title), systemImage: icon)
-                .font(.caption.bold())
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .background(tint.opacity(0.16), in: Capsule())
-                .overlay(Capsule().stroke(tint.opacity(0.38), lineWidth: 1))
-                .foregroundStyle(tint)
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                Text(store.l(title))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .font(.caption.bold())
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(tint.opacity(0.16), in: Capsule())
+            .overlay(Capsule().stroke(tint.opacity(0.38), lineWidth: 1))
+            .foregroundStyle(tint)
         }
         .buttonStyle(.plain)
     }
 
     private var importPasswordsBanner: some View {
-        Button {
-            Task { await beginCSVImportFlow() }
-        } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.green.opacity(0.2))
-                        .frame(width: 42, height: 42)
-                    Image(systemName: "arrow.down.doc.fill")
-                        .font(.title3.bold())
+        HStack(spacing: 10) {
+            Button {
+                Task { await beginCSVImportFlow(focus: .applePasswords) }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "key.fill")
+                        .font(.subheadline.bold())
                         .foregroundStyle(.green)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(store.l("Import from Passwords CSV"))
-                            .font(.subheadline.bold())
+                        .frame(width: 34, height: 34)
+                        .background(Color.green.opacity(0.18), in: .rect(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(store.l("Apple Passwords"))
+                            .font(.caption.bold())
                             .foregroundStyle(H2Theme.primaryText)
-                        Text(store.l("LOCAL ONLY"))
-                            .font(.system(size: 9, weight: .black))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.green.opacity(0.22), in: Capsule())
-                            .foregroundStyle(.green)
+                            .lineLimit(1)
+                        Text(store.l("1-Tap CSV / Clipboard"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
-                    Text(store.l("Face ID + Vault PIN gated · In-memory parse · Live offline 2FA codes · Deletes CSV after"))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                    Spacer(minLength: 0)
                 }
-                Spacer()
-                Image(systemName: "lock.fill")
-                    .font(.caption.bold())
-                    .foregroundStyle(.secondary)
+                .padding(10)
+                .h2ObsidianCard(cornerRadius: 14, accent: store.activeAccent)
             }
-            .padding(12)
-            .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+            .buttonStyle(.plain)
+
+            Button {
+                Task { await beginCSVImportFlow(focus: .microsoftAuthenticator) }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "qrcode.viewfinder")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(.cyan)
+                        .frame(width: 34, height: 34)
+                        .background(Color.cyan.opacity(0.18), in: .rect(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(store.l("Microsoft 2FA"))
+                            .font(.caption.bold())
+                            .foregroundStyle(H2Theme.primaryText)
+                            .lineLimit(1)
+                        Text(store.l("QR · Photos · Setup Key"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(10)
+                .h2ObsidianCard(cornerRadius: 14, accent: store.activeAccent)
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
     }
 
     private var healthBanner: some View {
@@ -820,22 +883,30 @@ struct PasswordVaultView: View {
             Text(store.l("Save banking logins, 2FA authenticator secrets, API keys, and recovery notes. Encrypted on-device with AES-256-GCM."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Button {
-                    editingEntry = PasswordVaultEntry(title: "", username: "", password: PasswordVaultGenerator.generatePassword(), category: .banking)
+                    Task { await beginCSVImportFlow(focus: .applePasswords) }
                 } label: {
-                    Label(store.l("Add Login"), systemImage: "plus.circle.fill")
+                    Label(store.l("Apple Passwords"), systemImage: "key.fill")
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(store.activeAccent.primary)
+                .tint(.green)
 
                 Button {
-                    Task { await beginCSVImportFlow() }
+                    Task { await beginCSVImportFlow(focus: .microsoftAuthenticator) }
                 } label: {
-                    Label(store.l("Import Passwords CSV"), systemImage: "square.and.arrow.down")
+                    Label(store.l("Microsoft 2FA"), systemImage: "qrcode.viewfinder")
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.borderedProminent)
+                .tint(.cyan)
             }
+
+            Button {
+                editingEntry = PasswordVaultEntry(title: "", username: "", password: PasswordVaultGenerator.generatePassword(), category: .banking)
+            } label: {
+                Label(store.l("Add Login Manually"), systemImage: "plus.circle.fill")
+            }
+            .buttonStyle(.bordered)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -852,15 +923,25 @@ struct PasswordVaultView: View {
         }
     }
 
-    private func beginCSVImportFlow() async {
-        let outcome = await NotificationAndSecurityService.authenticateDetailed(
-            reason: store.l("Verify Face ID before importing Passwords CSV")
-        )
-        guard outcome.succeeded else {
-            gateError = outcome.failureMessage ?? store.l("Face ID verification is required to import CSV passwords.")
+    private func beginCSVImportFlow(focus: PasswordImportFocus = .applePasswords) async {
+        importFocus = focus
+        if vault.isUnlocked {
+            showingImportSheet = true
             return
         }
-        showingVaultPINGateForImport = true
+        let outcome = await NotificationAndSecurityService.authenticateDetailed(
+            reason: store.l("Unlock Password Vault to import passwords and 2FA codes")
+        )
+        guard outcome.succeeded else {
+            gateError = outcome.failureMessage ?? store.l("Face ID verification is required to unlock your vault.")
+            return
+        }
+        if PINLock.vault.isSet {
+            showingVaultPINGateForImport = true
+        } else {
+            vault.markUnlockedAfterDualAuth(profileId: store.activeProfileId)
+            showingImportSheet = true
+        }
     }
 
     private func showCopied(_ label: String) {
@@ -1206,7 +1287,7 @@ private struct PasswordVaultEditorSheet: View {
                     .listRowBackground(H2Theme.obsidianSurface)
 
                     Section("2FA Verification Code (Optional)") {
-                        TextField("Paste otpauth://totp/... link to auto-fill", text: $otpURI)
+                        TextField("Paste otpauth:// link or 2FA setup key", text: $otpURI)
                             .font(.system(.caption, design: .monospaced))
                             .autocorrectionDisabled(true)
                             .onChange(of: otpURI) { _, newValue in
@@ -1217,6 +1298,16 @@ private struct PasswordVaultEditorSheet: View {
                                     if entry.title.isEmpty, let t = parsed.title { entry.title = t }
                                     if entry.username.isEmpty, let u = parsed.username { entry.username = u }
                                     otpStatus = "Parsed 2FA secret cleanly!"
+                                } else if let firstMig = PasswordVaultEntry.parseOtpauthMigration(newValue).first {
+                                    entry.totpSecret = firstMig.totpSecret
+                                    entry.totpDigits = firstMig.totpDigits
+                                    entry.totpPeriod = firstMig.totpPeriod
+                                    if entry.title.isEmpty { entry.title = firstMig.title }
+                                    if entry.username.isEmpty { entry.username = firstMig.username }
+                                    otpStatus = "Parsed migration 2FA secret cleanly!"
+                                } else if let single = PasswordVaultEntry.parseStandaloneSecret(newValue) {
+                                    entry.totpSecret = single.totpSecret
+                                    otpStatus = "Valid Base32 2FA setup key!"
                                 }
                             }
                         if let otpStatus {
@@ -1388,124 +1479,153 @@ struct PasswordGeneratorSheet: View {
     }
 }
 
-// MARK: - Local-Only CSV Import (In-Memory Parse + Post-Import File Deletion Prompt)
+// MARK: - Easy Apple Passwords & Microsoft Authenticator 2FA Import Sheet
 
 struct PasswordCSVImportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var store: AppDataStore
-    @State private var csvText = ""
+
+    var initialFocus: PasswordImportFocus = .applePasswords
+    var onImported: (PasswordImportFocus) -> Void = { _ in }
+
+    @State private var activeFocus: PasswordImportFocus = .applePasswords
+    @State private var rawInputText = ""
     @State private var status: String?
     @State private var error: String?
     @State private var showingCSVImporter = false
+    @State private var showingAuthenticatorFileImporter = false
     @State private var showingEncryptedImporter = false
+    @State private var showingCameraQRScanner = false
+    @State private var qrPhotoPick: PhotosPickerItem?
+    @State private var isReadingQRPhoto = false
+    @State private var showingManualPaste = false
+    @State private var favoriteImported = true
+
+    // Inline quick-label helper when user pastes/types a raw Base32 Microsoft setup key
+    @State private var pendingRawSecret: String?
+    @State private var rawSecretIssuer = "Microsoft 365"
+    @State private var rawSecretAccount = ""
+
     @State private var encryptedBackupData: Data?
     @State private var encryptedPassword = ""
     @State private var pendingCSVURLToDelete: URL?
     @State private var pendingSummary: PasswordCSVImportSummary?
     @State private var deleteFeedback: String?
+    @State private var recentlyImportedTOTPs: [PasswordVaultEntry] = []
+
+    private var livePreview: PasswordImportPreview? {
+        let trimmed = rawInputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let preview = PasswordVaultStore.shared.previewImport(trimmed)
+        return preview.parsedTotal > 0 ? preview : nil
+    }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    HStack(spacing: 10) {
-                        Image(systemName: "checkmark.shield.fill")
-                            .font(.title3)
-                            .foregroundStyle(.green)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(store.l("Face ID + Vault PIN Verified"))
-                                .font(.subheadline.bold())
-                            Text(store.l("Parsed 100% in memory. Zero temporary files written. Vault records never sync to Firestore."))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    securityBadge
+
+                    Picker(store.l("Import Source"), selection: $activeFocus) {
+                        ForEach(PasswordImportFocus.allCases) { focus in
+                            Text(store.l(focus.rawValue)).tag(focus)
                         }
                     }
-                }
-                .listRowBackground(H2Theme.obsidianSurface)
-
-                Section {
-                    Text(store.l("Supports Apple Passwords CSV (Title, URL, Username, Password, Notes, OTPAuth), Chrome, Edge, 1Password, Bitwarden, and encrypted .h2vault backups."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
-                    Button {
-                        showingCSVImporter = true
-                    } label: {
-                        Label(store.l("Choose Apple Passwords CSV File"), systemImage: "doc.badge.plus")
-                            .font(.subheadline.bold())
-                    }
-
-                    Button {
-                        showingEncryptedImporter = true
-                    } label: {
-                        Label(store.l("Restore Encrypted .h2vault Backup"), systemImage: "lock.doc.fill")
-                    }
-
-                    TextEditor(text: $csvText)
-                        .frame(minHeight: 130)
-                        .font(.system(.caption, design: .monospaced))
-
-                    Button(store.l("Import Pasted CSV or otpauth:// Links")) {
-                        error = nil
-                        deleteFeedback = nil
-                        let summary = PasswordVaultStore.shared.importCSVDetailed(csvText)
-                        if summary.added > 0 {
-                            status = "Imported \(summary.added) logins (\(summary.withTOTPCount) with live 2FA codes) into local Keychain AES-256-GCM storage."
-                            csvText = ""
-                            H2Haptic.success()
-                        } else {
-                            status = nil
-                            error = "No new rows found. Expected Title,URL,Username,Password,Notes,OTPAuth or otpauth:// links."
-                        }
-                    }
-                    .disabled(csvText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .pickerStyle(.segmented)
 
                     if let status {
-                        Text(status).font(.caption).foregroundStyle(.green)
+                        HStack(spacing: 8) {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            Text(status).font(.caption.bold()).foregroundStyle(H2Theme.primaryText)
+                            Spacer()
+                        }
+                        .padding(12)
+                        .background(Color.green.opacity(0.16), in: .rect(cornerRadius: 12))
                     }
                     if let deleteFeedback {
-                        Text(deleteFeedback).font(.caption).foregroundStyle(.orange)
+                        Text(deleteFeedback)
+                            .font(.caption.bold())
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal, 4)
                     }
                     if let error {
-                        Text(error).font(.caption).foregroundStyle(.red)
-                    }
-                } header: {
-                    Text(store.l("Import from Passwords CSV"))
-                } footer: {
-                    Text(store.l("In Apple Passwords on Mac/iPad/iPhone: File → Export Passwords to CSV, import here, then delete the unencrypted CSV file right away."))
-                }
-                .listRowBackground(H2Theme.obsidianSurface)
-            }
-            .h2HideScrollBackground()
-            .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
-            .navigationTitle(store.l("Import Passwords CSV"))
-            .h2InlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(store.l("Done")) { dismiss() } } }
-            .fileImporter(isPresented: $showingCSVImporter, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
-                if case .success(let url) = result {
-                    let access = url.startAccessingSecurityScopedResource()
-                    defer { if access { url.stopAccessingSecurityScopedResource() } }
-                    if let data = try? Data(contentsOf: url),
-                       let raw = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) {
-                        let summary = PasswordVaultStore.shared.importCSVDetailed(raw)
-                        pendingSummary = summary
-                        if summary.added > 0 {
-                            status = "Imported \(summary.added) logins from \(url.lastPathComponent) (\(summary.withTOTPCount) with offline 2FA)."
-                            error = nil
-                            pendingCSVURLToDelete = url
-                            H2Haptic.success()
-                        } else if summary.parsedTotal > 0 {
-                            status = "All \(summary.parsedTotal) items from \(url.lastPathComponent) were already in your vault."
-                            error = nil
-                            pendingCSVURLToDelete = url
-                        } else {
-                            status = nil
-                            error = "No valid password rows found in \(url.lastPathComponent)."
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                            Text(error).font(.caption.bold()).foregroundStyle(.red)
                         }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.red.opacity(0.14), in: .rect(cornerRadius: 12))
+                    }
+
+                    if activeFocus == .applePasswords {
+                        applePasswordsImportCard
                     } else {
-                        error = "Could not read \(url.lastPathComponent) in memory."
+                        microsoft2FAImportCard
+                    }
+
+                    if let rawSecret = pendingRawSecret {
+                        rawSecretLabelCard(secret: rawSecret)
+                    }
+
+                    if let preview = livePreview {
+                        detectedPreviewCard(preview)
+                    }
+
+                    if !recentlyImportedTOTPs.isEmpty {
+                        importedLiveCodesCard
+                    }
+
+                    advancedAndBackupCard
+                }
+                .padding()
+            }
+            .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
+            .navigationTitle(store.l(activeFocus == .applePasswords ? "Apple Passwords Import" : "Microsoft 2FA Import"))
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(store.l("Done")) { dismiss() }
+                }
+            }
+            .onAppear {
+                activeFocus = initialFocus
+            }
+            .onChange(of: qrPhotoPick) { _, pick in
+                guard let pick else { return }
+                Task { await handleQRPhotoPick(pick) }
+            }
+            #if canImport(VisionKit) && os(iOS)
+            .sheet(isPresented: $showingCameraQRScanner) {
+                NavigationStack {
+                    LiveBarcodeScannerView { scannedValue, _ in
+                        showingCameraQRScanner = false
+                        Task { @MainActor in
+                            processScannedOrPastedPayload(scannedValue, source: "QR Camera")
+                        }
+                    }
+                    .ignoresSafeArea()
+                    .navigationTitle(store.l("Scan 2FA QR Code"))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(store.l("Cancel")) { showingCameraQRScanner = false }
+                        }
                     }
                 }
+            }
+            #endif
+            .fileImporter(
+                isPresented: $showingCSVImporter,
+                allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText]
+            ) { result in
+                handleImportedFileResult(result, offerDeleteAfterImport: true)
+            }
+            .fileImporter(
+                isPresented: $showingAuthenticatorFileImporter,
+                allowedContentTypes: [.commaSeparatedText, .json, .plainText, .tabSeparatedText]
+            ) { result in
+                handleImportedFileResult(result, offerDeleteAfterImport: true)
             }
             .fileImporter(isPresented: $showingEncryptedImporter, allowedContentTypes: [.data, .json]) { result in
                 if case .success(let url) = result {
@@ -1518,10 +1638,10 @@ struct PasswordCSVImportSheet: View {
                 }
             }
             .alert(
-                store.l("Delete Source CSV File?"),
+                store.l("Delete Source Export File?"),
                 isPresented: Binding(get: { pendingCSVURLToDelete != nil }, set: { if !$0 { pendingCSVURLToDelete = nil } })
             ) {
-                Button(store.l("Delete CSV File Now"), role: .destructive) {
+                Button(store.l("Delete File Now"), role: .destructive) {
                     if let url = pendingCSVURLToDelete {
                         pendingCSVURLToDelete = nil
                         deleteSourceCSVFile(at: url)
@@ -1529,17 +1649,17 @@ struct PasswordCSVImportSheet: View {
                 }
                 Button(store.l("Keep File"), role: .cancel) {
                     pendingCSVURLToDelete = nil
-                    deleteFeedback = store.l("Remember to permanently delete the unencrypted CSV file in the Files app.")
+                    deleteFeedback = store.l("Remember to permanently delete the unencrypted export file in the Files app.")
                 }
             } message: {
                 let added = pendingSummary?.added ?? 0
                 let otp = pendingSummary?.withTOTPCount ?? 0
-                Text(store.l("Imported \(added) logins (\(otp) with live 2FA codes) into local Keychain storage. Delete the unencrypted CSV file from storage now to keep your passwords safe."))
+                Text(store.l("Imported \(added) items (\(otp) with live 2FA codes) into local Keychain storage. Delete the unencrypted export file from storage now to stay safe."))
             }
-            .alert("Decrypt Vault Backup", isPresented: Binding(get: { encryptedBackupData != nil }, set: { if !$0 { encryptedBackupData = nil } })) {
-                SecureField("Backup password", text: $encryptedPassword)
-                Button("Cancel", role: .cancel) { encryptedBackupData = nil }
-                Button("Import") {
+            .alert(store.l("Decrypt Vault Backup"), isPresented: Binding(get: { encryptedBackupData != nil }, set: { if !$0 { encryptedBackupData = nil } })) {
+                SecureField(store.l("Backup password"), text: $encryptedPassword)
+                Button(store.l("Cancel"), role: .cancel) { encryptedBackupData = nil }
+                Button(store.l("Import")) {
                     guard let data = encryptedBackupData else { return }
                     encryptedBackupData = nil
                     do {
@@ -1555,6 +1675,545 @@ struct PasswordCSVImportSheet: View {
             }
         }
         .preferredColorScheme(store.preferredColorScheme)
+    }
+
+    // MARK: - Subviews
+
+    private var securityBadge: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark.shield.fill")
+                .font(.title3)
+                .foregroundStyle(.green)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(store.l("100% On-Device Encrypted Import"))
+                    .font(.subheadline.bold())
+                    .foregroundStyle(H2Theme.primaryText)
+                Text(store.l("Parsed in memory only · Sealed with AES-256-GCM in your iPhone Keychain · Never leaves device"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .h2ObsidianCard(cornerRadius: 14, accent: store.activeAccent)
+    }
+
+    private var applePasswordsImportCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "key.fill")
+                    .font(.headline)
+                    .foregroundStyle(.green)
+                Text(store.l("Import from Apple Passwords"))
+                    .font(.headline.bold())
+                    .foregroundStyle(H2Theme.primaryText)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(store.l("Quick 2-Step Guide:"))
+                    .font(.caption.bold())
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+                Text(store.l("1. Open Apple Passwords → tap ⋯ (or File on Mac) → Export All Passwords."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(store.l("2. Save CSV to Files, or tap Share → BUDget, or copy and tap a button below."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white.opacity(0.05), in: .rect(cornerRadius: 10))
+
+            Button {
+                H2Haptic.tap()
+                showingCSVImporter = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "doc.badge.plus")
+                        .font(.title3.bold())
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(store.l("Pick Apple Passwords CSV File"))
+                            .font(.subheadline.bold())
+                        Text(store.l("Auto-imports logins, URLs & 2FA codes in 1 tap"))
+                            .font(.caption2)
+                            .opacity(0.88)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption.bold())
+                }
+                .foregroundStyle(.white)
+                .padding(14)
+                .background(
+                    LinearGradient(colors: [.green, .teal], startPoint: .leading, endPoint: .trailing),
+                    in: .rect(cornerRadius: 14, style: .continuous)
+                )
+            }
+            .buttonStyle(.h2Press)
+
+            Button {
+                H2Haptic.tap()
+                pasteFromClipboardIntoPreview()
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "doc.on.clipboard.fill")
+                        .font(.title3.bold())
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(store.l("Paste from Clipboard"))
+                            .font(.subheadline.bold())
+                            .foregroundStyle(H2Theme.primaryText)
+                        Text(store.l("Detects Apple Passwords, Chrome, Edge, 1Password, or Bitwarden text"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .padding(13)
+                .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(H2Theme.subtleStroke, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+
+    private var microsoft2FAImportCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "lock.shield.fill")
+                    .font(.headline)
+                    .foregroundStyle(.cyan)
+                Text(store.l("Import 2FA from Microsoft Authenticator"))
+                    .font(.headline.bold())
+                    .foregroundStyle(H2Theme.primaryText)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(store.l("Fastest Ways to Bring Microsoft & Authenticator 2FA:"))
+                    .font(.caption.bold())
+                    .foregroundStyle(.cyan)
+                Text(store.l("• Screenshot any 2FA setup QR (from Microsoft Security Info or another authenticator) and pick it from Photos."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(store.l("• Or scan a QR code with your Camera, paste a Setup Key / otpauth:// link, or import CSV/JSON."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white.opacity(0.05), in: .rect(cornerRadius: 10))
+
+            #if canImport(VisionKit) && os(iOS)
+            Button {
+                H2Haptic.tap()
+                if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
+                    showingCameraQRScanner = true
+                } else {
+                    error = store.l("Live camera scanner is unavailable on this device — use Import QR Screenshot from Photos or Paste Setup Key below.")
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "qrcode.viewfinder")
+                        .font(.title3.bold())
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(store.l("Scan 2FA QR Code (Camera)"))
+                            .font(.subheadline.bold())
+                        Text(store.l("Supports single otpauth:// & batch migration QRs"))
+                            .font(.caption2)
+                            .opacity(0.88)
+                    }
+                    Spacer()
+                    Image(systemName: "camera.fill").font(.caption.bold())
+                }
+                .foregroundStyle(.white)
+                .padding(14)
+                .background(
+                    LinearGradient(colors: [.cyan, .blue], startPoint: .leading, endPoint: .trailing),
+                    in: .rect(cornerRadius: 14, style: .continuous)
+                )
+            }
+            .buttonStyle(.h2Press)
+            #endif
+
+            let qrPhotoTitle = store.l("Import QR Screenshot from Photos")
+            let qrPhotoSubtitle = store.l("Reads QR code directly off any saved screenshot on your iPhone")
+            PhotosPicker(selection: $qrPhotoPick, matching: .images) {
+                HStack(spacing: 10) {
+                    if isReadingQRPhoto {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "photo.badge.checkmark.fill")
+                            .font(.title3.bold())
+                            .foregroundStyle(.cyan)
+                    }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(qrPhotoTitle)
+                            .font(.subheadline.bold())
+                            .foregroundStyle(H2Theme.primaryText)
+                        Text(qrPhotoSubtitle)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .padding(13)
+                .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.cyan.opacity(0.38), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+
+            HStack(spacing: 10) {
+                Button {
+                    H2Haptic.tap()
+                    pasteFromClipboardIntoPreview()
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label(store.l("Paste Key / Link"), systemImage: "doc.on.clipboard.fill")
+                            .font(.caption.bold())
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                        Text(store.l("Setup key or otpauth://"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(11)
+                    .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(H2Theme.subtleStroke, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    H2Haptic.tap()
+                    showingAuthenticatorFileImporter = true
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label(store.l("Pick CSV / JSON"), systemImage: "doc.text.fill")
+                            .font(.caption.bold())
+                            .foregroundStyle(.green)
+                        Text(store.l("Edge · CSV · JSON · TXT"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(11)
+                    .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(H2Theme.subtleStroke, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+
+    private func rawSecretLabelCard(secret: String) -> some View {
+        let presets = ["Microsoft 365", "Google", "GitHub", "Apple", "Bank", "Discord"]
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label(store.l("Name Your 2FA Verification Code"), systemImage: "tag.fill")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.cyan)
+                Spacer()
+                Button(store.l("Cancel")) { pendingRawSecret = nil }
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(presets, id: \.self) { label in
+                        Button {
+                            rawSecretIssuer = label
+                        } label: {
+                            Text(label)
+                                .font(.caption2.bold())
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(rawSecretIssuer == label ? Color.cyan.opacity(0.28) : H2Theme.obsidianSurface, in: Capsule())
+                                .overlay(Capsule().stroke(rawSecretIssuer == label ? Color.cyan : H2Theme.subtleStroke, lineWidth: 1))
+                                .foregroundStyle(rawSecretIssuer == label ? .white : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            TextField(store.l("Service Name (e.g. Microsoft 365, Work)"), text: $rawSecretIssuer)
+                .padding(10)
+                .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 10))
+            TextField(store.l("Account / Email (optional)"), text: $rawSecretAccount)
+                .h2EmailKeyboard()
+                .padding(10)
+                .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 10))
+
+            Button {
+                let title = rawSecretIssuer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Microsoft 365" : rawSecretIssuer.trimmingCharacters(in: .whitespacesAndNewlines)
+                let newEntry = PasswordVaultEntry(
+                    title: title,
+                    username: rawSecretAccount.trimmingCharacters(in: .whitespacesAndNewlines),
+                    password: "",
+                    totpSecret: secret,
+                    category: PasswordVaultEntry.inferredCategory(title: title),
+                    isFavorite: favoriteImported,
+                    itemKind: .totp
+                )
+                PasswordVaultStore.shared.addOrUpdate(newEntry)
+                recentlyImportedTOTPs = [newEntry] + recentlyImportedTOTPs.prefix(4)
+                status = store.l("Saved live 2FA code for \(title).")
+                error = nil
+                pendingRawSecret = nil
+                rawInputText = ""
+                onImported(.microsoftAuthenticator)
+                H2Haptic.success()
+            } label: {
+                Label(store.l("Save Live 2FA Code"), systemImage: "checkmark.circle.fill")
+                    .font(.subheadline.bold())
+                    .frame(maxWidth: .infinity, minHeight: 42)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.cyan)
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+
+    private func detectedPreviewCard(_ preview: PasswordImportPreview) -> some View {
+        let readyCount = max(0, preview.parsedTotal - preview.duplicateCount)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label(preview.sourceLabel, systemImage: "sparkles")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.green)
+                Spacer()
+                Text("\(readyCount) new")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.green.opacity(0.2), in: Capsule())
+                    .foregroundStyle(.green)
+            }
+
+            Text(store.l("Detected \(preview.loginCount) logins, \(preview.totpCount) live 2FA codes (\(preview.duplicateCount) duplicates skipped)."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Toggle(store.l("Star newly imported items as Favorites"), isOn: $favoriteImported)
+                .font(.caption.bold())
+                .tint(store.activeAccent.primary)
+
+            Button {
+                let summary = PasswordVaultStore.shared.importUniversalDetailed(rawInputText, favoriteImported: favoriteImported)
+                if summary.added > 0 {
+                    captureRecentlyAddedTOTPs(from: preview.entries)
+                    status = store.l("Imported \(summary.added) items (\(summary.withTOTPCount) live 2FA codes) into local Keychain AES-256-GCM storage.")
+                    error = nil
+                    rawInputText = ""
+                    onImported(activeFocus)
+                    H2Haptic.success()
+                } else if summary.parsedTotal > 0 {
+                    status = store.l("All \(summary.parsedTotal) items were already in your vault.")
+                    error = nil
+                    rawInputText = ""
+                }
+            } label: {
+                Label(
+                    readyCount > 0 ? store.l("Import \(readyCount) Items Now") : store.l("Check Duplicates"),
+                    systemImage: "arrow.down.circle.fill"
+                )
+                .font(.subheadline.bold())
+                .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.green)
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+
+    private var importedLiveCodesCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(store.l("Live 2FA Codes Ready"), systemImage: "clock.badge.checkmark.fill")
+                .font(.subheadline.bold())
+                .foregroundStyle(.green)
+
+            ForEach(recentlyImportedTOTPs.prefix(5)) { entry in
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    let code = entry.liveTOTPCode(at: ctx.date) ?? "------"
+                    let rem = entry.totpSecondsRemaining(at: ctx.date)
+                    HStack {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(entry.title).font(.caption.bold())
+                            if !entry.username.isEmpty {
+                                Text(entry.username).font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        Text(code)
+                            .font(.system(.title3, design: .monospaced, weight: .black))
+                            .foregroundStyle(rem <= 5 ? .orange : .green)
+                        Text("\(rem)s")
+                            .font(.caption2.bold())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, alignment: .trailing)
+                    }
+                    .padding(10)
+                    .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 10))
+                }
+            }
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+
+    private var advancedAndBackupCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            DisclosureGroup(store.l("Manual Text Entry & .h2vault Restore"), isExpanded: $showingManualPaste) {
+                VStack(alignment: .leading, spacing: 10) {
+                    TextEditor(text: $rawInputText)
+                        .frame(minHeight: 100)
+                        .font(.system(.caption, design: .monospaced))
+                        .padding(6)
+                        .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 10))
+
+                    Button {
+                        showingEncryptedImporter = true
+                    } label: {
+                        Label(store.l("Restore Encrypted .h2vault Backup"), systemImage: "lock.doc.fill")
+                            .font(.caption.bold())
+                            .frame(maxWidth: .infinity, minHeight: 38)
+                            .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 10))
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, 8)
+            }
+            .font(.caption.bold())
+        }
+        .padding(14)
+        .h2ObsidianCard(cornerRadius: 16, accent: store.activeAccent)
+    }
+
+    // MARK: - Actions & Clipboard Helpers
+
+    private func readClipboardString() -> String {
+        #if canImport(UIKit)
+        return UIPasteboard.general.string ?? ""
+        #elseif canImport(AppKit)
+        return NSPasteboard.general.string(forType: .string) ?? ""
+        #else
+        return ""
+        #endif
+    }
+
+    private func pasteFromClipboardIntoPreview() {
+        error = nil
+        deleteFeedback = nil
+        let clip = readClipboardString().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clip.isEmpty else {
+            error = store.l("Your clipboard is empty. Copy passwords, CSV, otpauth:// links, or a 2FA setup key first.")
+            return
+        }
+        processScannedOrPastedPayload(clip, source: "Clipboard")
+    }
+
+    private func processScannedOrPastedPayload(_ payload: String, source: String) {
+        error = nil
+        deleteFeedback = nil
+        pendingRawSecret = nil
+
+        let trimmed = payload.trimmingCharacters(in: .whitespacesAndNewlines)
+        // If it's a single raw Base32 setup key (no URL/CSV metadata), let the user tag its name in 1 tap.
+        if !trimmed.contains("://"),
+           !trimmed.contains(","),
+           !trimmed.contains("\n"),
+           let single = PasswordVaultEntry.parseStandaloneSecret(trimmed) {
+            pendingRawSecret = single.totpSecret
+            status = store.l("2FA setup key detected from \(source). Pick a quick label and tap Save.")
+            H2Haptic.tap()
+            return
+        }
+
+        rawInputText = trimmed
+        let preview = PasswordVaultStore.shared.previewImport(trimmed)
+        if preview.parsedTotal == 0 {
+            showingManualPaste = true
+            error = store.l("No valid passwords or 2FA secrets found in \(source). Check format or edit below.")
+            return
+        }
+
+        // For single camera scans or batch QR scans, save immediately into Keychain!
+        if source == "QR Camera" || source == "QR Photo" {
+            let summary = PasswordVaultStore.shared.importUniversalDetailed(trimmed, favoriteImported: favoriteImported)
+            captureRecentlyAddedTOTPs(from: preview.entries)
+            if summary.added > 0 {
+                status = store.l("Imported \(summary.added) live 2FA account(s) from \(source)!")
+                rawInputText = ""
+                onImported(.microsoftAuthenticator)
+                H2Haptic.success()
+            } else {
+                status = store.l("All \(summary.parsedTotal) 2FA accounts from \(source) are already saved.")
+                rawInputText = ""
+            }
+        } else {
+            H2Haptic.tap()
+        }
+    }
+
+    private func handleQRPhotoPick(_ pick: PhotosPickerItem) async {
+        isReadingQRPhoto = true
+        defer {
+            isReadingQRPhoto = false
+            qrPhotoPick = nil
+        }
+        guard let data = try? await pick.loadTransferable(type: Data.self) else {
+            error = store.l("Could not load selected photo.")
+            return
+        }
+        guard let detected = await VaultBarcodeService.detectBarcode(in: data) else {
+            error = store.l("No QR code detected in that photo. Make sure the full 2FA QR square is visible.")
+            return
+        }
+        processScannedOrPastedPayload(detected.value, source: "QR Photo")
+    }
+
+    private func handleImportedFileResult(_ result: Result<URL, Error>, offerDeleteAfterImport: Bool) {
+        guard case .success(let url) = result else { return }
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        if let data = try? Data(contentsOf: url),
+           let raw = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) {
+            let preview = PasswordVaultStore.shared.previewImport(raw)
+            let summary = PasswordVaultStore.shared.importUniversalDetailed(raw, favoriteImported: favoriteImported)
+            pendingSummary = summary
+            captureRecentlyAddedTOTPs(from: preview.entries)
+            if summary.added > 0 {
+                status = store.l("Imported \(summary.added) items from \(url.lastPathComponent) (\(summary.withTOTPCount) with live 2FA).")
+                error = nil
+                if offerDeleteAfterImport { pendingCSVURLToDelete = url }
+                onImported(activeFocus)
+                H2Haptic.success()
+            } else if summary.parsedTotal > 0 {
+                status = store.l("All \(summary.parsedTotal) items from \(url.lastPathComponent) were already in your vault.")
+                error = nil
+                if offerDeleteAfterImport { pendingCSVURLToDelete = url }
+            } else {
+                status = nil
+                error = store.l("No valid password or 2FA entries found in \(url.lastPathComponent).")
+            }
+        } else {
+            error = store.l("Could not read \(url.lastPathComponent) in memory.")
+        }
+    }
+
+    private func captureRecentlyAddedTOTPs(from parsed: [PasswordVaultEntry]) {
+        let withTOTP = parsed.filter(\.hasTOTP)
+        if !withTOTP.isEmpty {
+            recentlyImportedTOTPs = withTOTP
+        }
     }
 
     private func deleteSourceCSVFile(at url: URL) {

@@ -2310,10 +2310,78 @@ struct Upgrade2026Tests {
             "Apple Wallet, Watch & Widgets",
             "Pin to Apple Watch & Watch Face",
             "Pin to Lock & Home Screen Widget",
-            "In-App DoH Shield Active"
+            "In-App DoH Shield Active",
+            "Apple Passwords",
+            "Microsoft 2FA",
+            "Import 2FA (Microsoft Authenticator)",
+            "Scan 2FA QR Code (Camera)",
+            "Import QR Screenshot from Photos"
         ] {
             #expect(H2L10n.t(key, language: .arabic) != key, "Missing Arabic translation for \(key)")
         }
+    }
+
+    @Test func universalPasswordAndMicrosoft2FAImportersParseAllFormats() {
+        // 1. Batch otpauth-migration:// protobuf payload with 2 accounts (Microsoft 365 & GitHub)
+        func protoBytes(_ tag: UInt8, _ payload: [UInt8]) -> [UInt8] {
+            [tag, UInt8(payload.count)] + payload
+        }
+        let s1 = Array(Data("HELLO!".utf8))
+        let otp1 = protoBytes(0x0A, s1)
+            + protoBytes(0x12, Array("Microsoft:ali@contoso.com".utf8))
+            + protoBytes(0x1A, Array("Microsoft".utf8))
+            + [0x28, 0x01, 0x30, 0x02]
+        let s2 = Array(Data("WORLD12345".utf8))
+        let otp2 = protoBytes(0x0A, s2)
+            + protoBytes(0x12, Array("GitHub:dev@h2.app".utf8))
+            + protoBytes(0x1A, Array("GitHub".utf8))
+            + [0x28, 0x02, 0x30, 0x02]
+        let migrationPayload = Data(protoBytes(0x0A, otp1) + protoBytes(0x0A, otp2))
+        let b64 = migrationPayload.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        let migrationURI = "otpauth-migration://offline?data=\(b64)"
+
+        let migrated = PasswordVaultEntry.parseOtpauthMigration(migrationURI)
+        #expect(migrated.count == 2)
+        #expect(migrated[0].title == "Microsoft")
+        #expect(migrated[0].username == "ali@contoso.com")
+        #expect(migrated[0].effectiveTOTPDigits == 6)
+        #expect(migrated[0].liveTOTPCode() != nil)
+        #expect(migrated[1].title == "GitHub")
+        #expect(migrated[1].effectiveTOTPDigits == 8)
+
+        // 2. Microsoft Authenticator / 2FAS / Aegis JSON export
+        let jsonExport = """
+        {
+          "services": [
+            {
+              "name": "Microsoft 365",
+              "otp": { "account": "hisham@h2.ca", "secret": "JBSWY3DPEHPK3PXP", "digits": 6, "period": 30 }
+            }
+          ]
+        }
+        """
+        let jsonEntries = PasswordVaultStore.parseAuthenticatorJSON(jsonExport)
+        #expect(jsonEntries.count == 1)
+        #expect(jsonEntries[0].title == "Microsoft 365")
+        #expect(jsonEntries[0].itemKind == .totp)
+        #expect(jsonEntries[0].hasTOTP)
+
+        // 3. Semicolon / Tab delimited Apple Passwords / Edge CSV export
+        let tsvExport = "Title\tURL\tUsername\tPassword\tNotes\tOTPAuth\nAzure Portal\thttps://portal.azure.com\thisham@h2.ca\tStr0ng!Pass123\tWork\totpauth://totp/Azure:hisham@h2.ca?secret=JBSWY3DPEHPK3PXP&issuer=Azure"
+        let detectedTSV = PasswordVaultStore.detectAndParseUniversal(tsvExport)
+        #expect(detectedTSV.entries.count == 1)
+        #expect(detectedTSV.entries[0].title == "Azure Portal")
+        #expect(detectedTSV.entries[0].hasTOTP)
+        #expect(detectedTSV.sourceLabel == "Apple Passwords CSV")
+
+        // 4. Standalone spaced Base32 secret setup key
+        let standalone = PasswordVaultEntry.parseStandaloneSecret("jbsw y3dp ehpk 3pxp", fallbackTitle: "Microsoft 365")
+        #expect(standalone != nil)
+        #expect(standalone?.totpSecret == "JBSWY3DPEHPK3PXP")
+        #expect(standalone?.liveTOTPCode() != nil)
     }
 
     @Test func vpnEffectiveShieldAndMobileConfigPayloadWorkWithoutFileDownloads() {

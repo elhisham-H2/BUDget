@@ -723,6 +723,24 @@ extension H2L10n {
         "Attach Official Signed .pkpass": "إرفاق ملف .pkpass رسمي موقّع",
         "Other Wallets & File Export (.pkpass / JSON)": "محافظ أخرى وتصدير الملفات (.pkpass / JSON)",
         "Apple requires a merchant-signed Pass Type certificate to import into Apple Wallet directly. Use 1-Tap Watch & Widget pinning above, or attach an official signed .pkpass below.": "تشترط أبل شهادة Pass Type موقّعة من التاجر للاستيراد المباشر في محفظة أبل. استخدم التثبيت الفوري للساعة والودجات أعلاه، أو أرفق ملف .pkpass موقّعاً أدناه.",
-        "Optional file exports for Pass2U Wallet, WalletPasses, Google Wallet Photo Import, Samsung Wallet, or desktop backup.": "تصدير ملفات اختياري لـ Pass2U وWalletPasses واستيراد صور Google Wallet وSamsung Wallet أو النسخ الاحتياطي."
+        "Optional file exports for Pass2U Wallet, WalletPasses, Google Wallet Photo Import, Samsung Wallet, or desktop backup.": "تصدير ملفات اختياري لـ Pass2U وWalletPasses واستيراد صور Google Wallet وSamsung Wallet أو النسخ الاحتياطي.",
+        "Apple Passwords": "كلمات سر أبل",
+        "Microsoft 2FA": "التحقق الثنائي مايكروسوفت",
+        "Apple Passwords Import": "استيراد كلمات سر أبل",
+        "Microsoft 2FA Import": "استيراد التحقق الثنائي",
+        "Import from Apple Passwords": "استيراد من كلمات سر أبل",
+        "Import 2FA (Microsoft Authenticator)": "استيراد التحقق الثنائي (مايكروسوفت)",
+        "Import from Microsoft Authenticator": "استيراد التحقق الثنائي من مايكروسوفت",
+        "Pick Apple Passwords CSV File": "اختر ملف CSV لكلمات سر أبل",
+        "Paste from Clipboard": "لصق من الحافظة",
+        "Scan 2FA QR Code (Camera)": "مسح رمز QR للتحقق الثنائي",
+        "Import QR Screenshot from Photos": "استيراد صورة رمز QR من الصور",
+        "Paste Key / Link": "لصق المفتاح / الرابط",
+        "Pick CSV / JSON": "اختر ملف CSV / JSON",
+        "Save Live 2FA Code": "حفظ رمز التحقق المباشر",
+        "Live 2FA Codes Ready": "رموز التحقق الثنائي جاهزة",
+        "100% On-Device Encrypted Import": "استيراد مشفر محلياً 100%",
+        "Import Passwords / 2FA": "استيراد كلمات السر / التحقق الثنائي",
+        "Import 2FA / Logins": "استيراد التحقق الثنائي / الدخول"
     ]
 }
