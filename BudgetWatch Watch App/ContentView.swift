@@ -867,14 +867,18 @@ private struct WatchFeatureSheet: View {
     private var weatherView: some View {
         let place = BudgetSharedBridge.currentWidgetWeatherPlace()
             ?? BudgetSharedBridge.savedWeatherPlaces().first
+        let cached = WidgetCachedWeatherPayload.load()
+        let cachedNow = cached?.hours.min(by: { abs($0.time.timeIntervalSinceNow) < abs($1.time.timeIntervalSinceNow) })
+        let displayTemp = weatherTempC ?? cachedNow?.temperature
+        let displayFeels = weatherFeelsC ?? cachedNow?.feels
         VStack(alignment: .leading, spacing: 4) {
-            Text(place?.displayName ?? "Weather")
+            Text(place?.displayName ?? cached?.placeName ?? "Weather")
                 .font(.system(.footnote, design: .rounded, weight: .heavy))
                 .foregroundStyle(.cyan)
-            if let temp = weatherTempC {
+            if let temp = displayTemp {
                 Text(BudgetSharedBridge.formatTemperature(temp))
                     .font(.system(.title2, design: .rounded, weight: .heavy))
-                if let feels = weatherFeelsC {
+                if let feels = displayFeels {
                     Text("Feels like \(BudgetSharedBridge.formatTemperature(feels))")
                         .font(.system(.caption2, design: .rounded))
                         .foregroundStyle(.secondary)
@@ -1143,10 +1147,16 @@ private struct WatchFeatureSheet: View {
         let saved = defaults.dictionary(forKey: "h2_widget_body_v1") ?? [:]
         let stepsPair = saved["steps"] as? [Double] ?? [0, 8000]
         let movePair = saved["move"] as? [Double] ?? [0, 400]
+        let exPair = saved["exercise"] as? [Double] ?? [0, 30]
+        let standPair = saved["stand"] as? [Double] ?? [0, 10]
         let steps = stepsPair.first ?? 0
         let stepsGoal = max(1, stepsPair.last ?? 8000)
         let move = movePair.first ?? 0
         let moveGoal = max(1, movePair.last ?? 400)
+        let ex = exPair.first ?? 0
+        let exGoal = max(1, exPair.last ?? 30)
+        let stand = standPair.first ?? 0
+        let standGoal = max(1, standPair.last ?? 10)
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
@@ -1169,6 +1179,28 @@ private struct WatchFeatureSheet: View {
                         .font(.system(.caption2, design: .rounded, weight: .heavy))
                 }
                 ProgressView(value: min(1, move / moveGoal)).tint(.orange)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Label("Exercise", systemImage: "figure.run")
+                        .font(.system(.footnote, design: .rounded, weight: .bold))
+                        .foregroundStyle(.mint)
+                    Spacer()
+                    Text("\(Int(ex)) / \(Int(exGoal)) min")
+                        .font(.system(.caption2, design: .rounded, weight: .heavy))
+                }
+                ProgressView(value: min(1, ex / exGoal)).tint(.mint)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Label("Stand", systemImage: "figure.stand")
+                        .font(.system(.footnote, design: .rounded, weight: .bold))
+                        .foregroundStyle(.cyan)
+                    Spacer()
+                    Text("\(Int(stand)) / \(Int(standGoal)) h")
+                        .font(.system(.caption2, design: .rounded, weight: .heavy))
+                }
+                ProgressView(value: min(1, stand / standGoal)).tint(.cyan)
             }
         }
         .padding(10)

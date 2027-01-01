@@ -15,7 +15,7 @@ import AppKit
 
 // MARK: - Vault Models
 
-enum VaultItemKind: String, CaseIterable, Identifiable, Codable, Sendable {
+nonisolated enum VaultItemKind: String, CaseIterable, Identifiable, Codable, Sendable {
     case membership = "Membership & Rewards"
     case creditCard = "Credit Card"
     case debitCard = "Debit Card"
@@ -153,11 +153,12 @@ struct VaultItem: Identifiable, Hashable, Codable, Sendable {
     var isFavorite: Bool = false
     var useCount: Int = 0
     var lastUsedAt: Date? = nil
+    var rawSignedPKPassData: Data? = nil
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, title, issuer, holderName, number, secondaryValue, issueDate, expiryDate, notes, barcodeValue, barcodeFormat, frontImageData, backImageData, colorHex, secondaryColorHex, finishStyle, customIcon, customEmoji, tierBadge, pointsGoal, textColorHex, linkedPlaces, isFavorite, useCount, lastUsedAt, createdAt, updatedAt
+        case id, kind, title, issuer, holderName, number, secondaryValue, issueDate, expiryDate, notes, barcodeValue, barcodeFormat, frontImageData, backImageData, colorHex, secondaryColorHex, finishStyle, customIcon, customEmoji, tierBadge, pointsGoal, textColorHex, linkedPlaces, isFavorite, useCount, lastUsedAt, rawSignedPKPassData, createdAt, updatedAt
     }
 
     init(kind: VaultItemKind, title: String) {
@@ -194,6 +195,7 @@ struct VaultItem: Identifiable, Hashable, Codable, Sendable {
         isFavorite = try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
         useCount = try c.decodeIfPresent(Int.self, forKey: .useCount) ?? 0
         lastUsedAt = try c.decodeIfPresent(Date.self, forKey: .lastUsedAt)
+        rawSignedPKPassData = try c.decodeIfPresent(Data.self, forKey: .rawSignedPKPassData)
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
     }

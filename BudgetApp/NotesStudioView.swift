@@ -300,6 +300,7 @@ final class NotesStudioStore: ObservableObject {
             pinnedPreview: preview,
             updatedAt: Date()
         ))
+        NotificationCenter.default.post(name: .h2SharedTelemetryChanged, object: nil)
         #if canImport(WidgetKit) && !os(tvOS)
         WidgetCenter.shared.reloadAllTimelines()
         #endif

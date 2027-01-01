@@ -2,6 +2,54 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
+/// Non-wrapping empty slot for Watch complications across Corner, Circular, Inline & Rectangular faces.
+private struct WatchComplicationEmptySlot: View {
+    let family: WidgetFamily
+    let icon: String
+    let tint: Color
+    let cornerLabel: String
+    let circularShort: String
+    let fullMessage: String
+
+    var body: some View {
+        switch family {
+        case .accessoryCorner:
+            ZStack {
+                AccessoryWidgetBackground()
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(tint)
+                    .widgetAccentable()
+            }
+            .widgetLabel {
+                Text(cornerLabel)
+            }
+        case .accessoryCircular:
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 1) {
+                    Image(systemName: icon)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(tint)
+                    Text(circularShort)
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                }
+                .padding(3)
+            }
+            .widgetAccentable()
+        case .accessoryInline:
+            Label(cornerLabel, systemImage: icon)
+        default:
+            Label(fullMessage, systemImage: icon)
+                .font(.caption.bold())
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+        }
+    }
+}
+
 // MARK: - 5. Watch Upcoming Bills Complication
 
 struct WatchBillsWidget: Widget {
@@ -666,18 +714,24 @@ private struct WatchWeatherProvider: AppIntentTimelineProvider {
             return (loc.latitude, loc.longitude, loc.name, loc.timeZoneIdentifier)
         }
         if let current = BudgetSharedBridge.currentWidgetWeatherPlace() {
-            return (current.latitude, current.longitude, current.displayName == "Current Area" ? "Weather" : current.displayName, current.resolvedTimeZoneIdentifier)
+            return (current.latitude, current.longitude, current.displayName == "Current Area" ? "Local" : current.displayName, current.resolvedTimeZoneIdentifier)
+        }
+        if let cached = WidgetCachedWeatherPayload.load() {
+            return (cached.latitude, cached.longitude, cached.placeName, cached.timeZoneID)
+        }
+        if let fallback = BudgetSharedBridge.savedWeatherPlaces().first {
+            return (fallback.latitude, fallback.longitude, fallback.displayName, fallback.resolvedTimeZoneIdentifier)
         }
         return nil
     }
 
-    private static func fetchWeather(lat: Double, lon: Double) async -> (temp: Double, feels: Double, low: Double, high: Double, symbol: String)? {
+    private static func fetchWeather(lat: Double, lon: Double, name: String, tzID: String) async -> (temp: Double, feels: Double, low: Double, high: Double, symbol: String)? {
         struct Reply: Decodable {
             struct Properties: Decodable { var timeseries: [Step] }
             struct Step: Decodable { var time: Date; var data: Values }
             struct Values: Decodable { var instant: Instant; var next_1_hours: Next?; var next_6_hours: Next? }
             struct Instant: Decodable { var details: Details }
-            struct Details: Decodable { var air_temperature, wind_speed, dew_point_temperature: Double? }
+            struct Details: Decodable { var air_temperature, wind_speed, dew_point_temperature, relative_humidity: Double? }
             struct Next: Decodable { var summary: Summary }
             struct Summary: Decodable { var symbol_code: String }
             var properties: Properties
@@ -692,22 +746,65 @@ private struct WatchWeatherProvider: AppIntentTimelineProvider {
               let first = reply.properties.timeseries.first,
               let temp = first.data.instant.details.air_temperature else { return nil }
         let symbol = (first.data.next_1_hours ?? first.data.next_6_hours)?.summary.symbol_code ?? "partlycloudy_day"
-        let windKmH = (first.data.instant.details.wind_speed ?? 0) * 3.6
-        let dew = first.data.instant.details.dew_point_temperature
-        let feels: Double = {
-            if temp <= 10, windKmH >= 5 {
+        func computeFeels(_ t: Double, windKmH: Double, dew: Double?) -> Double {
+            if t <= 10, windKmH >= 5 {
                 let p = pow(windKmH, 0.16)
-                return min(temp, 13.12 + 0.6215 * temp - 11.37 * p + 0.3965 * temp * p)
+                return min(t, 13.12 + 0.6215 * t - 11.37 * p + 0.3965 * t * p)
             }
-            if temp >= 20, let dew {
-                return max(temp, temp + 0.5555 * (6.11 * exp(5_417.753 * (1 / 273.16 - 1 / (273.15 + dew))) - 10))
+            if t >= 20, let dew {
+                return max(t, t + 0.5555 * (6.11 * exp(5_417.753 * (1 / 273.16 - 1 / (273.15 + dew))) - 10))
             }
-            return temp
-        }()
+            return t
+        }
+        let windKmH = (first.data.instant.details.wind_speed ?? 0) * 3.6
+        let feels = computeFeels(temp, windKmH: windKmH, dew: first.data.instant.details.dew_point_temperature)
         let next24 = reply.properties.timeseries.prefix(24).compactMap(\.data.instant.details.air_temperature)
         let low = next24.min() ?? temp
         let high = next24.max() ?? temp
+
+        let cachedHours: [WidgetCachedWeatherPayload.HourPoint] = reply.properties.timeseries.prefix(24).compactMap { step in
+            guard let t = step.data.instant.details.air_temperature else { return nil }
+            let sym = (step.data.next_1_hours ?? step.data.next_6_hours)?.summary.symbol_code ?? "partlycloudy_day"
+            let w = (step.data.instant.details.wind_speed ?? 0) * 3.6
+            return WidgetCachedWeatherPayload.HourPoint(
+                time: step.time,
+                temperature: t,
+                symbol: sym,
+                feels: computeFeels(t, windKmH: w, dew: step.data.instant.details.dew_point_temperature),
+                windSpeedKmh: w,
+                humidityPercent: step.data.instant.details.relative_humidity
+            )
+        }
+        if !cachedHours.isEmpty {
+            WidgetCachedWeatherPayload.save(
+                WidgetCachedWeatherPayload(
+                    placeName: name,
+                    timeZoneID: tzID,
+                    latitude: lat,
+                    longitude: lon,
+                    hours: cachedHours,
+                    updatedAt: Date()
+                )
+            )
+        }
         return (temp, feels, low, high, symbol)
+    }
+
+    private static func cachedFallback(for target: (lat: Double, lon: Double, name: String, tzID: String)?, at now: Date, unitOverride: String?) -> WatchWeatherEntry? {
+        guard let cached = WidgetCachedWeatherPayload.load(), !cached.hours.isEmpty else { return nil }
+        let matched = cached.hours.min(by: { abs($0.time.timeIntervalSince(now)) < abs($1.time.timeIntervalSince(now)) }) ?? cached.hours.first
+        guard let current = matched else { return nil }
+        let temps = cached.hours.prefix(24).map(\.temperature)
+        return WatchWeatherEntry(
+            date: now,
+            temperatureCelsius: current.temperature,
+            feelsCelsius: current.feels ?? current.temperature,
+            lowCelsius: temps.min() ?? current.temperature,
+            highCelsius: temps.max() ?? current.temperature,
+            symbol: current.symbol,
+            placeName: target?.name ?? cached.placeName,
+            unitOverride: unitOverride
+        )
     }
 
     func placeholder(in context: Context) -> WatchWeatherEntry {
@@ -759,25 +856,28 @@ private struct WatchWeatherProvider: AppIntentTimelineProvider {
     func timeline(for configuration: WatchWeatherWidgetConfigIntent, in context: Context) async -> Timeline<WatchWeatherEntry> {
         let now = Date()
         let unitOverride = configuration.tempUnit == .system ? nil : configuration.tempUnit.rawValue
-        guard let target = Self.resolveTarget(configuration),
-              let live = await Self.fetchWeather(lat: target.lat, lon: target.lon) else {
+        let target = Self.resolveTarget(configuration)
+        if let target, let live = await Self.fetchWeather(lat: target.lat, lon: target.lon, name: target.name, tzID: target.tzID) {
             return Timeline(
-                entries: [WatchWeatherEntry(date: now, temperatureCelsius: nil, feelsCelsius: nil, lowCelsius: nil, highCelsius: nil, symbol: "cloud.sun.fill", placeName: "Weather", unitOverride: unitOverride)],
-                policy: .after(now.addingTimeInterval(3600))
+                entries: [WatchWeatherEntry(
+                    date: now,
+                    temperatureCelsius: live.temp,
+                    feelsCelsius: live.feels,
+                    lowCelsius: live.low,
+                    highCelsius: live.high,
+                    symbol: live.symbol,
+                    placeName: target.name,
+                    unitOverride: unitOverride
+                )],
+                policy: .after(now.addingTimeInterval(2 * 3600))
             )
         }
+        if let cachedEntry = Self.cachedFallback(for: target, at: now, unitOverride: unitOverride) {
+            return Timeline(entries: [cachedEntry], policy: .after(now.addingTimeInterval(1800)))
+        }
         return Timeline(
-            entries: [WatchWeatherEntry(
-                date: now,
-                temperatureCelsius: live.temp,
-                feelsCelsius: live.feels,
-                lowCelsius: live.low,
-                highCelsius: live.high,
-                symbol: live.symbol,
-                placeName: target.name,
-                unitOverride: unitOverride
-            )],
-            policy: .after(now.addingTimeInterval(2 * 3600))
+            entries: [WatchWeatherEntry(date: now, temperatureCelsius: nil, feelsCelsius: nil, lowCelsius: nil, highCelsius: nil, symbol: "cloud.sun.fill", placeName: target?.name ?? "Weather", unitOverride: unitOverride)],
+            policy: .after(now.addingTimeInterval(1800))
         )
     }
 }
@@ -885,8 +985,14 @@ private struct WatchWeatherView: View {
                     Text(deg(temp))
                 }
             } else {
-                Label("Open Weather", systemImage: "cloud.sun.fill")
-                    .font(.caption.bold())
+                WatchComplicationEmptySlot(
+                    family: family,
+                    icon: "cloud.sun.fill",
+                    tint: .cyan,
+                    cornerLabel: "Weather · Open",
+                    circularShort: "Sky",
+                    fullMessage: "Open Weather in BUDget"
+                )
             }
         }
         .widgetURL(URL(string: "budgetapp://watch/weather"))
@@ -973,8 +1079,14 @@ private struct WatchSavingsGoalsView: View {
                     Text("\(pct)%")
                 }
             } else {
-                Label("Add Savings Goal", systemImage: "star.fill")
-                    .font(.caption.bold())
+                WatchComplicationEmptySlot(
+                    family: family,
+                    icon: "star.fill",
+                    tint: .mint,
+                    cornerLabel: "Goal · Add",
+                    circularShort: "Goal",
+                    fullMessage: "Add Savings Goal"
+                )
             }
         }
         .privacySensitive()
@@ -1296,8 +1408,14 @@ private struct WatchCardPerksView: View {
                     Text(pct)
                 }
             } else {
-                Label("Add Card", systemImage: "creditcard")
-                    .font(.caption.bold())
+                WatchComplicationEmptySlot(
+                    family: family,
+                    icon: "creditcard",
+                    tint: .purple,
+                    cornerLabel: "Card · Add",
+                    circularShort: "Card",
+                    fullMessage: "Add Card in BUDget"
+                )
             }
         }
         .widgetURL(URL(string: "budgetapp://watch/cards"))
@@ -1501,28 +1619,36 @@ private struct WatchHealthEntry: TimelineEntry {
     let stepsGoal: Double
     let move: Double?
     let moveGoal: Double
+    var exercise: Double? = nil
+    var exerciseGoal: Double = 30
+    var activityStyle: WidgetStudioConfig.ActivityStyle = .ringsAndNumbers
 }
 
 private struct WatchHealthProvider: TimelineProvider {
     private static func makeEntry(at now: Date, isPreview: Bool) -> WatchHealthEntry {
         let defaults = UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard
+        let style = WidgetStudioConfig.load(defaultsOverride: defaults).activityStyle
         guard let saved = defaults.dictionary(forKey: "h2_widget_body_v1") else {
             if isPreview {
-                return WatchHealthEntry(date: now, steps: 6_240, stepsGoal: 8_000, move: 320, moveGoal: 400)
+                return WatchHealthEntry(date: now, steps: 6_240, stepsGoal: 8_000, move: 320, moveGoal: 400, exercise: 26, exerciseGoal: 30, activityStyle: style)
             }
-            return WatchHealthEntry(date: now, steps: nil, stepsGoal: 8_000, move: nil, moveGoal: 400)
+            return WatchHealthEntry(date: now, steps: nil, stepsGoal: 8_000, move: nil, moveGoal: 400, exercise: nil, exerciseGoal: 30, activityStyle: style)
         }
         let isToday = (saved["day"] as? Double).map {
             Calendar.current.isDate(Date(timeIntervalSince1970: $0), inSameDayAs: now)
         } ?? false
         let stepsPair = saved["steps"] as? [Double] ?? []
         let movePair = saved["move"] as? [Double] ?? []
+        let exPair = saved["exercise"] as? [Double] ?? []
         return WatchHealthEntry(
             date: now,
             steps: isToday ? (stepsPair.first ?? 0) : 0,
             stepsGoal: max(1, stepsPair.last ?? 8_000),
             move: isToday ? (movePair.first ?? 0) : 0,
-            moveGoal: max(1, movePair.last ?? 400)
+            moveGoal: max(1, movePair.last ?? 400),
+            exercise: isToday ? (exPair.first ?? 0) : 0,
+            exerciseGoal: max(1, exPair.last ?? 30),
+            activityStyle: style
         )
     }
 
@@ -1549,8 +1675,8 @@ struct WatchHealthStepsComplication: Widget {
             WatchHealthStepsView(entry: entry)
                 .containerBackground(.fill.tertiary, for: .widget)
         }
-        .configurationDisplayName("Steps & Move Goal")
-        .description("Daily steps and move calories synced safely from BUDget Health.")
+        .configurationDisplayName("Steps, Move & Numbers")
+        .description("Daily steps, move kcal & exercise minutes with clear numbers and progress.")
         .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -1563,47 +1689,104 @@ private struct WatchHealthStepsView: View {
         value.formatted(.number.precision(.fractionLength(0)))
     }
 
+    private func compactSteps(_ steps: Double) -> String {
+        steps >= 1000 ? String(format: "%.1fk", steps / 1000) : num(steps)
+    }
+
     var body: some View {
         Group {
             if let steps = entry.steps {
                 let share = min(1.0, max(0.0, steps / max(1, entry.stepsGoal)))
                 let moveVal = entry.move ?? 0
+                let exVal = entry.exercise ?? 0
+                let numbersFirst = entry.activityStyle == .numbersFirst
                 switch family {
                 case .accessoryCircular:
-                    Gauge(value: share) {
-                        Image(systemName: "shoeprints.fill")
-                    } currentValueLabel: {
-                        Text(steps >= 1000 ? String(format: "%.1fk", steps / 1000) : num(steps))
-                            .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    if numbersFirst {
+                        ZStack {
+                            AccessoryWidgetBackground()
+                            VStack(spacing: 0) {
+                                Text(compactSteps(steps))
+                                    .font(.system(size: 14, weight: .heavy, design: .rounded))
+                                Text("STEPS")
+                                    .font(.system(size: 7.5, weight: .black, design: .rounded))
+                                    .foregroundStyle(.green)
+                                Text("\(num(moveVal)) kcal")
+                                    .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.orange)
+                            }
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .padding(3)
+                        }
+                        .widgetAccentable()
+                    } else {
+                        Gauge(value: share) {
+                            Image(systemName: "shoeprints.fill")
+                        } currentValueLabel: {
+                            Text(compactSteps(steps))
+                                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        }
+                        .gaugeStyle(.accessoryCircularCapacity)
+                        .tint(.green)
+                        .widgetAccentable()
                     }
-                    .gaugeStyle(.accessoryCircularCapacity)
-                    .tint(.green)
-                    .widgetAccentable()
                 case .accessoryCorner:
                     ZStack {
                         AccessoryWidgetBackground()
-                        Image(systemName: "shoeprints.fill")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.green)
-                            .widgetAccentable()
+                        if numbersFirst {
+                            VStack(spacing: -1) {
+                                Text(compactSteps(steps))
+                                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+                                    .foregroundStyle(.green)
+                                Text("\(num(moveVal))c")
+                                    .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.orange)
+                            }
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .padding(2)
+                        } else {
+                            Image(systemName: "shoeprints.fill")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(.green)
+                                .widgetAccentable()
+                        }
                     }
                     .widgetLabel {
-                        Gauge(value: share, in: 0...1) {
-                            Text("Steps")
-                        } currentValueLabel: {
-                            Text(num(steps))
+                        if numbersFirst {
+                            Text("\(num(steps)) stp · \(num(moveVal)) kcal · \(num(exVal))m")
+                        } else {
+                            Gauge(value: share, in: 0...1) {
+                                Text("Steps")
+                            } currentValueLabel: {
+                                Text(num(steps))
+                            }
+                            .tint(.green)
                         }
-                        .tint(.green)
                     }
                 case .accessoryRectangular:
                     VStack(alignment: .leading, spacing: 2) {
-                        Label("ACTIVITY & STEPS", systemImage: "shoeprints.fill")
-                            .font(.system(size: 9.5, weight: .black, design: .rounded))
-                            .foregroundStyle(.green)
-                        Text("\(num(steps)) steps")
-                            .font(.system(size: 14, weight: .heavy, design: .rounded))
-                        Text("Move \(num(moveVal)) / \(num(entry.moveGoal)) kcal")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        HStack {
+                            Label("ACTIVITY", systemImage: "flame.fill")
+                                .font(.system(size: 9.5, weight: .black, design: .rounded))
+                                .foregroundStyle(.orange)
+                            Spacer()
+                            Text("\(Int((share * 100).rounded()))%")
+                                .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.green)
+                        }
+                        HStack(spacing: 8) {
+                            Text("\(num(steps)) stp")
+                                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            Text("\(num(moveVal)) kcal")
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .foregroundStyle(.orange)
+                        }
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        Text("Exercise \(num(exVal))/\(num(entry.exerciseGoal))m")
+                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1613,8 +1796,14 @@ private struct WatchHealthStepsView: View {
                     Text(num(steps))
                 }
             } else {
-                Label("Open Health", systemImage: "heart.fill")
-                    .font(.caption.bold())
+                WatchComplicationEmptySlot(
+                    family: family,
+                    icon: "heart.fill",
+                    tint: .green,
+                    cornerLabel: "Health · Open",
+                    circularShort: "Health",
+                    fullMessage: "Turn on in iPhone Health"
+                )
             }
         }
         .privacySensitive()
@@ -1743,8 +1932,14 @@ private struct WatchPassesPointsView: View {
                     Text(pass.label)
                 }
             } else {
-                Label("Add Pass", systemImage: "wallet.pass")
-                    .font(.caption.bold())
+                WatchComplicationEmptySlot(
+                    family: family,
+                    icon: "wallet.pass",
+                    tint: .purple,
+                    cornerLabel: "Pass · Add",
+                    circularShort: "Pass",
+                    fullMessage: "Add Pass in BUDget"
+                )
             }
         }
         .privacySensitive()

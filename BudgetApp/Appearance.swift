@@ -170,6 +170,31 @@ struct LookSection: View {
                     .pickerStyle(.segmented)
                     .frame(maxWidth: 225)
                 }
+
+                NavigationLink {
+                    WidgetStudioView()
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "rectangle.3.group.fill")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                            .frame(width: 26, height: 26)
+                            .background(store.activeAccent.primary.opacity(0.16), in: .rect(cornerRadius: 8, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.l("Widget Studio"))
+                                .font(.system(.subheadline, design: .rounded, weight: .bold))
+                                .foregroundStyle(H2Theme.primaryText)
+                            Text(store.l("Customize widget themes, Apple layouts, Activity numbers & Watch"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.bold())
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 4)
+                }
             }
             .padding(.vertical, 4)
 

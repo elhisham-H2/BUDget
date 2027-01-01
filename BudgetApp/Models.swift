@@ -2223,6 +2223,7 @@ struct H2CrossDeviceSyncPacket: Codable, Sendable {
     var budCoinStyleRaw: String? = nil
     var activeAppIconRaw: String? = nil
     var openPasses: [WatchPassCardPayload]? = nil
+    var watchTelemetry: WatchSyncedTelemetry? = nil
 }
 
 // MARK: - Color Hex Helpers

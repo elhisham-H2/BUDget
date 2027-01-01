@@ -369,6 +369,7 @@ enum PrayerReminders {
         } else {
             SharedBuddy.clearPrayerProgress()
         }
+        NotificationCenter.default.post(name: .h2SharedTelemetryChanged, object: nil)
     }
 
     static func refresh(language: AppLanguage, now: Date = Date()) async {

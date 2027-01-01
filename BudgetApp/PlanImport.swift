@@ -277,6 +277,7 @@ extension SecureVaultStore {
         item.notes = pkPass.localizedDescription
         item.customEmoji = kind == .ticket ? "🎟️" : "⭐️"
         item.tierBadge = "PASS"
+        item.rawSignedPKPassData = data
         try upsert(item)
         return 1
         #else

@@ -230,10 +230,34 @@ final class WeatherCenter: ObservableObject {
             shared.set(timeZone.identifier, forKey: "h2_widget_timezone_v1")
             changed = true
         }
+        if !filtered.isEmpty {
+            let cachedHours = filtered.prefix(36).map { h in
+                WidgetCachedWeatherPayload.HourPoint(
+                    time: h.time,
+                    temperature: h.temperature,
+                    symbol: h.symbol,
+                    feels: h.feelsLike,
+                    windSpeedKmh: h.wind,
+                    humidityPercent: h.humidity
+                )
+            }
+            WidgetCachedWeatherPayload.save(
+                WidgetCachedWeatherPayload(
+                    placeName: sharedName.isEmpty ? "Current Area" : sharedName,
+                    timeZoneID: timeZone.identifier,
+                    latitude: spot.latitude,
+                    longitude: spot.longitude,
+                    hours: cachedHours,
+                    updatedAt: Date()
+                )
+            )
+            changed = true
+        }
         if changed {
             #if canImport(WidgetKit) && !os(tvOS)
             WidgetCenter.shared.reloadTimelines(ofKind: "WeatherWidget")
             #endif
+            NotificationCenter.default.post(name: .h2SharedTelemetryChanged, object: nil)
         }
     }
 

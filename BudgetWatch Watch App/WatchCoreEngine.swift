@@ -599,6 +599,7 @@ struct H2CrossDeviceSyncPacket: Codable, Sendable {
     var budCoinStyleRaw: String? = nil
     var activeAppIconRaw: String? = nil
     var openPasses: [WatchPassCardPayload]? = nil
+    var watchTelemetry: WatchSyncedTelemetry? = nil
 }
 
 struct WatchQuickEntry: Codable, Hashable, Sendable {
@@ -1395,9 +1396,15 @@ final class WatchFinanceStore: NSObject, ObservableObject {
             openPasses = remotePasses
             WatchPassBridge.save(remotePasses)
         }
+        if let telemetry = packet.watchTelemetry {
+            telemetry.applyToAppGroup()
+        }
         lastSyncAt = Date()
         syncStatus = "Synced from \(packet.sourceDeviceName)"
         persistLocally()
+        #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadAllTimelines()
+        #endif
     }
 
     private func decodePacket(_ data: Data) -> H2CrossDeviceSyncPacket? {

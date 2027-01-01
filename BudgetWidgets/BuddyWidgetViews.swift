@@ -66,33 +66,98 @@ extension WidgetLook {
     /// One step away from Royal Purple, so a widget can tell them apart.
     static var isBlackPurple: Bool { hex == "7C3AEE" }
     static var isPlainWhite: Bool { hex == "27272A" }
-    static var obsidianBase: Color { isPlainWhite ? Color(white: 0.11) : .black }
-    static var obsidianSurface: Color { isPlainWhite ? Color.white.opacity(0.10) : Color(white: 0.08) }
+    static var studio: WidgetStudioConfig { WidgetStudioConfig.load() }
+    static var isLightThemeConfigured: Bool {
+        studio.surfaceTheme == .appleCleanLight || studio.surfaceTheme == .warmPaper
+    }
+    static func ink(lightCapable: Bool = false) -> Color {
+        (lightCapable && isLightThemeConfigured) ? Color(red: 0.08, green: 0.09, blue: 0.13) : .white
+    }
+    static func secondaryInk(lightCapable: Bool = false) -> Color {
+        (lightCapable && isLightThemeConfigured) ? Color(red: 0.28, green: 0.30, blue: 0.36) : .white.opacity(0.72)
+    }
+    static func cardFill(lightCapable: Bool = false) -> Color {
+        (lightCapable && isLightThemeConfigured) ? Color.black.opacity(0.055) : Color.white.opacity(0.085)
+    }
+    static func cardStroke(lightCapable: Bool = false) -> Color {
+        (lightCapable && isLightThemeConfigured) ? Color.black.opacity(0.10) : Color.white.opacity(0.11)
+    }
+    static var obsidianBase: Color {
+        switch studio.surfaceTheme {
+        case .pureOLED: return .black
+        case .royalVelvet: return Color(red: 0.08, green: 0.04, blue: 0.15)
+        case .obsidianGlass: return Color(red: 0.05, green: 0.06, blue: 0.08)
+        case .auroraGlow: return Color(red: 0.04, green: 0.07, blue: 0.11)
+        case .appleCleanLight: return Color(red: 0.11, green: 0.14, blue: 0.20)
+        case .warmPaper: return Color(red: 0.14, green: 0.12, blue: 0.11)
+        case .followApp: return isPlainWhite ? Color(white: 0.11) : .black
+        }
+    }
+    static var obsidianSurface: Color { isPlainWhite ? Color.white.opacity(0.10) : Color.white.opacity(0.08) }
     static var obsidianBorder: Color { Color.white.opacity(isPlainBlack ? 0.12 : 0.10) }
+
+    @ViewBuilder
+    static func lightCapableSky() -> some View {
+        switch studio.surfaceTheme {
+        case .appleCleanLight:
+            LinearGradient(
+                colors: [Color(red: 0.96, green: 0.97, blue: 0.99), Color(red: 0.91, green: 0.93, blue: 0.97)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        case .warmPaper:
+            LinearGradient(
+                colors: [Color(red: 0.98, green: 0.96, blue: 0.92), Color(red: 0.94, green: 0.91, blue: 0.85)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        default:
+            sky
+        }
+    }
+
     /// True H² Obsidian backdrop with subtle accent ambient glow across all widgets.
     @ViewBuilder
     static var sky: some View {
+        let showGlow = studio.showBorderGlow && studio.surfaceTheme != .pureOLED
         ZStack {
             obsidianBase
-            RadialGradient(
-                colors: [
-                    glow.opacity(isPlainBlack ? 0.08 : isPlainWhite ? 0.12 : 0.24),
-                    fill.opacity(isPlainBlack ? 0.03 : 0.10),
-                    .clear
-                ],
-                center: .topLeading,
-                startRadius: 6,
-                endRadius: 230
-            )
-            RadialGradient(
-                colors: [
-                    fill.opacity(isPlainBlack ? 0.04 : 0.09),
-                    .clear
-                ],
-                center: .bottomTrailing,
-                startRadius: 12,
-                endRadius: 180
-            )
+            if showGlow {
+                if studio.surfaceTheme == .auroraGlow {
+                    RadialGradient(
+                        colors: [Color.cyan.opacity(0.28), Color.purple.opacity(0.16), .clear],
+                        center: .topLeading,
+                        startRadius: 8,
+                        endRadius: 230
+                    )
+                    RadialGradient(
+                        colors: [Color.mint.opacity(0.20), .clear],
+                        center: .bottomTrailing,
+                        startRadius: 10,
+                        endRadius: 190
+                    )
+                } else {
+                    RadialGradient(
+                        colors: [
+                            glow.opacity(isPlainBlack ? 0.08 : isPlainWhite ? 0.12 : 0.24),
+                            fill.opacity(isPlainBlack ? 0.03 : 0.10),
+                            .clear
+                        ],
+                        center: .topLeading,
+                        startRadius: 6,
+                        endRadius: 230
+                    )
+                    RadialGradient(
+                        colors: [
+                            fill.opacity(isPlainBlack ? 0.04 : 0.09),
+                            .clear
+                        ],
+                        center: .bottomTrailing,
+                        startRadius: 12,
+                        endRadius: 180
+                    )
+                }
+            }
         }
     }
     static var ground: Color { isPlainBlack || isBlackPurple ? Color(white: 0.085) : isPlainWhite ? Color(white: 0.18) : shade(0.45) }

@@ -1,0 +1,603 @@
+import Foundation
+import SwiftUI
+import CoreGraphics
+import ImageIO
+import UniformTypeIdentifiers
+#if canImport(PassKit)
+import PassKit
+#endif
+#if canImport(UIKit)
+import UIKit
+#endif
+
+/// Builds genuine Wallet `.pkpass` ZIP archives, Apple Wallet pass JSON, Universal JSON (Google/Samsung Wallet),
+/// and presents native `PKAddPassesViewController` when signed `.pkpass` data is attached.
+enum DigitalWalletExportService {
+
+    // MARK: - Apple Wallet pass.json
+
+    nonisolated static func pkBarcodeFormat(for format: VaultBarcodeFormat) -> String {
+        switch format {
+        case .qr: return "PKBarcodeFormatQR"
+        case .pdf417: return "PKBarcodeFormatPDF417"
+        case .aztec: return "PKBarcodeFormatAztec"
+        default: return "PKBarcodeFormatCode128"
+        }
+    }
+
+    nonisolated static func rgbCSS(fromHex hex: String, fallback: (Int, Int, Int) = (31, 41, 55)) -> String {
+        let clean = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        guard clean.count == 6, let val = UInt64(clean, radix: 16) else {
+            return "rgb(\(fallback.0), \(fallback.1), \(fallback.2))"
+        }
+        let r = Int((val >> 16) & 0xFF)
+        let g = Int((val >> 8) & 0xFF)
+        let b = Int(val & 0xFF)
+        return "rgb(\(r), \(g), \(b))"
+    }
+
+    nonisolated static func buildPassJSON(for item: VaultItem) -> Data? {
+        let title = item.title.isEmpty ? item.kind.rawValue : item.title
+        let issuer = item.issuer.isEmpty ? title : item.issuer
+        let bgRGB = rgbCSS(fromHex: item.colorHex)
+        let fgRGB = item.textColorHex.map { rgbCSS(fromHex: $0, fallback: (255, 255, 255)) } ?? "rgb(255, 255, 255)"
+
+        let passStyleKey: String = {
+            switch item.kind {
+            case .ticket: return "eventTicket"
+            case .membership, .giftCard: return "storeCard"
+            default: return "generic"
+            }
+        }()
+
+        var primaryFields: [[String: Any]] = []
+        if !item.secondaryValue.isEmpty {
+            primaryFields.append([
+                "key": "balance",
+                "label": item.kind.secondaryLabel ?? "BALANCE",
+                "value": item.secondaryValue
+            ])
+        } else {
+            primaryFields.append([
+                "key": "title",
+                "label": item.kind.rawValue.uppercased(),
+                "value": title
+            ])
+        }
+
+        var secondaryFields: [[String: Any]] = []
+        if !item.number.isEmpty {
+            secondaryFields.append([
+                "key": "memberNumber",
+                "label": item.kind.numberLabel.uppercased(),
+                "value": item.number
+            ])
+        }
+        if !item.holderName.isEmpty {
+            secondaryFields.append([
+                "key": "holder",
+                "label": "MEMBER",
+                "value": item.holderName
+            ])
+        }
+
+        var headerFields: [[String: Any]] = []
+        if let tier = item.tierBadge, !tier.isEmpty {
+            headerFields.append([
+                "key": "tier",
+                "label": "TIER",
+                "value": tier
+            ])
+        }
+
+        var backFields: [[String: Any]] = [
+            ["key": "source", "label": "Exported From", "value": "BUDget & Buddy H² Wallet Vault"]
+        ]
+        if !item.notes.isEmpty {
+            backFields.append(["key": "notes", "label": "Notes", "value": item.notes])
+        }
+        if let expiry = item.expiryDate {
+            let df = DateFormatter()
+            df.dateStyle = .medium
+            backFields.append(["key": "expiry", "label": "Expires", "value": df.string(from: expiry)])
+        }
+
+        var root: [String: Any] = [
+            "formatVersion": 1,
+            "passTypeIdentifier": "pass.ca.sheridancollege.budgetapp",
+            "serialNumber": item.id.uuidString,
+            "teamIdentifier": "KMS28R8GW2",
+            "organizationName": issuer,
+            "description": title,
+            "logoText": title,
+            "backgroundColor": bgRGB,
+            "foregroundColor": fgRGB,
+            "labelColor": "rgb(218, 224, 236)",
+            passStyleKey: [
+                "headerFields": headerFields,
+                "primaryFields": primaryFields,
+                "secondaryFields": secondaryFields,
+                "backFields": backFields
+            ]
+        ]
+
+        let codeValue = item.barcodeValue.isEmpty ? item.number : item.barcodeValue
+        if !codeValue.isEmpty {
+            let barcodeFormat = pkBarcodeFormat(for: item.barcodeFormat == .none ? .code128 : item.barcodeFormat)
+            let barcodeDict: [String: Any] = [
+                "message": codeValue,
+                "format": barcodeFormat,
+                "messageEncoding": "iso-8859-1",
+                "altText": item.number.isEmpty ? codeValue : item.number
+            ]
+            root["barcode"] = barcodeDict
+            root["barcodes"] = [barcodeDict]
+        }
+
+        return try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
+    }
+
+    // MARK: - Universal JSON (Google Wallet / Samsung Wallet / Third-Party Wallets)
+
+    nonisolated static func buildUniversalWalletPassJSON(for item: VaultItem) -> Data? {
+        let title = item.title.isEmpty ? item.kind.rawValue : item.title
+        let issuer = item.issuer.isEmpty ? title : item.issuer
+        let barcodeVal = item.barcodeValue.isEmpty ? item.number : item.barcodeValue
+        let iso = ISO8601DateFormatter()
+
+        let root: [String: Any] = [
+            "schema": "budget-universal-wallet-pass-v1",
+            "id": item.id.uuidString,
+            "kind": item.kind.rawValue,
+            "title": title,
+            "issuer": issuer,
+            "holderName": item.holderName,
+            "memberOrCardNumber": item.number,
+            "balanceOrPoints": item.secondaryValue,
+            "tierBadge": item.tierBadge ?? "",
+            "expiresAt": item.expiryDate.map { iso.string(from: $0) } ?? "",
+            "barcode": [
+                "value": barcodeVal,
+                "format": item.barcodeFormat.rawValue
+            ],
+            "appleWalletCompatibility": [
+                "passStyle": item.kind == .ticket ? "eventTicket" : "storeCard",
+                "barcodeFormat": pkBarcodeFormat(for: item.barcodeFormat)
+            ],
+            "googleWalletLoyaltyObject": [
+                "id": "budget.\(item.id.uuidString)",
+                "programName": title,
+                "issuerName": issuer,
+                "accountId": item.number,
+                "accountName": item.holderName,
+                "loyaltyPoints": [
+                    "balance": ["string": item.secondaryValue]
+                ],
+                "barcode": [
+                    "type": item.barcodeFormat == .qr ? "QR_CODE" : "CODE_128",
+                    "value": barcodeVal
+                ]
+            ]
+        ]
+
+        return try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
+    }
+
+    // MARK: - Pass PNG Icons + Pure-Swift Uncompressed ZIP (.pkpass)
+
+    nonisolated static func buildSolidPNG(width: Int, height: Int, hexColor: String) -> Data? {
+        let clean = hexColor.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        let val = UInt64(clean, radix: 16) ?? 0x1F2937
+        let r = CGFloat((val >> 16) & 0xFF) / 255.0
+        let g = CGFloat((val >> 8) & 0xFF) / 255.0
+        let b = CGFloat(val & 0xFF) / 255.0
+
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+
+        ctx.setFillColor(CGColor(red: r, green: g, blue: b, alpha: 1.0))
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+
+        // Inner glossy badge accent
+        ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.22))
+        let inset = CGFloat(min(width, height)) * 0.22
+        ctx.fillEllipse(in: CGRect(x: inset, y: inset, width: CGFloat(width) - inset * 2, height: CGFloat(height) - inset * 2))
+
+        guard let image = ctx.makeImage() else { return nil }
+        let mutable = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(mutable, UTType.png.identifier as CFString, 1, nil) else {
+            return nil
+        }
+        CGImageDestinationAddImage(dest, image, nil)
+        guard CGImageDestinationFinalize(dest) else { return nil }
+        return mutable as Data
+    }
+
+    /// Generates an unsigned `.pkpass` ZIP archive containing `pass.json` + pass PNGs.
+    /// Ideal for Pass2U Wallet / WalletPasses on iOS or desktop inspection.
+    nonisolated static func buildPKPassArchive(for item: VaultItem) -> Data? {
+        if let signed = item.rawSignedPKPassData, !signed.isEmpty {
+            return signed
+        }
+        guard let passJSON = buildPassJSON(for: item) else { return nil }
+        let icon1x = buildSolidPNG(width: 29, height: 29, hexColor: item.colorHex) ?? Data([0x89, 0x50, 0x4E, 0x47])
+        let icon2x = buildSolidPNG(width: 58, height: 58, hexColor: item.colorHex) ?? icon1x
+        let logo1x = buildSolidPNG(width: 120, height: 40, hexColor: item.colorHex) ?? icon2x
+
+        return makeZipArchive(entries: [
+            ("pass.json", passJSON),
+            ("icon.png", icon1x),
+            ("icon@2x.png", icon2x),
+            ("logo.png", logo1x)
+        ])
+    }
+
+    nonisolated static func writeTemporaryExportFile(data: Data, fileName: String) -> URL? {
+        let safe = fileName
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(safe.isEmpty ? "wallet-pass.pkpass" : safe)
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    // MARK: - Pure Swift ZIP Writer (STORE method + IEEE 802.3 CRC32)
+
+    nonisolated static func crc32(_ data: Data) -> UInt32 {
+        var crc: UInt32 = 0xFFFF_FFFF
+        for byte in data {
+            var current = crc ^ UInt32(byte)
+            for _ in 0..<8 {
+                if (current & 1) == 1 {
+                    current = (current >> 1) ^ 0xEDB8_8320
+                } else {
+                    current >>= 1
+                }
+            }
+            crc = current
+        }
+        return crc ^ 0xFFFF_FFFF
+    }
+
+    nonisolated static func makeZipArchive(entries: [(name: String, data: Data)]) -> Data {
+        var archive = Data()
+        var centralDirectory = Data()
+
+        func appendUInt16(_ buffer: inout Data, _ value: UInt16) {
+            var le = value.littleEndian
+            withUnsafeBytes(of: &le) { buffer.append(contentsOf: $0) }
+        }
+        func appendUInt32(_ buffer: inout Data, _ value: UInt32) {
+            var le = value.littleEndian
+            withUnsafeBytes(of: &le) { buffer.append(contentsOf: $0) }
+        }
+
+        for entry in entries {
+            let nameData = Data(entry.name.utf8)
+            let crc = crc32(entry.data)
+            let size = UInt32(entry.data.count)
+            let localOffset = UInt32(archive.count)
+
+            // Local file header
+            appendUInt32(&archive, 0x0403_4B50)
+            appendUInt16(&archive, 20) // version needed
+            appendUInt16(&archive, 0)  // flags
+            appendUInt16(&archive, 0)  // compression = STORE
+            appendUInt16(&archive, 0)  // mod time
+            appendUInt16(&archive, 0x5421) // mod date
+            appendUInt32(&archive, crc)
+            appendUInt32(&archive, size)
+            appendUInt32(&archive, size)
+            appendUInt16(&archive, UInt16(nameData.count))
+            appendUInt16(&archive, 0)  // extra len
+            archive.append(nameData)
+            archive.append(entry.data)
+
+            // Central directory header
+            appendUInt32(&centralDirectory, 0x0201_4B50)
+            appendUInt16(&centralDirectory, 20) // version made by
+            appendUInt16(&centralDirectory, 20) // version needed
+            appendUInt16(&centralDirectory, 0)  // flags
+            appendUInt16(&centralDirectory, 0)  // compression = STORE
+            appendUInt16(&centralDirectory, 0)  // mod time
+            appendUInt16(&centralDirectory, 0x5421) // mod date
+            appendUInt32(&centralDirectory, crc)
+            appendUInt32(&centralDirectory, size)
+            appendUInt32(&centralDirectory, size)
+            appendUInt16(&centralDirectory, UInt16(nameData.count))
+            appendUInt16(&centralDirectory, 0) // extra len
+            appendUInt16(&centralDirectory, 0) // comment len
+            appendUInt16(&centralDirectory, 0) // disk start
+            appendUInt16(&centralDirectory, 0) // internal attrs
+            appendUInt32(&centralDirectory, 0) // external attrs
+            appendUInt32(&centralDirectory, localOffset)
+            centralDirectory.append(nameData)
+        }
+
+        let cdOffset = UInt32(archive.count)
+        let cdSize = UInt32(centralDirectory.count)
+        archive.append(centralDirectory)
+
+        // End of central directory
+        appendUInt32(&archive, 0x0605_4B50)
+        appendUInt16(&archive, 0) // disk number
+        appendUInt16(&archive, 0) // start disk
+        appendUInt16(&archive, UInt16(entries.count))
+        appendUInt16(&archive, UInt16(entries.count))
+        appendUInt32(&archive, cdSize)
+        appendUInt32(&archive, cdOffset)
+        appendUInt16(&archive, 0) // comment len
+
+        return archive
+    }
+}
+
+#if os(iOS) && canImport(PassKit)
+private struct VaultPKPassAddController: UIViewControllerRepresentable {
+    let pass: PKPass
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        PKAddPassesViewController(pass: pass) ?? UIViewController()
+    }
+
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+}
+#endif
+
+/// Sheet presenting native Apple Wallet (`PKAddPassesViewController` for signed `.pkpass`),
+/// Pass2U / WalletPasses `.pkpass` bundle export, Universal Google/Samsung Wallet JSON, and 1-tap copy helpers.
+struct WalletPassExportSheet: View {
+    @EnvironmentObject private var store: AppDataStore
+    @Environment(\.dismiss) private var dismiss
+    let item: VaultItem
+    let passImageURL: URL?
+
+    @State private var pkpassURL: URL?
+    @State private var universalJSONURL: URL?
+    @State private var copiedNote: String?
+    @State private var showingPKAddPass = false
+    @State private var showingAttachSignedPKPass = false
+    @State private var attachError: String?
+
+    #if os(iOS) && canImport(PassKit)
+    private var nativeSignedPass: PKPass? {
+        guard let signed = item.rawSignedPKPassData else { return nil }
+        return try? PKPass(data: signed)
+    }
+    #endif
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    headerCard
+                    appleWalletCard
+                    otherEWalletsCard
+                    quickCopyCard
+                }
+                .padding()
+            }
+            .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
+            .navigationTitle(store.l("Add to Apple Wallet & eWallets"))
+            .h2InlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(store.l("Done")) { dismiss() }
+                }
+            }
+            .onAppear {
+                prepareExportFiles()
+            }
+            #if os(iOS) && canImport(PassKit)
+            .sheet(isPresented: $showingPKAddPass) {
+                if let nativeSignedPass {
+                    VaultPKPassAddController(pass: nativeSignedPass)
+                }
+            }
+            #endif
+            .fileImporter(
+                isPresented: $showingAttachSignedPKPass,
+                allowedContentTypes: [UTType(filenameExtension: "pkpass") ?? .data]
+            ) { result in
+                guard case .success(let url) = result else { return }
+                let accessing = url.startAccessingSecurityScopedResource()
+                defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    let raw = try Data(contentsOf: url)
+                    #if canImport(PassKit)
+                    _ = try PKPass(data: raw)
+                    #endif
+                    var updated = item
+                    updated.rawSignedPKPassData = raw
+                    try SecureVaultStore.shared.upsert(updated)
+                    pkpassURL = DigitalWalletExportService.writeTemporaryExportFile(data: raw, fileName: "\(item.title.isEmpty ? "pass" : item.title).pkpass")
+                    attachError = nil
+                    showingPKAddPass = true
+                } catch {
+                    attachError = store.l("Could not attach signed .pkpass: ") + error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private var headerCard: some View {
+        HalalCard {
+            HStack(spacing: 12) {
+                Image(systemName: item.kind.icon)
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+                    .frame(width: 44, height: 44)
+                    .background(store.activeAccent.primary.opacity(0.18), in: .rect(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title.isEmpty ? store.l(item.kind.rawValue) : item.title)
+                        .font(.headline)
+                    Text(item.number.isEmpty ? store.l(item.kind.rawValue) : item.number)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+        }
+    }
+
+    private var appleWalletCard: some View {
+        HalalCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Label(store.l("Apple Wallet"), systemImage: "wallet.pass.fill")
+                    .font(.headline)
+
+                #if os(iOS) && canImport(PassKit)
+                if nativeSignedPass != nil {
+                    Button {
+                        H2Haptic.success()
+                        showingPKAddPass = true
+                    } label: {
+                        Label(store.l("Add Directly to Apple Wallet"), systemImage: "plus.circle.fill")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .background(.black, in: .rect(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(Color.white.opacity(0.28), lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.h2Press)
+                } else {
+                    Text(store.l("iOS requires a carrier/merchant-signed Pass Type certificate to import into Apple Wallet directly. Export the .pkpass bundle below to open in Pass2U Wallet or WalletPasses, or attach an official signed .pkpass."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                #endif
+
+                if let pkpassURL {
+                    ShareLink(item: pkpassURL, preview: SharePreview("\(item.title).pkpass")) {
+                        Label(store.l("Export .pkpass (Pass2U / WalletPasses)"), systemImage: "square.and.arrow.up")
+                            .font(.subheadline.bold())
+                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .background(store.activeAccent.primary.opacity(0.20), in: .rect(cornerRadius: 12, style: .continuous))
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button {
+                    showingAttachSignedPKPass = true
+                } label: {
+                    Label(store.l("Attach Signed .pkpass File"), systemImage: "doc.badge.plus")
+                        .font(.caption.bold())
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+
+                if let attachError {
+                    Text(attachError)
+                        .font(.caption2)
+                        .foregroundStyle(.red)
+                }
+            }
+        }
+    }
+
+    private var otherEWalletsCard: some View {
+        HalalCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Label(store.l("Google Wallet, Samsung Wallet & Passes"), systemImage: "qrcode.viewfinder")
+                    .font(.headline)
+                Text(store.l("Share a Universal Wallet Pass JSON or a high-contrast Pass Image with scannable barcode for Google Wallet Photo Import, Samsung Wallet, and cross-platform pass managers."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                if let universalJSONURL {
+                    ShareLink(item: universalJSONURL, preview: SharePreview("\(item.title)-wallet.json")) {
+                        Label(store.l("Export Universal Wallet Pass JSON"), systemImage: "curlybraces")
+                            .font(.subheadline.bold())
+                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 12, style: .continuous))
+                            .foregroundStyle(H2Theme.primaryText)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if let passImageURL {
+                    ShareLink(item: passImageURL, preview: SharePreview(item.title)) {
+                        Label(store.l("Export High-Res Pass Card PNG"), systemImage: "photo.fill")
+                            .font(.subheadline.bold())
+                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 12, style: .continuous))
+                            .foregroundStyle(H2Theme.primaryText)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var quickCopyCard: some View {
+        HalalCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(store.l("Quick Copy"), systemImage: "doc.on.doc.fill")
+                    .font(.headline)
+
+                if !item.number.isEmpty {
+                    copyButton(label: store.l(item.kind.numberLabel), value: item.number)
+                }
+                if !item.barcodeValue.isEmpty {
+                    copyButton(label: store.l("Barcode Value"), value: item.barcodeValue)
+                }
+                if !item.secondaryValue.isEmpty {
+                    copyButton(label: store.l(item.kind.secondaryLabel ?? "Balance"), value: item.secondaryValue)
+                }
+
+                if let copiedNote {
+                    Label(copiedNote, systemImage: "checkmark.circle.fill")
+                        .font(.caption.bold())
+                        .foregroundStyle(.green)
+                }
+            }
+        }
+    }
+
+    private func copyButton(label: String, value: String) -> some View {
+        Button {
+            #if canImport(UIKit)
+            UIPasteboard.general.string = value
+            #endif
+            H2Haptic.success()
+            copiedNote = "\(label): \(store.l("Copied"))"
+        } label: {
+            HStack {
+                Text(label).font(.caption.bold()).foregroundStyle(.secondary)
+                Spacer()
+                Text(value).font(.caption.monospacedDigit()).foregroundStyle(H2Theme.primaryText).lineLimit(1)
+                Image(systemName: "doc.on.doc").font(.caption2).foregroundStyle(store.activeAccent.inkHighlight)
+            }
+            .padding(10)
+            .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func prepareExportFiles() {
+        let baseName = item.title.isEmpty ? "Pass" : item.title
+        if let pkData = DigitalWalletExportService.buildPKPassArchive(for: item) {
+            pkpassURL = DigitalWalletExportService.writeTemporaryExportFile(data: pkData, fileName: "\(baseName).pkpass")
+        }
+        if let uniData = DigitalWalletExportService.buildUniversalWalletPassJSON(for: item) {
+            universalJSONURL = DigitalWalletExportService.writeTemporaryExportFile(data: uniData, fileName: "\(baseName)-wallet.json")
+        }
+    }
+}

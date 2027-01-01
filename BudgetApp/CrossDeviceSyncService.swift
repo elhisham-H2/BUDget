@@ -118,6 +118,9 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
             if let outfit = packet.activeAppIconRaw, !outfit.isEmpty {
                 NSUbiquitousKeyValueStore.default.set(outfit, forKey: icloudBuddyOutfitKey)
             }
+            if let studioData = UserDefaults(suiteName: BudgetSharedConstants.appGroupID)?.data(forKey: BudgetSharedConstants.widgetStudioConfigKey) {
+                NSUbiquitousKeyValueStore.default.set(studioData, forKey: BudgetSharedConstants.widgetStudioConfigKey)
+            }
         }
         if isICloudKVSEnabled, let raw = try? encoder.encode(iCloudPacket),
            case let shared = (try? (raw as NSData).compressed(using: .lzfse) as Data) ?? raw, shared.count < 900_000 {
@@ -224,6 +227,13 @@ final class CrossDeviceSyncService: NSObject, ObservableObject {
         if let outfit = NSUbiquitousKeyValueStore.default.string(forKey: icloudBuddyOutfitKey), !outfit.isEmpty {
             BudgetSharedBridge.setBuddyOutfitRaw(outfit)
             UserDefaults.standard.set(outfit, forKey: "appIcon")
+        }
+        if let studioData = NSUbiquitousKeyValueStore.default.data(forKey: BudgetSharedConstants.widgetStudioConfigKey),
+           let decodedStudio = try? JSONDecoder().decode(WidgetStudioConfig.self, from: studioData) {
+            let localStudio = WidgetStudioConfig.load()
+            if decodedStudio.updatedAt >= localStudio.updatedAt {
+                WidgetStudioConfig.save(decodedStudio)
+            }
         }
         if let data = NSUbiquitousKeyValueStore.default.data(forKey: icloudKey),
            let packet = decodePossiblyCompressedPacket(data) {

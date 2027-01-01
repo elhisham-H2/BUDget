@@ -648,25 +648,91 @@ final class VPNShieldManager: ObservableObject {
     }
 
     private var localConfigServer: LocalMobileConfigServer?
+    #if canImport(UIKit) && os(iOS)
+    private var installBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
+    #endif
 
     /// Serves the generated `.mobileconfig` from `http://127.0.0.1:<port>/BUDget-DNS-Shield.mobileconfig` and opens Safari
     /// so iOS triggers the native "This website is trying to download a configuration profile" install flow in 1 tap.
+    nonisolated static let mobileConfigMIMEType = "application/x-apple-aspen-config"
+
+    nonisolated static func mobileConfigHTTPResponse(forRequestHeader req: String, payload: Data) -> (data: Data, isProfileBody: Bool) {
+        let firstLine = req.split(separator: "\r\n", maxSplits: 1).first.map(String.init) ?? ""
+        let isHead = firstLine.hasPrefix("HEAD ")
+        let requestPath = firstLine.split(separator: " ").dropFirst().first.map(String.init) ?? ""
+
+        if requestPath.contains("favicon") {
+            let notFound = [
+                "HTTP/1.1 404 Not Found",
+                "Content-Length: 0",
+                "Connection: close",
+                "",
+                ""
+            ].joined(separator: "\r\n")
+            return (Data(notFound.utf8), false)
+        }
+
+        let header = [
+            "HTTP/1.1 200 OK",
+            "Content-Type: \(mobileConfigMIMEType)",
+            "Content-Disposition: attachment; filename=\"BUDget-DNS-Shield.mobileconfig\"",
+            "Content-Length: \(payload.count)",
+            "Cache-Control: no-store, no-cache, must-revalidate",
+            "Connection: close",
+            "",
+            ""
+        ].joined(separator: "\r\n")
+        var response = Data(header.utf8)
+        if !isHead {
+            response.append(payload)
+        }
+        return (response, !isHead)
+    }
+
     @MainActor
     func launchOneTapSafariProfileInstall() async -> URL? {
         let profileXML = generatedAppleMobileConfigProfile()
-        let server = LocalMobileConfigServer(payload: Data(profileXML.utf8))
+        let profileData = Data(profileXML.utf8)
+        let server = LocalMobileConfigServer(payload: profileData)
         localConfigServer?.stop()
         localConfigServer = server
+        #if canImport(UIKit) && os(iOS)
+        endInstallBackgroundTask()
+        installBackgroundTaskID = UIApplication.shared.beginBackgroundTask(withName: "BUDgetMobileConfigServe") { [weak self] in
+            Task { @MainActor in
+                self?.endInstallBackgroundTask()
+            }
+        }
+        server.onServed = { [weak self] in
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(4))
+                self?.endInstallBackgroundTask()
+            }
+        }
+        #endif
         guard let localURL = await server.start() else {
-            statusMessage = "Could not start local installer; use Share / Files below."
+            #if canImport(UIKit) && os(iOS)
+            endInstallBackgroundTask()
+            #endif
+            statusMessage = "Could not start local installer; use Save / AirDrop .mobileconfig below."
             return nil
         }
         #if canImport(UIKit) && os(iOS)
         await UIApplication.shared.open(localURL)
         #endif
-        statusMessage = "Opened Safari installer — tap Allow, then open Settings → General → VPN & Device Management → BUDget Shield to activate."
+        statusMessage = "Tap Allow in Safari, then open Settings → General → VPN & Device Management → BUDget Shield to install."
         return localURL
     }
+
+    #if canImport(UIKit) && os(iOS)
+    @MainActor
+    private func endInstallBackgroundTask() {
+        if installBackgroundTaskID != .invalid {
+            UIApplication.shared.endBackgroundTask(installBackgroundTaskID)
+            installBackgroundTaskID = .invalid
+        }
+    }
+    #endif
 
     /// Opens iOS Settings directly (Profile Downloaded / VPN & Device Management is at the top of Settings on iOS).
     @MainActor
@@ -1112,6 +1178,7 @@ private nonisolated final class LocalMobileConfigServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "ca.sheridancollege.BudgetApp.mobileconfig.server")
     private var listener: NWListener?
     private var shutdownWorkItem: DispatchWorkItem?
+    var onServed: (() -> Void)?
 
     init(payload: Data) {
         self.payload = payload
@@ -1187,23 +1254,12 @@ private nonisolated final class LocalMobileConfigServer: @unchecked Sendable {
                 return
             }
             let req = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-            let isHead = req.hasPrefix("HEAD ")
-            let header = [
-                "HTTP/1.1 200 OK",
-                "Content-Type: application/x-apple-config; charset=utf-8",
-                "Content-Disposition: attachment; filename=\"BUDget-DNS-Shield.mobileconfig\"",
-                "Content-Length: \(self.payload.count)",
-                "Cache-Control: no-store",
-                "Connection: close",
-                "",
-                ""
-            ].joined(separator: "\r\n")
-            var response = Data(header.utf8)
-            if !isHead {
-                response.append(self.payload)
-            }
-            connection.send(content: response, completion: .contentProcessed { _ in
+            let result = VPNShieldManager.mobileConfigHTTPResponse(forRequestHeader: req, payload: self.payload)
+            connection.send(content: result.data, completion: .contentProcessed { [weak self] _ in
                 connection.cancel()
+                if result.isProfileBody {
+                    self?.onServed?()
+                }
             })
         }
     }

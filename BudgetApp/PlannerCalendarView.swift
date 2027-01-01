@@ -414,6 +414,7 @@ final class PlannerStore: ObservableObject {
             updatedAt: Date()
         )
         PlannerSharedBridge.save(payload)
+        NotificationCenter.default.post(name: .h2SharedTelemetryChanged, object: nil)
         #if canImport(WidgetKit) && !os(tvOS)
         WidgetCenter.shared.reloadAllTimelines()
         #endif

@@ -592,3 +592,105 @@ final class BodyReader: ObservableObject {
         return merged.reduce(into: [:]) { $0[calendar.startOfDay(for: $1.end.addingTimeInterval(21_600)), default: 0] += $1.duration }
     }
 }
+
+/// Pure circadian & 90-minute sleep-cycle math for biological clock guidance and sleep improvement.
+enum CircadianMath {
+    static let cycleMinutes = 90
+    static let sleepOnsetLatencyMinutes = 14
+
+    struct SleepWindow: Identifiable, Equatable, Sendable {
+        var cycles: Int
+        var minuteOfDay: Int
+        var sleepHours: Double
+        var qualityLabel: String
+
+        var id: Int { cycles }
+    }
+
+    struct CircadianAnchor: Identifiable, Equatable, Sendable {
+        var id: String
+        var title: String
+        var detail: String
+        var icon: String
+        var minuteOfDay: Int
+    }
+
+    static func wrapMinute(_ raw: Int) -> Int {
+        ((raw % 1_440) + 1_440) % 1_440
+    }
+
+    /// Optimal bedtimes working backward from a target wake time, accounting for 14-minute sleep onset latency.
+    static func optimalBedtimes(forWakeMinuteOfDay wakeMinute: Int, latencyMinutes: Int = sleepOnsetLatencyMinutes) -> [SleepWindow] {
+        [
+            SleepWindow(cycles: 6, minuteOfDay: wrapMinute(wakeMinute - 6 * cycleMinutes - latencyMinutes), sleepHours: 9.0, qualityLabel: "Deep Recovery"),
+            SleepWindow(cycles: 5, minuteOfDay: wrapMinute(wakeMinute - 5 * cycleMinutes - latencyMinutes), sleepHours: 7.5, qualityLabel: "Ideal Rest"),
+            SleepWindow(cycles: 4, minuteOfDay: wrapMinute(wakeMinute - 4 * cycleMinutes - latencyMinutes), sleepHours: 6.0, qualityLabel: "Minimum Core")
+        ]
+    }
+
+    /// Optimal wake times working forward from falling asleep right now (+ 14-minute sleep onset latency).
+    static func optimalWakeTimes(fromBedMinuteOfDay bedMinute: Int, latencyMinutes: Int = sleepOnsetLatencyMinutes) -> [SleepWindow] {
+        let onset = bedMinute + latencyMinutes
+        return [
+            SleepWindow(cycles: 4, minuteOfDay: wrapMinute(onset + 4 * cycleMinutes), sleepHours: 6.0, qualityLabel: "Light Refresh"),
+            SleepWindow(cycles: 5, minuteOfDay: wrapMinute(onset + 5 * cycleMinutes), sleepHours: 7.5, qualityLabel: "Ideal Rest"),
+            SleepWindow(cycles: 6, minuteOfDay: wrapMinute(onset + 6 * cycleMinutes), sleepHours: 9.0, qualityLabel: "Full Recovery")
+        ]
+    }
+
+    /// Daily biological clock anchors calibrated around target wake time and sleep cycles.
+    static func dailyAnchors(wakeMinuteOfDay: Int, targetCycles: Int = 5) -> [CircadianAnchor] {
+        let bedMinute = wrapMinute(wakeMinuteOfDay - targetCycles * cycleMinutes - sleepOnsetLatencyMinutes)
+        return [
+            CircadianAnchor(
+                id: "sunlight",
+                title: "Morning Outdoor Sunlight",
+                detail: "Get 10–20 min natural light to anchor your SCN clock & trigger daytime alertness.",
+                icon: "sun.max.fill",
+                minuteOfDay: wrapMinute(wakeMinuteOfDay + 15)
+            ),
+            CircadianAnchor(
+                id: "focus",
+                title: "Peak Cognitive Focus",
+                detail: "Core body temperature rises steadily — ideal window for deep work or training.",
+                icon: "brain.head.profile",
+                minuteOfDay: wrapMinute(wakeMinuteOfDay + 150)
+            ),
+            CircadianAnchor(
+                id: "caffeine",
+                title: "Last Caffeine Cutoff",
+                detail: "Give adenosine receptors 10 hours to clear caffeine before sleep onset.",
+                icon: "cup.and.saucer.fill",
+                minuteOfDay: wrapMinute(bedMinute - 600)
+            ),
+            CircadianAnchor(
+                id: "meal",
+                title: "Dim Lights & Finish Heavy Meals",
+                detail: "Allow digestion to settle and bright overhead lighting to dim for natural melatonin.",
+                icon: "fork.knife",
+                minuteOfDay: wrapMinute(bedMinute - 180)
+            ),
+            CircadianAnchor(
+                id: "winddown",
+                title: "Screen Curfew & Cool Room (18–19°C)",
+                detail: "Lower bedroom temperature and avoid bright screens 60 minutes before bed.",
+                icon: "moon.stars.fill",
+                minuteOfDay: wrapMinute(bedMinute - 60)
+            )
+        ]
+    }
+
+    static func socialJetlagStatus(weekdayWakeMinute: Int, weekendWakeMinute: Int) -> (diffMinutes: Int, label: String, guidance: String) {
+        let a = wrapMinute(weekdayWakeMinute)
+        let b = wrapMinute(weekendWakeMinute)
+        let raw = abs(a - b)
+        let diff = min(raw, 1_440 - raw)
+        if diff <= 30 {
+            return (diff, "Aligned Clock", "Your wake anchor stays steady within 30 minutes across weekdays and weekends.")
+        } else if diff <= 75 {
+            return (diff, "Mild Drift", "Keeping weekend wake times within 45 minutes prevents Monday grogginess.")
+        } else {
+            return (diff, "Social Jetlag", "Large weekend swings delay melatonin onset. Shift wake-up earlier in 20-minute steps.")
+        }
+    }
+}

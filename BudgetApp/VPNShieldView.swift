@@ -200,27 +200,39 @@ struct VPNShieldView: View {
                 }
 
                 #if os(iOS)
-                HStack(spacing: 8) {
-                    Button {
-                        H2Haptic.tap()
-                        Task { _ = await vpn.launchOneTapSafariProfileInstall() }
-                    } label: {
-                        Label(store.l("1-Tap Install DNS Profile"), systemImage: "safari.fill")
-                            .font(.caption.bold())
-                            .frame(maxWidth: .infinity, minHeight: 36)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.cyan)
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Button {
+                            H2Haptic.tap()
+                            Task { _ = await vpn.launchOneTapSafariProfileInstall() }
+                        } label: {
+                            Label(store.l("1-Tap Install DNS Profile"), systemImage: "safari.fill")
+                                .font(.caption.bold())
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.cyan)
 
-                    Button {
-                        H2Haptic.tap()
-                        vpn.openIOSSettingsForProfile()
-                    } label: {
-                        Label(store.l("iOS Settings"), systemImage: "gear")
-                            .font(.caption.bold())
-                            .frame(minHeight: 36)
+                        Button {
+                            H2Haptic.tap()
+                            vpn.openIOSSettingsForProfile()
+                        } label: {
+                            Label(store.l("iOS Settings"), systemImage: "gear")
+                                .font(.caption.bold())
+                                .frame(minHeight: 36)
+                        }
+                        .buttonStyle(.bordered)
                     }
-                    .buttonStyle(.bordered)
+
+                    if let profileURL = vpn.exportMobileConfigURL() {
+                        ShareLink(item: profileURL, preview: SharePreview("BUDget-DNS-Shield.mobileconfig")) {
+                            Label(store.l("Save / AirDrop .mobileconfig Profile"), systemImage: "square.and.arrow.down")
+                                .font(.caption.bold())
+                                .frame(maxWidth: .infinity, minHeight: 32)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(store.activeAccent.inkHighlight)
+                    }
                 }
                 #endif
 

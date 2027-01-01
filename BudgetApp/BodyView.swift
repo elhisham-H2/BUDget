@@ -357,15 +357,20 @@ final class BodyBook: ObservableObject {
         #endif
     }
 
-    /// Only the three vines, steps & water, & only when the person asked for the widget.
+    /// Only the three vines, steps, sleep & water, & only when the person asked for the widget.
     func share(_ data: HealthData, now: Date = Date()) {
-        guard data.showsBodyWidget == true, hasLooked else { return }
+        guard data.showsBodyWidget == true, hasLooked || !isAvailable else { return }
         var saved: [String: Any] = ["day": Calendar.current.startOfDay(for: now).timeIntervalSince1970]
-        for measure in BodyMeasure.vines + [.steps] {
+        for measure in BodyMeasure.vines {
             saved[measure.rawValue] = [today(measure), BodyMath.goal(measure, data.bodyGoals)]
         }
+        let stepValue = max(today(.steps), Double(HealthMath.manualSteps(data, on: now) ?? 0))
+        saved[BodyMeasure.steps.rawValue] = [stepValue, BodyMath.goal(.steps, data.bodyGoals)]
+        let sleepValue = today(.sleep) > 0 ? today(.sleep) : (HealthMath.manualSleepHours(data, on: now) ?? 0)
+        saved[BodyMeasure.sleep.rawValue] = [sleepValue, BodyMath.goal(.sleep, data.bodyGoals)]
         saved["water"] = [HealthMath.waterML(data, on: now), max(500, data.waterGoalML ?? HealthMath.defaultWaterGoalML)]
         SharedBuddy.save(body: saved)
+        NotificationCenter.default.post(name: .h2SharedTelemetryChanged, object: nil)
     }
 }
 
@@ -770,6 +775,7 @@ struct BodyMeasureView: View {
                             Button(store.l("Save")) {
                                 let cleaned = Int(manualStepsText.filter(\.isNumber))
                                 vault.change { HealthMath.setManualSteps(&$0, steps: cleaned, on: today) }
+                                book.share(vault.data)
                                 H2Haptic.success()
                             }
                             .buttonStyle(.borderedProminent)
@@ -780,6 +786,7 @@ struct BodyMeasureView: View {
                         Stepper("\(store.l("Last night")): \(manualSleepHours.formatted(.number.precision(.fractionLength(1)))) \(store.l("hrs"))", value: $manualSleepHours, in: 1...16, step: 0.5)
                         Button(store.l("Save sleep")) {
                             vault.change { HealthMath.setManualSleep(&$0, hours: manualSleepHours, on: today) }
+                            book.share(vault.data)
                             H2Haptic.success()
                         }
                         .buttonStyle(.borderedProminent)

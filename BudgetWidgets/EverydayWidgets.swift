@@ -333,37 +333,74 @@ struct BodyEntry: TimelineEntry {
     var parts: [Part]?
     /// Optional water intake `[ml, goalML]`.
     var water: Part? = nil
+    /// Optional sleep hours `[hours, goalHours]`.
+    var sleep: Part? = nil
+    var style: WidgetStudioConfig.ActivityStyle = .ringsAndNumbers
+    var showWater: Bool = true
 }
 
-struct BodyProvider: TimelineProvider {
+struct BodyProvider: AppIntentTimelineProvider {
     private static let sample = BodyEntry(
         date: Date(),
         parts: [.init(value: 320, goal: 400), .init(value: 30, goal: 30), .init(value: 6, goal: 10), .init(value: 6_240, goal: 8_000)],
-        water: .init(value: 1_500, goal: 2_500)
+        water: .init(value: 1_500, goal: 2_500),
+        sleep: .init(value: 7.4, goal: 8.0),
+        style: WidgetStudioConfig.load().activityStyle,
+        showWater: true
     )
-    static func entry(at now: Date) -> BodyEntry {
-        guard let saved = SharedBuddy.body else { return BodyEntry(date: now, parts: nil) }
+
+    static func entry(at now: Date, configuration: BodyWidgetConfigIntent = BodyWidgetConfigIntent()) -> BodyEntry {
+        let studioStyle = WidgetStudioConfig.load().activityStyle
+        let resolvedStyle: WidgetStudioConfig.ActivityStyle = switch configuration.style {
+        case .studioDefault: studioStyle
+        case .numbersFirst: .numbersFirst
+        case .ringsAndNumbers: .ringsAndNumbers
+        case .buddyVines: .buddyVines
+        }
+        guard let saved = SharedBuddy.body else {
+            return BodyEntry(date: now, parts: nil, style: resolvedStyle, showWater: configuration.showWater)
+        }
         let isToday = (saved["day"] as? Double).map { Calendar.current.isDate(Date(timeIntervalSince1970: $0), inSameDayAs: now) } ?? false
         let waterPair = saved["water"] as? [Double] ?? []
         let water = waterPair.isEmpty ? nil : BodyEntry.Part(value: isToday ? (waterPair.first ?? 0) : 0, goal: max(500, waterPair.last ?? 2_500))
-        return BodyEntry(date: now, parts: ["move", "exercise", "stand", "steps"].map { name in
-            let pair = saved[name] as? [Double] ?? []
-            return .init(value: isToday ? pair.first ?? 0 : 0, goal: pair.last ?? 1)
-        }, water: water)
+        let sleepPair = saved["sleep"] as? [Double] ?? []
+        let sleep = sleepPair.isEmpty ? nil : BodyEntry.Part(value: isToday ? (sleepPair.first ?? 0) : 0, goal: max(1, sleepPair.last ?? 8.0))
+        return BodyEntry(
+            date: now,
+            parts: ["move", "exercise", "stand", "steps"].map { name in
+                let pair = saved[name] as? [Double] ?? []
+                return .init(value: isToday ? pair.first ?? 0 : 0, goal: pair.last ?? 1)
+            },
+            water: water,
+            sleep: sleep,
+            style: resolvedStyle,
+            showWater: configuration.showWater
+        )
     }
+
     func placeholder(in context: Context) -> BodyEntry { Self.sample }
-    func getSnapshot(in context: Context, completion: @escaping (BodyEntry) -> Void) { completion(context.isPreview ? Self.sample : Self.entry(at: Date())) }
-    func getTimeline(in context: Context, completion: @escaping (Timeline<BodyEntry>) -> Void) {
+
+    func snapshot(for configuration: BodyWidgetConfigIntent, in context: Context) async -> BodyEntry {
+        context.isPreview ? Self.sample : Self.entry(at: Date(), configuration: configuration)
+    }
+
+    func timeline(for configuration: BodyWidgetConfigIntent, in context: Context) async -> Timeline<BodyEntry> {
         let now = Date(), midnight = Calendar.current.startOfDay(for: now).addingTimeInterval(86_400)
-        completion(Timeline(entries: [Self.entry(at: now), Self.entry(at: midnight)], policy: .after(midnight.addingTimeInterval(60))))
+        return Timeline(
+            entries: [
+                Self.entry(at: now, configuration: configuration),
+                Self.entry(at: midnight, configuration: configuration)
+            ],
+            policy: .after(midnight.addingTimeInterval(60))
+        )
     }
 }
 
 struct BodyWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "BodyWidget", provider: BodyProvider()) { BodyWidgetView(entry: $0) }
-            .configurationDisplayName("Activity")
-            .description("Buddy's vines for move, exercise & stand. Turn it on in Health. It updates when you open Health.")
+        AppIntentConfiguration(kind: "BodyWidget", intent: BodyWidgetConfigIntent.self, provider: BodyProvider()) { BodyWidgetView(entry: $0) }
+            .configurationDisplayName("Activity & Health Numbers")
+            .description("Switch between Clear Numbers Dashboard, Rings + Numbers, or Buddy's Vines. Turn it on in Health.")
             #if os(iOS)
             .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
             #else
@@ -378,6 +415,8 @@ struct BodyWidgetView: View {
     private var tints: [Color] { [WidgetLook.isPlainBlack || WidgetLook.isPlainWhite ? Color(red: 1, green: 0.62, blue: 0.25) : WidgetLook.glow, Color(red: 0.55, green: 0.94, blue: 0.69), Color(red: 0.66, green: 0.86, blue: 1), Color(red: 0.72, green: 0.6, blue: 1)] }
     private let names = [("Move", "kcal"), ("Exercise", "min"), ("Stand", "h"), ("Steps", "")]
     private var isHome: Bool { family == .systemSmall || family == .systemMedium }
+    private var ink: Color { WidgetLook.ink(lightCapable: true) }
+    private var secondaryInk: Color { WidgetLook.secondaryInk(lightCapable: true) }
     private func number(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0))) }
 
     var body: some View {
@@ -386,7 +425,7 @@ struct BodyWidgetView: View {
             .widgetURL(URL(string: "budgetapp://tool/health"))
             .containerBackground(for: .widget) {
                 if isHome {
-                    BuddyHeroBackdrop(place: .grow, showBuddy: false, orbOpacity: 0.24)
+                    BuddyHeroBackdrop(place: .grow, showBuddy: entry.style == .buddyVines, orbOpacity: 0.22, lightCapable: true)
                 } else {
                     Color.clear
                 }
@@ -397,46 +436,239 @@ struct BodyWidgetView: View {
         if let parts = entry.parts, parts.count == 4 {
             switch family {
             #if os(iOS)
-            case .accessoryInline: Label("\(number(parts[3].value)) steps", systemImage: "shoeprints.fill")
-            case .accessoryCircular: Gauge(value: min(1, parts[0].share)) { Image(systemName: "flame.fill") } currentValueLabel: { Text(number(parts[0].value)) }.gaugeStyle(.accessoryCircular)
+            case .accessoryInline:
+                Label("\(number(parts[3].value)) steps · \(number(parts[0].value)) kcal", systemImage: "shoeprints.fill")
+            case .accessoryCircular:
+                if entry.style == .numbersFirst {
+                    ZStack {
+                        AccessoryWidgetBackground()
+                        VStack(spacing: 0) {
+                            Text(parts[3].value >= 1000 ? String(format: "%.1fk", parts[3].value / 1000) : number(parts[3].value))
+                                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            Text("\(number(parts[0].value))c")
+                                .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                .foregroundStyle(.secondary)
+                        }
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                        .padding(3)
+                    }
+                } else {
+                    Gauge(value: min(1, parts[0].share)) {
+                        Image(systemName: "flame.fill")
+                    } currentValueLabel: {
+                        Text(number(parts[0].value))
+                    }
+                    .gaugeStyle(.accessoryCircular)
+                }
             case .accessoryRectangular:
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2.5) {
                     ForEach(0..<3, id: \.self) { index in
-                        HStack(spacing: 6) { Text(names[index].0).frame(width: 58, alignment: .leading); Gauge(value: min(1, parts[index].share)) { EmptyView() }.gaugeStyle(.accessoryLinearCapacity) }.font(.system(size: 12, weight: .bold, design: .rounded))
+                        HStack(spacing: 6) {
+                            Text(names[index].0)
+                                .frame(width: 52, alignment: .leading)
+                            Gauge(value: min(1, parts[index].share)) { EmptyView() }
+                                .gaugeStyle(.accessoryLinearCapacity)
+                            Text("\(number(parts[index].value))")
+                                .monospacedDigit()
+                                .frame(width: 34, alignment: .trailing)
+                        }
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
                     }
                 }
             #endif
             case .systemMedium:
-                HStack(spacing: 14) {
-                    vines(parts)
-                    BuddyHeroCard(cornerRadius: 14) {
-                        VStack(alignment: .leading, spacing: entry.water == nil ? 5 : 4) {
-                            ForEach(0..<4, id: \.self) { index in
-                                HStack(spacing: 6) { Circle().fill(tints[index]).frame(width: 8, height: 8); Text(names[index].0).opacity(0.8); Spacer(minLength: 0); Text([number(parts[index].value), names[index].1].filter { !$0.isEmpty }.joined(separator: " ")).fontWeight(.heavy) }
-                            }
-                            if let water = entry.water {
-                                HStack(spacing: 6) {
-                                    Circle().fill(Color.cyan).frame(width: 8, height: 8)
-                                    Text("Water").opacity(0.8)
-                                    Spacer(minLength: 0)
-                                    Text(BudgetSharedBridge.formatWater(water.value)).fontWeight(.heavy)
+                if entry.style == .numbersFirst {
+                    mediumNumbersDashboard(parts)
+                } else {
+                    HStack(spacing: 14) {
+                        vines(parts)
+                        BuddyHeroCard(cornerRadius: 14, lightCapable: true) {
+                            VStack(alignment: .leading, spacing: (entry.showWater && entry.water != nil) ? 4 : 5) {
+                                ForEach(0..<4, id: \.self) { index in
+                                    HStack(spacing: 6) {
+                                        Circle().fill(tints[index]).frame(width: 8, height: 8)
+                                        Text(names[index].0).foregroundStyle(secondaryInk)
+                                        Spacer(minLength: 0)
+                                        Text([number(parts[index].value), names[index].1].filter { !$0.isEmpty }.joined(separator: " "))
+                                            .fontWeight(.heavy)
+                                            .monospacedDigit()
+                                    }
+                                }
+                                if entry.showWater, let water = entry.water {
+                                    HStack(spacing: 6) {
+                                        Circle().fill(Color.cyan).frame(width: 8, height: 8)
+                                        Text("Water").foregroundStyle(secondaryInk)
+                                        Spacer(minLength: 0)
+                                        Text(BudgetSharedBridge.formatWater(water.value)).fontWeight(.heavy)
+                                    }
                                 }
                             }
+                            .font(.system(size: (entry.showWater && entry.water != nil) ? 12 : 13, weight: .bold, design: .rounded))
+                            .lineLimit(1)
+                            .foregroundStyle(ink)
                         }
-                        .font(.system(size: entry.water == nil ? 13 : 12, weight: .bold, design: .rounded)).lineLimit(1).foregroundStyle(.white)
                     }
                 }
             default:
-                ZStack(alignment: .topTrailing) {
-                    vines(parts)
-                    if let water = entry.water, water.value > 0 {
-                        BuddyHeroPill(title: BudgetSharedBridge.formatWater(water.value, compact: true), systemImage: "drop.fill", tint: .cyan, fill: Color.black.opacity(0.45))
+                if entry.style == .numbersFirst {
+                    smallNumbersDashboard(parts)
+                } else if entry.style == .ringsAndNumbers {
+                    smallRingsAndNumbersView(parts)
+                } else {
+                    ZStack(alignment: .topTrailing) {
+                        vines(parts)
+                        if entry.showWater, let water = entry.water, water.value > 0 {
+                            BuddyHeroPill(title: BudgetSharedBridge.formatWater(water.value, compact: true), systemImage: "drop.fill", tint: .cyan, fill: Color.black.opacity(0.45))
+                        }
                     }
                 }
             }
         } else {
-            Label("Turn on in Health", systemImage: "heart.fill").font(.system(size: isHome ? 16 : 13, weight: .heavy, design: .rounded)).foregroundStyle(isHome ? .white : .primary)
+            Label("Turn on in Health", systemImage: "heart.fill")
+                .font(.system(size: isHome ? 16 : 13, weight: .heavy, design: .rounded))
+                .foregroundStyle(isHome ? ink : .primary)
         }
+    }
+
+    private func smallNumbersDashboard(_ parts: [BodyEntry.Part]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                BuddyHeroEyebrow(title: "ACTIVITY", systemImage: "figure.walk", tint: tints[0])
+                Spacer()
+                if entry.showWater, let water = entry.water, water.value > 0 {
+                    Text(BudgetSharedBridge.formatWater(water.value, compact: true))
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.cyan)
+                }
+            }
+            ForEach(0..<4, id: \.self) { idx in
+                let part = parts[idx]
+                let pct = min(1.0, max(0.0, part.share))
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text(names[idx].0)
+                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                            .foregroundStyle(secondaryInk)
+                        Spacer(minLength: 4)
+                        Text([number(part.value), names[idx].1].filter { !$0.isEmpty }.joined(separator: " "))
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(ink)
+                    }
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(tints[idx].opacity(0.20))
+                            Capsule().fill(tints[idx]).frame(width: max(4, geo.size.width * pct))
+                        }
+                    }
+                    .frame(height: 4)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .lineLimit(1)
+    }
+
+    private func smallRingsAndNumbersView(_ parts: [BodyEntry.Part]) -> some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                vines(parts)
+                    .frame(width: 68, height: 68)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(number(parts[3].value))
+                        .font(.system(size: 20, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(ink)
+                        .minimumScaleFactor(0.65)
+                    Text("STEPS")
+                        .font(.system(size: 9, weight: .black, design: .rounded))
+                        .foregroundStyle(tints[3])
+                    Text("\(number(parts[0].value)) kcal")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(tints[0])
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 6) {
+                metricChip("EX", "\(number(parts[1].value))m", tints[1])
+                metricChip("STD", "\(number(parts[2].value))h", tints[2])
+                if entry.showWater, let water = entry.water {
+                    metricChip("H₂O", BudgetSharedBridge.formatWater(water.value, compact: true), .cyan)
+                }
+            }
+        }
+    }
+
+    private func mediumNumbersDashboard(_ parts: [BodyEntry.Part]) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                BuddyHeroEyebrow(title: "ACTIVITY NUMBERS", systemImage: "flame.fill", tint: tints[0])
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(number(parts[3].value))
+                        .font(.system(size: 30, weight: .heavy, design: .rounded))
+                        .tracking(-0.5)
+                        .monospacedDigit()
+                        .foregroundStyle(ink)
+                        .minimumScaleFactor(0.65)
+                    Text("of \(number(parts[3].goal)) steps · \(Int((parts[3].share * 100).rounded()))%")
+                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(tints[3])
+                }
+                Spacer(minLength: 0)
+                if entry.showWater, let water = entry.water {
+                    BuddyHeroPill(title: "Water \(BudgetSharedBridge.formatWater(water.value))", systemImage: "drop.fill", tint: .cyan, fill: Color.cyan.opacity(0.18))
+                } else if let sleep = entry.sleep, sleep.value > 0 {
+                    BuddyHeroPill(title: "Sleep \(sleep.value.formatted(.number.precision(.fractionLength(1))))h", systemImage: "bed.double.fill", tint: .indigo, fill: Color.indigo.opacity(0.22))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 7), GridItem(.flexible(), spacing: 7)], spacing: 7) {
+                ForEach(0..<4, id: \.self) { idx in
+                    let part = parts[idx]
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 3) {
+                            Circle().fill(tints[idx]).frame(width: 6, height: 6)
+                            Text(names[idx].0)
+                                .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                .foregroundStyle(secondaryInk)
+                        }
+                        Text("\(number(part.value)) \(names[idx].1)")
+                            .font(.system(size: 13.5, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(ink)
+                            .minimumScaleFactor(0.65)
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(tints[idx].opacity(0.20))
+                                Capsule().fill(tints[idx]).frame(width: max(4, geo.size.width * min(1, part.share)))
+                            }
+                        }
+                        .frame(height: 3.5)
+                    }
+                    .padding(7)
+                    .background(WidgetLook.cardFill(lightCapable: true), in: .rect(cornerRadius: 10, style: .continuous))
+                }
+            }
+            .frame(width: 174)
+        }
+        .lineLimit(1)
+    }
+
+    private func metricChip(_ label: String, _ value: String, _ tint: Color) -> some View {
+        VStack(spacing: 1) {
+            Text(label)
+                .font(.system(size: 8.5, weight: .black, design: .rounded))
+                .foregroundStyle(tint)
+            Text(value)
+                .font(.system(size: 10.5, weight: .heavy, design: .rounded))
+                .foregroundStyle(ink)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+        .background(WidgetLook.cardFill(lightCapable: true), in: .rect(cornerRadius: 8, style: .continuous))
     }
 
     private func vines(_ parts: [BodyEntry.Part]) -> some View {

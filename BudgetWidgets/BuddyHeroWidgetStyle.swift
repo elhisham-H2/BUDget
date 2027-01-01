@@ -13,6 +13,9 @@ struct BuddyHeroBackdrop: View {
     var buddyOpacity: Double = 0.28
     var orbOpacity: Double = 0.24
     var showBottomGround: Bool = true
+    var lightCapable: Bool = false
+
+    private var studio: WidgetStudioConfig { WidgetStudioConfig.load() }
 
     var body: some View {
         GeometryReader { geo in
@@ -21,49 +24,57 @@ struct BuddyHeroBackdrop: View {
             let orbSize = (family == .systemLarge ? w * 0.72 : family == .systemMedium ? h * 1.02 : w * 0.88) * orbScale
             let buddyHeight = family == .systemLarge ? h * 0.30 : family == .systemMedium ? h * 0.56 : h * 0.44
             let buddyWidth = buddyHeight * 336.0 / 576.0
+            let effectiveOrbOpacity = (studio.showBorderGlow && studio.surfaceTheme != .pureOLED) ? orbOpacity : 0
+            let useLightSurface = lightCapable && WidgetLook.isLightThemeConfigured
 
             ZStack(alignment: .topLeading) {
-                WidgetLook.sky
+                if lightCapable {
+                    WidgetLook.lightCapableSky()
+                } else {
+                    WidgetLook.sky
+                }
 
                 // Signature glowing circular Buddy backdrop orb
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                WidgetLook.globe(place).opacity(orbOpacity * 1.15),
-                                place.tint.opacity(orbOpacity * 0.65),
-                                WidgetLook.glow.opacity(orbOpacity * 0.25),
-                                .clear
-                            ],
-                            center: .center,
-                            startRadius: 8,
-                            endRadius: orbSize * 0.55
+                if effectiveOrbOpacity > 0 {
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [
+                                    WidgetLook.globe(place).opacity(effectiveOrbOpacity * (useLightSurface ? 0.55 : 1.15)),
+                                    place.tint.opacity(effectiveOrbOpacity * (useLightSurface ? 0.28 : 0.65)),
+                                    WidgetLook.glow.opacity(effectiveOrbOpacity * 0.20),
+                                    .clear
+                                ],
+                                center: .center,
+                                startRadius: 8,
+                                endRadius: orbSize * 0.55
+                            )
                         )
-                    )
-                    .frame(width: orbSize, height: orbSize)
-                    .offset(
-                        x: w - orbSize * 0.62,
-                        y: family == .systemLarge ? -orbSize * 0.14 : h - orbSize * 0.74
-                    )
+                        .frame(width: orbSize, height: orbSize)
+                        .offset(
+                            x: w - orbSize * 0.62,
+                            y: family == .systemLarge ? -orbSize * 0.14 : h - orbSize * 0.74
+                        )
 
-                // Subtle ring halo around the glowing orb
-                Circle()
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [WidgetLook.globe(place).opacity(0.28), place.tint.opacity(0.08)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1.5
-                    )
-                    .frame(width: orbSize * 0.82, height: orbSize * 0.82)
-                    .offset(
-                        x: w - orbSize * 0.53,
-                        y: family == .systemLarge ? -orbSize * 0.05 : h - orbSize * 0.65
-                    )
+                    // Subtle ring halo around the glowing orb
+                    Circle()
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [WidgetLook.globe(place).opacity(useLightSurface ? 0.18 : 0.28), place.tint.opacity(0.08)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1.5
+                        )
+                        .frame(width: orbSize * 0.82, height: orbSize * 0.82)
+                        .offset(
+                            x: w - orbSize * 0.53,
+                            y: family == .systemLarge ? -orbSize * 0.05 : h - orbSize * 0.65
+                        )
+                }
 
                 // Curved ground hill at the bottom edge matching the Buddy hero widget
-                if showBottomGround {
+                if showBottomGround && !useLightSurface && studio.surfaceTheme != .pureOLED {
                     let dockHeight: CGFloat = family == .systemSmall ? 26 : 34
                     Ellipse()
                         .fill(WidgetLook.ground.opacity(0.88))
@@ -72,7 +83,7 @@ struct BuddyHeroBackdrop: View {
                 }
 
                 // Peeking LivingBuddy + Bronze Cent Bud mascot duo
-                if showBuddy {
+                if showBuddy && studio.showMascots {
                     LivingBuddy(
                         picture: SharedBuddy.picture,
                         mood: place.mood,
@@ -322,15 +333,16 @@ struct BuddyHeroPill: View {
 /// Reusable frosted card surface inside medium and large widgets.
 struct BuddyHeroCard<Content: View>: View {
     var cornerRadius: CGFloat = 14
+    var lightCapable: Bool = false
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         content()
             .padding(9)
-            .background(Color.white.opacity(0.08), in: .rect(cornerRadius: cornerRadius, style: .continuous))
+            .background(WidgetLook.cardFill(lightCapable: lightCapable), in: .rect(cornerRadius: cornerRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(Color.white.opacity(0.10), lineWidth: 0.75)
+                    .stroke(WidgetLook.cardStroke(lightCapable: lightCapable), lineWidth: 0.75)
             )
     }
 }

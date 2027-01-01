@@ -431,15 +431,85 @@ struct WidgetWeatherLocationQuery: EntityStringQuery {
     }
 }
 
+enum WeatherWidgetLayoutChoice: String, AppEnum, Sendable {
+    case studioDefault = "studioDefault"
+    case appleDetailed = "appleDetailed"
+    case buddyAtmosphere = "buddyAtmosphere"
+    case minimalAir = "minimalAir"
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Weather Layout"
+    static var caseDisplayRepresentations: [WeatherWidgetLayoutChoice: DisplayRepresentation] = [
+        .studioDefault: "Follow Widget Studio",
+        .appleDetailed: "Apple Detailed (Humidity & Wind)",
+        .buddyAtmosphere: "Buddy Sky Atmosphere",
+        .minimalAir: "Clean Minimal"
+    ]
+}
+
 struct WeatherWidgetConfigIntent: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Weather Widget Settings"
-    static var description = IntentDescription("Pick which city this Weather widget tracks and override °C or °F if needed.")
+    static var description = IntentDescription("Pick which city this Weather widget tracks, choose Apple Detailed or Buddy layout, and override °C or °F.")
 
     @Parameter(title: "Location")
     var location: WidgetWeatherLocationEntity?
 
     @Parameter(title: "Temperature Unit", default: .system)
     var tempUnit: WidgetTempUnitChoice
+
+    @Parameter(title: "Layout Style", default: .studioDefault)
+    var layout: WeatherWidgetLayoutChoice
+}
+
+enum BodyWidgetStyleChoice: String, AppEnum, Sendable {
+    case studioDefault = "studioDefault"
+    case numbersFirst = "numbersFirst"
+    case ringsAndNumbers = "ringsAndNumbers"
+    case buddyVines = "buddyVines"
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Activity Mode"
+    static var caseDisplayRepresentations: [BodyWidgetStyleChoice: DisplayRepresentation] = [
+        .studioDefault: "Follow Widget Studio",
+        .numbersFirst: "Clear Numbers Dashboard",
+        .ringsAndNumbers: "Rings + Numbers",
+        .buddyVines: "Buddy's Vines"
+    ]
+}
+
+struct BodyWidgetConfigIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Activity Widget Settings"
+    static var description = IntentDescription("Switch between bold Numbers, Rings + Numbers, or Buddy's Vines and toggle Water intake.")
+
+    @Parameter(title: "Display Mode", default: .studioDefault)
+    var style: BodyWidgetStyleChoice
+
+    @Parameter(title: "Show Water Intake", default: true)
+    var showWater: Bool
+}
+
+enum PlannerWidgetLayoutChoice: String, AppEnum, Sendable {
+    case studioDefault = "studioDefault"
+    case appleMonthAndAgenda = "appleMonthAndAgenda"
+    case todayTimeline = "todayTimeline"
+    case compactList = "compactList"
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Calendar Layout"
+    static var caseDisplayRepresentations: [PlannerWidgetLayoutChoice: DisplayRepresentation] = [
+        .studioDefault: "Follow Widget Studio",
+        .appleMonthAndAgenda: "Calendar Grid + Agenda",
+        .todayTimeline: "Today Focus",
+        .compactList: "Reminders + Note"
+    ]
+}
+
+struct PlannerWidgetConfigIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Calendar & Planner Settings"
+    static var description = IntentDescription("Show an Apple-style calendar grid with interactive reminders or focus on tasks and pinned notes.")
+
+    @Parameter(title: "Layout Style", default: .studioDefault)
+    var layout: PlannerWidgetLayoutChoice
+
+    @Parameter(title: "Show Pinned Note", default: true)
+    var showPinnedNote: Bool
 }
 
 // MARK: - Configurable Clock Widget Intent & City Entity
@@ -502,9 +572,29 @@ struct WidgetClockCityQuery: EntityStringQuery {
     }
 }
 
+enum ClockWidgetStyleChoice: String, AppEnum, Sendable {
+    case studioDefault = "studioDefault"
+    case appleDialAndCities = "appleDialAndCities"
+    case boldDigital = "boldDigital"
+    case standByDesk = "standByDesk"
+    case dualWorld = "dualWorld"
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Clock Mode"
+    static var caseDisplayRepresentations: [ClockWidgetStyleChoice: DisplayRepresentation] = [
+        .studioDefault: "Follow Widget Studio",
+        .appleDialAndCities: "Apple Dial & Cities",
+        .boldDigital: "Bold Digital",
+        .standByDesk: "StandBy Desk",
+        .dualWorld: "World Grid"
+    ]
+}
+
 struct ClockProWidgetConfigIntent: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Clock Widget Settings"
-    static var description = IntentDescription("Choose the featured world clock city, analog dial, and live timer/alarm strip.")
+    static var description = IntentDescription("Choose the clock layout mode, featured world clock city, analog dial, and live timer/alarm strip.")
+
+    @Parameter(title: "Layout Mode", default: .studioDefault)
+    var clockStyle: ClockWidgetStyleChoice
 
     @Parameter(title: "City")
     var city: WidgetClockCityEntity?

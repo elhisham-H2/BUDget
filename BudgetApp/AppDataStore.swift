@@ -1371,6 +1371,12 @@ final class AppDataStore: ObservableObject {
             self?.syncExternalSurfaces()
             self?.broadcastCrossDeviceSync()
         }
+        NotificationCenter.default.addObserver(forName: .h2SharedTelemetryChanged, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(350))
+                self?.broadcastCrossDeviceSync()
+            }
+        }
     }
 
     func buildSyncPacket() -> H2CrossDeviceSyncPacket {
@@ -1414,6 +1420,9 @@ final class AppDataStore: ObservableObject {
         let syncedOpenPasses = enableExternalSyncEffects && !Self.isRunningUnitTests
             ? SecureVaultStore.shared.openPassPayloadsForSync()
             : nil
+        let syncedTelemetry = enableExternalSyncEffects && !Self.isRunningUnitTests
+            ? WatchSyncedTelemetry.captureFromAppGroup()
+            : nil
         return H2CrossDeviceSyncPacket(
             profiles: outgoingProfiles,
             bundles: bundles,
@@ -1425,7 +1434,8 @@ final class AppDataStore: ObservableObject {
                 : nil,
             budCoinStyleRaw: currentBudStyle,
             activeAppIconRaw: currentOutfit,
-            openPasses: syncedOpenPasses
+            openPasses: syncedOpenPasses,
+            watchTelemetry: syncedTelemetry
         )
     }
 
@@ -1542,6 +1552,10 @@ final class AppDataStore: ObservableObject {
         if let remotePasses = packet.openPasses, !remotePasses.isEmpty,
            WatchPassBridge.load().isEmpty {
             WatchPassBridge.save(remotePasses)
+        }
+        if let remoteStudio = packet.watchTelemetry?.widgetStudio,
+           remoteStudio.updatedAt > WidgetStudioConfig.load().updatedAt {
+            WidgetStudioConfig.save(remoteStudio)
         }
         syncExternalSurfaces()
     }

@@ -382,6 +382,7 @@ final class ClockStudioStore: ObservableObject {
             updatedAt: Date()
         )
         ClockSharedBridge.save(snapshot)
+        NotificationCenter.default.post(name: .h2SharedTelemetryChanged, object: nil)
         #if canImport(WidgetKit) && !os(tvOS)
         WidgetCenter.shared.reloadAllTimelines()
         #endif
@@ -653,18 +654,34 @@ struct ClockStudioView: View {
                                         }
                                 }
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(ctx.date.formatted(date: .omitted, time: .standard))
-                                        .font(.system(size: 32, weight: .heavy, design: .rounded))
-                                        .monospacedDigit()
-                                        .lineLimit(1)
-                                        .allowsTightening(true)
-                                        .minimumScaleFactor(0.42)
+                                    let localTimeString = ctx.date.formatted(date: .omitted, time: .standard)
+                                    ViewThatFits(in: .horizontal) {
+                                        Text(localTimeString)
+                                            .font(.system(size: 32, weight: .heavy, design: .rounded))
+                                            .monospacedDigit()
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
+                                        Text(localTimeString)
+                                            .font(.system(size: 26, weight: .heavy, design: .rounded))
+                                            .monospacedDigit()
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
+                                        Text(localTimeString)
+                                            .font(.system(size: 21, weight: .heavy, design: .rounded))
+                                            .monospacedDigit()
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
+                                        Text(localTimeString)
+                                            .font(.system(size: 17, weight: .heavy, design: .rounded))
+                                            .monospacedDigit()
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.7)
+                                    }
                                     Text(ctx.date.formatted(date: .complete, time: .omitted))
                                         .font(.subheadline.weight(.medium))
                                         .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .allowsTightening(true)
-                                        .minimumScaleFactor(0.55)
+                                        .lineLimit(2)
+                                        .minimumScaleFactor(0.7)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }

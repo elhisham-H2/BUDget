@@ -35,6 +35,236 @@ nonisolated enum BudgetSharedConstants {
     static let vpnShieldActiveKey = "h2_widget_vpn_shield_active_v1"
     static let vaultSummaryKey = "h2_widget_vault_summary_v1"
     static let tasbihStateKey = "h2_widget_tasbih_state_v1"
+    /// Unified in-app Widget Studio configuration & cached live weather snapshot.
+    static let widgetStudioConfigKey = "h2_widget_studio_config_v1"
+    static let cachedWeatherKey = "h2_widget_cached_weather_v1"
+}
+
+// MARK: - Unified In-App Widget Studio & Cross-Device Telemetry
+
+nonisolated struct WidgetStudioConfig: Codable, Hashable, Sendable {
+    enum SurfaceTheme: String, Codable, CaseIterable, Identifiable, Sendable {
+        case followApp = "Follow App"
+        case obsidianGlass = "Obsidian Glass"
+        case appleCleanLight = "Apple Clean Light"
+        case pureOLED = "Pure OLED Black"
+        case auroraGlow = "Aurora Gradient"
+        case royalVelvet = "Royal Velvet"
+        case warmPaper = "Warm Editorial"
+
+        var id: String { rawValue }
+    }
+
+    enum ActivityStyle: String, Codable, CaseIterable, Identifiable, Sendable {
+        case numbersFirst = "Numbers"
+        case ringsAndNumbers = "Rings & Numbers"
+        case buddyVines = "Buddy Vines"
+
+        var id: String { rawValue }
+    }
+
+    enum WeatherStyle: String, Codable, CaseIterable, Identifiable, Sendable {
+        case appleDetailed = "Apple Detailed"
+        case buddyAtmosphere = "Buddy Sky"
+        case minimalAir = "Clean Minimal"
+
+        var id: String { rawValue }
+    }
+
+    enum CalendarStyle: String, Codable, CaseIterable, Identifiable, Sendable {
+        case appleMonthAndAgenda = "Calendar & Agenda"
+        case todayTimeline = "Today Focus"
+        case compactList = "Reminders + Note"
+
+        var id: String { rawValue }
+    }
+
+    enum ClockStyle: String, Codable, CaseIterable, Identifiable, Sendable {
+        case appleDialAndCities = "Apple Dial & Cities"
+        case boldDigital = "Bold Digital"
+        case standByDesk = "StandBy Desk"
+        case dualWorld = "World Grid"
+
+        var id: String { rawValue }
+    }
+
+    var surfaceTheme: SurfaceTheme = .followApp
+    var activityStyle: ActivityStyle = .ringsAndNumbers
+    var weatherStyle: WeatherStyle = .appleDetailed
+    var calendarStyle: CalendarStyle = .appleMonthAndAgenda
+    var clockStyle: ClockStyle = .appleDialAndCities
+    var showMascots: Bool = true
+    var showBorderGlow: Bool = true
+    var preferCompactCornerNumbers: Bool = true
+    var updatedAt: Date = Date()
+
+    static func load(defaultsOverride: UserDefaults? = nil) -> WidgetStudioConfig {
+        let store = defaultsOverride ?? (UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard)
+        guard let data = store.data(forKey: BudgetSharedConstants.widgetStudioConfigKey),
+              let decoded = try? JSONDecoder().decode(WidgetStudioConfig.self, from: data) else {
+            return WidgetStudioConfig()
+        }
+        return decoded
+    }
+
+    static func save(_ config: WidgetStudioConfig, defaultsOverride: UserDefaults? = nil) {
+        let store = defaultsOverride ?? (UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard)
+        var copy = config
+        copy.updatedAt = Date()
+        if let data = try? JSONEncoder().encode(copy) {
+            store.set(data, forKey: BudgetSharedConstants.widgetStudioConfigKey)
+        }
+    }
+}
+
+nonisolated struct WidgetCachedWeatherPayload: Codable, Hashable, Sendable {
+    struct HourPoint: Codable, Hashable, Sendable {
+        var time: Date
+        var temperature: Double
+        var symbol: String
+        var feels: Double?
+        var windSpeedKmh: Double? = nil
+        var humidityPercent: Double? = nil
+    }
+
+    var placeName: String
+    var timeZoneID: String
+    var latitude: Double
+    var longitude: Double
+    var hours: [HourPoint]
+    var updatedAt: Date
+
+    static func save(_ payload: WidgetCachedWeatherPayload, defaultsOverride: UserDefaults? = nil) {
+        let store = defaultsOverride ?? (UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard)
+        if let data = try? JSONEncoder().encode(payload) {
+            store.set(data, forKey: BudgetSharedConstants.cachedWeatherKey)
+        }
+    }
+
+    static func load(defaultsOverride: UserDefaults? = nil) -> WidgetCachedWeatherPayload? {
+        let store = defaultsOverride ?? (UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard)
+        guard let data = store.data(forKey: BudgetSharedConstants.cachedWeatherKey),
+              let decoded = try? JSONDecoder().decode(WidgetCachedWeatherPayload.self, from: data) else {
+            return nil
+        }
+        return decoded
+    }
+}
+
+nonisolated struct WatchSyncedTelemetry: Codable, Hashable, Sendable {
+    var bodyDictData: Data? = nil
+    var prayerTimesData: Data? = nil
+    var prayerProgressData: Data? = nil
+    var holidaysData: Data? = nil
+    var enabledFaiths: [String]? = nil
+    var weatherPlaceCoords: [Double]? = nil
+    var weatherPlaceName: String? = nil
+    var weatherTimezoneID: String? = nil
+    var savedWeatherPlaces: [WidgetWeatherPlaceSummary]? = nil
+    var cachedWeather: WidgetCachedWeatherPayload? = nil
+    var clockSnapshot: WidgetClockSnapshot? = nil
+    var plannerSnapshot: WidgetPlannerSnapshot? = nil
+    var noteSummary: WidgetNoteSummaryPayload? = nil
+    var listsData: Data? = nil
+    var classesData: Data? = nil
+    var growth: Int? = nil
+    var widgetStudio: WidgetStudioConfig? = nil
+
+    static func captureFromAppGroup(defaultsOverride: UserDefaults? = nil) -> WatchSyncedTelemetry {
+        let store = defaultsOverride ?? (UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard)
+
+        func encodeJSON(_ object: Any?) -> Data? {
+            guard let object, JSONSerialization.isValidJSONObject(object) else { return nil }
+            return try? JSONSerialization.data(withJSONObject: object)
+        }
+
+        return WatchSyncedTelemetry(
+            bodyDictData: encodeJSON(store.dictionary(forKey: "h2_widget_body_v1")),
+            prayerTimesData: encodeJSON(store.array(forKey: BudgetSharedConstants.prayerTimesKey)),
+            prayerProgressData: encodeJSON(store.dictionary(forKey: BudgetSharedConstants.prayerProgressKey)),
+            holidaysData: encodeJSON(store.array(forKey: BudgetSharedConstants.holidaysKey)),
+            enabledFaiths: store.stringArray(forKey: "h2_widget_faiths_v1"),
+            weatherPlaceCoords: store.array(forKey: BudgetSharedConstants.widgetPlaceKey) as? [Double],
+            weatherPlaceName: store.string(forKey: BudgetSharedConstants.widgetPlaceNameKey),
+            weatherTimezoneID: store.string(forKey: BudgetSharedConstants.widgetPlaceTimezoneKey),
+            savedWeatherPlaces: BudgetSharedBridge.savedWeatherPlaces(defaultsOverride: store),
+            cachedWeather: WidgetCachedWeatherPayload.load(defaultsOverride: store),
+            clockSnapshot: store.data(forKey: ClockSharedBridge.storageKey).flatMap { try? JSONDecoder().decode(WidgetClockSnapshot.self, from: $0) } ?? ClockSharedBridge.load(),
+            plannerSnapshot: store.data(forKey: PlannerSharedBridge.storageKey).flatMap { try? JSONDecoder().decode(WidgetPlannerSnapshot.self, from: $0) } ?? PlannerSharedBridge.load(),
+            noteSummary: store.data(forKey: NotesSharedBridge.storageKey).flatMap { try? JSONDecoder().decode(WidgetNoteSummaryPayload.self, from: $0) } ?? NotesSharedBridge.load(),
+            listsData: encodeJSON(store.array(forKey: "h2_widget_lists_v1")),
+            classesData: encodeJSON(store.dictionary(forKey: "h2_widget_classes_v1")),
+            growth: store.object(forKey: "h2_widget_growth_v1") as? Int,
+            widgetStudio: WidgetStudioConfig.load(defaultsOverride: store)
+        )
+    }
+
+    func applyToAppGroup(defaultsOverride: UserDefaults? = nil) {
+        let store = defaultsOverride ?? (UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard)
+
+        func decodeDict(_ data: Data?) -> [String: Any]? {
+            guard let data else { return nil }
+            return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        }
+
+        func decodeArray(_ data: Data?) -> [[String: Any]]? {
+            guard let data else { return nil }
+            return (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]]
+        }
+
+        if let body = decodeDict(bodyDictData) {
+            store.set(body, forKey: "h2_widget_body_v1")
+        }
+        if let prayers = decodeArray(prayerTimesData) {
+            store.set(prayers, forKey: BudgetSharedConstants.prayerTimesKey)
+        }
+        if let progress = decodeDict(prayerProgressData) {
+            store.set(progress, forKey: BudgetSharedConstants.prayerProgressKey)
+        }
+        if let holidays = decodeArray(holidaysData) {
+            store.set(holidays, forKey: BudgetSharedConstants.holidaysKey)
+        }
+        if let enabledFaiths {
+            store.set(enabledFaiths, forKey: "h2_widget_faiths_v1")
+        }
+        if let weatherPlaceCoords, weatherPlaceCoords.count == 2 {
+            store.set(weatherPlaceCoords, forKey: BudgetSharedConstants.widgetPlaceKey)
+        }
+        if let weatherPlaceName, !weatherPlaceName.isEmpty {
+            store.set(weatherPlaceName, forKey: BudgetSharedConstants.widgetPlaceNameKey)
+        }
+        if let weatherTimezoneID, !weatherTimezoneID.isEmpty {
+            store.set(weatherTimezoneID, forKey: BudgetSharedConstants.widgetPlaceTimezoneKey)
+        }
+        if let savedWeatherPlaces, !savedWeatherPlaces.isEmpty,
+           let encoded = try? JSONEncoder().encode(savedWeatherPlaces) {
+            store.set(encoded, forKey: BudgetSharedConstants.savedWeatherPlacesKey)
+        }
+        if let cachedWeather {
+            WidgetCachedWeatherPayload.save(cachedWeather, defaultsOverride: store)
+        }
+        if let clockSnapshot, let encoded = try? JSONEncoder().encode(clockSnapshot) {
+            store.set(encoded, forKey: ClockSharedBridge.storageKey)
+        }
+        if let plannerSnapshot, let encoded = try? JSONEncoder().encode(plannerSnapshot) {
+            store.set(encoded, forKey: PlannerSharedBridge.storageKey)
+        }
+        if let noteSummary, let encoded = try? JSONEncoder().encode(noteSummary) {
+            store.set(encoded, forKey: NotesSharedBridge.storageKey)
+        }
+        if let lists = decodeArray(listsData) {
+            store.set(lists, forKey: "h2_widget_lists_v1")
+        }
+        if let classes = decodeDict(classesData) {
+            store.set(classes, forKey: "h2_widget_classes_v1")
+        }
+        if let growth {
+            store.set(growth, forKey: "h2_widget_growth_v1")
+        }
+        if let widgetStudio {
+            WidgetStudioConfig.save(widgetStudio, defaultsOverride: store)
+        }
+    }
 }
 
 // MARK: - Shared Widget Snapshot Models
@@ -1098,8 +1328,8 @@ enum BudgetSharedBridge {
         )
     }
 
-    static func savedWeatherPlaces(defaultsOverride: UserDefaults? = nil) -> [WidgetWeatherPlaceSummary] {
-        let defaults = defaultsOverride ?? sharedDefaults
+    nonisolated static func savedWeatherPlaces(defaultsOverride: UserDefaults? = nil) -> [WidgetWeatherPlaceSummary] {
+        let defaults = defaultsOverride ?? (UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard)
         let rawData = defaults.data(forKey: BudgetSharedConstants.savedWeatherPlacesKey)
             ?? UserDefaults.standard.data(forKey: BudgetSharedConstants.savedWeatherPlacesKey)
         let stored = rawData.flatMap { try? JSONDecoder().decode([WidgetWeatherPlaceSummary].self, from: $0) } ?? []
@@ -1207,7 +1437,7 @@ nonisolated struct WidgetClockTimerPayload: Codable, Identifiable, Hashable, Sen
     var isRunning: Bool
 }
 
-nonisolated struct WidgetClockSnapshot: Codable, Sendable {
+nonisolated struct WidgetClockSnapshot: Codable, Hashable, Sendable {
     var cities: [WidgetClockCityPayload]
     var nextAlarmTitle: String?
     var nextAlarmHour: Int?
@@ -1311,7 +1541,7 @@ nonisolated struct WidgetPlannerTaskPayload: Codable, Identifiable, Hashable, Se
     var tag: String?
 }
 
-nonisolated struct WidgetPlannerSnapshot: Codable, Sendable {
+nonisolated struct WidgetPlannerSnapshot: Codable, Hashable, Sendable {
     var openCount: Int
     var urgentCount: Int
     var tasks: [WidgetPlannerTaskPayload]
@@ -1376,7 +1606,7 @@ nonisolated enum PlannerSharedBridge {
 
 // MARK: - Notes Shared App Group Bridge
 
-nonisolated struct WidgetNoteSummaryPayload: Codable, Sendable {
+nonisolated struct WidgetNoteSummaryPayload: Codable, Hashable, Sendable {
     var totalCount: Int
     var pinnedTitle: String?
     var pinnedPreview: String?
@@ -1911,3 +2141,7 @@ extension Color {
         }
     }
 }
+extension Notification.Name {
+    nonisolated static let h2SharedTelemetryChanged = Notification.Name("h2SharedTelemetryChanged")
+}
+

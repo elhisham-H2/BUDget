@@ -1757,6 +1757,7 @@ struct VaultItemDetailView: View {
     @State private var loggedGiftExpenseFeedback = false
     @State private var redeemedGoalFeedback = false
     @State private var shareCardURL: URL?
+    @State private var showingWalletExportSheet = false
     /// The driver's licence, passport & ID ask for the documents PIN every time they're opened.
     @State private var enteredPIN = false
     @State private var showingPINSetup = false
@@ -1851,6 +1852,24 @@ struct VaultItemDetailView: View {
                                 }
                                 #endif
                             }
+                            if item.kind.opensFreely || item.kind == .insurance || item.kind == .other {
+                                Button {
+                                    H2Haptic.tap()
+                                    showingWalletExportSheet = true
+                                } label: {
+                                    Label(store.l("Add to Apple Wallet & eWallets"), systemImage: "wallet.pass.fill")
+                                        .font(.caption.bold())
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 11)
+                                        .background(.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .stroke(store.activeAccent.inkHighlight.opacity(0.45), lineWidth: 1)
+                                        )
+                                        .foregroundStyle(.white)
+                                }
+                                .buttonStyle(.plain)
+                            }
                             if let cg = VaultBarcodeService.image(for: item.barcodeValue, format: item.barcodeFormat) {
                                 VStack(spacing: 8) {
                                     #if canImport(UIKit) && os(iOS)
@@ -1907,6 +1926,12 @@ struct VaultItemDetailView: View {
             .sheet(isPresented: $showingPINSetup) {
                 PINSetupSheet(lock: .documents, title: "Licence, passport & ID PIN") { enteredPIN = true }
                     .environmentObject(store)
+            }
+            .sheet(isPresented: $showingWalletExportSheet) {
+                if let item {
+                    WalletPassExportSheet(item: item, passImageURL: shareCardURL)
+                        .h2Sheet(store)
+                }
             }
             .confirmationDialog("Delete this card?", isPresented: $showingDeleteConfirm, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {

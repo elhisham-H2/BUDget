@@ -2132,4 +2132,183 @@ struct Upgrade2026Tests {
             #expect(H2L10n.t(key, language: .arabic) != key, "Missing Arabic translation for \(key)")
         }
     }
+
+    @Test func widgetStudioConfigPersistenceAndRoundTrip() {
+        let suiteName = "test.widgetstudio.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        var cfg = WidgetStudioConfig()
+        cfg.surfaceTheme = .appleCleanLight
+        cfg.activityStyle = .numbersFirst
+        cfg.weatherStyle = .appleDetailed
+        cfg.calendarStyle = .appleMonthAndAgenda
+        cfg.clockStyle = .standByDesk
+        cfg.showMascots = false
+        cfg.showBorderGlow = false
+        cfg.preferCompactCornerNumbers = true
+
+        WidgetStudioConfig.save(cfg, defaultsOverride: defaults)
+        let loaded = WidgetStudioConfig.load(defaultsOverride: defaults)
+
+        #expect(loaded.surfaceTheme == .appleCleanLight)
+        #expect(loaded.activityStyle == .numbersFirst)
+        #expect(loaded.weatherStyle == .appleDetailed)
+        #expect(loaded.calendarStyle == .appleMonthAndAgenda)
+        #expect(loaded.clockStyle == .standByDesk)
+        #expect(loaded.showMascots == false)
+        #expect(loaded.showBorderGlow == false)
+    }
+
+    @Test func watchSyncedTelemetryCaptureAndApplyRoundTrip() throws {
+        let srcSuite = "test.telemetry.src.\(UUID().uuidString)"
+        let dstSuite = "test.telemetry.dst.\(UUID().uuidString)"
+        let srcDefaults = UserDefaults(suiteName: srcSuite)!
+        let dstDefaults = UserDefaults(suiteName: dstSuite)!
+        defer {
+            srcDefaults.removePersistentDomain(forName: srcSuite)
+            dstDefaults.removePersistentDomain(forName: dstSuite)
+        }
+
+        srcDefaults.set("Toronto", forKey: BudgetSharedConstants.widgetPlaceNameKey)
+        srcDefaults.set("America/Toronto", forKey: BudgetSharedConstants.widgetPlaceTimezoneKey)
+        srcDefaults.set([43.6532, -79.3832], forKey: BudgetSharedConstants.widgetPlaceKey)
+        srcDefaults.set(["steps": [8420.0, 8000.0], "move": [540.0, 400.0]], forKey: "h2_widget_body_v1")
+
+        let weatherPayload = WidgetCachedWeatherPayload(
+            placeName: "Toronto",
+            timeZoneID: "America/Toronto",
+            latitude: 43.6532,
+            longitude: -79.3832,
+            hours: [
+                WidgetCachedWeatherPayload.HourPoint(
+                    time: Date(),
+                    temperature: -2.0,
+                    symbol: "partlycloudy_day",
+                    feels: -6.0,
+                    windSpeedKmh: 18.0,
+                    humidityPercent: 64.0
+                )
+            ],
+            updatedAt: Date()
+        )
+        WidgetCachedWeatherPayload.save(weatherPayload, defaultsOverride: srcDefaults)
+
+        var studio = WidgetStudioConfig()
+        studio.activityStyle = .numbersFirst
+        WidgetStudioConfig.save(studio, defaultsOverride: srcDefaults)
+
+        let packet = WatchSyncedTelemetry.captureFromAppGroup(defaultsOverride: srcDefaults)
+        packet.applyToAppGroup(defaultsOverride: dstDefaults)
+
+        #expect(dstDefaults.string(forKey: BudgetSharedConstants.widgetPlaceNameKey) == "Toronto")
+        #expect(dstDefaults.string(forKey: BudgetSharedConstants.widgetPlaceTimezoneKey) == "America/Toronto")
+        let restoredWeather = WidgetCachedWeatherPayload.load(defaultsOverride: dstDefaults)
+        #expect(restoredWeather?.hours.first?.temperature == -2.0)
+        #expect(restoredWeather?.hours.first?.humidityPercent == 64.0)
+        let restoredStudio = WidgetStudioConfig.load(defaultsOverride: dstDefaults)
+        #expect(restoredStudio.activityStyle == .numbersFirst)
+    }
+
+    @Test func vpnMobileConfigHTTPResponseHandlesGetHeadAndFavicon() {
+        let profileData = Data("<?xml version=\"1.0\"?><plist></plist>".utf8)
+
+        let getRes = VPNShieldManager.mobileConfigHTTPResponse(
+            forRequestHeader: "GET /budget-dns-shield.mobileconfig HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+            payload: profileData
+        )
+        let getText = String(decoding: getRes.data, as: UTF8.self)
+        #expect(getRes.isProfileBody == true)
+        #expect(getText.contains("200 OK"))
+        #expect(getText.contains(VPNShieldManager.mobileConfigMIMEType))
+        #expect(getText.contains("<?xml version=\"1.0\"?>"))
+
+        let headRes = VPNShieldManager.mobileConfigHTTPResponse(
+            forRequestHeader: "HEAD /budget-dns-shield.mobileconfig HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+            payload: profileData
+        )
+        let headText = String(decoding: headRes.data, as: UTF8.self)
+        #expect(headRes.isProfileBody == false)
+        #expect(headText.contains("Content-Length: \(profileData.count)"))
+        #expect(!headText.contains("<plist>"))
+
+        let favRes = VPNShieldManager.mobileConfigHTTPResponse(
+            forRequestHeader: "GET /favicon.ico HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+            payload: profileData
+        )
+        let favText = String(decoding: favRes.data, as: UTF8.self)
+        #expect(favRes.isProfileBody == false)
+        #expect(favText.contains("404 Not Found"))
+    }
+
+    @Test func circadianMathSleepCyclesAnchorsAndJetlag() {
+        // Wake 07:00 = 420 minutes; 5 cycles (450m) + 14m latency = 464m backward -> 23:16 (1396m)
+        let windows = CircadianMath.optimalBedtimes(forWakeMinuteOfDay: 7 * 60)
+        #expect(windows.count == 3)
+        let ideal = windows.first(where: { $0.cycles == 5 })
+        #expect(ideal?.minuteOfDay == 23 * 60 + 16)
+
+        // Sleep at 23:30 (1410m) + 14m latency = 1424m; + 5 cycles (450m) = 1874 -> 07:14 (434m)
+        let wakeWindows = CircadianMath.optimalWakeTimes(fromBedMinuteOfDay: 23 * 60 + 30)
+        #expect(wakeWindows.first(where: { $0.cycles == 5 })?.minuteOfDay == 7 * 60 + 14)
+
+        let anchors = CircadianMath.dailyAnchors(wakeMinuteOfDay: 7 * 60)
+        #expect(anchors.count == 5)
+        #expect(anchors.first?.id == "sunlight")
+        #expect(anchors.first?.minuteOfDay == 7 * 60 + 15)
+
+        let aligned = CircadianMath.socialJetlagStatus(weekdayWakeMinute: 7 * 60, weekendWakeMinute: 7 * 60 + 25)
+        #expect(aligned.label == "Aligned Clock")
+
+        let lag = CircadianMath.socialJetlagStatus(weekdayWakeMinute: 6 * 60 + 30, weekendWakeMinute: 9 * 60 + 30)
+        #expect(lag.label == "Social Jetlag")
+        #expect(lag.diffMinutes == 180)
+    }
+
+    @Test func digitalWalletExportPKPassZipAndUniversalJSON() throws {
+        var card = VaultItem(kind: .membership, title: "Aeroplan")
+        card.issuer = "Air Canada"
+        card.holderName = "Hisham"
+        card.number = "123456789"
+        card.secondaryValue = "42,500 pts"
+        card.tierBadge = "50K"
+        card.barcodeValue = "123456789"
+        card.barcodeFormat = .qr
+        card.colorHex = "7C3AED"
+
+        let passJSONData = try #require(DigitalWalletExportService.buildPassJSON(for: card))
+        let passJSON = try #require(try JSONSerialization.jsonObject(with: passJSONData) as? [String: Any])
+        #expect(passJSON["organizationName"] as? String == "Air Canada")
+        #expect(passJSON["formatVersion"] as? Int == 1)
+        let barcode = passJSON["barcode"] as? [String: Any]
+        #expect(barcode?["format"] as? String == "PKBarcodeFormatQR")
+        #expect(barcode?["message"] as? String == "123456789")
+
+        let zipData = try #require(DigitalWalletExportService.buildPKPassArchive(for: card))
+        #expect(zipData.prefix(4) == Data([0x50, 0x4B, 0x03, 0x04]))
+        let zipText = String(decoding: zipData, as: UTF8.self)
+        #expect(zipText.contains("pass.json"))
+        #expect(zipText.contains("icon.png"))
+
+        let uniData = try #require(DigitalWalletExportService.buildUniversalWalletPassJSON(for: card))
+        let uniJSON = try #require(try JSONSerialization.jsonObject(with: uniData) as? [String: Any])
+        #expect(uniJSON["schema"] as? String == "budget-universal-wallet-pass-v1")
+        #expect(uniJSON["memberOrCardNumber"] as? String == "123456789")
+    }
+
+    @Test func arabicLocalizationsForNew2026FeaturesResolve() {
+        for key in [
+            "Widget Studio",
+            "Live Widget Preview",
+            "Widget Surface Theme",
+            "Sleep, Bedtime & Biological Clock",
+            "Circadian & Sleep Planner",
+            "Your Daily Biological Clock",
+            "Add to Apple Wallet & eWallets",
+            "Export .pkpass (Pass2U / WalletPasses)",
+            "Save / AirDrop .mobileconfig Profile"
+        ] {
+            #expect(H2L10n.t(key, language: .arabic) != key, "Missing Arabic translation for \(key)")
+        }
+    }
 }

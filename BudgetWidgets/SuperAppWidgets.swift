@@ -481,6 +481,7 @@ struct ClockWidgetEntry: TimelineEntry {
     var configuredCity: WidgetClockCityPayload? = nil
     var showDial: Bool = true
     var showTimerAndAlarm: Bool = true
+    var clockStyle: ClockWidgetStyleChoice = .studioDefault
 }
 
 struct ClockProProvider: AppIntentTimelineProvider {
@@ -507,7 +508,8 @@ struct ClockProProvider: AppIntentTimelineProvider {
             featuredIndex: ClockSharedBridge.featuredCityIndex(),
             configuredCity: resolvedCity(from: configuration),
             showDial: configuration.showDial,
-            showTimerAndAlarm: configuration.showTimerAndAlarm
+            showTimerAndAlarm: configuration.showTimerAndAlarm,
+            clockStyle: configuration.clockStyle
         )
     }
 
@@ -525,7 +527,8 @@ struct ClockProProvider: AppIntentTimelineProvider {
                 featuredIndex: idx,
                 configuredCity: picked,
                 showDial: configuration.showDial,
-                showTimerAndAlarm: configuration.showTimerAndAlarm
+                showTimerAndAlarm: configuration.showTimerAndAlarm,
+                clockStyle: configuration.clockStyle
             )
         }
         return Timeline(entries: entries, policy: .atEnd)
@@ -554,8 +557,10 @@ private struct WidgetAnalogDial: View {
     let timeZone: TimeZone
     var tint: Color = WidgetLook.glow
     var theme: WidgetClockDialTheme = .appTheme
+    var lightCapable: Bool = false
 
     var body: some View {
+        let lightSurface = lightCapable && WidgetLook.isLightThemeConfigured
         Canvas { context, size in
             let rect = CGRect(origin: .zero, size: size).insetBy(dx: 3, dy: 3)
             let center = CGPoint(x: rect.midX, y: rect.midY)
@@ -563,19 +568,20 @@ private struct WidgetAnalogDial: View {
 
             let rimColor: Color = switch theme {
             case .romanLuxe: Color(red: 0.85, green: 0.56, blue: 0.31)
-            case .obsidianMinimal: .white.opacity(0.65)
-            case .solarNeon: Color(red: 0.32, green: 0.96, blue: 0.72)
+            case .obsidianMinimal: lightSurface ? Color(red: 0.12, green: 0.14, blue: 0.20) : .white.opacity(0.65)
+            case .solarNeon: Color(red: 0.16, green: 0.72, blue: 0.52)
             case .appTheme: tint
             }
             let bgFill: Color = theme == .romanLuxe
-                ? Color(red: 0.22, green: 0.12, blue: 0.05).opacity(0.55)
+                ? Color(red: 0.22, green: 0.12, blue: 0.05).opacity(lightSurface ? 0.12 : 0.55)
                 : theme == .solarNeon
                 ? rimColor.opacity(0.14)
-                : Color.white.opacity(0.08)
+                : (lightSurface ? Color.black.opacity(0.06) : Color.white.opacity(0.08))
 
             context.fill(Path(ellipseIn: rect), with: .color(bgFill))
             context.stroke(Path(ellipseIn: rect), with: .color(rimColor.opacity(0.8)), lineWidth: theme == .romanLuxe ? 2.4 : 2.0)
 
+            let defaultInk = lightSurface ? Color(red: 0.10, green: 0.12, blue: 0.18) : Color.white
             for tick in 0..<12 {
                 let angle = Double(tick) * .pi / 6 - .pi / 2
                 let innerRatio = (theme == .obsidianMinimal && tick % 3 != 0) ? 0.84 : 0.76
@@ -584,8 +590,8 @@ private struct WidgetAnalogDial: View {
                 var p = Path()
                 p.move(to: inner)
                 p.addLine(to: outer)
-                let tickColor: Color = theme == .romanLuxe ? rimColor : .white
-                context.stroke(p, with: .color(tickColor.opacity(tick % 3 == 0 ? 0.95 : 0.48)), lineWidth: tick % 3 == 0 ? 2.1 : 1.0)
+                let tickColor: Color = theme == .romanLuxe ? rimColor : defaultInk
+                context.stroke(p, with: .color(tickColor.opacity(tick % 3 == 0 ? 0.95 : 0.45)), lineWidth: tick % 3 == 0 ? 2.1 : 1.0)
             }
 
             var cal = Calendar(identifier: .gregorian)
@@ -597,7 +603,7 @@ private struct WidgetAnalogDial: View {
             var hourPath = Path()
             hourPath.move(to: center)
             hourPath.addLine(to: CGPoint(x: center.x + cos(hourAngle) * (r * 0.52), y: center.y + sin(hourAngle) * (r * 0.52)))
-            context.stroke(hourPath, with: .color(theme == .romanLuxe ? Color(red: 0.98, green: 0.82, blue: 0.62) : .white), style: StrokeStyle(lineWidth: 2.8, lineCap: .round))
+            context.stroke(hourPath, with: .color(theme == .romanLuxe && !lightSurface ? Color(red: 0.98, green: 0.82, blue: 0.62) : defaultInk), style: StrokeStyle(lineWidth: 2.8, lineCap: .round))
 
             let minuteAngle = minute * (.pi / 30) - .pi / 2
             var minPath = Path()
@@ -626,6 +632,16 @@ struct ClockProWidgetView: View {
         TimeZone(identifier: featuredCity.identifier) ?? .current
     }
 
+    private var effectiveStyle: WidgetStudioConfig.ClockStyle {
+        switch entry.clockStyle {
+        case .studioDefault: return WidgetLook.studio.clockStyle
+        case .appleDialAndCities: return .appleDialAndCities
+        case .boldDigital: return .boldDigital
+        case .standByDesk: return .standByDesk
+        case .dualWorld: return .dualWorld
+        }
+    }
+
     private func formattedClock(in id: String, date: Date) -> String {
         let tz = TimeZone(identifier: id) ?? .current
         var style = Date.FormatStyle.dateTime.hour().minute()
@@ -644,12 +660,16 @@ struct ClockProWidgetView: View {
         family == .systemSmall || family == .systemMedium || family == .systemLarge
     }
 
+    private var ink: Color { WidgetLook.ink(lightCapable: true) }
+    private var subInk: Color { WidgetLook.secondaryInk(lightCapable: true) }
+    private var cardFill: Color { WidgetLook.cardFill(lightCapable: true) }
+
     var body: some View {
         content
             .widgetURL(URL(string: "budgetapp://tool/clock"))
             .containerBackground(for: .widget) {
                 if isHome {
-                    BuddyHeroBackdrop(place: .night, buddyOpacity: 0.22, orbOpacity: 0.24)
+                    BuddyHeroBackdrop(place: .night, buddyOpacity: 0.20, orbOpacity: 0.24, lightCapable: true)
                 } else {
                     Color.clear
                 }
@@ -707,21 +727,173 @@ struct ClockProWidgetView: View {
         case .systemLarge:
             largeView
         case .systemMedium:
-            mediumView
+            if effectiveStyle == .dualWorld {
+                worldGridMediumView
+            } else if effectiveStyle == .boldDigital || effectiveStyle == .standByDesk {
+                boldDigitalMediumView
+            } else {
+                mediumView
+            }
         default:
-            smallView
+            if effectiveStyle == .boldDigital || effectiveStyle == .standByDesk {
+                boldDigitalSmallView
+            } else if effectiveStyle == .dualWorld {
+                worldGridSmallView
+            } else {
+                smallView
+            }
         }
     }
 
     private var themeAccent: Color {
-        WidgetLook.isPlainBlack || WidgetLook.isPlainWhite ? .orange : WidgetLook.glow
+        if WidgetLook.isLightThemeConfigured {
+            return (WidgetLook.isPlainBlack || WidgetLook.isPlainWhite) ? Color.blue : WidgetLook.fill
+        }
+        return WidgetLook.isPlainBlack || WidgetLook.isPlainWhite ? .orange : WidgetLook.glow
+    }
+
+    private var boldDigitalSmallView: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(featuredCity.name.uppercased())
+                    .font(.system(size: 10, weight: .black, design: .rounded))
+                    .tracking(0.6)
+                    .foregroundStyle(themeAccent)
+                    .lineLimit(1)
+                Spacer()
+                if entry.configuredCity == nil {
+                    Button(intent: CycleClockCityWidgetIntent()) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(ink)
+                            .padding(5)
+                            .background(cardFill, in: .circle)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Spacer(minLength: 0)
+            Text(formattedClock(in: featuredCity.identifier, date: entry.date))
+                .font(.system(size: 36, weight: .black, design: .rounded))
+                .foregroundStyle(ink)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            Text(entry.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(subInk)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            if effectiveStyle == .standByDesk, entry.showTimerAndAlarm {
+                Button(intent: StartQuickTimerWidgetIntent(label: "25m Focus", seconds: 1500)) {
+                    BuddyHeroPill(title: "25m Focus", systemImage: "play.fill", tint: ink, fill: cardFill)
+                }
+                .buttonStyle(.plain)
+            } else {
+                BuddyHeroPill(title: hourOffsetLabel(for: featuredCity.identifier, at: entry.date), systemImage: "globe", tint: ink, fill: cardFill)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var boldDigitalMediumView: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                BuddyHeroEyebrow(
+                    title: effectiveStyle == .standByDesk ? "STANDBY DESK" : featuredCity.name.uppercased(),
+                    systemImage: effectiveStyle == .standByDesk ? "bed.double.fill" : "clock.fill",
+                    tint: themeAccent
+                )
+                Text(formattedClock(in: featuredCity.identifier, date: entry.date))
+                    .font(.system(size: 48, weight: .black, design: .rounded))
+                    .foregroundStyle(ink)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                Text(entry.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(subInk)
+                Spacer(minLength: 0)
+                if entry.showTimerAndAlarm {
+                    HStack(spacing: 5) {
+                        ForEach([(5, "5m"), (15, "15m"), (25, "25m")], id: \.0) { mins, lbl in
+                            Button(intent: StartQuickTimerWidgetIntent(label: "\(mins)m Focus", seconds: Double(mins * 60))) {
+                                BuddyHeroPill(title: lbl, systemImage: "play.fill", tint: ink, fill: cardFill)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if entry.showDial {
+                WidgetAnalogDial(date: entry.date, timeZone: featuredTZ, tint: themeAccent, theme: .appTheme, lightCapable: true)
+                    .frame(width: 96, height: 96)
+            }
+        }
+    }
+
+    private var worldGridSmallView: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            BuddyHeroEyebrow(title: "WORLD ZONES", systemImage: "globe.americas.fill", tint: themeAccent)
+            ForEach(cities.prefix(3)) { city in
+                HStack(spacing: 4) {
+                    Text(BudgetSharedBridge.shortCityCode(city.name))
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(subInk)
+                    Spacer(minLength: 2)
+                    Text(formattedClock(in: city.identifier, date: entry.date))
+                        .font(.system(size: 14, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(ink)
+                }
+                .padding(.vertical, 2)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var worldGridMediumView: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                BuddyHeroEyebrow(title: "WORLD CLOCKS", systemImage: "globe", tint: themeAccent)
+                Spacer()
+                Button(intent: CycleClockCityWidgetIntent()) {
+                    BuddyHeroPill(title: "Cycle", systemImage: "arrow.triangle.2.circlepath", tint: themeAccent, fill: cardFill)
+                }
+                .buttonStyle(.plain)
+            }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 7) {
+                ForEach(cities.prefix(4)) { city in
+                    BuddyHeroCard(cornerRadius: 11, lightCapable: true) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(city.name)
+                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                                    .foregroundStyle(ink)
+                                    .lineLimit(1)
+                                Text(hourOffsetLabel(for: city.identifier, at: entry.date))
+                                    .font(.system(size: 9, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(subInk)
+                            }
+                            Spacer(minLength: 2)
+                            Text(formattedClock(in: city.identifier, date: entry.date))
+                                .font(.system(size: 14, weight: .heavy, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(themeAccent)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private var smallView: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 if entry.showDial {
-                    WidgetAnalogDial(date: entry.date, timeZone: featuredTZ, tint: themeAccent, theme: .appTheme)
+                    WidgetAnalogDial(date: entry.date, timeZone: featuredTZ, tint: themeAccent, theme: .appTheme, lightCapable: true)
                         .frame(width: 44, height: 44)
                 } else {
                     BuddyHeroEyebrow(title: "WORLD", systemImage: "globe", tint: themeAccent)
@@ -731,9 +903,9 @@ struct ClockProWidgetView: View {
                     Button(intent: CycleClockCityWidgetIntent()) {
                         Image(systemName: "arrow.triangle.2.circlepath")
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.85))
+                            .foregroundStyle(ink.opacity(0.85))
                             .padding(6)
-                            .background(Color.white.opacity(0.14), in: .circle)
+                            .background(cardFill, in: .circle)
                     }
                     .buttonStyle(.plain)
                 }
@@ -746,7 +918,7 @@ struct ClockProWidgetView: View {
 
             Text(formattedClock(in: featuredCity.identifier, date: entry.date))
                 .font(.system(size: entry.showDial ? 22 : 28, weight: .heavy, design: .rounded))
-                .foregroundStyle(.white)
+                .foregroundStyle(ink)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.55)
@@ -761,14 +933,14 @@ struct ClockProWidgetView: View {
                         .monospacedDigit()
                 }
                 .font(.system(size: 11, weight: .heavy, design: .rounded))
-                .foregroundStyle(.white)
+                .foregroundStyle(ink)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(Color.green.opacity(0.22), in: .capsule)
             } else if entry.showTimerAndAlarm, let alarmDate = entry.snapshot.nextAlarmDate {
-                BuddyHeroPill(title: "Alarm \(alarmDate.formatted(date: .omitted, time: .shortened))", systemImage: "alarm.fill", tint: themeAccent)
+                BuddyHeroPill(title: "Alarm \(alarmDate.formatted(date: .omitted, time: .shortened))", systemImage: "alarm.fill", tint: themeAccent, fill: cardFill)
             } else {
-                BuddyHeroPill(title: hourOffsetLabel(for: featuredCity.identifier, at: entry.date), systemImage: "globe")
+                BuddyHeroPill(title: hourOffsetLabel(for: featuredCity.identifier, at: entry.date), systemImage: "globe", tint: ink, fill: cardFill)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -779,7 +951,7 @@ struct ClockProWidgetView: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
                     if entry.showDial {
-                        WidgetAnalogDial(date: entry.date, timeZone: featuredTZ, tint: themeAccent, theme: .appTheme)
+                        WidgetAnalogDial(date: entry.date, timeZone: featuredTZ, tint: themeAccent, theme: .appTheme, lightCapable: true)
                             .frame(width: 48, height: 48)
                     }
                     VStack(alignment: .leading, spacing: 1) {
@@ -803,7 +975,7 @@ struct ClockProWidgetView: View {
 
                         Text(formattedClock(in: featuredCity.identifier, date: entry.date))
                             .font(.system(size: entry.showDial ? 20 : 25, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(ink)
                             .monospacedDigit()
                             .lineLimit(1)
                             .minimumScaleFactor(0.55)
@@ -824,44 +996,44 @@ struct ClockProWidgetView: View {
                                 .foregroundStyle(.green)
                         }
                         .font(.system(size: 11, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(ink)
                     } else if let alarmDate = entry.snapshot.nextAlarmDate {
                         Label("Alarm \(alarmDate.formatted(date: .omitted, time: .shortened))", systemImage: "alarm.fill")
                             .font(.system(size: 11, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.84))
+                            .foregroundStyle(subInk)
                             .lineLimit(1)
                     }
 
                     HStack(spacing: 5) {
                         ForEach([(5, "5m"), (15, "15m"), (25, "25m")], id: \.0) { mins, lbl in
                             Button(intent: StartQuickTimerWidgetIntent(label: "\(mins)m Focus", seconds: Double(mins * 60))) {
-                                BuddyHeroPill(title: lbl, systemImage: "play.fill", fill: WidgetLook.fill.opacity(0.42))
+                                BuddyHeroPill(title: lbl, systemImage: "play.fill", tint: ink, fill: cardFill)
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 } else {
-                    BuddyHeroPill(title: hourOffsetLabel(for: featuredCity.identifier, at: entry.date), systemImage: "globe")
+                    BuddyHeroPill(title: hourOffsetLabel(for: featuredCity.identifier, at: entry.date), systemImage: "globe", tint: ink, fill: cardFill)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            BuddyHeroCard(cornerRadius: 14) {
+            BuddyHeroCard(cornerRadius: 14, lightCapable: true) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("WORLD CLOCK")
                         .font(.system(size: 9, weight: .black, design: .rounded))
-                        .foregroundStyle(WidgetLook.glow)
+                        .foregroundStyle(themeAccent)
                     ForEach(cities.prefix(3)) { city in
                         HStack {
                             Text(city.name)
                                 .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(ink)
                                 .lineLimit(1)
                             Spacer(minLength: 4)
                             Text(formattedClock(in: city.identifier, date: entry.date))
                                 .font(.system(size: 11, weight: .heavy, design: .rounded))
                                 .monospacedDigit()
-                                .foregroundStyle(.white.opacity(0.86))
+                                .foregroundStyle(subInk)
                         }
                     }
                 }
@@ -874,7 +1046,7 @@ struct ClockProWidgetView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 if entry.showDial {
-                    WidgetAnalogDial(date: entry.date, timeZone: featuredTZ, tint: themeAccent, theme: .appTheme)
+                    WidgetAnalogDial(date: entry.date, timeZone: featuredTZ, tint: themeAccent, theme: .appTheme, lightCapable: true)
                         .frame(width: 68, height: 68)
                 }
                 VStack(alignment: .leading, spacing: 2) {
@@ -882,17 +1054,17 @@ struct ClockProWidgetView: View {
                     Text(formattedClock(in: featuredCity.identifier, date: entry.date))
                         .font(.system(size: 28, weight: .heavy, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                     Text("\(featuredCity.name) · \(hourOffsetLabel(for: featuredCity.identifier, at: entry.date))")
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.75))
+                        .foregroundStyle(subInk)
                 }
                 Spacer(minLength: 0)
                 if entry.configuredCity == nil {
                     Button(intent: CycleClockCityWidgetIntent()) {
-                        BuddyHeroPill(title: "City", systemImage: "arrow.triangle.2.circlepath")
+                        BuddyHeroPill(title: "City", systemImage: "arrow.triangle.2.circlepath", tint: ink, fill: cardFill)
                     }
                     .buttonStyle(.plain)
                 }
@@ -900,16 +1072,16 @@ struct ClockProWidgetView: View {
 
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                 ForEach(cities.prefix(4)) { city in
-                    BuddyHeroCard(cornerRadius: 12) {
+                    BuddyHeroCard(cornerRadius: 12, lightCapable: true) {
                         HStack {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(city.name)
                                     .font(.system(size: 12, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(ink)
                                     .lineLimit(1)
                                 Text(hourOffsetLabel(for: city.identifier, at: entry.date))
                                     .font(.system(size: 10, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(.white.opacity(0.6))
+                                    .foregroundStyle(subInk)
                             }
                             Spacer(minLength: 4)
                             Text(formattedClock(in: city.identifier, date: entry.date))
@@ -922,7 +1094,7 @@ struct ClockProWidgetView: View {
             }
 
             if entry.showTimerAndAlarm {
-                BuddyHeroCard(cornerRadius: 14) {
+                BuddyHeroCard(cornerRadius: 14, lightCapable: true) {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Label("LIVE TIMER & ALARM", systemImage: "timer")
@@ -939,7 +1111,7 @@ struct ClockProWidgetView: View {
                             HStack {
                                 Text(timer.label)
                                     .font(.system(size: 14, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(ink)
                                 Spacer()
                                 Text(timerInterval: entry.date...end, countsDown: true)
                                     .font(.system(size: 18, weight: .heavy, design: .rounded))
@@ -949,7 +1121,7 @@ struct ClockProWidgetView: View {
                         } else {
                             Text("Tap a preset below to start a live countdown timer.")
                                 .font(.system(size: 11, weight: .medium, design: .rounded))
-                                .foregroundStyle(.white.opacity(0.72))
+                                .foregroundStyle(subInk)
                         }
                     }
                 }
@@ -961,7 +1133,7 @@ struct ClockProWidgetView: View {
                 HStack(spacing: 6) {
                     ForEach([(5, "5m Break"), (15, "15m"), (25, "25m Focus"), (45, "45m")], id: \.0) { mins, lbl in
                         Button(intent: StartQuickTimerWidgetIntent(label: lbl, seconds: Double(mins * 60))) {
-                            BuddyHeroPill(title: lbl, systemImage: "play.fill", fill: WidgetLook.fill.opacity(0.45))
+                            BuddyHeroPill(title: lbl, systemImage: "play.fill", tint: ink, fill: cardFill)
                         }
                         .buttonStyle(.plain)
                     }
@@ -1055,11 +1227,19 @@ struct ObsidianAnalogClockWidgetView: View {
         return date.formatted(style)
     }
 
+    private var ink: Color { WidgetLook.ink(lightCapable: true) }
+    private var subInk: Color { WidgetLook.secondaryInk(lightCapable: true) }
+    private var cardFill: Color { WidgetLook.cardFill(lightCapable: true) }
+
     private var themeAccent: Color {
         switch entry.dialTheme {
         case .romanLuxe: return Color(red: 0.85, green: 0.56, blue: 0.31)
-        case .obsidianMinimal: return .white
-        case .appTheme, .solarNeon: return WidgetLook.isPlainBlack || WidgetLook.isPlainWhite ? .orange : WidgetLook.glow
+        case .obsidianMinimal: return ink
+        case .appTheme, .solarNeon:
+            if WidgetLook.isLightThemeConfigured {
+                return (WidgetLook.isPlainBlack || WidgetLook.isPlainWhite) ? Color.blue : WidgetLook.fill
+            }
+            return WidgetLook.isPlainBlack || WidgetLook.isPlainWhite ? .orange : WidgetLook.glow
         }
     }
 
@@ -1068,7 +1248,7 @@ struct ObsidianAnalogClockWidgetView: View {
             .widgetURL(URL(string: "budgetapp://tool/clock"))
             .containerBackground(for: .widget) {
                 if family == .systemSmall || family == .systemMedium {
-                    BuddyHeroBackdrop(place: .night, buddyOpacity: 0.16, orbOpacity: 0.28)
+                    BuddyHeroBackdrop(place: .night, buddyOpacity: 0.16, orbOpacity: 0.28, lightCapable: true)
                 } else {
                     Color.clear
                 }
@@ -1096,7 +1276,7 @@ struct ObsidianAnalogClockWidgetView: View {
         #endif
         case .systemMedium:
             HStack(spacing: 14) {
-                WidgetAnalogDial(date: entry.date, timeZone: activeTZ, tint: themeAccent, theme: entry.dialTheme)
+                WidgetAnalogDial(date: entry.date, timeZone: activeTZ, tint: themeAccent, theme: entry.dialTheme, lightCapable: true)
                     .frame(width: 112, height: 112)
                 VStack(alignment: .leading, spacing: 5) {
                     BuddyHeroEyebrow(title: activeCity.name.uppercased(), systemImage: "clock.fill", tint: themeAccent)
@@ -1104,28 +1284,30 @@ struct ObsidianAnalogClockWidgetView: View {
                         Text(clockString(entry.date, tz: activeTZ))
                             .font(.system(size: 30, weight: .heavy, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(.white)
+                            .foregroundStyle(ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.55)
                     }
                     Text(entry.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.72))
+                        .foregroundStyle(subInk)
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     HStack(spacing: 6) {
                         Button(intent: CycleClockCityWidgetIntent()) {
-                            BuddyHeroPill(title: "Switch City", systemImage: "globe", tint: themeAccent)
+                            BuddyHeroPill(title: "Switch City", systemImage: "globe", tint: themeAccent, fill: cardFill)
                         }
                         .buttonStyle(.plain)
-                        WidgetBudBronzeCoin(size: 22)
+                        if WidgetLook.studio.showMascots {
+                            WidgetBudBronzeCoin(size: 22)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         default:
             VStack(spacing: 6) {
-                WidgetAnalogDial(date: entry.date, timeZone: activeTZ, tint: themeAccent, theme: entry.dialTheme)
+                WidgetAnalogDial(date: entry.date, timeZone: activeTZ, tint: themeAccent, theme: entry.dialTheme, lightCapable: true)
                     .frame(width: 96, height: 96)
                 HStack(spacing: 4) {
                     Text(BudgetSharedBridge.shortCityCode(activeCity.name))
@@ -1135,7 +1317,7 @@ struct ObsidianAnalogClockWidgetView: View {
                         Text(clockString(entry.date, tz: activeTZ))
                             .font(.system(size: 13, weight: .heavy, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(.white)
+                            .foregroundStyle(ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.65)
                     }
@@ -1217,8 +1399,15 @@ struct DualWorldClockWidgetView: View {
         return delta == 0 ? "Local" : (delta > 0 ? "+\(delta)h" : "\(delta)h")
     }
 
+    private var ink: Color { WidgetLook.ink(lightCapable: true) }
+    private var subInk: Color { WidgetLook.secondaryInk(lightCapable: true) }
+    private var cardFill: Color { WidgetLook.cardFill(lightCapable: true) }
+
     private var themeAccent: Color {
-        WidgetLook.isPlainBlack || WidgetLook.isPlainWhite ? .cyan : WidgetLook.glow
+        if WidgetLook.isLightThemeConfigured {
+            return (WidgetLook.isPlainBlack || WidgetLook.isPlainWhite) ? .blue : WidgetLook.fill
+        }
+        return WidgetLook.isPlainBlack || WidgetLook.isPlainWhite ? .cyan : WidgetLook.glow
     }
 
     var body: some View {
@@ -1226,7 +1415,7 @@ struct DualWorldClockWidgetView: View {
             .widgetURL(URL(string: "budgetapp://tool/clock"))
             .containerBackground(for: .widget) {
                 if family == .systemSmall || family == .systemMedium || family == .systemLarge {
-                    BuddyHeroBackdrop(place: .travel, buddyOpacity: 0.14, orbOpacity: 0.25)
+                    BuddyHeroBackdrop(place: .travel, buddyOpacity: 0.14, orbOpacity: 0.25, lightCapable: true)
                 } else {
                     Color.clear
                 }
@@ -1258,21 +1447,23 @@ struct DualWorldClockWidgetView: View {
                 HStack {
                     BuddyHeroEyebrow(title: "ZONES", systemImage: "globe.americas.fill", tint: themeAccent)
                     Spacer()
-                    WidgetBudBronzeCoin(size: 16)
+                    if WidgetLook.studio.showMascots {
+                        WidgetBudBronzeCoin(size: 16)
+                    }
                 }
                 ForEach(cities.prefix(3)) { city in
                     HStack(spacing: 5) {
                         Image(systemName: isDaytime(in: city.identifier, at: entry.date) ? "sun.max.fill" : "moon.fill")
                             .font(.system(size: 10))
-                            .foregroundStyle(isDaytime(in: city.identifier, at: entry.date) ? .yellow : themeAccent)
+                            .foregroundStyle(isDaytime(in: city.identifier, at: entry.date) ? .orange : themeAccent)
                         Text(BudgetSharedBridge.shortCityCode(city.name))
                             .font(.system(size: 11, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.85))
+                            .foregroundStyle(subInk)
                         Spacer(minLength: 2)
                         Text(clockString(in: city.identifier, date: entry.date))
                             .font(.system(size: 13, weight: .heavy, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(.white)
+                            .foregroundStyle(ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.65)
                     }
@@ -1286,22 +1477,22 @@ struct DualWorldClockWidgetView: View {
                     BuddyHeroEyebrow(title: "WORLD CLOCKS", systemImage: "globe", tint: themeAccent)
                     Spacer()
                     Button(intent: CycleClockCityWidgetIntent()) {
-                        BuddyHeroPill(title: "Cycle", systemImage: "arrow.triangle.2.circlepath", tint: themeAccent)
+                        BuddyHeroPill(title: "Cycle", systemImage: "arrow.triangle.2.circlepath", tint: themeAccent, fill: cardFill)
                     }
                     .buttonStyle(.plain)
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                     ForEach(cities.prefix(count)) { city in
                         let day = isDaytime(in: city.identifier, at: entry.date)
-                        BuddyHeroCard(cornerRadius: 12) {
+                        BuddyHeroCard(cornerRadius: 12, lightCapable: true) {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 4) {
                                     Image(systemName: day ? "sun.max.fill" : "moon.stars.fill")
                                         .font(.system(size: 10))
-                                        .foregroundStyle(day ? .yellow : themeAccent)
+                                        .foregroundStyle(day ? .orange : themeAccent)
                                     Text(city.name)
                                         .font(.system(size: 11, weight: .bold, design: .rounded))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(ink)
                                         .lineLimit(1)
                                     Spacer(minLength: 0)
                                     if entry.showOffset {
@@ -1313,7 +1504,7 @@ struct DualWorldClockWidgetView: View {
                                 Text(clockString(in: city.identifier, date: entry.date))
                                     .font(.system(size: 17, weight: .heavy, design: .rounded))
                                     .monospacedDigit()
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(ink)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.6)
                             }
@@ -1395,8 +1586,15 @@ struct TypographyDigitalClockWidgetView: View {
         return date.formatted(style)
     }
 
+    private var ink: Color { WidgetLook.ink(lightCapable: true) }
+    private var subInk: Color { WidgetLook.secondaryInk(lightCapable: true) }
+    private var cardFill: Color { WidgetLook.cardFill(lightCapable: true) }
+
     private var themeAccent: Color {
-        WidgetLook.isPlainBlack || WidgetLook.isPlainWhite ? .white : WidgetLook.glow
+        if WidgetLook.isLightThemeConfigured {
+            return (WidgetLook.isPlainBlack || WidgetLook.isPlainWhite) ? .blue : WidgetLook.fill
+        }
+        return WidgetLook.isPlainBlack || WidgetLook.isPlainWhite ? .white : WidgetLook.glow
     }
 
     var body: some View {
@@ -1408,7 +1606,7 @@ struct TypographyDigitalClockWidgetView: View {
                     .foregroundStyle(themeAccent)
                     .lineLimit(1)
                 Spacer()
-                if entry.showMascots {
+                if entry.showMascots && WidgetLook.studio.showMascots {
                     WidgetBudBronzeCoin(size: 20)
                 }
             }
@@ -1420,7 +1618,7 @@ struct TypographyDigitalClockWidgetView: View {
                 .monospacedDigit()
                 .foregroundStyle(
                     LinearGradient(
-                        colors: [.white, themeAccent.opacity(0.92)],
+                        colors: [ink, themeAccent.opacity(0.92)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
@@ -1430,7 +1628,7 @@ struct TypographyDigitalClockWidgetView: View {
 
             Text(entry.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
                 .font(.system(size: 12, weight: .bold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.75))
+                .foregroundStyle(subInk)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
 
@@ -1440,16 +1638,16 @@ struct TypographyDigitalClockWidgetView: View {
                 if let timer = entry.snapshot.activeTimer, timer.isRunning, let end = timer.endDate, end > entry.date {
                     BuddyHeroPill(title: timer.label, systemImage: "timer", tint: .green, fill: Color.green.opacity(0.20))
                 } else if let alarm = entry.snapshot.nextAlarmDate {
-                    BuddyHeroPill(title: alarm.formatted(date: .omitted, time: .shortened), systemImage: "alarm.fill", tint: themeAccent)
+                    BuddyHeroPill(title: alarm.formatted(date: .omitted, time: .shortened), systemImage: "alarm.fill", tint: themeAccent, fill: cardFill)
                 } else {
-                    BuddyHeroPill(title: "StandBy Ready", systemImage: "bed.double.fill", tint: themeAccent)
+                    BuddyHeroPill(title: "StandBy Ready", systemImage: "bed.double.fill", tint: themeAccent, fill: cardFill)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .widgetURL(URL(string: "budgetapp://tool/clock"))
         .containerBackground(for: .widget) {
-            BuddyHeroBackdrop(place: .money, showBuddy: entry.showMascots, buddyOpacity: 0.24, orbOpacity: 0.30)
+            BuddyHeroBackdrop(place: .money, showBuddy: entry.showMascots, buddyOpacity: 0.24, orbOpacity: 0.30, lightCapable: true)
         }
     }
 }
@@ -1503,8 +1701,15 @@ struct FocusStandByClockWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: FocusStandByClockEntry
 
+    private var ink: Color { WidgetLook.ink(lightCapable: true) }
+    private var subInk: Color { WidgetLook.secondaryInk(lightCapable: true) }
+    private var cardFill: Color { WidgetLook.cardFill(lightCapable: true) }
+
     private var themeAccent: Color {
-        WidgetLook.isPlainBlack || WidgetLook.isPlainWhite ? .green : WidgetLook.glow
+        if WidgetLook.isLightThemeConfigured {
+            return (WidgetLook.isPlainBlack || WidgetLook.isPlainWhite) ? .green : WidgetLook.fill
+        }
+        return WidgetLook.isPlainBlack || WidgetLook.isPlainWhite ? .green : WidgetLook.glow
     }
 
     var body: some View {
@@ -1512,7 +1717,7 @@ struct FocusStandByClockWidgetView: View {
             .widgetURL(URL(string: "budgetapp://tool/clock"))
             .containerBackground(for: .widget) {
                 if family == .systemSmall || family == .systemMedium {
-                    BuddyHeroBackdrop(place: .night, buddyOpacity: 0.16, orbOpacity: 0.24)
+                    BuddyHeroBackdrop(place: .night, buddyOpacity: 0.16, orbOpacity: 0.24, lightCapable: true)
                 } else {
                     Color.clear
                 }
@@ -1548,14 +1753,16 @@ struct FocusStandByClockWidgetView: View {
                 HStack {
                     BuddyHeroEyebrow(title: "STANDBY & FOCUS", systemImage: "bed.double.fill", tint: themeAccent)
                     Spacer()
-                    WidgetBudBronzeCoin(size: 18)
+                    if WidgetLook.studio.showMascots {
+                        WidgetBudBronzeCoin(size: 18)
+                    }
                 }
 
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(entry.date.formatted(date: .omitted, time: .shortened))
                         .font(.system(size: family == .systemMedium ? 36 : 30, weight: .heavy, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.55)
                     if let alarm = entry.snapshot.nextAlarmDate, family == .systemMedium {
@@ -1572,11 +1779,11 @@ struct FocusStandByClockWidgetView: View {
                         Text(timerInterval: entry.date...end, countsDown: true).monospacedDigit().foregroundStyle(.green)
                     }
                     .font(.system(size: 12, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(ink)
                 } else {
                     Text(entry.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.65))
+                        .foregroundStyle(subInk)
                 }
 
                 Spacer(minLength: 0)
@@ -1585,7 +1792,7 @@ struct FocusStandByClockWidgetView: View {
                     HStack(spacing: 6) {
                         ForEach(family == .systemMedium ? [(15, "15m"), (25, "25m Focus"), (50, "50m Deep")] : [(15, "15m"), (25, "25m")], id: \.0) { mins, lbl in
                             Button(intent: StartQuickTimerWidgetIntent(label: lbl, seconds: Double(mins * 60))) {
-                                BuddyHeroPill(title: lbl, systemImage: "play.fill", tint: .white, fill: WidgetLook.fill.opacity(0.45))
+                                BuddyHeroPill(title: lbl, systemImage: "play.fill", tint: ink, fill: cardFill)
                             }
                             .buttonStyle(.plain)
                         }
@@ -1603,25 +1810,27 @@ struct PlannerNotesEntry: TimelineEntry {
     let date: Date
     let planner: WidgetPlannerSnapshot
     let notes: WidgetNoteSummaryPayload
+    var layout: PlannerWidgetLayoutChoice = .studioDefault
+    var showPinnedNote: Bool = true
 }
 
-struct PlannerNotesProvider: TimelineProvider {
+struct PlannerNotesProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> PlannerNotesEntry {
         PlannerNotesEntry(date: Date(), planner: .placeholder, notes: .placeholder)
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (PlannerNotesEntry) -> Void) {
+    func snapshot(for configuration: PlannerWidgetConfigIntent, in context: Context) async -> PlannerNotesEntry {
         let p = PlannerSharedBridge.load() ?? (context.isPreview ? .placeholder : WidgetPlannerSnapshot(openCount: 0, urgentCount: 0, tasks: [], updatedAt: Date()))
         let n = NotesSharedBridge.load() ?? (context.isPreview ? .placeholder : WidgetNoteSummaryPayload(totalCount: 0, pinnedTitle: nil, pinnedPreview: nil, updatedAt: Date()))
-        completion(PlannerNotesEntry(date: Date(), planner: p, notes: n))
+        return PlannerNotesEntry(date: Date(), planner: p, notes: n, layout: configuration.layout, showPinnedNote: configuration.showPinnedNote)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<PlannerNotesEntry>) -> Void) {
+    func timeline(for configuration: PlannerWidgetConfigIntent, in context: Context) async -> Timeline<PlannerNotesEntry> {
         let p = PlannerSharedBridge.load() ?? WidgetPlannerSnapshot(openCount: 0, urgentCount: 0, tasks: [], updatedAt: Date())
         let n = NotesSharedBridge.load() ?? WidgetNoteSummaryPayload(totalCount: 0, pinnedTitle: nil, pinnedPreview: nil, updatedAt: Date())
-        let entry = PlannerNotesEntry(date: Date(), planner: p, notes: n)
+        let entry = PlannerNotesEntry(date: Date(), planner: p, notes: n, layout: configuration.layout, showPinnedNote: configuration.showPinnedNote)
         let refresh = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date().addingTimeInterval(1800)
-        completion(Timeline(entries: [entry], policy: .after(refresh)))
+        return Timeline(entries: [entry], policy: .after(refresh))
     }
 }
 
@@ -1629,11 +1838,11 @@ struct PlannerNotesWidget: Widget {
     let kind = "PlannerNotesWidget"
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: PlannerNotesProvider()) { entry in
+        AppIntentConfiguration(kind: kind, intent: PlannerWidgetConfigIntent.self, provider: PlannerNotesProvider()) { entry in
             PlannerNotesWidgetView(entry: entry)
         }
-        .configurationDisplayName("Reminders, Calendar & Notes")
-        .description("Interactive reminders with 1-tap check-off, urgent schedule count, and your pinned note.")
+        .configurationDisplayName("Calendar, Reminders & Notes")
+        .description("Apple-grade month calendar grid with interactive reminders, week strip, and pinned note.")
         #if os(iOS)
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
         #else
@@ -1650,12 +1859,28 @@ struct PlannerNotesWidgetView: View {
         entry.planner.tasks.filter { !$0.isCompleted }
     }
 
+    private var resolvedLayout: WidgetStudioConfig.CalendarStyle {
+        switch entry.layout {
+        case .studioDefault: return WidgetLook.studio.calendarStyle
+        case .appleMonthAndAgenda: return .appleMonthAndAgenda
+        case .todayTimeline: return .todayTimeline
+        case .compactList: return .compactList
+        }
+    }
+
+    private var ink: Color { WidgetLook.ink(lightCapable: true) }
+    private var subInk: Color { WidgetLook.secondaryInk(lightCapable: true) }
+    private var cardFill: Color { WidgetLook.cardFill(lightCapable: true) }
+    private var accentColor: Color {
+        WidgetLook.isLightThemeConfigured ? Color(red: 0.88, green: 0.24, blue: 0.22) : Color.red
+    }
+
     private func priorityColor(_ raw: String) -> Color {
         switch raw {
         case "Urgent": return .red
         case "High": return .orange
         case "Medium": return .cyan
-        default: return .white.opacity(0.6)
+        default: return subInk
         }
     }
 
@@ -1668,7 +1893,7 @@ struct PlannerNotesWidgetView: View {
             .widgetURL(URL(string: "budgetapp://tool/calendar"))
             .containerBackground(for: .widget) {
                 if isHome {
-                    BuddyHeroBackdrop(place: .plan, buddyOpacity: 0.22, orbOpacity: 0.24)
+                    BuddyHeroBackdrop(place: .plan, buddyOpacity: 0.18, orbOpacity: 0.22, lightCapable: true)
                 } else {
                     Color.clear
                 }
@@ -1683,12 +1908,10 @@ struct PlannerNotesWidgetView: View {
             ZStack {
                 AccessoryWidgetBackground()
                 VStack(spacing: 0) {
-                    Image(systemName: "checklist")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text(entry.planner.openCount == 1 ? "Task" : "Tasks")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
-                    Text("\(entry.planner.openCount)")
-                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                    Text(entry.date.formatted(.dateTime.weekday(.abbreviated)).uppercased())
+                        .font(.system(size: 8, weight: .black, design: .rounded))
+                    Text("\(Calendar.current.component(.day, from: entry.date))")
+                        .font(.system(size: 18, weight: .heavy, design: .rounded))
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -1697,7 +1920,7 @@ struct PlannerNotesWidgetView: View {
             .accessibilityElement(children: .combine)
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
-                Label("PLANNER · \(entry.planner.openCount) OPEN", systemImage: "calendar.badge.clock")
+                Label("CALENDAR · \(entry.planner.openCount) OPEN", systemImage: "calendar.badge.clock")
                     .font(.system(size: 10, weight: .bold, design: .rounded))
                     .foregroundStyle(.secondary)
                 if let first = openTasks.first {
@@ -1719,37 +1942,297 @@ struct PlannerNotesWidgetView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         case .accessoryInline:
             if let first = openTasks.first {
-                Label("\(entry.planner.openCount) tasks · \(first.title)", systemImage: "checklist")
+                Label("\(entry.planner.openCount) tasks · \(first.title)", systemImage: "calendar")
             } else {
-                Label("Planner clear · \(entry.notes.totalCount) notes", systemImage: "checkmark.circle.fill")
+                Label("\(entry.date.formatted(.dateTime.weekday(.abbreviated).day())) · All clear", systemImage: "checkmark.circle.fill")
             }
         #endif
         case .systemLarge:
-            largeView
+            if resolvedLayout == .appleMonthAndAgenda { appleLargeView } else { largeView }
         case .systemMedium:
-            mediumView
+            if resolvedLayout == .appleMonthAndAgenda { appleMediumView } else { mediumView }
         default:
-            smallView
+            if resolvedLayout == .appleMonthAndAgenda { appleSmallView } else { smallView }
+        }
+    }
+
+    private func monthCells(for date: Date) -> [(day: Int?, isToday: Bool, hasTask: Bool)] {
+        let cal = Calendar.current
+        guard let monthInterval = cal.dateInterval(of: .month, for: date),
+              let dayRange = cal.range(of: .day, in: .month, for: date) else {
+            return []
+        }
+        let firstWeekday = cal.component(.weekday, from: monthInterval.start) // 1 = Sun
+        let leadingBlanks = (firstWeekday - cal.firstWeekday + 7) % 7
+        let todayDay = cal.component(.day, from: date)
+        let taskDays = Set(openTasks.compactMap { t -> Int? in
+            guard let due = t.dueDate, cal.isDate(due, equalTo: date, toGranularity: .month) else { return nil }
+            return cal.component(.day, from: due)
+        })
+        var cells: [(day: Int?, isToday: Bool, hasTask: Bool)] = Array(repeating: (nil, false, false), count: leadingBlanks)
+        for day in dayRange {
+            cells.append((day, day == todayDay, taskDays.contains(day)))
+        }
+        return cells
+    }
+
+    private func miniMonthGrid(compact: Bool) -> some View {
+        let cal = Calendar.current
+        let syms = cal.veryShortStandaloneWeekdaySymbols
+        let offset = cal.firstWeekday - 1
+        let orderedSyms = (0..<7).map { syms[($0 + offset) % 7] }
+        let cells = monthCells(for: entry.date)
+
+        return VStack(alignment: .leading, spacing: compact ? 3 : 4) {
+            HStack {
+                Text(entry.date.formatted(.dateTime.month(.wide)).uppercased())
+                    .font(.system(size: compact ? 10 : 12, weight: .black, design: .rounded))
+                    .foregroundStyle(accentColor)
+                Spacer()
+                Text(entry.date.formatted(.dateTime.year()))
+                    .font(.system(size: compact ? 9 : 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(subInk)
+            }
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 1), count: 7), spacing: compact ? 2 : 3) {
+                ForEach(0..<7, id: \.self) { idx in
+                    Text(orderedSyms[idx])
+                        .font(.system(size: compact ? 7.5 : 8.5, weight: .black, design: .rounded))
+                        .foregroundStyle(subInk)
+                }
+                ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in
+                    if let day = cell.day {
+                        VStack(spacing: 1) {
+                            Text("\(day)")
+                                .font(.system(size: compact ? 9 : 10, weight: cell.isToday ? .black : .bold, design: .rounded))
+                                .foregroundStyle(cell.isToday ? .white : ink)
+                                .frame(width: compact ? 16 : 19, height: compact ? 16 : 19)
+                                .background(
+                                    cell.isToday ? AnyShapeStyle(accentColor) : AnyShapeStyle(Color.clear),
+                                    in: .circle
+                                )
+                            if !compact && cell.hasTask && !cell.isToday {
+                                Circle()
+                                    .fill(accentColor)
+                                    .frame(width: 3, height: 3)
+                            }
+                        }
+                    } else {
+                        Color.clear.frame(height: compact ? 16 : 19)
+                    }
+                }
+            }
+        }
+    }
+
+    private var appleSmallView: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(entry.date.formatted(.dateTime.weekday(.abbreviated)).uppercased())
+                    .font(.system(size: 11, weight: .black, design: .rounded))
+                    .foregroundStyle(accentColor)
+                Spacer()
+                Text(entry.date.formatted(.dateTime.month(.abbreviated)).uppercased())
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(subInk)
+            }
+            Text("\(Calendar.current.component(.day, from: entry.date))")
+                .font(.system(size: 34, weight: .heavy, design: .rounded))
+                .foregroundStyle(ink)
+                .lineLimit(1)
+
+            Spacer(minLength: 0)
+
+            if let first = openTasks.first {
+                Button(intent: CompletePlannerTaskWidgetIntent(taskId: first.id, taskTitle: first.title)) {
+                    HStack(spacing: 5) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(priorityColor(first.priorityRaw))
+                            .frame(width: 3, height: 24)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(first.title)
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundStyle(ink)
+                                .lineLimit(1)
+                            Text(first.dueDate.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Tap to complete")
+                                .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                                .foregroundStyle(subInk)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(6)
+                    .background(cardFill, in: .rect(cornerRadius: 9, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text("No upcoming events")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundStyle(subInk)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var appleMediumView: some View {
+        HStack(spacing: 12) {
+            miniMonthGrid(compact: true)
+                .frame(width: 146)
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text(openTasks.isEmpty ? "UP NEXT" : "\(entry.planner.openCount) REMINDERS")
+                        .font(.system(size: 9, weight: .black, design: .rounded))
+                        .foregroundStyle(accentColor)
+                    Spacer()
+                    if entry.showPinnedNote {
+                        Text("\(entry.notes.totalCount) notes")
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .foregroundStyle(subInk)
+                    }
+                }
+
+                if openTasks.isEmpty {
+                    Spacer(minLength: 0)
+                    Label("All caught up", systemImage: "checkmark.seal.fill")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(.green)
+                    if entry.showPinnedNote, let pinned = entry.notes.pinnedTitle {
+                        Text(pinned)
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .foregroundStyle(subInk)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                } else {
+                    ForEach(openTasks.prefix(3)) { task in
+                        Button(intent: CompletePlannerTaskWidgetIntent(taskId: task.id, taskTitle: task.title)) {
+                            HStack(spacing: 6) {
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(priorityColor(task.priorityRaw))
+                                    .frame(width: 3, height: 22)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(task.title)
+                                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                                        .foregroundStyle(ink)
+                                        .lineLimit(1)
+                                    if let due = task.dueDate {
+                                        Text(due.formatted(date: .omitted, time: .shortened))
+                                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                                            .foregroundStyle(subInk)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "circle")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(subInk)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var appleLargeView: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                BuddyHeroCard(cornerRadius: 14, lightCapable: true) {
+                    miniMonthGrid(compact: false)
+                }
+                .frame(width: 174)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(entry.date.formatted(.dateTime.weekday(.wide)).uppercased())
+                        .font(.system(size: 10, weight: .black, design: .rounded))
+                        .foregroundStyle(accentColor)
+                    Text("\(Calendar.current.component(.day, from: entry.date))")
+                        .font(.system(size: 38, weight: .heavy, design: .rounded))
+                        .foregroundStyle(ink)
+                    Text("\(entry.planner.openCount) Open Tasks")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(subInk)
+                    if entry.planner.urgentCount > 0 {
+                        BuddyHeroPill(title: "\(entry.planner.urgentCount) Urgent", systemImage: "exclamationmark.2", tint: .orange, fill: Color.orange.opacity(0.18))
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            BuddyHeroCard(cornerRadius: 14, lightCapable: true) {
+                VStack(alignment: .leading, spacing: 7) {
+                    if openTasks.isEmpty {
+                        Label("Everything completed for today!", systemImage: "checkmark.seal.fill")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .foregroundStyle(.green)
+                    } else {
+                        ForEach(openTasks.prefix(3)) { task in
+                            Button(intent: CompletePlannerTaskWidgetIntent(taskId: task.id, taskTitle: task.title)) {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "circle")
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(priorityColor(task.priorityRaw))
+                                    Text(task.title)
+                                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                                        .foregroundStyle(ink)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    if let due = task.dueDate {
+                                        Text(due.formatted(date: .abbreviated, time: .shortened))
+                                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                            .foregroundStyle(subInk)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            if entry.showPinnedNote {
+                BuddyHeroCard(cornerRadius: 13, lightCapable: true) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.orange)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(entry.notes.pinnedTitle ?? "Notes Studio")
+                                .font(.system(size: 12, weight: .heavy, design: .rounded))
+                                .foregroundStyle(ink)
+                                .lineLimit(1)
+                            Text(entry.notes.pinnedPreview ?? "Open Notes Studio to pin checklists.")
+                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                                .foregroundStyle(subInk)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
         }
     }
 
     private var smallView: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                BuddyHeroEyebrow(title: "PLANNER", systemImage: "calendar.badge.clock", tint: .red)
+                BuddyHeroEyebrow(title: "PLANNER", systemImage: "calendar.badge.clock", tint: accentColor)
                 Spacer()
                 Text("\(entry.planner.openCount)")
                     .font(.system(size: 12, weight: .heavy, design: .rounded))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
-                    .background(Color.red.opacity(0.32), in: .capsule)
+                    .background(accentColor.opacity(0.85), in: .capsule)
             }
 
             if let first = openTasks.first {
                 Text(first.title)
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(ink)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
 
@@ -1763,7 +2246,7 @@ struct PlannerNotesWidgetView: View {
                 Spacer(minLength: 0)
 
                 Button(intent: CompletePlannerTaskWidgetIntent(taskId: first.id, taskTitle: first.title)) {
-                    BuddyHeroPill(title: "Mark Done", systemImage: "checkmark.circle.fill", tint: .green, fill: Color.green.opacity(0.22))
+                    BuddyHeroPill(title: "Mark Done", systemImage: "checkmark.circle.fill", tint: .green, fill: Color.green.opacity(0.20))
                 }
                 .buttonStyle(.plain)
             } else {
@@ -1771,8 +2254,8 @@ struct PlannerNotesWidgetView: View {
                     .font(.system(size: 16, weight: .heavy, design: .rounded))
                     .foregroundStyle(.green)
                 Spacer(minLength: 0)
-                if let pinned = entry.notes.pinnedTitle {
-                    BuddyHeroPill(title: pinned, systemImage: "note.text", tint: .yellow)
+                if entry.showPinnedNote, let pinned = entry.notes.pinnedTitle {
+                    BuddyHeroPill(title: pinned, systemImage: "note.text", tint: .orange, fill: cardFill)
                 }
             }
         }
@@ -1783,7 +2266,7 @@ struct PlannerNotesWidgetView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    BuddyHeroEyebrow(title: "REMINDERS (\(entry.planner.openCount))", systemImage: "checklist", tint: .red)
+                    BuddyHeroEyebrow(title: "REMINDERS (\(entry.planner.openCount))", systemImage: "checklist", tint: accentColor)
                     Spacer()
                     if entry.planner.urgentCount > 0 {
                         Text("\(entry.planner.urgentCount) urgent")
@@ -1808,12 +2291,12 @@ struct PlannerNotesWidgetView: View {
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(task.title)
                                         .font(.system(size: 11, weight: .bold, design: .rounded))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(ink)
                                         .lineLimit(1)
                                     if let due = task.dueDate {
                                         Text(due.formatted(date: .omitted, time: .shortened))
                                             .font(.system(size: 9, weight: .semibold, design: .rounded))
-                                            .foregroundStyle(.white.opacity(0.6))
+                                            .foregroundStyle(subInk)
                                     }
                                 }
                                 Spacer(minLength: 0)
@@ -1826,29 +2309,31 @@ struct PlannerNotesWidgetView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            BuddyHeroCard(cornerRadius: 14) {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack {
-                        Label("NOTES", systemImage: "note.text")
-                            .font(.system(size: 9, weight: .black, design: .rounded))
-                            .foregroundStyle(.yellow)
-                        Spacer()
-                        Text("\(entry.notes.totalCount)")
-                            .font(.system(size: 10, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.75))
+            if entry.showPinnedNote {
+                BuddyHeroCard(cornerRadius: 14, lightCapable: true) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Label("NOTES", systemImage: "note.text")
+                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                .foregroundStyle(.orange)
+                            Spacer()
+                            Text("\(entry.notes.totalCount)")
+                                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                                .foregroundStyle(subInk)
+                        }
+                        Text(entry.notes.pinnedTitle ?? "Quick Note")
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                            .foregroundStyle(ink)
+                            .lineLimit(2)
+                        Text(entry.notes.pinnedPreview ?? "Tap to capture checklists, #tags, or inline math.")
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .foregroundStyle(subInk)
+                            .lineLimit(3)
+                        Spacer(minLength: 0)
                     }
-                    Text(entry.notes.pinnedTitle ?? "Quick Note")
-                        .font(.system(size: 12, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                    Text(entry.notes.pinnedPreview ?? "Tap to capture checklists, #tags, or inline math.")
-                        .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.72))
-                        .lineLimit(3)
-                    Spacer(minLength: 0)
                 }
+                .frame(width: 132)
             }
-            .frame(width: 132)
         }
     }
 
@@ -1856,10 +2341,10 @@ struct PlannerNotesWidgetView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    BuddyHeroEyebrow(title: "CALENDAR & REMINDERS", systemImage: "calendar.badge.clock", tint: .red)
+                    BuddyHeroEyebrow(title: "CALENDAR & REMINDERS", systemImage: "calendar.badge.clock", tint: accentColor)
                     Text("\(entry.planner.openCount) Open Tasks")
                         .font(.system(size: 24, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(ink)
                 }
                 Spacer()
                 if entry.planner.urgentCount > 0 {
@@ -1867,7 +2352,7 @@ struct PlannerNotesWidgetView: View {
                 }
             }
 
-            BuddyHeroCard(cornerRadius: 14) {
+            BuddyHeroCard(cornerRadius: 14, lightCapable: true) {
                 VStack(alignment: .leading, spacing: 8) {
                     if openTasks.isEmpty {
                         Label("Everything completed for now!", systemImage: "checkmark.seal.fill")
@@ -1883,12 +2368,12 @@ struct PlannerNotesWidgetView: View {
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(task.title)
                                             .font(.system(size: 12, weight: .bold, design: .rounded))
-                                            .foregroundStyle(.white)
+                                            .foregroundStyle(ink)
                                             .lineLimit(1)
                                         if let due = task.dueDate {
                                             Text(due.formatted(date: .abbreviated, time: .shortened))
                                                 .font(.system(size: 10, weight: .semibold, design: .rounded))
-                                                .foregroundStyle(.white.opacity(0.62))
+                                                .foregroundStyle(subInk)
                                         }
                                     }
                                     Spacer(minLength: 4)
@@ -1906,25 +2391,27 @@ struct PlannerNotesWidgetView: View {
                 }
             }
 
-            BuddyHeroCard(cornerRadius: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Label("PINNED NOTE", systemImage: "pin.fill")
-                            .font(.system(size: 9, weight: .black, design: .rounded))
-                            .foregroundStyle(.yellow)
-                        Spacer()
-                        Text("\(entry.notes.totalCount) notes total")
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.65))
+            if entry.showPinnedNote {
+                BuddyHeroCard(cornerRadius: 14, lightCapable: true) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Label("PINNED NOTE", systemImage: "pin.fill")
+                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                .foregroundStyle(.orange)
+                            Spacer()
+                            Text("\(entry.notes.totalCount) notes total")
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .foregroundStyle(subInk)
+                        }
+                        Text(entry.notes.pinnedTitle ?? "Notes Studio")
+                            .font(.system(size: 14, weight: .heavy, design: .rounded))
+                            .foregroundStyle(ink)
+                            .lineLimit(1)
+                        Text(entry.notes.pinnedPreview ?? "Open Notes Studio to pin checklists & receipts.")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(subInk)
+                            .lineLimit(2)
                     }
-                    Text(entry.notes.pinnedTitle ?? "Notes Studio")
-                        .font(.system(size: 14, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    Text(entry.notes.pinnedPreview ?? "Open Notes Studio to pin checklists & receipts.")
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.75))
-                        .lineLimit(2)
                 }
             }
 
@@ -1933,12 +2420,12 @@ struct PlannerNotesWidgetView: View {
             HStack(spacing: 8) {
                 if let calURL = URL(string: "budgetapp://tool/calendar") {
                     Link(destination: calURL) {
-                        BuddyHeroPill(title: "Calendar", systemImage: "calendar", fill: WidgetLook.fill.opacity(0.5))
+                        BuddyHeroPill(title: "Calendar", systemImage: "calendar", tint: ink, fill: cardFill)
                     }
                 }
                 if let notesURL = URL(string: "budgetapp://tool/notes") {
                     Link(destination: notesURL) {
-                        BuddyHeroPill(title: "Notes", systemImage: "note.text", tint: .yellow)
+                        BuddyHeroPill(title: "Notes", systemImage: "note.text", tint: .orange, fill: cardFill)
                     }
                 }
             }
