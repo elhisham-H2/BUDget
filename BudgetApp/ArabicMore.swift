@@ -706,6 +706,23 @@ extension H2L10n {
         "Export Universal Wallet Pass JSON": "تصدير ملف JSON الشامل للمحافظ",
         "Export High-Res Pass Card PNG": "تصدير صورة البطاقة بدقة عالية PNG",
         "Quick Copy": "نسخ سريع",
-        "Save / AirDrop .mobileconfig Profile": "حفظ / إرسال ملف .mobileconfig"
+        "Save / AirDrop .mobileconfig Profile": "حفظ / إرسال ملف .mobileconfig",
+        "Full IKEv2 Tunnel Active": "نفق IKEv2 الكامل نشط",
+        "System-Wide Encrypted DNS Active": "تشفير DNS على مستوى النظام نشط",
+        "In-App DoH Shield Active": "درع DoH المشفّر نشط داخل التطبيق",
+        "Tap orb to encrypt DNS immediately": "اضغط على الدائرة لتشفير DNS فوراً",
+        "Apple Wallet, Watch & Widgets": "محفظة أبل، الساعة والودجات",
+        "1-Tap Instant Access (No Files)": "وصول فوري بنقرة واحدة (بدون ملفات)",
+        "Pin to Apple Watch & Watch Face": "تثبيت على ساعة أبل وواجهة الساعة",
+        "PINNED TO WATCH": "مثبّت على الساعة",
+        "Pin to Lock & Home Screen Widget": "تثبيت على شاشة القفل والشاشة الرئيسية",
+        "PINNED TO WIDGETS": "مثبّت على الودجات",
+        "Pinned to Apple Watch & Watch Face": "تم التثبيت على ساعة أبل وواجهة الساعة",
+        "Pinned to Lock & Home Screen Widget": "تم التثبيت على شاشة القفل والودجات",
+        "Pinned": "مثبّت",
+        "Attach Official Signed .pkpass": "إرفاق ملف .pkpass رسمي موقّع",
+        "Other Wallets & File Export (.pkpass / JSON)": "محافظ أخرى وتصدير الملفات (.pkpass / JSON)",
+        "Apple requires a merchant-signed Pass Type certificate to import into Apple Wallet directly. Use 1-Tap Watch & Widget pinning above, or attach an official signed .pkpass below.": "تشترط أبل شهادة Pass Type موقّعة من التاجر للاستيراد المباشر في محفظة أبل. استخدم التثبيت الفوري للساعة والودجات أعلاه، أو أرفق ملف .pkpass موقّعاً أدناه.",
+        "Optional file exports for Pass2U Wallet, WalletPasses, Google Wallet Photo Import, Samsung Wallet, or desktop backup.": "تصدير ملفات اختياري لـ Pass2U وWalletPasses واستيراد صور Google Wallet وSamsung Wallet أو النسخ الاحتياطي."
     ]
 }

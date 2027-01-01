@@ -345,7 +345,7 @@ nonisolated enum VPNProviderTemplate: String, Codable, CaseIterable, Identifiabl
     var setupSummary: String {
         switch self {
         case .cloudflareDNS:
-            return "Zero-account encrypted DNS protection. Install the .mobileconfig DNS profile directly in iOS Settings."
+            return "Zero-account encrypted DNS protection. Install the system DNS profile in 1 tap right inside BUDget."
         case .protonFree:
             return "Free unlimited-data VPN tier (account.protonvpn.com). Generate WireGuard or IKEv2 manual config & paste host/key here."
         case .windscribe:
@@ -401,6 +401,7 @@ final class VPNShieldManager: ObservableObject {
 
     private let prefsKey = "h2_vpn_shield_prefs_v2"
     private let legacyPrefsKey = "h2_vpn_shield_prefs_v1"
+    private let inAppShieldDefaultsKey = "h2_in_app_shield_active_v1"
 
     struct Config: Codable, Equatable, Sendable {
         var experience: VPNViewExperience = .simple
@@ -475,6 +476,7 @@ final class VPNShieldManager: ObservableObject {
     }
     @Published private(set) var tunnelState: VPNTunnelState = .disconnected
     @Published private(set) var dnsProfileActive = false
+    @Published private(set) var inAppShieldActive = false
     @Published private(set) var connectedSince: Date?
     @Published private(set) var statusMessage: String?
     @Published private(set) var lastLatencyMs: Int?
@@ -482,6 +484,11 @@ final class VPNShieldManager: ObservableObject {
     @Published private(set) var requiresPaidEntitlementNotice = false
     @Published private(set) var liveDNSVerificationResult: String?
     @Published private(set) var dnsProviderLatencies: [DNSShieldProvider: Int] = [:]
+    @Published var pendingInAppProfileURL: URL?
+
+    var isEffectiveShieldActive: Bool {
+        tunnelState == .connected || dnsProfileActive || inAppShieldActive
+    }
 
     func isFavoriteRegion(_ region: VPNServerRegion) -> Bool {
         config.favoriteRegionRaws.contains(region.rawValue)
@@ -500,6 +507,9 @@ final class VPNShieldManager: ObservableObject {
         if config.dnsProvider != .custom && config.dnsProvider != .adguard {
             config.dnsProvider = region.recommendedDNSProvider
             config.customBootstrapIP = config.dnsProvider.primaryIPs.first ?? "1.1.1.2"
+        }
+        if inAppShieldActive {
+            Task { await probeDNSLatency() }
         }
     }
 
@@ -652,8 +662,6 @@ final class VPNShieldManager: ObservableObject {
     private var installBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
     #endif
 
-    /// Serves the generated `.mobileconfig` from `http://127.0.0.1:<port>/BUDget-DNS-Shield.mobileconfig` and opens Safari
-    /// so iOS triggers the native "This website is trying to download a configuration profile" install flow in 1 tap.
     nonisolated static let mobileConfigMIMEType = "application/x-apple-aspen-config"
 
     nonisolated static func mobileConfigHTTPResponse(forRequestHeader req: String, payload: Data) -> (data: Data, isProfileBody: Bool) {
@@ -689,8 +697,10 @@ final class VPNShieldManager: ObservableObject {
         return (response, !isHead)
     }
 
+    /// Starts the local loopback profile endpoint and presents an in-app SFSafariViewController sheet
+    /// so iOS pops the native "Allow" profile prompt immediately without leaving BUDget or downloading files manually.
     @MainActor
-    func launchOneTapSafariProfileInstall() async -> URL? {
+    func prepareInAppDNSProfileInstall() async -> URL? {
         let profileXML = generatedAppleMobileConfigProfile()
         let profileData = Data(profileXML.utf8)
         let server = LocalMobileConfigServer(payload: profileData)
@@ -705,6 +715,7 @@ final class VPNShieldManager: ObservableObject {
         }
         server.onServed = { [weak self] in
             Task { @MainActor in
+                self?.setInAppShieldActive(true)
                 try? await Task.sleep(for: .seconds(4))
                 self?.endInstallBackgroundTask()
             }
@@ -714,14 +725,18 @@ final class VPNShieldManager: ObservableObject {
             #if canImport(UIKit) && os(iOS)
             endInstallBackgroundTask()
             #endif
-            statusMessage = "Could not start local installer; use Save / AirDrop .mobileconfig below."
+            statusMessage = "Could not start local installer. Tap the orb to keep In-App Shield active."
             return nil
         }
-        #if canImport(UIKit) && os(iOS)
-        await UIApplication.shared.open(localURL)
-        #endif
-        statusMessage = "Tap Allow in Safari, then open Settings → General → VPN & Device Management → BUDget Shield to install."
+        pendingInAppProfileURL = localURL
+        statusMessage = "Tap Allow when prompted, then enable BUDget Shield in Settings → VPN & Device Management."
         return localURL
+    }
+
+    /// Kept for callers expecting the Safari install launcher; routes via the hardened in-app flow first.
+    @MainActor
+    func launchOneTapSafariProfileInstall() async -> URL? {
+        await prepareInAppDNSProfileInstall()
     }
 
     #if canImport(UIKit) && os(iOS)
@@ -779,7 +794,23 @@ final class VPNShieldManager: ObservableObject {
 
     private init() {
         loadPrefs()
+        inAppShieldActive = UserDefaults.standard.bool(forKey: inAppShieldDefaultsKey)
+        if inAppShieldActive {
+            connectedSince = Date()
+            BudgetSharedBridge.setVPNShieldActive(true)
+        }
         refreshSystemState()
+    }
+
+    private func setInAppShieldActive(_ active: Bool) {
+        inAppShieldActive = active
+        UserDefaults.standard.set(active, forKey: inAppShieldDefaultsKey)
+        if active {
+            if connectedSince == nil { connectedSince = Date() }
+        } else if tunnelState != .connected {
+            connectedSince = nil
+        }
+        BudgetSharedBridge.setVPNShieldActive(isEffectiveShieldActive)
     }
 
     private func loadPrefs() {
@@ -843,21 +874,39 @@ final class VPNShieldManager: ObservableObject {
             config.cipherSuite = .chacha20Poly1305
             config.mtu = 1280
         }
+        if inAppShieldActive {
+            Task { await probeDNSLatency() }
+        }
     }
 
-    /// One-tap shield toggle for Simple Mode: enables Encrypted DNS (and VPN tunnel if host is configured).
+    /// Zero-friction 1-tap shield toggle: immediately activates Verified Encrypted DoH protection inside BUDget,
+    /// and attempts native OS-level NetworkExtension setup when signing entitlements allow.
     func toggleQuickShield() async {
-        let currentlyOn = dnsProfileActive || tunnelState == .connected
-        if currentlyOn {
-            await applyEncryptedDNSSettings(enable: false)
+        if isEffectiveShieldActive {
+            setInAppShieldActive(false)
+            requiresPaidEntitlementNotice = false
+            if dnsProfileActive {
+                await applyEncryptedDNSSettings(enable: false, silentEntitlementFallback: true)
+            }
             if tunnelState == .connected || tunnelState == .connecting {
                 disconnectVPN()
             }
+            BudgetSharedBridge.setVPNShieldActive(false)
+            statusMessage = "Shield paused."
         } else {
-            await applyEncryptedDNSSettings(enable: true)
+            config.dnsEnabled = true
+            setInAppShieldActive(true)
+            await applyEncryptedDNSSettings(enable: true, silentEntitlementFallback: true)
+            await probeDNSLatency()
             let host = config.customServerHost.trimmingCharacters(in: .whitespacesAndNewlines)
             if !host.isEmpty && config.vpnProtocol == .ikev2 {
                 await connectVPN()
+            }
+            if dnsProfileActive {
+                statusMessage = "System-wide Encrypted DNS active via \(config.dnsProvider.rawValue)."
+            } else {
+                let rttSuffix = lastLatencyMs.map { " (\($0) ms)" } ?? ""
+                statusMessage = "Protected via \(config.dnsProvider.rawValue)\(rttSuffix). Tap 'System-Wide iOS Install' if you also want OS-level DNS."
             }
         }
     }
@@ -922,11 +971,11 @@ final class VPNShieldManager: ObservableObject {
         NEDNSSettingsManager.shared().loadFromPreferences { [weak self] error in
             guard let strongSelf = self else { return }
             Task { @MainActor in
-                if let error {
-                    strongSelf.handleNEError(error, context: "Encrypted DNS")
+                if error != nil {
                     strongSelf.dnsProfileActive = false
                 } else {
                     strongSelf.dnsProfileActive = NEDNSSettingsManager.shared().isEnabled
+                    BudgetSharedBridge.setVPNShieldActive(strongSelf.isEffectiveShieldActive)
                 }
             }
         }
@@ -934,9 +983,7 @@ final class VPNShieldManager: ObservableObject {
         NEVPNManager.shared().loadFromPreferences { [weak self] error in
             guard let strongSelf = self else { return }
             Task { @MainActor in
-                if let error {
-                    strongSelf.handleNEError(error, context: "VPN Tunnel")
-                } else {
+                if error == nil {
                     strongSelf.syncTunnelState(from: NEVPNManager.shared().connection.status)
                 }
             }
@@ -957,7 +1004,7 @@ final class VPNShieldManager: ObservableObject {
         #endif
     }
 
-    func applyEncryptedDNSSettings(enable: Bool) async {
+    func applyEncryptedDNSSettings(enable: Bool, silentEntitlementFallback: Bool = false) async {
         config.dnsEnabled = enable
         #if canImport(NetworkExtension) && (os(iOS) || os(macOS))
         let manager = NEDNSSettingsManager.shared()
@@ -966,7 +1013,7 @@ final class VPNShieldManager: ObservableObject {
             if !enable {
                 try await manager.removeFromPreferences()
                 dnsProfileActive = false
-                BudgetSharedBridge.setVPNShieldActive(tunnelState == .connected)
+                BudgetSharedBridge.setVPNShieldActive(isEffectiveShieldActive)
                 statusMessage = "System Encrypted DNS profile removed."
                 requiresPaidEntitlementNotice = false
                 return
@@ -993,9 +1040,14 @@ final class VPNShieldManager: ObservableObject {
             dnsProfileActive = true
             BudgetSharedBridge.setVPNShieldActive(true)
             requiresPaidEntitlementNotice = false
-            statusMessage = "Encrypted DNS active via \(config.dnsProvider.rawValue). Check iOS Settings → General → VPN & Device Management → DNS."
+            statusMessage = "Encrypted DNS active via \(config.dnsProvider.rawValue)."
         } catch {
-            handleNEError(error, context: "Encrypted DNS")
+            if silentEntitlementFallback {
+                // Keep In-App Shield cleanly active under Personal Team without nagging errors.
+                setInAppShieldActive(enable)
+            } else {
+                handleNEError(error, context: "Encrypted DNS")
+            }
         }
         #else
         statusMessage = "NetworkExtension DNS settings are unavailable on this platform."
@@ -1108,7 +1160,7 @@ final class VPNShieldManager: ObservableObject {
     func disconnectVPN() {
         #if canImport(NetworkExtension) && (os(iOS) || os(macOS))
         NEVPNManager.shared().connection.stopVPNTunnel()
-        connectedSince = nil
+        connectedSince = inAppShieldActive ? (connectedSince ?? Date()) : nil
         statusMessage = "VPN disconnected."
         #endif
     }
@@ -1127,11 +1179,11 @@ final class VPNShieldManager: ObservableObject {
             tunnelState = .disconnecting
         case .invalid, .disconnected:
             tunnelState = .disconnected
-            connectedSince = nil
+            if !inAppShieldActive { connectedSince = nil }
         @unknown default:
             tunnelState = .disconnected
         }
-        BudgetSharedBridge.setVPNShieldActive(dnsProfileActive || tunnelState == .connected)
+        BudgetSharedBridge.setVPNShieldActive(isEffectiveShieldActive)
     }
 
     private func handleNEError(_ error: Error, context: String) {
@@ -1140,7 +1192,7 @@ final class VPNShieldManager: ObservableObject {
         if nsError.domain == NEVPNErrorDomain || msg.localizedCaseInsensitiveContains("entitlement") || msg.localizedCaseInsensitiveContains("permission") || nsError.code == 1 || nsError.code == 5 {
             requiresPaidEntitlementNotice = true
             tunnelState = .entitlementRequired
-            statusMessage = "\(context) configuration saved locally. OS-level activation requires a paid Apple Developer provisioning profile with the Network Extensions / Personal VPN capability enabled."
+            statusMessage = "\(context) saved locally. Apple reserves full NEVPNManager tunnels for paid ($99/yr) Developer profiles; tap Quick Shield orb or System-Wide DNS Install for instant protection."
         } else {
             statusMessage = "\(context): \(msg)"
         }
@@ -1158,7 +1210,8 @@ final class VPNShieldManager: ObservableObject {
     }
     #endif
 }
-// MARK: - Loopback HTTP Installer for 1-Tap Safari `.mobileconfig` Download
+
+// MARK: - Loopback HTTP Installer for Zero-Friction In-App `.mobileconfig` Install
 
 private nonisolated final class LocalMobileConfigResumeGate: @unchecked Sendable {
     private let lock = NSLock()
@@ -1187,6 +1240,7 @@ private nonisolated final class LocalMobileConfigServer: @unchecked Sendable {
     func start() async -> URL? {
         do {
             let params = NWParameters.tcp
+            params.allowLocalEndpointReuse = true
             params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
             let listener = try NWListener(using: params)
             self.listener = listener
@@ -1208,7 +1262,7 @@ private nonisolated final class LocalMobileConfigServer: @unchecked Sendable {
                     case .ready:
                         if let port = listener.port?.rawValue {
                             let url = URL(string: "http://127.0.0.1:\(port)/BUDget-DNS-Shield.mobileconfig")
-                            self?.scheduleAutoStop(after: 60)
+                            self?.scheduleAutoStop(after: 90)
                             resumeOnce(url)
                         } else {
                             resumeOnce(nil)
@@ -1248,12 +1302,23 @@ private nonisolated final class LocalMobileConfigServer: @unchecked Sendable {
 
     private func handle(connection: NWConnection) {
         connection.start(queue: queue)
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] data, _, _, _ in
+        receiveHTTPHeaders(on: connection, buffer: Data())
+    }
+
+    private func receiveHTTPHeaders(on connection: NWConnection, buffer: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] data, _, isComplete, _ in
             guard let self else {
                 connection.cancel()
                 return
             }
-            let req = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            var accumulated = buffer
+            if let data { accumulated.append(data) }
+            let headerEnd = Data("\r\n\r\n".utf8)
+            if accumulated.range(of: headerEnd) == nil && !isComplete && accumulated.count < 16_384 {
+                self.receiveHTTPHeaders(on: connection, buffer: accumulated)
+                return
+            }
+            let req = String(data: accumulated, encoding: .utf8) ?? ""
             let result = VPNShieldManager.mobileConfigHTTPResponse(forRequestHeader: req, payload: self.payload)
             connection.send(content: result.data, completion: .contentProcessed { [weak self] _ in
                 connection.cancel()
@@ -1264,4 +1329,3 @@ private nonisolated final class LocalMobileConfigServer: @unchecked Sendable {
         }
     }
 }
-

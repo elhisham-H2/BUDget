@@ -357,8 +357,9 @@ private struct VaultPKPassAddController: UIViewControllerRepresentable {
 }
 #endif
 
-/// Sheet presenting native Apple Wallet (`PKAddPassesViewController` for signed `.pkpass`),
-/// Pass2U / WalletPasses `.pkpass` bundle export, Universal Google/Samsung Wallet JSON, and 1-tap copy helpers.
+/// Sheet presenting zero-download 1-tap Apple Watch & Lock/Home Widget pinning,
+/// native Apple Wallet (`PKAddPassesViewController` when signed `.pkpass` data is attached),
+/// and optional collapsed file exports (.pkpass / Universal JSON / PNG) plus quick copy.
 struct WalletPassExportSheet: View {
     @EnvironmentObject private var store: AppDataStore
     @Environment(\.dismiss) private var dismiss
@@ -371,6 +372,9 @@ struct WalletPassExportSheet: View {
     @State private var showingPKAddPass = false
     @State private var showingAttachSignedPKPass = false
     @State private var attachError: String?
+    @State private var isPinnedToWatchAndWidgets = false
+    @State private var watchPinConfirmation: String?
+    @State private var showFileExports = false
 
     #if os(iOS) && canImport(PassKit)
     private var nativeSignedPass: PKPass? {
@@ -384,14 +388,15 @@ struct WalletPassExportSheet: View {
             ScrollView {
                 VStack(spacing: 16) {
                     headerCard
+                    instantWalletPinCard
                     appleWalletCard
-                    otherEWalletsCard
                     quickCopyCard
+                    otherEWalletsDisclosureCard
                 }
                 .padding()
             }
             .background(H2Theme.obsidianBackdrop(accent: store.activeAccent))
-            .navigationTitle(store.l("Add to Apple Wallet & eWallets"))
+            .navigationTitle(store.l("Apple Wallet, Watch & Widgets"))
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -399,6 +404,7 @@ struct WalletPassExportSheet: View {
                 }
             }
             .onAppear {
+                isPinnedToWatchAndWidgets = item.isFavorite || SecureVaultStore.pinnedOpenPassIDs().contains(item.id)
                 prepareExportFiles()
             }
             #if os(iOS) && canImport(PassKit)
@@ -449,6 +455,69 @@ struct WalletPassExportSheet: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                if isPinnedToWatchAndWidgets {
+                    Label(store.l("Pinned"), systemImage: "checkmark.circle.fill")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.green)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.green.opacity(0.16), in: Capsule())
+                }
+            }
+        }
+    }
+
+    private var instantWalletPinCard: some View {
+        HalalCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Label(store.l("1-Tap Instant Access (No Files)"), systemImage: "bolt.fill")
+                    .font(.headline)
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+
+                Button {
+                    H2Haptic.success()
+                    isPinnedToWatchAndWidgets = SecureVaultStore.shared.togglePinForOpenPass(id: item.id, forcePin: true)
+                    watchPinConfirmation = store.l("Pinned to Apple Watch & Watch Face")
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: isPinnedToWatchAndWidgets ? "checkmark.circle.fill" : "applewatch")
+                        Text(store.l(isPinnedToWatchAndWidgets ? "PINNED TO WATCH" : "Pin to Apple Watch & Watch Face"))
+                    }
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .background(
+                        LinearGradient(
+                            colors: isPinnedToWatchAndWidgets ? [.green, .mint.opacity(0.85)] : [store.activeAccent.primary, store.activeAccent.deepTint],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        ),
+                        in: .rect(cornerRadius: 12, style: .continuous)
+                    )
+                }
+                .buttonStyle(.h2Press)
+
+                Button {
+                    H2Haptic.success()
+                    isPinnedToWatchAndWidgets = SecureVaultStore.shared.togglePinForOpenPass(id: item.id, forcePin: true)
+                    watchPinConfirmation = store.l("Pinned to Lock & Home Screen Widget")
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: isPinnedToWatchAndWidgets ? "checkmark.seal.fill" : "rectangle.stack.badge.plus")
+                        Text(store.l(isPinnedToWatchAndWidgets ? "PINNED TO WIDGETS" : "Pin to Lock & Home Screen Widget"))
+                    }
+                    .font(.subheadline.bold())
+                    .frame(maxWidth: .infinity, minHeight: 42)
+                    .background(store.activeAccent.primary.opacity(0.18), in: .rect(cornerRadius: 12, style: .continuous))
+                    .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+                .buttonStyle(.plain)
+
+                if let watchPinConfirmation {
+                    Label(watchPinConfirmation, systemImage: "checkmark.circle.fill")
+                        .font(.caption.bold())
+                        .foregroundStyle(.green)
+                }
             }
         }
     }
@@ -477,29 +546,20 @@ struct WalletPassExportSheet: View {
                     }
                     .buttonStyle(.h2Press)
                 } else {
-                    Text(store.l("iOS requires a carrier/merchant-signed Pass Type certificate to import into Apple Wallet directly. Export the .pkpass bundle below to open in Pass2U Wallet or WalletPasses, or attach an official signed .pkpass."))
+                    Text(store.l("Apple requires a merchant-signed Pass Type certificate to import into Apple Wallet directly. Use 1-Tap Watch & Widget pinning above, or attach an official signed .pkpass below."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 #endif
 
-                if let pkpassURL {
-                    ShareLink(item: pkpassURL, preview: SharePreview("\(item.title).pkpass")) {
-                        Label(store.l("Export .pkpass (Pass2U / WalletPasses)"), systemImage: "square.and.arrow.up")
-                            .font(.subheadline.bold())
-                            .frame(maxWidth: .infinity, minHeight: 42)
-                            .background(store.activeAccent.primary.opacity(0.20), in: .rect(cornerRadius: 12, style: .continuous))
-                            .foregroundStyle(store.activeAccent.inkHighlight)
-                    }
-                    .buttonStyle(.plain)
-                }
-
                 Button {
                     showingAttachSignedPKPass = true
                 } label: {
-                    Label(store.l("Attach Signed .pkpass File"), systemImage: "doc.badge.plus")
+                    Label(store.l("Attach Official Signed .pkpass"), systemImage: "doc.badge.plus")
                         .font(.caption.bold())
-                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 10, style: .continuous))
+                        .foregroundStyle(H2Theme.primaryText)
                 }
                 .buttonStyle(.plain)
 
@@ -507,40 +567,6 @@ struct WalletPassExportSheet: View {
                     Text(attachError)
                         .font(.caption2)
                         .foregroundStyle(.red)
-                }
-            }
-        }
-    }
-
-    private var otherEWalletsCard: some View {
-        HalalCard {
-            VStack(alignment: .leading, spacing: 10) {
-                Label(store.l("Google Wallet, Samsung Wallet & Passes"), systemImage: "qrcode.viewfinder")
-                    .font(.headline)
-                Text(store.l("Share a Universal Wallet Pass JSON or a high-contrast Pass Image with scannable barcode for Google Wallet Photo Import, Samsung Wallet, and cross-platform pass managers."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                if let universalJSONURL {
-                    ShareLink(item: universalJSONURL, preview: SharePreview("\(item.title)-wallet.json")) {
-                        Label(store.l("Export Universal Wallet Pass JSON"), systemImage: "curlybraces")
-                            .font(.subheadline.bold())
-                            .frame(maxWidth: .infinity, minHeight: 42)
-                            .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 12, style: .continuous))
-                            .foregroundStyle(H2Theme.primaryText)
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if let passImageURL {
-                    ShareLink(item: passImageURL, preview: SharePreview(item.title)) {
-                        Label(store.l("Export High-Res Pass Card PNG"), systemImage: "photo.fill")
-                            .font(.subheadline.bold())
-                            .frame(maxWidth: .infinity, minHeight: 42)
-                            .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 12, style: .continuous))
-                            .foregroundStyle(H2Theme.primaryText)
-                    }
-                    .buttonStyle(.plain)
                 }
             }
         }
@@ -568,6 +594,56 @@ struct WalletPassExportSheet: View {
                         .foregroundStyle(.green)
                 }
             }
+        }
+    }
+
+    private var otherEWalletsDisclosureCard: some View {
+        HalalCard {
+            DisclosureGroup(
+                store.l("Other Wallets & File Export (.pkpass / JSON)"),
+                isExpanded: $showFileExports
+            ) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(store.l("Optional file exports for Pass2U Wallet, WalletPasses, Google Wallet Photo Import, Samsung Wallet, or desktop backup."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 6)
+
+                    if let pkpassURL {
+                        ShareLink(item: pkpassURL, preview: SharePreview("\(item.title).pkpass")) {
+                            Label(store.l("Export .pkpass (Pass2U / WalletPasses)"), systemImage: "square.and.arrow.up")
+                                .font(.subheadline.bold())
+                                .frame(maxWidth: .infinity, minHeight: 42)
+                                .background(store.activeAccent.primary.opacity(0.20), in: .rect(cornerRadius: 12, style: .continuous))
+                                .foregroundStyle(store.activeAccent.inkHighlight)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if let universalJSONURL {
+                        ShareLink(item: universalJSONURL, preview: SharePreview("\(item.title)-wallet.json")) {
+                            Label(store.l("Export Universal Wallet Pass JSON"), systemImage: "curlybraces")
+                                .font(.subheadline.bold())
+                                .frame(maxWidth: .infinity, minHeight: 42)
+                                .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 12, style: .continuous))
+                                .foregroundStyle(H2Theme.primaryText)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if let passImageURL {
+                        ShareLink(item: passImageURL, preview: SharePreview(item.title)) {
+                            Label(store.l("Export High-Res Pass Card PNG"), systemImage: "photo.fill")
+                                .font(.subheadline.bold())
+                                .frame(maxWidth: .infinity, minHeight: 42)
+                                .background(H2Theme.obsidianSurface, in: .rect(cornerRadius: 12, style: .continuous))
+                                .foregroundStyle(H2Theme.primaryText)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .font(.subheadline.bold())
         }
     }
 

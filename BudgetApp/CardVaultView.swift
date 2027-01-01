@@ -1078,26 +1078,40 @@ struct PassesAndPointsWalletView: View {
                             Label(store.l("Import .pkpass / JSON"), systemImage: "square.and.arrow.down")
                         }
                     } label: {
-                        Label(store.l("Add Pass"), systemImage: "plus.circle.fill")
-                            .font(.system(.subheadline, design: .rounded, weight: .heavy))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 9)
-                            .background(.white, in: Capsule())
-                            .foregroundStyle(.black)
+                        HStack(spacing: 6) {
+                            Image(systemName: "plus.circle.fill")
+                            Text(store.l("Add Pass"))
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(.white, in: Capsule())
+                        .foregroundStyle(.black)
                     }
+                    .fixedSize(horizontal: true, vertical: false)
 
                     Button {
                         H2Haptic.tap()
                         showingFullVault = true
                     } label: {
-                        Label(store.l("Full Vault & IDs"), systemImage: NotificationAndSecurityService.biometrySystemImage())
-                            .font(.system(.caption, design: .rounded, weight: .bold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 9)
-                            .background(.white.opacity(0.18), in: Capsule())
-                            .foregroundStyle(.white)
+                        HStack(spacing: 6) {
+                            Image(systemName: NotificationAndSecurityService.biometrySystemImage())
+                            Text(store.l("Full Vault & IDs"))
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .font(.system(.caption, design: .rounded, weight: .bold))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(.white.opacity(0.18), in: Capsule())
+                        .foregroundStyle(.white)
                     }
                     .buttonStyle(.plain)
+                    .fixedSize(horizontal: true, vertical: false)
 
                     Spacer(minLength: 0)
                 }
@@ -1280,6 +1294,7 @@ struct PassesAndPointsWalletView: View {
                         HStack(spacing: 5) {
                             Image(systemName: sortMode.icon)
                             Text(store.l("Sort"))
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                         .font(.caption.bold())
                         .lineLimit(1)
@@ -1289,21 +1304,27 @@ struct PassesAndPointsWalletView: View {
                         .background(H2Theme.obsidianElevated, in: Capsule())
                         .foregroundStyle(store.activeAccent.inkHighlight)
                     }
+                    .fixedSize(horizontal: true, vertical: false)
 
                     Button {
                         H2Haptic.tap()
                         showingReorderSheet = true
                     } label: {
-                        Label(store.l("Reorganize"), systemImage: "arrow.up.arrow.down")
-                            .font(.caption.bold())
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(store.activeAccent.primary.opacity(0.20), in: Capsule())
-                            .foregroundStyle(store.activeAccent.inkHighlight)
+                        HStack(spacing: 5) {
+                            Image(systemName: "arrow.up.arrow.down")
+                            Text(store.l("Reorganize"))
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .font(.caption.bold())
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(store.activeAccent.primary.opacity(0.20), in: Capsule())
+                        .foregroundStyle(store.activeAccent.inkHighlight)
                     }
                     .buttonStyle(.plain)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
             }
         }
@@ -1832,16 +1853,21 @@ struct VaultItemDetailView: View {
                                 }
                                 .buttonStyle(.plain)
                             }
+                            let isPinned = item.isFavorite || SecureVaultStore.pinnedOpenPassIDs().contains(item.id)
                             HStack(spacing: 8) {
                                 Button {
                                     H2Haptic.tap()
-                                    var copy = item
-                                    copy.isFavorite.toggle()
-                                    change { try vault.upsert(copy) }
+                                    if item.kind.opensFreely && !vault.isUnlocked {
+                                        _ = vault.togglePinForOpenPass(id: item.id)
+                                    } else {
+                                        var copy = item
+                                        copy.isFavorite.toggle()
+                                        change { try vault.upsert(copy) }
+                                    }
                                 } label: {
                                     Label(
-                                        store.l(item.isFavorite ? "Pinned to Watch & Widgets" : "Pin to Watch & Widgets"),
-                                        systemImage: item.isFavorite ? "star.fill" : "star"
+                                        store.l(isPinned ? "Pinned to Watch & Widgets" : "Pin to Watch & Widgets"),
+                                        systemImage: isPinned ? "star.fill" : "star"
                                     )
                                     .font(.caption.bold())
                                     .lineLimit(1)
@@ -1849,8 +1875,8 @@ struct VaultItemDetailView: View {
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 10)
                                     .padding(.horizontal, 10)
-                                    .background(item.isFavorite ? Color.yellow.opacity(0.2) : H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .foregroundStyle(item.isFavorite ? .yellow : H2Theme.primaryText)
+                                    .background(isPinned ? Color.yellow.opacity(0.2) : H2Theme.obsidianElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .foregroundStyle(isPinned ? .yellow : H2Theme.primaryText)
                                 }
                                 .buttonStyle(.plain)
 
@@ -1874,7 +1900,7 @@ struct VaultItemDetailView: View {
                                     H2Haptic.tap()
                                     showingWalletExportSheet = true
                                 } label: {
-                                    Label(store.l("Add to Apple Wallet & eWallets"), systemImage: "wallet.pass.fill")
+                                    Label(store.l("Apple Wallet, Watch & Widgets"), systemImage: "wallet.pass.fill")
                                         .font(.caption.bold())
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 11)

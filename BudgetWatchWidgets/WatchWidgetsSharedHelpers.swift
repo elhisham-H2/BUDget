@@ -7,6 +7,344 @@ enum WatchWidgetLook {
     static var glow: Color { Color(hexString: BudgetSharedBridge.accentHexes().glow) ?? .purple }
 }
 
+// MARK: - Apple-Style Concentric Ring Kit ("Like Apple's, But Better")
+
+struct WatchRingMetric: Identifiable {
+    let id: String
+    let label: String
+    let valueText: String
+    let progress: Double
+    let startColor: Color
+    let endColor: Color
+    var icon: String? = nil
+    var showSliverWhenZero: Bool = true
+
+    init(
+        id: String? = nil,
+        label: String,
+        valueText: String,
+        progress: Double,
+        startColor: Color,
+        endColor: Color? = nil,
+        icon: String? = nil,
+        showSliverWhenZero: Bool = true
+    ) {
+        self.id = id ?? label
+        self.label = label
+        self.valueText = valueText
+        self.progress = progress
+        self.startColor = startColor
+        self.endColor = endColor ?? startColor
+        self.icon = icon
+        self.showSliverWhenZero = showSliverWhenZero
+    }
+
+    var clampedProgress: Double {
+        let base = min(max(progress, 0), 1)
+        return showSliverWhenZero ? max(0.04, base) : base
+    }
+}
+
+/// Multi-ring concentric Apple Activity-style dial with dual-stop gradients, subtle tracks,
+/// glowing end-cap tip pearl, and crisp center telemetry. Automatically adapts for monochrome/accented faces.
+struct WatchConcentricRingsDial: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let metrics: [WatchRingMetric]
+    var centerTitle: String? = nil
+    var centerSubtitle: String? = nil
+    var centerIcon: String? = nil
+    var isCornerGlyph: Bool = false
+
+    private var activeMetrics: [WatchRingMetric] { Array(metrics.prefix(3)) }
+
+    var body: some View {
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height)
+            let count = max(1, activeMetrics.count)
+            let strokeWidth: CGFloat = {
+                if isCornerGlyph {
+                    switch count {
+                    case 1: return max(2.8, side * 0.17)
+                    case 2: return max(2.2, side * 0.135)
+                    default: return max(1.8, side * 0.105)
+                    }
+                } else {
+                    switch count {
+                    case 1: return max(4.0, side * 0.135)
+                    case 2: return max(3.4, side * 0.112)
+                    default: return max(2.9, side * 0.095)
+                    }
+                }
+            }()
+            let ringGap: CGFloat = isCornerGlyph ? max(1.0, strokeWidth * 0.35) : max(1.6, strokeWidth * 0.42)
+            let totalThickness = CGFloat(count) * strokeWidth + CGFloat(max(0, count - 1)) * ringGap
+            let centerDiameter = max(8, side - totalThickness * 2 - 2)
+
+            ZStack {
+                ForEach(Array(activeMetrics.enumerated()), id: \.element.id) { index, metric in
+                    let inset = strokeWidth * 0.5 + CGFloat(index) * (strokeWidth + ringGap)
+                    let ringDiameter = max(4, side - inset * 2)
+                    let frac = metric.clampedProgress
+                    let isFullColor = renderingMode == .fullColor
+
+                    // Track
+                    Circle()
+                        .stroke(
+                            isFullColor ? metric.startColor.opacity(0.22) : Color.white.opacity(0.22 - Double(index) * 0.04),
+                            style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round)
+                        )
+                        .frame(width: ringDiameter, height: ringDiameter)
+
+                    // Active gradient sweep
+                    Circle()
+                        .trim(from: 0, to: frac)
+                        .stroke(
+                            isFullColor
+                            ? AnyShapeStyle(AngularGradient(
+                                gradient: Gradient(colors: [metric.startColor, metric.endColor, metric.startColor]),
+                                center: .center,
+                                startAngle: .degrees(0),
+                                endAngle: .degrees(360 * max(0.2, frac))
+                            ))
+                            : AnyShapeStyle(Color.white.opacity(1.0 - Double(index) * 0.18)),
+                            style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: ringDiameter, height: ringDiameter)
+                        .widgetAccentable()
+
+                    // Tip highlight pearl for rings > 12%
+                    if !isCornerGlyph && frac > 0.12 {
+                        let angle = Angle.degrees(frac * 360.0 - 90.0)
+                        let r = ringDiameter * 0.5
+                        Circle()
+                            .fill(isFullColor ? metric.endColor : Color.white)
+                            .frame(width: strokeWidth * 0.92, height: strokeWidth * 0.92)
+                            .overlay(
+                                Circle().fill(Color.white.opacity(0.65)).frame(width: strokeWidth * 0.36, height: strokeWidth * 0.36)
+                            )
+                            .offset(
+                                x: cos(angle.radians) * r,
+                                y: sin(angle.radians) * r
+                            )
+                    }
+                }
+
+                // Inner core readout
+                if isCornerGlyph {
+                    if let centerIcon {
+                        Image(systemName: centerIcon)
+                            .font(.system(size: max(7.5, centerDiameter * 0.62), weight: .bold))
+                            .foregroundStyle(renderingMode == .fullColor ? (activeMetrics.first?.endColor ?? .white) : .primary)
+                            .widgetAccentable()
+                    }
+                } else if centerTitle != nil || centerIcon != nil || centerSubtitle != nil {
+                    VStack(spacing: -0.5) {
+                        if let centerIcon, centerTitle == nil {
+                            Image(systemName: centerIcon)
+                                .font(.system(size: max(9, centerDiameter * 0.50), weight: .bold))
+                                .foregroundStyle(renderingMode == .fullColor ? (activeMetrics.first?.endColor ?? .white) : .primary)
+                        } else if let centerIcon, centerDiameter >= 20 {
+                            Image(systemName: centerIcon)
+                                .font(.system(size: max(6.5, centerDiameter * 0.25), weight: .bold))
+                                .foregroundStyle(renderingMode == .fullColor ? (activeMetrics.first?.endColor ?? .white) : .secondary)
+                        }
+                        if let centerTitle {
+                            Text(centerTitle)
+                                .font(.system(size: max(8.5, centerDiameter * (centerIcon == nil ? 0.44 : 0.36)), weight: .heavy, design: .rounded))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.45)
+                        }
+                        if let centerSubtitle, centerDiameter >= 22 {
+                            Text(centerSubtitle)
+                                .font(.system(size: max(5.5, centerDiameter * 0.22), weight: .black, design: .rounded))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.5)
+                        }
+                    }
+                    .frame(width: centerDiameter, height: centerDiameter)
+                    .widgetAccentable()
+                }
+            }
+            .frame(width: side, height: side)
+            .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
+        }
+        .aspectRatio(1, contentMode: .fit)
+    }
+}
+
+/// Rectangular Smart Stack layout: crisp header strip + 3 side-by-side mini rings with live values & captions.
+struct WatchRectangularTripleRings: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let headerTitle: String
+    let headerIcon: String
+    let headerTint: Color
+    var badgeText: String? = nil
+    let metrics: [WatchRingMetric]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Label(headerTitle, systemImage: headerIcon)
+                    .font(.system(size: 9.5, weight: .black, design: .rounded))
+                    .foregroundStyle(renderingMode == .fullColor ? headerTint : .primary)
+                    .lineLimit(1)
+                    .widgetAccentable()
+                Spacer(minLength: 2)
+                if let badgeText, !badgeText.isEmpty {
+                    Text(badgeText)
+                        .font(.system(size: 8.5, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            HStack(spacing: 6) {
+                ForEach(Array(metrics.prefix(3))) { m in
+                    VStack(spacing: 1.5) {
+                        WatchConcentricRingsDial(
+                            metrics: [m],
+                            centerTitle: m.valueText,
+                            centerSubtitle: nil,
+                            centerIcon: nil,
+                            isCornerGlyph: false
+                        )
+                        .frame(width: 29, height: 29)
+                        Text(m.label)
+                            .font(.system(size: 7.5, weight: .black, design: .rounded))
+                            .foregroundStyle(renderingMode == .fullColor ? m.endColor : .secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Rectangular Smart Stack layout: Concentric triple dial on left + 3 color-coded live telemetry lines on right.
+struct WatchRectangularDialTelemetry: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let headerTitle: String
+    let headerTint: Color
+    let metrics: [WatchRingMetric]
+    var centerTitle: String? = nil
+    var centerIcon: String? = nil
+
+    var body: some View {
+        HStack(spacing: 8) {
+            WatchConcentricRingsDial(
+                metrics: metrics,
+                centerTitle: centerTitle,
+                centerSubtitle: nil,
+                centerIcon: centerIcon,
+                isCornerGlyph: false
+            )
+            .frame(width: 42, height: 42)
+
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text(headerTitle)
+                    .font(.system(size: 9, weight: .black, design: .rounded))
+                    .foregroundStyle(renderingMode == .fullColor ? headerTint : .primary)
+                    .lineLimit(1)
+                    .widgetAccentable()
+
+                ForEach(Array(metrics.prefix(3))) { m in
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(renderingMode == .fullColor ? m.endColor : Color.white)
+                            .frame(width: 5, height: 5)
+                        Text(m.label)
+                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 2)
+                        Text(m.valueText)
+                            .font(.system(size: 10.5, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Non-wrapping ring empty/placeholder slot for Watch complications across ALL 4 families.
+/// Uses single-token short labels in `.accessoryCorner` so watchOS never wraps text across vertical lines.
+struct WatchRingEmptySlot: View {
+    let family: WidgetFamily
+    let icon: String
+    let startColor: Color
+    let endColor: Color
+    let cornerTitle: String
+    let circularShort: String
+    let fullTitle: String
+    let fullSubtitle: String
+
+    var body: some View {
+        let placeholderMetric = WatchRingMetric(
+            label: circularShort,
+            valueText: circularShort,
+            progress: 0.08,
+            startColor: startColor,
+            endColor: endColor,
+            icon: icon
+        )
+        switch family {
+        case .accessoryCorner:
+            WatchConcentricRingsDial(
+                metrics: [placeholderMetric],
+                centerIcon: icon,
+                isCornerGlyph: true
+            )
+            .padding(2)
+            .widgetLabel {
+                Gauge(value: 0, in: 0...1) {
+                    Text(cornerTitle)
+                } currentValueLabel: {
+                    Text("—")
+                }
+                .tint(endColor)
+            }
+        case .accessoryCircular:
+            WatchConcentricRingsDial(
+                metrics: [placeholderMetric],
+                centerTitle: circularShort,
+                centerIcon: icon
+            )
+        case .accessoryInline:
+            Label(cornerTitle, systemImage: icon)
+        default:
+            HStack(spacing: 8) {
+                WatchConcentricRingsDial(
+                    metrics: [placeholderMetric],
+                    centerIcon: icon
+                )
+                .frame(width: 36, height: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(fullTitle)
+                        .font(.system(size: 11, weight: .black, design: .rounded))
+                        .foregroundStyle(endColor)
+                        .lineLimit(1)
+                    Text(fullSubtitle)
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+}
+
 struct WatchSnapshotEntry: TimelineEntry {
     let date: Date
     let snapshot: WidgetBudgetSnapshot
@@ -179,7 +517,7 @@ struct WatchBudBadge: View {
     }
 }
 
-// MARK: - 1. Watch Buddy & Safe-to-Spend Complication
+// MARK: - 1. Watch Buddy & Safe-to-Spend Ring Complication
 
 struct WatchBuddySafeWidget: Widget {
     let kind = "WatchBuddySafeWidget"
@@ -189,8 +527,8 @@ struct WatchBuddySafeWidget: Widget {
             WatchBuddySafeView(entry: entry)
                 .containerBackground(.fill.tertiary, for: .widget)
         }
-        .configurationDisplayName("Buddy Safe Spend")
-        .description("Buddy shows your safe daily spend limit and overall budget pace.")
+        .configurationDisplayName("Buddy Safe Spend Rings")
+        .description("Concentric rings for Safe Today, Cycle Left, and Budget Pace with Buddy.")
         .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -202,7 +540,15 @@ private struct WatchBuddySafeView: View {
     private var snap: WidgetBudgetSnapshot { entry.snapshot }
     private var hidden: Bool { entry.isPrivacyMode }
     private var safeText: String {
-        BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden, compact: true)
+        BudgetSharedBridge.formatLockScreenCurrency(snap.safeToSpendToday, privacyHidden: hidden)
+    }
+    private var budgetLeftRatio: Double {
+        guard snap.totalBudgetLimit > 0 else { return 0.72 }
+        return max(0, min(1, snap.remainingBudget / snap.totalBudgetLimit))
+    }
+    private var dayPaceRatio: Double {
+        let denom = max(1, snap.safeToSpendToday)
+        return snap.safeToSpendToday > 0 ? max(0, min(1, 1.0 - (snap.todaySpend / (denom * 2.0)))) : 0.15
     }
     private var mood: WatchBuddyBadge.Mood {
         let hour = Calendar.current.component(.hour, from: entry.date)
@@ -211,53 +557,69 @@ private struct WatchBuddySafeView: View {
         return snap.safeToSpendToday > 0 ? .happy : .smile
     }
 
+    private var metrics: [WatchRingMetric] {
+        [
+            WatchRingMetric(
+                label: "LEFT",
+                valueText: safeText,
+                progress: budgetLeftRatio,
+                startColor: WatchWidgetLook.fill,
+                endColor: WatchWidgetLook.glow
+            ),
+            WatchRingMetric(
+                label: "PACE",
+                valueText: "\(Int(snap.overallProgress * 100))%",
+                progress: 1.0 - min(1.0, snap.overallProgress),
+                startColor: snap.overallProgress >= 0.9 ? .orange : .mint,
+                endColor: snap.overallProgress >= 0.9 ? .yellow : .cyan
+            ),
+            WatchRingMetric(
+                label: "TODAY",
+                valueText: BudgetSharedBridge.formatLockScreenCurrency(snap.todaySpend, privacyHidden: hidden),
+                progress: dayPaceRatio,
+                startColor: .cyan,
+                endColor: .blue
+            )
+        ]
+    }
+
     var body: some View {
         Group {
             switch family {
             case .accessoryCircular:
-                Gauge(value: snap.overallProgress) {
-                    WatchBuddyBadge(mood: mood)
-                        .frame(width: 18, height: 18)
-                } currentValueLabel: {
-                    Text(safeText)
-                        .font(.system(size: 11, weight: .heavy, design: .rounded))
-                        .minimumScaleFactor(0.6)
-                }
-                .gaugeStyle(.accessoryCircularCapacity)
-                .tint(snap.overallProgress >= 0.9 ? .orange : WatchWidgetLook.glow)
-                .widgetAccentable()
+                WatchConcentricRingsDial(
+                    metrics: Array(metrics.prefix(2)),
+                    centerTitle: safeText,
+                    centerSubtitle: "SAFE"
+                )
             case .accessoryCorner:
-                ZStack {
-                    AccessoryWidgetBackground()
-                    WatchBuddyBadge(mood: mood)
-                        .padding(5)
-                }
+                WatchConcentricRingsDial(
+                    metrics: Array(metrics.prefix(2)),
+                    centerIcon: "sparkles",
+                    isCornerGlyph: true
+                )
+                .padding(2)
                 .widgetLabel {
-                    Text("Safe \(safeText)/d")
+                    Gauge(value: budgetLeftRatio, in: 0...1) {
+                        Text("Safe")
+                    } currentValueLabel: {
+                        Text(safeText)
+                    }
+                    .tint(WatchWidgetLook.glow)
                 }
             case .accessoryRectangular:
-                HStack(spacing: 8) {
-                    WatchBuddyBadge(mood: mood)
-                        .frame(width: 34, height: 34)
-                        .widgetAccentable()
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("SAFE TODAY")
-                            .font(.system(size: 10, weight: .black, design: .rounded))
-                            .foregroundStyle(.secondary)
-                        Text(BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden))
-                            .font(.system(size: 17, weight: .heavy, design: .rounded))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .widgetAccentable()
-                        Text("\(Int(snap.overallProgress * 100))% budget used")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
+                WatchRectangularDialTelemetry(
+                    headerTitle: "BUDDY SAFE SPEND",
+                    headerTint: WatchWidgetLook.glow,
+                    metrics: [
+                        WatchRingMetric(label: "Safe/d", valueText: safeText, progress: budgetLeftRatio, startColor: WatchWidgetLook.fill, endColor: WatchWidgetLook.glow),
+                        WatchRingMetric(label: "Left", valueText: BudgetSharedBridge.formatLockScreenCurrency(max(0, snap.remainingBudget), privacyHidden: hidden), progress: 1.0 - min(1, snap.overallProgress), startColor: .mint, endColor: .cyan),
+                        WatchRingMetric(label: "Today", valueText: BudgetSharedBridge.formatLockScreenCurrency(snap.todaySpend, privacyHidden: hidden), progress: dayPaceRatio, startColor: .orange, endColor: .yellow)
+                    ],
+                    centerTitle: safeText
+                )
             case .accessoryInline:
-                Label("Safe \(safeText)/day · \(Int(snap.overallProgress * 100))%", systemImage: "sparkles")
+                Label("Safe \(safeText)/d · \(Int(budgetLeftRatio * 100))% left", systemImage: "sparkles")
             @unknown default:
                 Text(safeText)
             }
@@ -267,7 +629,7 @@ private struct WatchBuddySafeView: View {
     }
 }
 
-// MARK: - 2. Watch Configurable Accounts, Cash & Cards Complication
+// MARK: - 2. Watch Configurable Accounts, Cash & Cards Ring Complication
 
 private struct WatchCashEntry: TimelineEntry {
     let date: Date
@@ -337,8 +699,8 @@ struct WatchCashAccountsWidget: Widget {
             WatchCashAccountsView(entry: entry)
                 .containerBackground(.fill.tertiary, for: .widget)
         }
-        .configurationDisplayName("Accounts & Card Cash")
-        .description("Pick Total Cash, KOHO Spendable, Debt, Net Worth, or a specific account on Apple Watch.")
+        .configurationDisplayName("Accounts & Card Cash Rings")
+        .description("Cash, KOHO, Debt, and Net Worth concentric ring gauge on Apple Watch.")
         .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -357,11 +719,11 @@ private struct WatchCashAccountsView: View {
 
     private var displayTitle: String {
         switch entry.focus {
-        case .totalCash: return "ALL CASH"
-        case .kohoSpendable: return "KOHO SPEND"
-        case .totalDebt: return "TOTAL DEBT"
-        case .netWorth: return "NET WORTH"
-        case .specificAccount: return (matchedAccount?.name ?? entry.selectedAccount?.name ?? "ACCOUNT").uppercased()
+        case .totalCash: return "CASH"
+        case .kohoSpendable: return "KOHO"
+        case .totalDebt: return "DEBT"
+        case .netWorth: return "NET"
+        case .specificAccount: return (matchedAccount?.name ?? entry.selectedAccount?.name ?? "ACCT").uppercased()
         }
     }
 
@@ -399,72 +761,79 @@ private struct WatchCashAccountsView: View {
         BudgetSharedBridge.formatLockScreenCurrency(displayAmount, privacyHidden: hidden)
     }
 
+    private var cashProgress: Double {
+        let total = max(1, snap.resolvedAccountsCash + max(0, snap.resolvedAllDebt))
+        return max(0.08, min(1, abs(displayAmount) / total))
+    }
+
     var body: some View {
+        let secondaryRing = WatchRingMetric(
+            label: "DEBT",
+            valueText: BudgetSharedBridge.formatLockScreenCurrency(max(0, snap.resolvedAllDebt), privacyHidden: hidden),
+            progress: max(0.06, min(1, snap.resolvedAllDebt / max(1, snap.resolvedAccountsCash + snap.resolvedAllDebt))),
+            startColor: .orange,
+            endColor: .red
+        )
+        let primaryRing = WatchRingMetric(
+            label: displayTitle,
+            valueText: compactValue,
+            progress: cashProgress,
+            startColor: displayTint,
+            endColor: .cyan
+        )
+
         Group {
             switch family {
             case .accessoryCircular:
-                ZStack {
-                    AccessoryWidgetBackground()
-                    VStack(spacing: 0) {
-                        Image(systemName: displayIcon)
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(displayTint)
-                        Text(entry.focus == .specificAccount ? String(displayTitle.prefix(5)) : (entry.focus == .totalDebt ? "Debt" : (entry.focus == .netWorth ? "Net" : "Cash")))
-                            .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                        Text(compactValue)
-                            .font(.system(size: 12, weight: .heavy, design: .rounded))
-                    }
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .padding(3)
-                }
-                .widgetAccentable()
+                WatchConcentricRingsDial(
+                    metrics: [primaryRing, secondaryRing],
+                    centerTitle: compactValue,
+                    centerSubtitle: String(displayTitle.prefix(4))
+                )
             case .accessoryCorner:
-                ZStack {
-                    AccessoryWidgetBackground()
-                    Image(systemName: displayIcon)
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(displayTint)
-                        .widgetAccentable()
-                }
+                WatchConcentricRingsDial(
+                    metrics: [primaryRing, secondaryRing],
+                    centerIcon: displayIcon,
+                    isCornerGlyph: true
+                )
+                .padding(2)
                 .widgetLabel {
-                    Text("\(displayTitle.capitalized) \(compactValue)")
+                    Gauge(value: cashProgress, in: 0...1) {
+                        Text(displayTitle)
+                    } currentValueLabel: {
+                        Text(compactValue)
+                    }
+                    .tint(displayTint)
                 }
             case .accessoryRectangular:
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Label(displayTitle, systemImage: displayIcon)
-                            .font(.system(size: 10, weight: .black, design: .rounded))
-                            .foregroundStyle(displayTint)
-                            .lineLimit(1)
-                            .widgetAccentable()
-                        Spacer(minLength: 4)
-                        Button(intent: ToggleWatchPrivacyModeIntent()) {
-                            Image(systemName: hidden ? "eye.slash.fill" : "eye.fill")
-                                .font(.system(size: 10, weight: .bold))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Text(BudgetSharedBridge.formatCurrency(displayAmount, privacyHidden: hidden))
-                        .font(.system(size: 17, weight: .heavy, design: .rounded))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    if let matched = matchedAccount, entry.focus == .specificAccount {
-                        Text(matched.last4.isEmpty ? (matched.isCredit ? "Credit Balance" : "Available Balance") : "•••• \(matched.last4)")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.secondary)
-                    } else if let topName = snap.topAccountName, let topBal = snap.topAccountBalance {
-                        Text("\(topName) \(BudgetSharedBridge.formatCurrency(topBal, privacyHidden: hidden, compact: true))")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    } else {
-                        Text("Cards \(BudgetSharedBridge.formatCurrency(snap.totalCardCashAvailable ?? displayAmount, privacyHidden: hidden, compact: true))")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                WatchRectangularDialTelemetry(
+                    headerTitle: "ACCOUNTS & CARDS",
+                    headerTint: displayTint,
+                    metrics: [
+                        WatchRingMetric(
+                            label: "Cash",
+                            valueText: BudgetSharedBridge.formatLockScreenCurrency(snap.resolvedAccountsCash, privacyHidden: hidden),
+                            progress: max(0.08, min(1, snap.resolvedAccountsCash / max(1, snap.resolvedAccountsCash + snap.resolvedAllDebt))),
+                            startColor: .green,
+                            endColor: .mint
+                        ),
+                        WatchRingMetric(
+                            label: "Debt",
+                            valueText: BudgetSharedBridge.formatLockScreenCurrency(max(0, snap.resolvedAllDebt), privacyHidden: hidden),
+                            progress: secondaryRing.progress,
+                            startColor: .orange,
+                            endColor: .pink
+                        ),
+                        WatchRingMetric(
+                            label: "Net",
+                            valueText: BudgetSharedBridge.formatLockScreenCurrency(snap.resolvedAccountsCash - max(0, snap.resolvedAllDebt), privacyHidden: hidden),
+                            progress: cashProgress,
+                            startColor: WatchWidgetLook.fill,
+                            endColor: WatchWidgetLook.glow
+                        )
+                    ],
+                    centerTitle: compactValue
+                )
             case .accessoryInline:
                 Label("\(displayTitle.capitalized) \(compactValue)", systemImage: displayIcon)
             @unknown default:
@@ -476,7 +845,7 @@ private struct WatchCashAccountsView: View {
     }
 }
 
-// MARK: - 3. Watch Debt Guard Complication
+// MARK: - 3. Watch Debt Guard Ring Complication
 
 struct WatchDebtGuardWidget: Widget {
     let kind = "WatchDebtGuardWidget"
@@ -486,8 +855,8 @@ struct WatchDebtGuardWidget: Widget {
             WatchDebtGuardView(entry: entry)
                 .containerBackground(.fill.tertiary, for: .widget)
         }
-        .configurationDisplayName("Total Debt Guard")
-        .description("Remaining loans and credit card debt plus monthly debt commitment.")
+        .configurationDisplayName("Total Debt Guard Ring")
+        .description("Remaining loans & credit card debt vs cash reserve in concentric rings.")
         .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -500,53 +869,55 @@ private struct WatchDebtGuardView: View {
     private var hidden: Bool { entry.isPrivacyMode }
     private var debtTotal: Double { max(0, snap.resolvedAllDebt) }
     private var compactDebt: String {
-        debtTotal <= 0 ? "$0" : BudgetSharedBridge.formatCurrency(debtTotal, privacyHidden: hidden, compact: true)
+        debtTotal <= 0 ? "$0" : BudgetSharedBridge.formatLockScreenCurrency(debtTotal, privacyHidden: hidden)
+    }
+    private var paydownProgress: Double {
+        let total = max(1, debtTotal + snap.resolvedAccountsCash)
+        return debtTotal <= 0 ? 1.0 : max(0.08, min(1, 1.0 - (debtTotal / total)))
     }
 
     var body: some View {
+        let outer = WatchRingMetric(
+            label: "CLEAR",
+            valueText: compactDebt,
+            progress: paydownProgress,
+            startColor: debtTotal <= 0 ? .green : .orange,
+            endColor: debtTotal <= 0 ? .mint : .red
+        )
         Group {
             switch family {
             case .accessoryCircular:
-                ZStack {
-                    AccessoryWidgetBackground()
-                    VStack(spacing: 1) {
-                        Image(systemName: debtTotal <= 0 ? "checkmark.seal.fill" : "chart.line.downtrend.xyaxis")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(debtTotal <= 0 ? .green : .orange)
-                        Text(compactDebt)
-                            .font(.system(size: 11, weight: .heavy, design: .rounded))
-                            .minimumScaleFactor(0.6)
-                    }
-                    .padding(3)
-                }
-                .widgetAccentable()
+                WatchConcentricRingsDial(
+                    metrics: [outer],
+                    centerTitle: debtTotal <= 0 ? "Free" : compactDebt,
+                    centerSubtitle: debtTotal <= 0 ? nil : "DEBT"
+                )
             case .accessoryCorner:
-                ZStack {
-                    AccessoryWidgetBackground()
-                    Image(systemName: debtTotal <= 0 ? "checkmark.seal.fill" : "creditcard.trianglebadge.exclamationmark")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(debtTotal <= 0 ? .green : .orange)
-                        .widgetAccentable()
-                }
+                WatchConcentricRingsDial(
+                    metrics: [outer],
+                    centerIcon: debtTotal <= 0 ? "checkmark.seal.fill" : "chart.line.downtrend.xyaxis",
+                    isCornerGlyph: true
+                )
+                .padding(2)
                 .widgetLabel {
-                    Text(debtTotal <= 0 ? "Debt Free" : "Debt \(compactDebt)")
+                    Gauge(value: paydownProgress, in: 0...1) {
+                        Text("Debt")
+                    } currentValueLabel: {
+                        Text(compactDebt)
+                    }
+                    .tint(debtTotal <= 0 ? .green : .orange)
                 }
             case .accessoryRectangular:
-                VStack(alignment: .leading, spacing: 2) {
-                    Label("TOTAL DEBT", systemImage: "chart.line.downtrend.xyaxis")
-                        .font(.system(size: 10, weight: .black, design: .rounded))
-                        .foregroundStyle(debtTotal <= 0 ? .green : .orange)
-                        .widgetAccentable()
-                    Text(debtTotal <= 0 ? "Debt Free" : BudgetSharedBridge.formatCurrency(debtTotal, privacyHidden: hidden))
-                        .font(.system(size: 17, weight: .heavy, design: .rounded))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Text("\(BudgetSharedBridge.formatCurrency(snap.planTotalDebt, privacyHidden: hidden, compact: true))/mo · \(snap.activeDebtCount ?? 0) active")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                WatchRectangularDialTelemetry(
+                    headerTitle: "DEBT GUARD",
+                    headerTint: debtTotal <= 0 ? .green : .orange,
+                    metrics: [
+                        WatchRingMetric(label: "Total", valueText: compactDebt, progress: paydownProgress, startColor: .orange, endColor: .red),
+                        WatchRingMetric(label: "Monthly", valueText: BudgetSharedBridge.formatLockScreenCurrency(snap.planTotalDebt, privacyHidden: hidden), progress: 0.45, startColor: .yellow, endColor: .orange),
+                        WatchRingMetric(label: "Active", valueText: "\(snap.activeDebtCount ?? 0)", progress: max(0.15, Double(snap.activeDebtCount ?? 0) / 6.0), startColor: .purple, endColor: .pink)
+                    ],
+                    centerTitle: compactDebt
+                )
             case .accessoryInline:
                 Label(debtTotal <= 0 ? "Debt Free" : "Debt \(compactDebt)", systemImage: "creditcard.trianglebadge.exclamationmark")
             @unknown default:
@@ -558,7 +929,7 @@ private struct WatchDebtGuardView: View {
     }
 }
 
-// MARK: - 4. Watch Net Balance & Recent Transactions Complication
+// MARK: - 4. Watch Net Balance & Recent Transactions Ring Complication
 
 struct WatchTransactionsWidget: Widget {
     let kind = "WatchTransactionsWidget"
@@ -568,8 +939,8 @@ struct WatchTransactionsWidget: Widget {
             WatchTransactionsView(entry: entry)
                 .containerBackground(.fill.tertiary, for: .widget)
         }
-        .configurationDisplayName("Balance & Recent Activity")
-        .description("Net cycle balance and your most recent expense or deposit.")
+        .configurationDisplayName("Balance & Quick Log Ring")
+        .description("Net cycle balance, income/expense rings, and your latest activity.")
         .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -582,60 +953,52 @@ private struct WatchTransactionsView: View {
     private var hidden: Bool { entry.isPrivacyMode }
     private var latest: WidgetTransactionSnapshot? { snap.recentTransactions.first }
     private var netCompact: String {
-        BudgetSharedBridge.formatCurrency(snap.netBalance, privacyHidden: hidden, compact: true)
+        BudgetSharedBridge.formatLockScreenCurrency(snap.netBalance, privacyHidden: hidden)
     }
 
     var body: some View {
+        let income = max(0, snap.totalIncome)
+        let expense = max(0, snap.totalExpense)
+        let ceiling = max(1, income, expense)
+        let metrics: [WatchRingMetric] = [
+            WatchRingMetric(label: "In", valueText: BudgetSharedBridge.formatLockScreenCurrency(income, privacyHidden: hidden), progress: income / ceiling, startColor: .green, endColor: .mint),
+            WatchRingMetric(label: "Out", valueText: BudgetSharedBridge.formatLockScreenCurrency(expense, privacyHidden: hidden), progress: expense / ceiling, startColor: .pink, endColor: .orange),
+            WatchRingMetric(label: "Net", valueText: netCompact, progress: max(0.08, min(1, abs(snap.netBalance) / ceiling)), startColor: WatchWidgetLook.fill, endColor: WatchWidgetLook.glow)
+        ]
+
         Group {
             switch family {
             case .accessoryCircular:
-                ZStack {
-                    AccessoryWidgetBackground()
-                    VStack(spacing: 1) {
-                        Image(systemName: latest?.categoryIcon ?? "list.bullet.rectangle")
-                            .font(.system(size: 12, weight: .bold))
-                        Text(netCompact)
-                            .font(.system(size: 11, weight: .heavy, design: .rounded))
-                            .minimumScaleFactor(0.6)
-                    }
-                    .padding(3)
-                }
-                .widgetAccentable()
+                WatchConcentricRingsDial(
+                    metrics: Array(metrics.prefix(2)),
+                    centerTitle: netCompact,
+                    centerSubtitle: "NET"
+                )
             case .accessoryCorner:
-                ZStack {
-                    AccessoryWidgetBackground()
-                    Image(systemName: "arrow.up.arrow.down.circle.fill")
-                        .font(.system(size: 16, weight: .bold))
-                        .widgetAccentable()
-                }
+                WatchConcentricRingsDial(
+                    metrics: Array(metrics.prefix(2)),
+                    centerIcon: "arrow.up.arrow.down",
+                    isCornerGlyph: true
+                )
+                .padding(2)
                 .widgetLabel {
-                    Text("Net \(netCompact)")
+                    Gauge(value: min(1, max(0, expense / ceiling)), in: 0...1) {
+                        Text("Net")
+                    } currentValueLabel: {
+                        Text(netCompact)
+                    }
+                    .tint(WatchWidgetLook.glow)
                 }
             case .accessoryRectangular:
-                VStack(alignment: .leading, spacing: 2) {
-                    Label("NET BALANCE", systemImage: "dollarsign.circle.fill")
-                        .font(.system(size: 10, weight: .black, design: .rounded))
-                        .foregroundStyle(WatchWidgetLook.glow)
-                        .widgetAccentable()
-                    Text(BudgetSharedBridge.formatCurrency(snap.netBalance, privacyHidden: hidden))
-                        .font(.system(size: 16, weight: .heavy, design: .rounded))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    if let latest {
-                        Text("\(latest.title) · \(latest.isIncome ? "+" : "−")\(BudgetSharedBridge.formatCurrency(latest.amount, privacyHidden: hidden, compact: true))")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    } else {
-                        Text("Tap to log on Watch")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                WatchRectangularDialTelemetry(
+                    headerTitle: latest?.title.uppercased() ?? "CYCLE FLOW",
+                    headerTint: WatchWidgetLook.glow,
+                    metrics: metrics,
+                    centerTitle: netCompact
+                )
             case .accessoryInline:
                 if let latest {
-                    Label("\(latest.title) \(BudgetSharedBridge.formatCurrency(latest.amount, privacyHidden: hidden, compact: true))", systemImage: "receipt.fill")
+                    Label("\(latest.title) \(BudgetSharedBridge.formatLockScreenCurrency(latest.amount, privacyHidden: hidden))", systemImage: "receipt.fill")
                 } else {
                     Label("Net \(netCompact)", systemImage: "dollarsign.circle.fill")
                 }

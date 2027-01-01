@@ -95,6 +95,13 @@ struct ContentView: View {
             case "fx": featureRoute = .fx
             case "streak": featureRoute = .streak
             case "health": featureRoute = .health
+            case "life": featureRoute = .life
+            case "categories": featureRoute = .categories
+            case "sleepwater": featureRoute = .sleepwater
+            case "work": featureRoute = .work
+            case "car": featureRoute = .car
+            case "security": featureRoute = .security
+            case "study": featureRoute = .study
             case "passes":
                 refreshBridgeState()
                 featureRoute = .passes
@@ -726,6 +733,7 @@ private struct WatchBarcodeSheet: View {
 }
 private enum WatchFeatureRoute: String, Identifiable {
     case prayer, weather, clock, planner, goals, pulse, fx, streak, health, passes
+    case life, categories, sleepwater, work, car, security, study
     var id: String { rawValue }
 
     var title: String {
@@ -740,6 +748,13 @@ private enum WatchFeatureRoute: String, Identifiable {
         case .streak: return "Streak & Badges"
         case .health: return "Activity & Steps"
         case .passes: return "Passes & Points"
+        case .life: return "BUDget Life Rings"
+        case .categories: return "Category Budgets"
+        case .sleepwater: return "Water, Sleep & Stand"
+        case .work: return "Work & Mileage"
+        case .car: return "My Car & Fuel"
+        case .security: return "Shield & Vault"
+        case .study: return "School, Lists & Notes"
         }
     }
 }
@@ -795,6 +810,20 @@ private struct WatchFeatureSheet: View {
                     healthView
                 case .passes:
                     passesView
+                case .life:
+                    lifeView
+                case .categories:
+                    categoriesView
+                case .sleepwater:
+                    sleepWaterView
+                case .work:
+                    workView
+                case .car:
+                    carView
+                case .security:
+                    securityView
+                case .study:
+                    studyView
                 }
 
                 Button("Done") { dismiss() }
@@ -1240,6 +1269,249 @@ private struct WatchFeatureSheet: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    @ViewBuilder
+    private var lifeView: some View {
+        let budgetFrac = snap.totalBudgetLimit > 0 ? max(0, min(1, snap.remainingBudget / snap.totalBudgetLimit)) : 0
+        let defaults = UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard
+        let bodyDict = defaults.dictionary(forKey: "h2_widget_body_v1") ?? [:]
+        let stepsPair = bodyDict["steps"] as? [Double] ?? [0, 8000]
+        let stepsFrac = min(1, max(0, (stepsPair.first ?? 0) / max(1, stepsPair.last ?? 8000)))
+        let plannerOpen = planner?.openCount ?? 0
+
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Text("Budget Left")
+                        .font(.system(.footnote, design: .rounded, weight: .bold))
+                    Spacer()
+                    Text("\(Int(budgetFrac * 100))%")
+                        .font(.system(.caption2, design: .rounded, weight: .heavy))
+                        .foregroundStyle(accent.highlight)
+                }
+                ProgressView(value: budgetFrac).tint(accent.primary)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Text("Steps Goal")
+                        .font(.system(.footnote, design: .rounded, weight: .bold))
+                    Spacer()
+                    Text("\(Int(stepsFrac * 100))%")
+                        .font(.system(.caption2, design: .rounded, weight: .heavy))
+                        .foregroundStyle(.cyan)
+                }
+                ProgressView(value: stepsFrac).tint(.cyan)
+            }
+            HStack {
+                Text("Open Tasks")
+                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                Spacer()
+                Text("\(plannerOpen)")
+                    .font(.system(.footnote, design: .rounded, weight: .heavy))
+                    .foregroundStyle(.orange)
+            }
+        }
+        .padding(10)
+        .background(surface, in: .rect(cornerRadius: 14))
+    }
+
+    @ViewBuilder
+    private var categoriesView: some View {
+        if snap.categories.isEmpty {
+            Text("Add category budgets on iPhone.")
+                .font(.system(.footnote, design: .rounded))
+                .foregroundStyle(.secondary)
+        } else {
+            ForEach(snap.categories.sorted { $0.budgetLimit > $1.budgetLimit }.prefix(6)) { cat in
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Image(systemName: cat.iconName)
+                            .foregroundStyle(cat.color)
+                        Text(cat.name)
+                            .font(.system(.footnote, design: .rounded, weight: .bold))
+                            .lineLimit(1)
+                        Spacer()
+                        Text("\(Int(cat.progress * 100))%")
+                            .font(.system(.caption2, design: .rounded, weight: .heavy))
+                    }
+                    ProgressView(value: cat.progress).tint(cat.color)
+                    Text("\(money(max(0, cat.remaining))) left")
+                        .font(.system(.caption2, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(8)
+                .background(surface, in: .rect(cornerRadius: 12))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var sleepWaterView: some View {
+        let defaults = UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard
+        let saved = defaults.dictionary(forKey: "h2_widget_body_v1") ?? [:]
+        let waterPair = saved["water"] as? [Double] ?? [0, 2500]
+        let sleepPair = saved["sleep"] as? [Double] ?? [0, 8.0]
+        let standPair = saved["stand"] as? [Double] ?? [0, 12]
+        let waterVal = waterPair.first ?? 0
+        let waterGoal = max(1, waterPair.last ?? 2500)
+        let sleepVal = sleepPair.first ?? 0
+        let sleepGoal = max(1, sleepPair.last ?? 8.0)
+        let standVal = standPair.first ?? 0
+        let standGoal = max(1, standPair.last ?? 12)
+
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Label("Water", systemImage: "drop.fill").foregroundStyle(.cyan)
+                    Spacer()
+                    Text(BudgetSharedBridge.formatWater(waterVal, compact: true))
+                }
+                .font(.system(.footnote, design: .rounded, weight: .bold))
+                ProgressView(value: min(1, waterVal / waterGoal)).tint(.cyan)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Label("Sleep", systemImage: "bed.double.fill").foregroundStyle(.indigo)
+                    Spacer()
+                    Text(String(format: "%.1f / %.0fh", sleepVal, sleepGoal))
+                }
+                .font(.system(.footnote, design: .rounded, weight: .bold))
+                ProgressView(value: min(1, sleepVal / sleepGoal)).tint(.indigo)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Label("Stand", systemImage: "figure.stand").foregroundStyle(.mint)
+                    Spacer()
+                    Text("\(Int(standVal)) / \(Int(standGoal))h")
+                }
+                .font(.system(.footnote, design: .rounded, weight: .bold))
+                ProgressView(value: min(1, standVal / standGoal)).tint(.mint)
+            }
+        }
+        .padding(10)
+        .background(surface, in: .rect(cornerRadius: 14))
+    }
+
+    @ViewBuilder
+    private var workView: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("YTD Earnings")
+                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                Spacer()
+                Text(money(snap.workYTDEarnings ?? 0))
+                    .font(.system(.footnote, design: .rounded, weight: .heavy))
+                    .foregroundStyle(good)
+            }
+            HStack {
+                Text("Tax Reserve")
+                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                Spacer()
+                Text(money(snap.workTaxReserve ?? 0))
+                    .font(.system(.footnote, design: .rounded, weight: .heavy))
+                    .foregroundStyle(.orange)
+            }
+            HStack {
+                Text("Mileage")
+                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                Spacer()
+                Text("\(Int((snap.workKmDriven ?? 0).rounded())) km")
+                    .font(.system(.footnote, design: .rounded, weight: .heavy))
+                    .foregroundStyle(.cyan)
+            }
+        }
+        .padding(10)
+        .background(surface, in: .rect(cornerRadius: 14))
+    }
+
+    @ViewBuilder
+    private var carView: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("Last Fuel", systemImage: "fuelpump.fill")
+                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                    .foregroundStyle(.orange)
+                Spacer()
+                Text(money(snap.carLastFuelSpend ?? 0))
+                    .font(.system(.footnote, design: .rounded, weight: .heavy))
+            }
+            Text(snap.carNextServiceText ?? "No upcoming service alert")
+                .font(.system(.caption, design: .rounded))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(surface, in: .rect(cornerRadius: 14))
+    }
+
+    @ViewBuilder
+    private var securityView: some View {
+        let on = snap.vpnShieldActive ?? false
+        let score = snap.passwordHealthScore ?? 0
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label(on ? "Shield Active" : "Shield Paused", systemImage: on ? "checkmark.shield.fill" : "shield")
+                    .font(.system(.footnote, design: .rounded, weight: .heavy))
+                    .foregroundStyle(on ? good : .orange)
+                Spacer()
+            }
+            HStack {
+                Text("Password Score")
+                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                Spacer()
+                Text("\(score)%")
+                    .font(.system(.footnote, design: .rounded, weight: .heavy))
+                    .foregroundStyle(accent.highlight)
+            }
+            HStack {
+                Text("Vault Items")
+                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                Spacer()
+                Text("\(snap.vaultItemCount ?? 0)")
+                    .font(.system(.footnote, design: .rounded, weight: .heavy))
+            }
+        }
+        .padding(10)
+        .background(surface, in: .rect(cornerRadius: 14))
+    }
+
+    @ViewBuilder
+    private var studyView: some View {
+        let defaults = UserDefaults(suiteName: BudgetSharedConstants.appGroupID) ?? .standard
+        let lists = defaults.array(forKey: "h2_widget_lists_v1") as? [[String: Any]] ?? []
+        let classesDict = defaults.dictionary(forKey: "h2_widget_classes_v1") ?? [:]
+        let weekClasses = classesDict["week"] as? [[String: Any]] ?? []
+        let notes = NotesSharedBridge.load()
+
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("Classes", systemImage: "graduationcap.fill").foregroundStyle(.cyan)
+                Spacer()
+                Text("\(weekClasses.count)")
+            }
+            .font(.system(.footnote, design: .rounded, weight: .bold))
+            HStack {
+                Label("List Items", systemImage: "checklist").foregroundStyle(.orange)
+                Spacer()
+                Text("\(lists.count)")
+            }
+            .font(.system(.footnote, design: .rounded, weight: .bold))
+            HStack {
+                Label("Notes", systemImage: "note.text").foregroundStyle(accent.highlight)
+                Spacer()
+                Text("\(notes?.totalCount ?? 0)")
+            }
+            .font(.system(.footnote, design: .rounded, weight: .bold))
+            if let pinned = notes?.pinnedTitle, !pinned.isEmpty {
+                Text("Pinned: \(pinned)")
+                    .font(.system(.caption2, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+        }
+        .padding(10)
+        .background(surface, in: .rect(cornerRadius: 14))
     }
 }
 

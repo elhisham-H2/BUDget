@@ -7,6 +7,9 @@ import UserNotifications
 import Vision
 import CoreImage
 import CoreImage.CIFilterBuiltins
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 #if canImport(UIKit)
 import UIKit
 #elseif canImport(AppKit)
@@ -493,6 +496,7 @@ final class SecureVaultStore: ObservableObject {
     private let keychainService = "ca.sheridancollege.BudgetApp.vault"
     private let keychainAccount = "vault-key-v1"
     static let watchSyncDefaultsKey = "h2_watch_pass_sync"
+    nonisolated static let pinnedOpenPassIDsKey = "h2_pinned_open_pass_ids_v1"
     var onOpenPassesChanged: (() -> Void)?
     private var autoLockTask: Task<Void, Never>?
 
@@ -503,6 +507,15 @@ final class SecureVaultStore: ObservableObject {
     }
 
     private init() {}
+
+    nonisolated static func pinnedOpenPassIDs() -> Set<UUID> {
+        let raw = UserDefaults.standard.stringArray(forKey: pinnedOpenPassIDsKey) ?? []
+        return Set(raw.compactMap(UUID.init(uuidString:)))
+    }
+
+    nonisolated static func setPinnedOpenPassIDs(_ ids: Set<UUID>) {
+        UserDefaults.standard.set(ids.map(\.uuidString), forKey: pinnedOpenPassIDsKey)
+    }
 
     /// What can be shown right now.
     var visibleItems: [VaultItem] { isUnlocked ? items : openItems }
@@ -519,15 +532,59 @@ final class SecureVaultStore: ObservableObject {
         .sorted { ($0.expiryDate ?? .distantFuture) < ($1.expiryDate ?? .distantFuture) }
     }
 
+    /// Zero-friction pin/unpin for open passes (Loyalty, Gift Cards, Tickets, Health) without forcing Face ID or downloads.
+    /// Puts the pass at the top of Apple Watch & Home/Lock Screen widgets immediately.
+    @discardableResult
+    func togglePinForOpenPass(id: UUID, forcePin: Bool = false) -> Bool {
+        var nextState = forcePin
+        var pinnedSet = Self.pinnedOpenPassIDs()
+
+        if let openIdx = openItems.firstIndex(where: { $0.id == id }) {
+            let newState = forcePin ? true : !openItems[openIdx].isFavorite
+            openItems[openIdx].isFavorite = newState
+            nextState = newState
+        }
+        if nextState {
+            pinnedSet.insert(id)
+        } else {
+            pinnedSet.remove(id)
+        }
+        Self.setPinnedOpenPassIDs(pinnedSet)
+
+        if isUnlocked, let idx = items.firstIndex(where: { $0.id == id }) {
+            var copy = items[idx]
+            copy.isFavorite = forcePin ? true : !copy.isFavorite
+            nextState = copy.isFavorite
+            try? upsert(copy)
+        }
+
+        UserDefaults.standard.set(true, forKey: Self.watchSyncDefaultsKey)
+        syncWatchPasses(enabled: true)
+        onOpenPassesChanged?()
+        #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadAllTimelines()
+        #endif
+        return nextState
+    }
+
     /// Builds lightweight open passes (Memberships, Gift Cards, Tickets, Health) for Widgets, Watch, and TV.
+    /// Pinned/favorite passes always appear first so 1-tap pinning updates Watch & Widgets reliably.
     func openPassPayloadsForSync(limit: Int = 12) -> [WatchPassCardPayload] {
-        let source = (isUnlocked ? items : openItems).filter { $0.kind.opensFreely }
-        return source.prefix(limit).map { item in
-            WatchPassCardPayload(
+        let pinnedIDs = Self.pinnedOpenPassIDs()
+        let base = (isUnlocked ? items : openItems).filter { $0.kind.opensFreely }
+        let sorted = base.sorted { lhs, rhs in
+            let lFav = lhs.isFavorite || pinnedIDs.contains(lhs.id)
+            let rFav = rhs.isFavorite || pinnedIDs.contains(rhs.id)
+            if lFav != rFav { return lFav && !rFav }
+            return (lhs.lastUsedAt ?? lhs.updatedAt) > (rhs.lastUsedAt ?? rhs.updatedAt)
+        }
+        return sorted.prefix(limit).map { item in
+            let codeOrNumber = item.barcodeValue.isEmpty ? item.number : item.barcodeValue
+            return WatchPassCardPayload(
                 id: item.id,
                 label: item.title,
                 issuer: item.issuer,
-                number: item.barcodeValue,
+                number: codeOrNumber,
                 formatRaw: item.barcodeFormat.rawValue,
                 colorHex: item.colorHex,
                 expiresAt: item.expiryDate,
@@ -600,7 +657,12 @@ final class SecureVaultStore: ObservableObject {
     /// Reads only what opens without Face ID. Changing anything still needs `unlock()`.
     func loadOpenItems() {
         guard !isUnlocked, let all = try? decryptFromDisk() else { return }
-        openItems = all.filter(\.kind.opensFreely)
+        let pinnedIDs = Self.pinnedOpenPassIDs()
+        openItems = all.filter(\.kind.opensFreely).map { item in
+            var copy = item
+            if pinnedIDs.contains(item.id) { copy.isFavorite = true }
+            return copy
+        }
     }
 
     /// Requires Face ID / Touch ID / passcode, then decrypts the vault into memory.
@@ -612,6 +674,15 @@ final class SecureVaultStore: ObservableObject {
         }
         load()
         isUnlocked = true
+        let pinnedIDs = Self.pinnedOpenPassIDs()
+        if !pinnedIDs.isEmpty {
+            var changed = false
+            for idx in items.indices where pinnedIDs.contains(items[idx].id) && !items[idx].isFavorite {
+                items[idx].isFavorite = true
+                changed = true
+            }
+            if changed { try? save() }
+        }
         openItems = items.filter(\.kind.opensFreely)
         scheduleAutoLock()
         return true
@@ -649,6 +720,15 @@ final class SecureVaultStore: ObservableObject {
         let previous = items
         var copy = item
         copy.updatedAt = Date()
+        if copy.isFavorite {
+            var pinned = Self.pinnedOpenPassIDs()
+            pinned.insert(copy.id)
+            Self.setPinnedOpenPassIDs(pinned)
+        } else {
+            var pinned = Self.pinnedOpenPassIDs()
+            pinned.remove(copy.id)
+            Self.setPinnedOpenPassIDs(pinned)
+        }
         if let idx = items.firstIndex(where: { $0.id == item.id }) {
             items[idx] = copy
         } else {
@@ -792,6 +872,7 @@ final class SecureVaultStore: ObservableObject {
     func eraseAll() throws {
         lock()
         openItems = []
+        Self.setPinnedOpenPassIDs([])
         PINLock.documents.remove()
         if FileManager.default.fileExists(atPath: vaultURL.path) {
             try FileManager.default.removeItem(at: vaultURL)

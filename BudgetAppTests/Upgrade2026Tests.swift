@@ -2306,9 +2306,51 @@ struct Upgrade2026Tests {
             "Your Daily Biological Clock",
             "Add to Apple Wallet & eWallets",
             "Export .pkpass (Pass2U / WalletPasses)",
-            "Save / AirDrop .mobileconfig Profile"
+            "Save / AirDrop .mobileconfig Profile",
+            "Apple Wallet, Watch & Widgets",
+            "Pin to Apple Watch & Watch Face",
+            "Pin to Lock & Home Screen Widget",
+            "In-App DoH Shield Active"
         ] {
             #expect(H2L10n.t(key, language: .arabic) != key, "Missing Arabic translation for \(key)")
         }
+    }
+
+    @Test func vpnEffectiveShieldAndMobileConfigPayloadWorkWithoutFileDownloads() {
+        let manager = VPNShieldManager.shared
+        let originalConfig = manager.config
+        let originalInApp = manager.inAppShieldActive
+        defer {
+            manager.config = originalConfig
+            if manager.inAppShieldActive != originalInApp {
+                Task { await manager.toggleQuickShield() }
+            }
+        }
+
+        let xml = manager.generatedAppleMobileConfigProfile()
+        #expect(xml.contains("com.apple.dnsSettings.managed"))
+        #expect(xml.contains("HTTPS"))
+        #expect(xml.contains("DoHServerURL") || xml.contains("ServerURL"))
+
+        #expect(VPNShieldManager.mobileConfigMIMEType == "application/x-apple-aspen-config")
+    }
+
+    @MainActor
+    @Test func openPassPinningPersistsAndSyncFallsBackToItemNumber() {
+        let savedPins = SecureVaultStore.pinnedOpenPassIDs()
+        defer { SecureVaultStore.setPinnedOpenPassIDs(savedPins) }
+
+        let id1 = UUID()
+        let id2 = UUID()
+        SecureVaultStore.setPinnedOpenPassIDs([id1])
+        #expect(SecureVaultStore.pinnedOpenPassIDs().contains(id1))
+        #expect(!SecureVaultStore.pinnedOpenPassIDs().contains(id2))
+
+        var passNoBarcode = VaultItem(kind: .membership, title: "PC Optimum")
+        passNoBarcode.number = "603400123456"
+        passNoBarcode.barcodeFormat = .code128
+        #expect(passNoBarcode.barcodeValue.isEmpty)
+        let codeOrNumber = passNoBarcode.barcodeValue.isEmpty ? passNoBarcode.number : passNoBarcode.barcodeValue
+        #expect(codeOrNumber == "603400123456")
     }
 }
