@@ -262,7 +262,10 @@ struct PowerToolsStrip: View {
                 .h2Heading()
                 .padding(.horizontal, Self.edgeInset)
             if let outing = store.liveOuting {
-                Button { activeTool = .friends } label: {
+                Button {
+                    H2Haptic.cardPop()
+                    activeTool = .friends
+                } label: {
                     let left = outing.budget - store.outingSpent(outing)
                     HStack {
                         Text("\(outing.emoji) \(outing.title) • LIVE")
@@ -284,7 +287,10 @@ struct PowerToolsStrip: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 10) {
                     ForEach(tools) { tool in
-                        Button { activeTool = tool } label: {
+                        Button {
+                            H2Haptic.cardPop()
+                            activeTool = tool
+                        } label: {
                             PowerToolTile(tool: tool, compact: true)
                         }
                         .buttonStyle(.h2Press)
@@ -346,7 +352,10 @@ struct PowerToolsHubView: View {
                         }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                         ForEach(PowerTool.allCases.filter(\.isTurnedOn)) { tool in
-                            Button { activeTool = tool } label: {
+                            Button {
+                                H2Haptic.cardPop()
+                                activeTool = tool
+                            } label: {
                                 PowerToolTile(tool: tool)
                             }
                             .buttonStyle(.h2Press)

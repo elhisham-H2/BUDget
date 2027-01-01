@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 
 extension H2ThemeAccent {
     /// Buddy in the colour that was picked on the iPhone.
@@ -63,6 +64,9 @@ struct ContentView: View {
                     timerTasbihPage.tag(4)
                 }
                 .tabViewStyle(.verticalPage)
+                .onChange(of: page) { _, _ in
+                    WKInterfaceDevice.current().play(.click)
+                }
             }
         }
         .background(Color.black.ignoresSafeArea())
@@ -245,6 +249,7 @@ struct ContentView: View {
     @ViewBuilder private var accountSwitch: some View {
         if store.profiles.count > 1, let profile = store.activeProfile {
             Button {
+                WKInterfaceDevice.current().play(.click)
                 if let i = store.profiles.firstIndex(where: { $0.id == profile.id }) {
                     store.switchAccount(to: store.profiles[(i + 1) % store.profiles.count].id)
                 }
@@ -304,7 +309,10 @@ struct ContentView: View {
                 let cards = store.activeBundle?.cards ?? []
                 if !cards.isEmpty {
                     let card = cards[min(selectedCardIndex, cards.count - 1)]
-                    Button { selectedCardIndex = (selectedCardIndex + 1) % cards.count } label: {
+                    Button {
+                        WKInterfaceDevice.current().play(.click)
+                        selectedCardIndex = (selectedCardIndex + 1) % cards.count
+                    } label: {
                         HStack {
                             Image(systemName: "creditcard.fill")
                             Text(card.nickname).lineLimit(1)
@@ -344,6 +352,7 @@ struct ContentView: View {
                         }
                         HStack(spacing: 6) {
                             Button {
+                                WKInterfaceDevice.current().play(.click)
                                 presetCrownIndex = Double(max(0, activeIdx - 1))
                             } label: {
                                 Image(systemName: "chevron.left.circle.fill")
@@ -366,6 +375,7 @@ struct ContentView: View {
                             .buttonStyle(.borderedProminent)
 
                             Button {
+                                WKInterfaceDevice.current().play(.click)
                                 presetCrownIndex = Double(min(presets.count - 1, activeIdx + 1))
                             } label: {
                                 Image(systemName: "chevron.right.circle.fill")
@@ -409,7 +419,10 @@ struct ContentView: View {
     }
 
     private func step(_ change: Double, _ icon: String) -> some View {
-        Button { withAnimation { amount = min(max(amount + change, 5), 1000) } } label: {
+        Button {
+            WKInterfaceDevice.current().play(change > 0 ? .directionUp : .directionDown)
+            withAnimation { amount = min(max(amount + change, 5), 1000) }
+        } label: {
             Image(systemName: icon)
                 .font(.system(size: 18, weight: .heavy))
                 .frame(width: 44, height: 44)
@@ -437,7 +450,10 @@ struct ContentView: View {
                     Text("No bills to pay.").font(.system(.body, design: .rounded)).foregroundStyle(.secondary)
                 }
                 ForEach(store.nextBills.prefix(5)) { bill in
-                    Button { store.toggleBillPaid(bill.id) } label: {
+                    Button {
+                        WKInterfaceDevice.current().play(bill.isPaidThisMonth ? .click : .success)
+                        store.toggleBillPaid(bill.id)
+                    } label: {
                         HStack(spacing: 8) {
                             Image(systemName: bill.isPaidThisMonth ? "checkmark.circle.fill" : "circle")
                                 .font(.title3)
@@ -534,6 +550,7 @@ struct ContentView: View {
                     Text("Quick Passes").font(.system(.headline, design: .rounded, weight: .heavy)).padding(.top, 4)
                     ForEach(watchPasses) { pass in
                         Button {
+                            WKInterfaceDevice.current().play(.click)
                             selectedWatchPass = pass
                         } label: {
                             HStack(spacing: 8) {
@@ -583,13 +600,17 @@ struct ContentView: View {
                 }
 
                 accountSwitch
-                Button { store.togglePrivacyMode() } label: {
+                Button {
+                    WKInterfaceDevice.current().play(.click)
+                    store.togglePrivacyMode()
+                } label: {
                     Label(store.isPrivacyMode ? "Show Amounts" : "Hide Amounts", systemImage: store.isPrivacyMode ? "eye.fill" : "eye.slash.fill")
                         .frame(maxWidth: .infinity)
                 }
                 .font(.system(.footnote, design: .rounded, weight: .bold))
                 Text(store.syncStatus).font(.system(.caption2, design: .rounded)).foregroundStyle(.secondary).padding(.top, 4)
                 Button {
+                    WKInterfaceDevice.current().play(.click)
                     store.syncNow()
                     refreshBridgeState()
                 } label: { Label("Sync Now", systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity) }
@@ -988,6 +1009,7 @@ private struct WatchFeatureSheet: View {
             .padding(.vertical, 3)
         }
         Button("Open Timer & Tasbih") {
+            WKInterfaceDevice.current().play(.click)
             onOpenTimer()
         }
         .buttonStyle(.borderedProminent)
@@ -1003,6 +1025,7 @@ private struct WatchFeatureSheet: View {
         } else {
             ForEach(tasks.prefix(6)) { task in
                 Button {
+                    WKInterfaceDevice.current().play(.success)
                     PlannerSharedBridge.markCompletedFromWidget(taskId: task.id)
                     BudgetSharedBridge.enqueueAction(WidgetPendingAction(kind: .completePlannerTask, targetEntityId: task.id))
                     planner = PlannerSharedBridge.load()
@@ -1058,6 +1081,7 @@ private struct WatchFeatureSheet: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button("+25") {
+                            WKInterfaceDevice.current().play(.success)
                             BudgetSharedBridge.enqueueAction(WidgetPendingAction(kind: .boostSavingsGoal, amount: 25, targetEntityId: goal.id))
                             snap = BudgetSharedBridge.loadSnapshot()
                             onRefreshBridge()
@@ -1123,7 +1147,10 @@ private struct WatchFeatureSheet: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
                 ForEach(["CAD", "USD", "EUR", "GBP", "OMR"], id: \.self) { code in
-                    Button(code) { baseFX = code }
+                    Button(code) {
+                        WKInterfaceDevice.current().play(.click)
+                        baseFX = code
+                    }
                         .font(.system(.caption2, design: .rounded, weight: .bold))
                         .buttonStyle(.bordered)
                         .tint(baseFX == code ? accent.highlight : .secondary)
@@ -1245,6 +1272,7 @@ private struct WatchFeatureSheet: View {
         } else {
             ForEach(passes) { pass in
                 Button {
+                    WKInterfaceDevice.current().play(.click)
                     onSelectPass(pass)
                 } label: {
                     HStack(spacing: 8) {

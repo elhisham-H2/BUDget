@@ -160,6 +160,7 @@ struct TransactionsLedgerView: View {
                     }
 
                     Button {
+                        H2Haptic.cardPop()
                         showingAddSheet = true
                     } label: {
                         Image(systemName: "plus.circle.fill")
@@ -178,6 +179,9 @@ struct TransactionsLedgerView: View {
             }
             .onAppear(perform: buildCSV)
             .onChange(of: store.transactions) { _, _ in buildCSV() }
+            .onChange(of: selectedTimeFilter) { _, _ in H2Haptic.selection() }
+            .onChange(of: selectedSort) { _, _ in H2Haptic.selection() }
+            .onChange(of: selectedFilterCategory) { _, _ in H2Haptic.selection() }
         }
     }
 
@@ -319,10 +323,12 @@ struct TransactionsLedgerView: View {
                                     .listRowBackground(H2Theme.obsidianSurface)
                                     .contentShape(Rectangle())
                                     .onTapGesture {
+                                        H2Haptic.tap()
                                         transactionToEdit = tx
                                     }
                                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                         Button(role: .destructive) {
+                                            H2Haptic.warning()
                                             store.deleteTransaction(id: tx.id)
                                         } label: {
                                             Label("Delete", systemImage: "trash")
@@ -330,6 +336,7 @@ struct TransactionsLedgerView: View {
                                     }
                                     .swipeActions(edge: .leading, allowsFullSwipe: false) {
                                         Button {
+                                            H2Haptic.tap()
                                             transactionToEdit = tx
                                         } label: {
                                             Label("Edit", systemImage: "pencil")

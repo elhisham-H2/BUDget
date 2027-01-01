@@ -143,8 +143,11 @@ struct LookSection: View {
                 Text(store.l("Colour")).font(.system(.subheadline, design: .rounded, weight: .bold))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 62), spacing: 8)], spacing: 8) {
                     ForEach(H2ThemeAccent.allCases) { choice in
-                        Button { accent = choice } label: { swatch(choice) }
-                            .buttonStyle(.plain)
+                        Button {
+                            H2Haptic.selection()
+                            accent = choice
+                        } label: { swatch(choice) }
+                            .buttonStyle(.h2Press)
                             .accessibilityLabel(store.l(choice.rawValue))
                             .accessibilityAddTraits(accent == choice ? .isSelected : [])
                     }
@@ -217,6 +220,7 @@ struct LookSection: View {
             Text(store.l("Colours & App Icon"))
         }
         .onChange(of: budCoinStyle) { _, newStyle in
+            H2Haptic.selection()
             BudgetSharedBridge.setBudCoinStyle(newStyle.rawValue)
             NSUbiquitousKeyValueStore.default.set(newStyle.rawValue, forKey: BudgetSharedConstants.budCoinStyleKey)
             NSUbiquitousKeyValueStore.default.synchronize()
@@ -228,6 +232,7 @@ struct LookSection: View {
             store.broadcastCrossDeviceSync()
         }
         .onChange(of: isColourful) { _, _ in
+            H2Haptic.soft(0.65)
             store.syncExternalSurfaces()
             store.broadcastCrossDeviceSync()
         }

@@ -81,6 +81,7 @@ struct CategoriesBudgetView: View {
         .toolbar {
             ToolbarItem(placement: .automatic) {
                 Button {
+                    H2Haptic.cardPop()
                     showingAddCategorySheet = true
                 } label: {
                     Image(systemName: "plus.circle.fill")
@@ -206,6 +207,7 @@ struct CategoriesBudgetView: View {
                             .multilineTextAlignment(.center)
 
                         Button("Load Starter Categories") {
+                            H2Haptic.success()
                             store.resetToFresh()
                         }
                         .buttonStyle(.borderedProminent)
@@ -221,16 +223,19 @@ struct CategoriesBudgetView: View {
                             .listRowBackground(H2Theme.obsidianSurface)
                             .contentShape(Rectangle())
                             .onTapGesture {
+                                H2Haptic.tap()
                                 categoryToEdit = cat
                             }
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button(role: .destructive) {
+                                    H2Haptic.warning()
                                     store.deleteCategory(id: cat.id)
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
 
                                 Button {
+                                    H2Haptic.tap()
                                     categoryToEdit = cat
                                 } label: {
                                     Label("Edit", systemImage: "pencil")
@@ -461,6 +466,9 @@ struct AddCategorySheet: View {
                                 Text("Limit")
                             }
                             .tint(store.activeAccent.primary)
+                            .onChange(of: limit) { _, _ in
+                                H2Haptic.selection()
+                            }
                         }
                         .padding(.vertical, 4)
 
@@ -469,6 +477,9 @@ struct AddCategorySheet: View {
                                 .font(.system(.subheadline, design: .rounded))
                         }
                         .tint(store.activeAccent.primary)
+                        .onChange(of: isEssential) { _, _ in
+                            H2Haptic.selection()
+                        }
                     }
                     .listRowBackground(H2Theme.obsidianSurface)
 
@@ -488,6 +499,7 @@ struct AddCategorySheet: View {
                                         .foregroundStyle(selectedIcon == icon ? store.activeAccent.inkHighlight : H2Theme.primaryText)
                                 }
                                 .onTapGesture {
+                                    H2Haptic.selection()
                                     selectedIcon = icon
                                 }
                             }
@@ -508,6 +520,7 @@ struct AddCategorySheet: View {
                                             .padding(-3)
                                     )
                                     .onTapGesture {
+                                        H2Haptic.selection()
                                         selectedColorHex = hex
                                     }
                             }
@@ -522,7 +535,10 @@ struct AddCategorySheet: View {
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        H2Haptic.tap()
+                        dismiss()
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(categoryToEdit == nil ? "Add" : "Save") {
@@ -559,6 +575,7 @@ struct AddCategorySheet: View {
             store.addCategory(name: trimmedName, limit: limit, colorHex: selectedColorHex, icon: selectedIcon, isEssential: isEssential)
         }
 
+        H2Haptic.success()
         dismiss()
     }
 }
