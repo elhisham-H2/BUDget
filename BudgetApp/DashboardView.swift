@@ -149,6 +149,15 @@ struct DashboardView: View {
                                             .foregroundStyle(.cyan)
                                     }
                                     .buttonStyle(.h2Press)
+
+                                    HealthCardQuickTrigger {
+                                        Label(store.l("Health Card"), systemImage: "cross.case.fill")
+                                            .font(.caption.bold())
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 8)
+                                            .background(Color(red: 0.86, green: 0.15, blue: 0.2).opacity(0.18), in: Capsule())
+                                            .foregroundStyle(Color(red: 0.96, green: 0.34, blue: 0.38))
+                                    }
                                 }
                                 .padding(.horizontal)
                             }

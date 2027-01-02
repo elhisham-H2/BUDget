@@ -49,6 +49,23 @@ struct PolishWidgetsLegal2027Tests {
         #expect(H2L10n.t("100% Data Ownership", language: .arabic) != "100% Data Ownership")
         #expect(H2L10n.t("AES-256-GCM + Keychain", language: .arabic) != "AES-256-GCM + Keychain")
         #expect(H2L10n.t("Copy Full Text", language: .arabic) != "Copy Full Text")
+        #expect(H2L10n.t("Open with iPhone Passcode", language: .arabic) != "Open with iPhone Passcode")
+        #expect(H2L10n.t("Try Face ID Again", language: .arabic) != "Try Face ID Again")
+        #expect(H2L10n.t("Health Card", language: .arabic) != "Health Card")
+        #expect(H2L10n.t("Emergency Ready", language: .arabic) != "Emergency Ready")
+    }
+
+    @Test func biometricAuthOutcomeAndVersionFallbackAreConfigured() {
+        let outcome = BiometricAuthOutcome(succeeded: false, isCanceled: true, failureMessage: "Canceled")
+        #expect(!outcome.succeeded)
+        #expect(outcome.isCanceled)
+        #expect(outcome.needsInteractiveRetry == false)
+
+        let diag = H2FeedbackSupport.nonSensitiveDiagnostics(languageCode: "en", currencyCode: "CAD")
+        #expect(diag.contains("BUDget 3.1 (18)"))
+        #expect(SettingsAndToolsView.versionText == "3.1 · Beta 18")
+        #expect(VaultItemKind.healthCard.opensFreely)
+        #expect(!VaultItemKind.healthCard.needsPIN)
     }
 
     @Test func widgetSnapshotSupportsTotalBalanceAndSafeToSpend() {

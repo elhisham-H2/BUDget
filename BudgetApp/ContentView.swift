@@ -26,6 +26,8 @@ struct ContentView: View {
     @State private var sharedInboxItems: [SharedImportPayload] = []
     @State private var isUnlocked = true
     @State private var isAuthenticatingBiometrics = false
+    @State private var isAuthenticatingPasscode = false
+    @State private var hasBiometricAttemptFailed = false
     @State private var biometricErrorMessage: String? = nil
     @State private var shouldAutoPromptOnForeground = false
     @State private var lastBackgroundedAt: Date?
@@ -435,81 +437,159 @@ struct ContentView: View {
     }
 
     private var biometricLockOverlay: some View {
-        ZStack {
+        let biometryName = NotificationAndSecurityService.biometryDisplayName()
+        return ZStack {
             H2Theme.obsidianBackdrop(accent: store.activeAccent)
 
-            VStack(spacing: 18) {
-                BuddySceneView(place: .night, picture: Image(SeasonLook.outfit(.current).buddy), globe: H2Theme.globe(.night), ground: .clear, hasLightFace: SeasonLook.outfit(.current) == .white)
-                    .frame(width: AppPIN.isSet ? 170 : 280)
-                Text(store.l("Locked."))
-                    .font(.system(size: AppPIN.isSet ? 40 : 60, weight: .heavy, design: .rounded))
-                    .tracking(-1.6)
-                    .foregroundStyle(H2Theme.primaryText)
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 18) {
+                    Spacer(minLength: 24)
+                    BuddySceneView(place: .night, picture: Image(SeasonLook.outfit(.current).buddy), globe: H2Theme.globe(.night), ground: .clear, hasLightFace: SeasonLook.outfit(.current) == .white, isInteractive: true)
+                        .frame(width: AppPIN.isSet ? 160 : 240)
+                    Text(store.l("Locked."))
+                        .font(.system(size: AppPIN.isSet ? 40 : 56, weight: .heavy, design: .rounded))
+                        .tracking(-1.6)
+                        .foregroundStyle(H2Theme.primaryText)
 
-                if AppPIN.isSet {
-                    PINUnlockView(
-                        onUnlock: {
-                            biometricErrorMessage = nil
-                            isUnlocked = true
-                        },
-                        onForgot: { attemptBiometricUnlock(isRequested: true) }
-                    )
-                    .environmentObject(store)
-                } else {
-                    Text(store.l("Only you can open it"))
-                        .font(.system(.title3, design: .rounded, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 32)
-                }
-
-                if let biometricErrorMessage {
-                    Text(biometricErrorMessage)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.red)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 28)
-                }
-
-                if !AppPIN.isSet {
-                    Button {
-                        attemptBiometricUnlock(isRequested: true)
-                    } label: {
-                        HStack(spacing: 8) {
-                            if isAuthenticatingBiometrics {
-                                ProgressView()
-                                    .tint(.white)
-                            } else {
-                                Image(systemName: NotificationAndSecurityService.biometrySystemImage())
-                            }
-                            Text(store.l("Use \(NotificationAndSecurityService.biometryDisplayName())"))
-                        }
-                        .font(.headline.bold())
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 12)
+                    if AppPIN.isSet {
+                        PINUnlockView(
+                            onUnlock: {
+                                biometricErrorMessage = nil
+                                hasBiometricAttemptFailed = false
+                                isUnlocked = true
+                            },
+                            onForgot: { attemptBiometricUnlock(isRequested: true) }
+                        )
+                        .environmentObject(store)
+                    } else {
+                        Text(store.l("Only you can open it"))
+                            .font(.system(.title3, design: .rounded, weight: .bold))
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 32)
                     }
-                    .buttonStyle(.glassProminent)
-                    .tint(store.activeAccent.primary)
-                    .disabled(isAuthenticatingBiometrics)
-                }
 
-                Button {
-                    biometricErrorMessage = nil
-                    shouldAutoPromptOnForeground = false
-                    isUnlocked = true
-                    store.signOut()
-                } label: {
-                    Text(store.l("Switch Account"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(store.activeAccent.inkHighlight)
-                }
-                .buttonStyle(.plain)
+                    if let biometricErrorMessage {
+                        Text(biometricErrorMessage)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.red)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 28)
+                    }
 
-                // Reachable while BUDget is locked, for anyone helping in an emergency.
-                HealthCardButton()
-                    .environmentObject(store)
-                    .frame(maxWidth: 360)
-                    .padding(.horizontal, 24)
+                    if !AppPIN.isSet {
+                        VStack(spacing: 10) {
+                            Button {
+                                attemptBiometricUnlock(isRequested: true)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    if isAuthenticatingBiometrics {
+                                        ProgressView()
+                                            .tint(.white)
+                                    } else {
+                                        Image(systemName: NotificationAndSecurityService.biometrySystemImage())
+                                    }
+                                    Text(hasBiometricAttemptFailed
+                                         ? store.l("Try \(biometryName) Again")
+                                         : store.l("Use \(biometryName)"))
+                                }
+                                .font(.headline.bold())
+                                .frame(maxWidth: 300)
+                                .padding(.horizontal, 24)
+                                .padding(.vertical, 12)
+                            }
+                            .buttonStyle(.glassProminent)
+                            .tint(store.activeAccent.primary)
+                            .disabled(isAuthenticatingBiometrics || isAuthenticatingPasscode)
+
+                            if NotificationAndSecurityService.hasDevicePasscode {
+                                Button {
+                                    attemptPasscodeUnlock()
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        if isAuthenticatingPasscode {
+                                            ProgressView()
+                                                .tint(store.activeAccent.inkHighlight)
+                                        } else {
+                                            Image(systemName: "key.fill")
+                                        }
+                                        Text(store.l("Open with iPhone Passcode"))
+                                    }
+                                    .font(.subheadline.bold())
+                                    .frame(maxWidth: 300)
+                                    .padding(.horizontal, 20)
+                                    .padding(.vertical, 11)
+                                    .foregroundStyle(hasBiometricAttemptFailed ? H2Theme.primaryText : store.activeAccent.inkHighlight)
+                                    .background(
+                                        hasBiometricAttemptFailed
+                                            ? H2Theme.obsidianElevated
+                                            : store.activeAccent.primary.opacity(0.14),
+                                        in: Capsule()
+                                    )
+                                    .overlay(
+                                        Capsule().stroke(
+                                            store.activeAccent.inkHighlight.opacity(hasBiometricAttemptFailed ? 0.55 : 0.25),
+                                            lineWidth: 1
+                                        )
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(isAuthenticatingBiometrics || isAuthenticatingPasscode)
+                            }
+                        }
+                    } else if (hasBiometricAttemptFailed || biometricErrorMessage != nil), NotificationAndSecurityService.hasDevicePasscode {
+                        HStack(spacing: 10) {
+                            Button {
+                                attemptBiometricUnlock(isRequested: true)
+                            } label: {
+                                Label(store.l("Try \(biometryName) Again"), systemImage: NotificationAndSecurityService.biometrySystemImage())
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(store.activeAccent.primary.opacity(0.2), in: Capsule())
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isAuthenticatingBiometrics || isAuthenticatingPasscode)
+
+                            Button {
+                                attemptPasscodeUnlock()
+                            } label: {
+                                Label(store.l("Open with iPhone Passcode"), systemImage: "key.fill")
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(H2Theme.obsidianElevated, in: Capsule())
+                                    .foregroundStyle(H2Theme.primaryText)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isAuthenticatingBiometrics || isAuthenticatingPasscode)
+                        }
+                        .padding(.horizontal, 16)
+                    }
+
+                    Button {
+                        biometricErrorMessage = nil
+                        hasBiometricAttemptFailed = false
+                        shouldAutoPromptOnForeground = false
+                        isUnlocked = true
+                        store.signOut()
+                    } label: {
+                        Text(store.l("Switch Account"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                    }
+                    .buttonStyle(.plain)
+
+                    // Reachable while BUDget is locked, for anyone helping in an emergency.
+                    HealthCardButton()
+                        .environmentObject(store)
+                        .frame(maxWidth: 360)
+                        .padding(.horizontal, 24)
+                    Spacer(minLength: 24)
+                }
+                .frame(maxWidth: 460)
+                .frame(maxWidth: .infinity)
             }
         }
     }
@@ -518,7 +598,7 @@ struct ContentView: View {
     private func attemptBiometricUnlock(isRequested: Bool = false) {
         guard isRequested || !AppPIN.isSet else { return }
         h2ContentAuthLogger.notice("attemptBiometricUnlock called isAuthenticating=\(isAuthenticatingBiometrics) isSignedIn=\(store.isSignedIn) isUnlocked=\(isUnlocked)")
-        guard !isAuthenticatingBiometrics else { return }
+        guard !isAuthenticatingBiometrics, !isAuthenticatingPasscode else { return }
         isAuthenticatingBiometrics = true
         biometricErrorMessage = nil
         Task {
@@ -528,14 +608,38 @@ struct ContentView: View {
             if outcome.succeeded {
                 H2Haptic.success()
                 biometricErrorMessage = nil
+                hasBiometricAttemptFailed = false
                 isUnlocked = true
             } else if outcome.needsInteractiveRetry {
                 // No prompt was shown, so this is not a user-facing failure. Prompt again on the next activation.
                 biometricErrorMessage = nil
+                hasBiometricAttemptFailed = false
                 isUnlocked = false
                 shouldAutoPromptOnForeground = true
             } else {
                 H2Haptic.failure()
+                hasBiometricAttemptFailed = true
+                biometricErrorMessage = outcome.failureMessage
+                isUnlocked = false
+            }
+        }
+    }
+
+    private func attemptPasscodeUnlock() {
+        guard !isAuthenticatingPasscode, !isAuthenticatingBiometrics else { return }
+        isAuthenticatingPasscode = true
+        biometricErrorMessage = nil
+        Task {
+            let outcome = await NotificationAndSecurityService.authenticateWithDevicePasscode(reason: "Unlock BUDget")
+            isAuthenticatingPasscode = false
+            if outcome.succeeded {
+                H2Haptic.success()
+                biometricErrorMessage = nil
+                hasBiometricAttemptFailed = false
+                isUnlocked = true
+            } else {
+                H2Haptic.failure()
+                hasBiometricAttemptFailed = true
                 biometricErrorMessage = outcome.failureMessage
                 isUnlocked = false
             }
@@ -555,6 +659,10 @@ struct ContentView: View {
         guard !store.showsKidsView else { return }
         if url.host == "tool", let tool = PowerTool(rawValue: url.lastPathComponent) {
             pendingPowerTool = tool
+        } else if url.host == "healthcard" {
+            SecureVaultStore.shared.loadOpenItems()
+            vaultLaunchItemId = SecureVaultStore.shared.healthCard?.id
+            showingVaultFromLink = true
         } else if url.host == "vault" {
             vaultLaunchItemId = UUID(uuidString: url.lastPathComponent)
             showingVaultFromLink = true

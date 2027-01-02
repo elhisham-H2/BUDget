@@ -254,8 +254,8 @@ nonisolated enum H2FeedbackSupport {
     @MainActor
     static func nonSensitiveDiagnostics(languageCode: String, currencyCode: String) -> String {
         let info = Bundle.main.infoDictionary
-        let shortVersion = info?["CFBundleShortVersionString"] as? String ?? "3.0"
-        let build = info?["CFBundleVersion"] as? String ?? "1"
+        let shortVersion = info?["CFBundleShortVersionString"] as? String ?? "3.1"
+        let build = info?["CFBundleVersion"] as? String ?? "18"
         #if os(iOS)
         let osText = "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)"
         let deviceText = UIDevice.current.model

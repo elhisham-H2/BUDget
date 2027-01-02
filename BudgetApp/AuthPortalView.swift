@@ -16,6 +16,8 @@ struct AuthPortalView: View {
     @State private var showingCreateAccount = false
     @State private var showingExistingAccountLogin = false
     @State private var isAuthenticatingBiometrics = false
+    @State private var isAuthenticatingPasscode = false
+    @State private var hasBiometricAttemptFailed = false
     @State private var biometricErrorMessage: String? = nil
     @State private var profilePendingDeletion: UserAccountProfile? = nil
     @State private var cloudDeletion: CloudDeletionTarget?
@@ -284,6 +286,41 @@ struct AuthPortalView: View {
                             .padding(.horizontal, 12)
                     }
 
+                    if hasBiometricAttemptFailed,
+                       !store.profiles.isEmpty,
+                       NotificationAndSecurityService.hasDevicePasscode,
+                       let retryProfile = selectedProfileForLogin ?? store.activeProfile ?? store.profiles.first {
+                        let biometryName = NotificationAndSecurityService.biometryDisplayName()
+                        HStack(spacing: 10) {
+                            Button {
+                                authenticateWithBiometrics(for: retryProfile)
+                            } label: {
+                                Label(store.l("Try \(biometryName) Again"), systemImage: NotificationAndSecurityService.biometrySystemImage())
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 9)
+                                    .background(store.activeAccent.primary.opacity(0.2), in: Capsule())
+                                    .foregroundStyle(store.activeAccent.inkHighlight)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isAuthenticatingBiometrics || isAuthenticatingPasscode)
+
+                            Button {
+                                authenticateWithDevicePasscode(for: retryProfile)
+                            } label: {
+                                Label(store.l("Open with iPhone Passcode"), systemImage: "key.fill")
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 9)
+                                    .background(H2Theme.obsidianElevated, in: Capsule())
+                                    .overlay(Capsule().stroke(H2Theme.subtleStroke, lineWidth: 1))
+                                    .foregroundStyle(H2Theme.primaryText)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isAuthenticatingBiometrics || isAuthenticatingPasscode)
+                        }
+                    }
+
                     // Actions: Use Face ID, Sign In to Existing Account & Create Account
                     VStack(spacing: 12) {
                         if !store.profiles.isEmpty,
@@ -475,7 +512,7 @@ struct AuthPortalView: View {
 
     private func authenticateWithBiometrics(for profile: UserAccountProfile) {
         h2PortalAuthLogger.notice("authenticateWithBiometrics called isAuthenticating=\(isAuthenticatingBiometrics) profile=\(profile.username, privacy: .private)")
-        guard !isAuthenticatingBiometrics else { return }
+        guard !isAuthenticatingBiometrics, !isAuthenticatingPasscode else { return }
         isAuthenticatingBiometrics = true
         biometricErrorMessage = nil
         selectedProfileError = nil
@@ -487,13 +524,43 @@ struct AuthPortalView: View {
             isAuthenticatingBiometrics = false
             h2PortalAuthLogger.notice("authenticateWithBiometrics result succeeded=\(outcome.succeeded) isCanceled=\(outcome.isCanceled) msg=\(outcome.failureMessage ?? "nil", privacy: .private)")
             if outcome.succeeded {
+                hasBiometricAttemptFailed = false
                 selectedProfileForLogin = nil
                 selectedProfilePassword = ""
                 store.signInWithDeviceOwnerAuthentication(profile: profile)
                 h2PortalAuthLogger.notice("quickSignIn completed isSignedIn=\(store.isSignedIn)")
                 if isModalSwitcher { dismiss() }
             } else {
+                hasBiometricAttemptFailed = true
                 let message = outcome.failureMessage ?? "Face ID verification failed. Try again."
+                biometricErrorMessage = message
+                if selectedProfileForLogin != nil {
+                    selectedProfileError = message
+                }
+            }
+        }
+    }
+
+    private func authenticateWithDevicePasscode(for profile: UserAccountProfile) {
+        guard !isAuthenticatingPasscode, !isAuthenticatingBiometrics else { return }
+        isAuthenticatingPasscode = true
+        biometricErrorMessage = nil
+        selectedProfileError = nil
+
+        Task {
+            let outcome = await NotificationAndSecurityService.authenticateWithDevicePasscode(
+                reason: "Sign in as \(profile.displayName)"
+            )
+            isAuthenticatingPasscode = false
+            if outcome.succeeded {
+                hasBiometricAttemptFailed = false
+                selectedProfileForLogin = nil
+                selectedProfilePassword = ""
+                store.signInWithDeviceOwnerAuthentication(profile: profile)
+                if isModalSwitcher { dismiss() }
+            } else {
+                hasBiometricAttemptFailed = true
+                let message = outcome.failureMessage ?? "iPhone passcode verification failed. Please try again."
                 biometricErrorMessage = message
                 if selectedProfileForLogin != nil {
                     selectedProfileError = message
@@ -513,6 +580,8 @@ struct SignInExistingAccountSheet: View {
     @State private var statusInfo: String? = nil
     @State private var showingBackupImporter: Bool = false
     @State private var isAuthenticatingBiometrics: Bool = false
+    @State private var isAuthenticatingPasscode: Bool = false
+    @State private var hasBiometricAttemptFailed: Bool = false
     @State private var showingTwoFactorPrompt = false
     @State private var forgotPasswordTarget: ForgotPasswordTarget?
     @State private var isReachingCloud = false
@@ -632,6 +701,7 @@ struct SignInExistingAccountSheet: View {
 
                     if NotificationAndSecurityService.canUseBiometrics(),
                        let bioProfile = preferredBiometricProfile {
+                        let biometryName = NotificationAndSecurityService.biometryDisplayName()
                         Button {
                             authenticateBiometrics(for: bioProfile)
                         } label: {
@@ -641,7 +711,7 @@ struct SignInExistingAccountSheet: View {
                                 } else {
                                     Image(systemName: NotificationAndSecurityService.biometrySystemImage())
                                 }
-                                Text("\(store.l("Use \(NotificationAndSecurityService.biometryDisplayName())")) • \(bioProfile.displayName)")
+                                Text("\(hasBiometricAttemptFailed ? store.l("Try \(biometryName) Again") : store.l("Use \(biometryName)")) • \(bioProfile.displayName)")
                             }
                             .font(.subheadline.bold())
                             .frame(maxWidth: .infinity)
@@ -649,7 +719,28 @@ struct SignInExistingAccountSheet: View {
                         }
                         .buttonStyle(.bordered)
                         .tint(store.activeAccent.inkHighlight)
-                        .disabled(isAuthenticatingBiometrics)
+                        .disabled(isAuthenticatingBiometrics || isAuthenticatingPasscode)
+
+                        if hasBiometricAttemptFailed, NotificationAndSecurityService.hasDevicePasscode {
+                            Button {
+                                authenticatePasscode(for: bioProfile)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    if isAuthenticatingPasscode {
+                                        ProgressView()
+                                    } else {
+                                        Image(systemName: "key.fill")
+                                    }
+                                    Text(store.l("Open with iPhone Passcode"))
+                                }
+                                .font(.subheadline.bold())
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 4)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(store.activeAccent.primary)
+                            .disabled(isAuthenticatingBiometrics || isAuthenticatingPasscode)
+                        }
                     }
                 } header: {
                     Text(store.l("Existing Account Sign In"))
@@ -799,7 +890,7 @@ struct SignInExistingAccountSheet: View {
     }
 
     private func authenticateBiometrics(for profile: UserAccountProfile) {
-        guard !isAuthenticatingBiometrics else { return }
+        guard !isAuthenticatingBiometrics, !isAuthenticatingPasscode else { return }
         isAuthenticatingBiometrics = true
         statusError = nil
 
@@ -809,10 +900,33 @@ struct SignInExistingAccountSheet: View {
             )
             isAuthenticatingBiometrics = false
             if outcome.succeeded {
+                hasBiometricAttemptFailed = false
                 store.signInWithDeviceOwnerAuthentication(profile: profile)
                 dismiss()
             } else {
+                hasBiometricAttemptFailed = true
                 statusError = outcome.failureMessage ?? "Face ID verification failed. Try again."
+            }
+        }
+    }
+
+    private func authenticatePasscode(for profile: UserAccountProfile) {
+        guard !isAuthenticatingPasscode, !isAuthenticatingBiometrics else { return }
+        isAuthenticatingPasscode = true
+        statusError = nil
+
+        Task {
+            let outcome = await NotificationAndSecurityService.authenticateWithDevicePasscode(
+                reason: "Sign in as \(profile.displayName)"
+            )
+            isAuthenticatingPasscode = false
+            if outcome.succeeded {
+                hasBiometricAttemptFailed = false
+                store.signInWithDeviceOwnerAuthentication(profile: profile)
+                dismiss()
+            } else {
+                hasBiometricAttemptFailed = true
+                statusError = outcome.failureMessage ?? "iPhone passcode verification failed. Please try again."
             }
         }
     }

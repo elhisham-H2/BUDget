@@ -191,11 +191,11 @@ struct CardVaultView: View {
         .preferredColorScheme(store.preferredColorScheme)
     }
 
-    private func unlock() async {
+    private func unlock(usePasscodeOnly: Bool = false) async {
         guard !isUnlocking else { return }
         isUnlocking = true
         defer { isUnlocking = false }
-        if await vault.unlock(), let initialItemId, let item = vault.items.first(where: { $0.id == initialItemId }) {
+        if await vault.unlock(usePasscodeOnly: usePasscodeOnly), let initialItemId, let item = vault.items.first(where: { $0.id == initialItemId }) {
             viewingItem = item
         }
     }
@@ -204,11 +204,31 @@ struct CardVaultView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 BuddyHero(label: store.l("Only you can open it"), amount: store.l("Locked."), note: store.l("Kept on this iPhone. Never synced or shared."), place: .wallet)
-                bigButton("Unlock with \(NotificationAndSecurityService.biometryDisplayName())", icon: NotificationAndSecurityService.biometrySystemImage()) { Task { await unlock() } }
+                bigButton(
+                    vault.lastError != nil
+                        ? "Try \(NotificationAndSecurityService.biometryDisplayName()) Again"
+                        : "Unlock with \(NotificationAndSecurityService.biometryDisplayName())",
+                    icon: NotificationAndSecurityService.biometrySystemImage()
+                ) { Task { await unlock() } }
                     .disabled(isUnlocking)
+                if vault.lastError != nil, NotificationAndSecurityService.hasDevicePasscode {
+                    Button {
+                        Task { await unlock(usePasscodeOnly: true) }
+                    } label: {
+                        Label(store.l("Open with iPhone Passcode"), systemImage: "key.fill")
+                            .font(.subheadline.bold())
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(H2Theme.obsidianElevated, in: Capsule())
+                            .overlay(Capsule().stroke(H2Theme.subtleStroke, lineWidth: 1))
+                            .foregroundStyle(H2Theme.primaryText)
+                    }
+                    .buttonStyle(.h2Press)
+                    .disabled(isUnlocking)
+                }
                 if let error = vault.lastError {
                     Text(error).font(.subheadline).foregroundStyle(H2Theme.pop(BuddyPlace.money.tint))
                 }
+                HealthCardButton(showsAddWhenMissing: true, allowsEditing: true)
             }
             .padding()
             .h2ReadableWidth()
@@ -1844,43 +1864,152 @@ struct HomeVault: View {
     }
 }
 
-// MARK: - Health Card Button
+// MARK: - Health Card Button & Quick Access
 
-/// One tap to the health card, with no Face ID, so anyone helping can find it. Only shown once a health card is saved.
+/// One tap to the health card, with no Face ID, so anyone helping can find it.
+/// On the lock screen it stays hidden until saved; in unlocked Health/Vault screens `showsAddWhenMissing` lets you set it up in one tap.
 struct HealthCardButton: View {
     @EnvironmentObject private var store: AppDataStore
     @ObservedObject private var vault = SecureVaultStore.shared
+    var showsAddWhenMissing: Bool = false
+    var allowsEditing: Bool = false
     @State private var isShowing = false
+    @State private var editingCard: VaultItem?
 
     var body: some View {
         Group {
             if let card = vault.healthCard {
-                Button { isShowing = true } label: {
+                Button {
+                    H2Haptic.cardPop()
+                    isShowing = true
+                } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "cross.case.fill")
                             .font(.system(size: 22, weight: .bold))
                             .foregroundStyle(.white)
-                            .frame(width: 54, height: 54)
+                            .frame(width: 50, height: 50)
                             .background(Color(red: 0.86, green: 0.15, blue: 0.2), in: .circle)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(store.l("Health Card")).font(.system(.title3, design: .rounded, weight: .heavy))
-                            Text(store.l("For emergencies. Tap to open.")).font(.caption).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(store.l("Health Card"))
+                                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                                Text(store.l("Emergency Ready"))
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Color.green.opacity(0.22), in: Capsule())
+                                    .foregroundStyle(.green)
+                            }
+                            Text(store.l("For emergencies. Tap to open."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Image(systemName: "chevron.forward").font(.subheadline.bold()).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.forward")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.secondary)
                     }
                     .foregroundStyle(H2Theme.primaryText)
                     .padding(12)
                     .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+                    .h2HoverLift(cornerRadius: 18, accent: store.activeAccent.primary)
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.h2Press)
                 .sheet(isPresented: $isShowing) {
-                    VaultItemDetailView(itemId: card.id).environmentObject(store)
+                    VaultItemDetailView(
+                        itemId: card.id,
+                        onEdit: allowsEditing ? { toEdit in
+                            isShowing = false
+                            Task {
+                                try? await Task.sleep(for: .milliseconds(350))
+                                editingCard = toEdit
+                            }
+                        } : nil
+                    )
+                    .environmentObject(store)
+                }
+                .sheet(item: $editingCard) { item in
+                    VaultItemEditor(item: item)
+                        .environmentObject(store)
+                }
+            } else if showsAddWhenMissing {
+                Button {
+                    H2Haptic.cardPop()
+                    editingCard = VaultItem(kind: .healthCard, title: VaultItemKind.healthCard.rawValue)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "cross.case.fill")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 46, height: 46)
+                            .background(Color(red: 0.02, green: 0.59, blue: 0.41), in: .circle)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.l("Add Health Card"))
+                                .font(.system(.headline, design: .rounded, weight: .heavy))
+                            Text(store.l("Save your health card number & photo for 1-tap emergency access."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                        Spacer()
+                        Image(systemName: "plus.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(.green)
+                    }
+                    .foregroundStyle(H2Theme.primaryText)
+                    .padding(12)
+                    .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+                    .h2HoverLift(cornerRadius: 18, accent: store.activeAccent.primary)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.h2Press)
+                .sheet(item: $editingCard) { item in
+                    VaultItemEditor(item: item)
+                        .environmentObject(store)
                 }
             }
         }
         .onAppear { vault.loadOpenItems() }
+    }
+}
+
+/// Opens the saved Health Card directly (with no Face ID), or launches the Health Card editor if none is saved yet.
+struct HealthCardQuickTrigger<LabelContent: View>: View {
+    @EnvironmentObject private var store: AppDataStore
+    @ObservedObject private var vault = SecureVaultStore.shared
+    @State private var shownCard: VaultItem?
+    @State private var editingCard: VaultItem?
+    @ViewBuilder var label: () -> LabelContent
+
+    var body: some View {
+        Button {
+            H2Haptic.cardPop()
+            vault.loadOpenItems()
+            if let card = vault.healthCard {
+                shownCard = card
+            } else {
+                editingCard = VaultItem(kind: .healthCard, title: VaultItemKind.healthCard.rawValue)
+            }
+        } label: {
+            label()
+        }
+        .buttonStyle(.h2Press)
+        .onAppear { vault.loadOpenItems() }
+        .sheet(item: $shownCard) { card in
+            VaultItemDetailView(itemId: card.id) { toEdit in
+                shownCard = nil
+                Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    editingCard = toEdit
+                }
+            }
+            .environmentObject(store)
+        }
+        .sheet(item: $editingCard) { item in
+            VaultItemEditor(item: item)
+                .environmentObject(store)
+        }
     }
 }
 

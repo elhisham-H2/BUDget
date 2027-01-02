@@ -77,7 +77,8 @@ struct QuickActionPresenter: ViewModifier {
         case .addIncome:
             AddTransactionView(selectedTab: $selectedTab, isPresentedAsSheet: true, initialType: .income)
         case .vault:
-            CardVaultView()
+            let _ = SecureVaultStore.shared.loadOpenItems()
+            CardVaultView(initialItemId: SecureVaultStore.shared.healthCard?.id)
         case .coach:
             PlanGate(feature: .coach) { AICoachView() }
         }

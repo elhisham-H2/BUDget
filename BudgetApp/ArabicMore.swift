@@ -1082,6 +1082,20 @@ extension H2L10n {
         "Questions or Legal Requests": "الأسئلة أو الطلبات القانونية",
         "Copy Full Text": "نسخ النص الكامل",
         "Share / Export": "مشاركة / تصدير",
-        "sections": "بنود"
+        "sections": "بنود",
+        "Open with iPhone Passcode": "فتح برمز دخول iPhone",
+        "Try Face ID Again": "إعادة محاولة Face ID",
+        "Try Touch ID Again": "إعادة محاولة Touch ID",
+        "Try Optic ID Again": "إعادة محاولة Optic ID",
+        "Try Passcode Again": "إعادة محاولة رمز الدخول",
+        "iPhone passcode is unavailable right now. Please try again.": "رمز دخول iPhone غير متاح الآن. يرجى المحاولة مرة أخرى.",
+        "Authentication canceled. Choose Face ID or iPhone passcode to try again.": "تم إلغاء التحقق. اختر Face ID أو رمز دخول iPhone للمحاولة مجدداً.",
+        "iPhone passcode verification failed. Please try again.": "فشل التحقق من رمز دخول iPhone. يرجى المحاولة مرة أخرى.",
+        "Authentication was not ready. Please try again.": "التحقق غير جاهز الآن. يرجى المحاولة مرة أخرى.",
+        "Passcode prompt was interrupted. Please try again.": "تمت مقاطعة نافذة رمز الدخول. يرجى المحاولة مرة أخرى.",
+        "Emergency Ready": "جاهز للطوارئ",
+        "Add Health Card": "إضافة البطاقة الصحية",
+        "Save your health card number & photo for 1-tap emergency access.": "احفظ رقم وصورة بطاقتك الصحية للوصول السريع بنقرة واحدة عند الطوارئ.",
+        "Health Card": "البطاقة الصحية"
     ]
 }

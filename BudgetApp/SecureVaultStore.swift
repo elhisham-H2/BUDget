@@ -741,12 +741,15 @@ final class SecureVaultStore: ObservableObject {
     }
 
     /// Requires Face ID / Touch ID / passcode, then decrypts the vault into memory.
-    func unlock() async -> Bool {
-        let outcome = await NotificationAndSecurityService.authenticateDetailed(reason: "Unlock your Card & ID Vault")
+    func unlock(usePasscodeOnly: Bool = false) async -> Bool {
+        let outcome = usePasscodeOnly
+            ? await NotificationAndSecurityService.authenticateWithDevicePasscode(reason: "Unlock your Card & ID Vault")
+            : await NotificationAndSecurityService.authenticateDetailed(reason: "Unlock your Card & ID Vault")
         guard outcome.succeeded else {
-            lastError = "Authentication was cancelled or failed."
+            lastError = outcome.failureMessage ?? "Authentication was cancelled or failed."
             return false
         }
+        lastError = nil
         load()
         isUnlocked = true
         let pinnedIDs = Self.pinnedOpenPassIDs()

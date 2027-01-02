@@ -13,6 +13,7 @@ struct HealthView: View {
 
     var body: some View {
         ToolPage(title: "Health") {
+            HealthCardButton(showsAddWhenMissing: true, allowsEditing: true)
             if let problem = vault.problem {
                 HalalCard {
                     Label(store.l(problem), systemImage: "exclamationmark.triangle.fill")

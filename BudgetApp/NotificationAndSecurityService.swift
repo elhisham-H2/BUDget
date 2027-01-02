@@ -1,6 +1,7 @@
 import Foundation
 import UserNotifications
 import LocalAuthentication
+import Security
 import os
 
 private let h2AuthLogger = Logger(subsystem: "ca.sheridancollege.BudgetApp", category: "Auth")
@@ -111,10 +112,129 @@ enum NotificationAndSecurityService {
         return await task.value
     }
 
+    /// Prompts directly for the iPhone / device passcode, skipping Face ID / Touch ID when supported.
+    static func authenticateWithDevicePasscode(reason: String = "Unlock BUDget") async -> BiometricAuthOutcome {
+        if let existingTask = inFlightAuthTask {
+            return await existingTask.value
+        }
+
+        let task = Task<BiometricAuthOutcome, Never> { @MainActor in
+            defer { inFlightAuthTask = nil }
+            return await performDevicePasscodeEvaluation(reason: reason)
+        }
+
+        inFlightAuthTask = task
+        return await task.value
+    }
+
+    @MainActor
+    private static func performDevicePasscodeEvaluation(reason: String) async -> BiometricAuthOutcome {
+        let context = LAContext()
+        context.localizedCancelTitle = H2L10n.t("Cancel")
+        var authError: NSError?
+
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &authError) else {
+            let unavailableCode = (authError as? LAError)?.code
+            if unavailableCode == .passcodeNotSet, !AppPIN.isSet {
+                h2AuthLogger.notice("passcode eval: no passcode set, allowing entry")
+                return BiometricAuthOutcome(succeeded: true, isCanceled: false, failureMessage: nil)
+            }
+            return BiometricAuthOutcome(
+                succeeded: false,
+                isCanceled: false,
+                failureMessage: H2L10n.t("iPhone passcode is unavailable right now. Please try again."),
+                needsInteractiveRetry: unavailableCode == .notInteractive
+            )
+        }
+
+        #if os(iOS)
+        var aclError: Unmanaged<CFError>?
+        if let acl = SecAccessControlCreateWithFlags(
+            kCFAllocatorDefault,
+            kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,
+            .devicePasscode,
+            &aclError
+        ) {
+            h2AuthLogger.notice("evaluateAccessControl(.devicePasscode) starting reason=\(reason, privacy: .private)")
+            let aclResult: (outcome: BiometricAuthOutcome, shouldFallbackToPolicy: Bool) = await withCheckedContinuation { continuation in
+                context.evaluateAccessControl(acl, operation: .useItem, localizedReason: reason) { success, error in
+                    if success {
+                        h2AuthLogger.notice("evaluateAccessControl(.devicePasscode) succeeded=true")
+                        continuation.resume(returning: (
+                            BiometricAuthOutcome(succeeded: true, isCanceled: false, failureMessage: nil),
+                            false
+                        ))
+                    } else {
+                        let laCode = (error as? LAError)?.code
+                        h2AuthLogger.error("evaluateAccessControl(.devicePasscode) failed laCode=\(String(describing: laCode?.rawValue), privacy: .public)")
+                        switch laCode {
+                        case .userCancel:
+                            continuation.resume(returning: (
+                                BiometricAuthOutcome(
+                                    succeeded: false,
+                                    isCanceled: true,
+                                    failureMessage: H2L10n.t("Authentication canceled. Choose Face ID or iPhone passcode to try again.")
+                                ),
+                                false
+                            ))
+                        case .authenticationFailed:
+                            continuation.resume(returning: (
+                                BiometricAuthOutcome(
+                                    succeeded: false,
+                                    isCanceled: false,
+                                    failureMessage: H2L10n.t("iPhone passcode verification failed. Please try again.")
+                                ),
+                                false
+                            ))
+                        case .notInteractive:
+                            continuation.resume(returning: (
+                                BiometricAuthOutcome(
+                                    succeeded: false,
+                                    isCanceled: false,
+                                    failureMessage: H2L10n.t("Authentication was not ready. Please try again."),
+                                    needsInteractiveRetry: true
+                                ),
+                                false
+                            ))
+                        case .systemCancel, .appCancel:
+                            continuation.resume(returning: (
+                                BiometricAuthOutcome(
+                                    succeeded: false,
+                                    isCanceled: false,
+                                    failureMessage: H2L10n.t("Passcode prompt was interrupted. Please try again.")
+                                ),
+                                false
+                            ))
+                        default:
+                            continuation.resume(returning: (
+                                BiometricAuthOutcome(
+                                    succeeded: false,
+                                    isCanceled: false,
+                                    failureMessage: error?.localizedDescription
+                                ),
+                                true
+                            ))
+                        }
+                    }
+                }
+            }
+            context.invalidate()
+            if !aclResult.shouldFallbackToPolicy {
+                return aclResult.outcome
+            }
+        }
+        #endif
+
+        return await performSingleEvaluation(reason: reason)
+    }
+
     @MainActor
     private static func performSingleEvaluation(reason: String) async -> BiometricAuthOutcome {
         let context = LAContext()
-        context.localizedCancelTitle = "Cancel"
+        context.localizedCancelTitle = H2L10n.t("Cancel")
+        #if os(iOS)
+        context.localizedFallbackTitle = H2L10n.t("Open with iPhone Passcode")
+        #endif
         var authError: NSError?
 
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &authError) else {

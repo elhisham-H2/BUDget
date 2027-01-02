@@ -44,11 +44,27 @@ struct WalletAndBudgetsHubView: View {
                     H2LogoSettingsButton(size: 30)
                 }
                 ToolbarItem(placement: .topBarLeading) { AskBuddyButton() }
+                ToolbarItem(placement: .topBarTrailing) {
+                    HealthCardQuickTrigger {
+                        Image(systemName: "cross.case.fill")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(Color(red: 0.96, green: 0.34, blue: 0.38))
+                    }
+                    .accessibilityLabel(store.l("Health Card"))
+                }
                 #else
                 ToolbarItem(placement: .navigation) {
                     H2LogoSettingsButton(size: 28)
                 }
                 ToolbarItem(placement: .navigation) { AskBuddyButton() }
+                ToolbarItem(placement: .automatic) {
+                    HealthCardQuickTrigger {
+                        Image(systemName: "cross.case.fill")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(Color(red: 0.96, green: 0.34, blue: 0.38))
+                    }
+                    .accessibilityLabel(store.l("Health Card"))
+                }
                 #endif
             }
         }
