@@ -335,6 +335,70 @@ struct StartNightOutAppIntent: AppIntent {
     }
 }
 
+enum H2FocusFilterMode: String, AppEnum {
+    case standard = "Standard"
+    case work = "Work Focus"
+    case personal = "Personal Focus"
+    case minimal = "Essential Only"
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "BUDget Workspace Focus"
+    static var caseDisplayRepresentations: [H2FocusFilterMode: DisplayRepresentation] = [
+        .standard: "Standard (All Tools)",
+        .work: "Work Focus (Hide Social & Travel)",
+        .personal: "Personal Focus (Hide Business)",
+        .minimal: "Essential Only"
+    ]
+}
+
+struct BudgetFocusFilterIntent: SetFocusFilterIntent {
+    static var title: LocalizedStringResource = "Set BUDget Workspace Focus"
+    static var description: IntentDescription? = IntentDescription("Automatically declutter BUDget tools based on your active Apple Focus mode.")
+
+    @Parameter(title: "Workspace Focus", default: .standard)
+    var mode: H2FocusFilterMode
+
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "BUDget: \(mode.rawValue)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let preset: H2FocusPreset
+        switch mode {
+        case .standard: preset = .none
+        case .work: preset = .work
+        case .personal: preset = .personal
+        case .minimal: preset = .minimal
+        }
+        H2WorkspaceModules.applyFocusPreset(preset)
+        return .result()
+    }
+}
+
+struct OpenCheckoutAssistantIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open At-the-Register Checkout"
+    static var description = IntentDescription("See your best card to swipe, loyalty barcodes, and safe-to-spend balance.")
+    static var openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        UserDefaults.standard.set(true, forKey: "h2_pending_open_checkout")
+        return .result()
+    }
+}
+
+struct OpenWrappedRecapIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open BUDget Wrapped"
+    static var description = IntentDescription("View your animated monthly money story and no-spend streaks.")
+    static var openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        UserDefaults.standard.set(true, forKey: "h2_pending_open_wrapped")
+        return .result()
+    }
+}
+
 struct BudgetAppShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -355,6 +419,24 @@ struct BudgetAppShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Log Transaction",
             systemImageName: "plus.circle.fill"
+        )
+        AppShortcut(
+            intent: OpenCheckoutAssistantIntent(),
+            phrases: [
+                "Checkout mode in \(.applicationName)",
+                "Open register in \(.applicationName)"
+            ],
+            shortTitle: "Checkout HUD",
+            systemImageName: "creditcard.and.123"
+        )
+        AppShortcut(
+            intent: OpenWrappedRecapIntent(),
+            phrases: [
+                "Show my wrapped in \(.applicationName)",
+                "Monthly story in \(.applicationName)"
+            ],
+            shortTitle: "BUDget Wrapped",
+            systemImageName: "sparkles.tv.fill"
         )
         AppShortcut(
             intent: OpenPowerToolAppIntent(),

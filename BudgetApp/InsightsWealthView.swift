@@ -116,6 +116,8 @@ struct InsightsWealthView: View {
             if !store.isKidRestrictedMode && !store.isEmployeeRestrictedMode {
                 BuddyBudCompactBanner()
                     .padding(.horizontal)
+                BudgetWrappedCard()
+                    .padding(.horizontal)
             }
             H2Columns(spacing: 16) {
                 MonthChart()

@@ -250,17 +250,54 @@ struct PowerToolDestination: View {
 struct PowerToolsStrip: View {
     static let edgeInset: CGFloat = 16
     @EnvironmentObject var store: AppDataStore
+    @AppStorage(H2WorkspaceModules.revisionKey) private var moduleRevision = 0
     @State private var activeTool: PowerTool?
+    @State private var showingSearch = false
+    @State private var showingCustomize = false
 
     private var tools: [PowerTool] {
-        PowerTool.allCases.filter { $0.isTurnedOn && (!(store.isKidRestrictedMode || store.isEmployeeRestrictedMode) || !$0.isRestrictedHidden) }
+        _ = moduleRevision
+        return PowerTool.allCases.filter {
+            H2WorkspaceModules.isToolEnabled($0)
+                && (!(store.isKidRestrictedMode || store.isEmployeeRestrictedMode) || !$0.isRestrictedHidden)
+        }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(store.l("Tools"))
-                .h2Heading()
-                .padding(.horizontal, Self.edgeInset)
+            HStack(spacing: 8) {
+                Text(store.l("Tools"))
+                    .h2Heading()
+                Spacer()
+                Button {
+                    H2Haptic.tap()
+                    showingSearch = true
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.caption.bold())
+                        .padding(7)
+                        .background(H2Theme.obsidianElevated, in: Circle())
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+                .buttonStyle(.h2Press)
+                .accessibilityLabel(store.l("Search BUDget"))
+
+                if !store.isKidRestrictedMode && !store.isEmployeeRestrictedMode {
+                    Button {
+                        H2Haptic.tap()
+                        showingCustomize = true
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.caption.bold())
+                            .padding(7)
+                            .background(H2Theme.obsidianElevated, in: Circle())
+                            .foregroundStyle(H2Theme.primaryText)
+                    }
+                    .buttonStyle(.h2Press)
+                    .accessibilityLabel(store.l("Workspace Modules"))
+                }
+            }
+            .padding(.horizontal, Self.edgeInset)
             if let outing = store.liveOuting {
                 Button {
                     H2Haptic.cardPop()
@@ -304,6 +341,16 @@ struct PowerToolsStrip: View {
             PowerToolDestination(tool: tool)
                 .h2Sheet(store)
         }
+        .sheet(isPresented: $showingSearch) {
+            UniversalSpotlightSearchView()
+                .h2Sheet(store)
+        }
+        .sheet(isPresented: $showingCustomize) {
+            NavigationStack {
+                WorkspaceModulesSettingsView()
+            }
+            .h2Sheet(store)
+        }
     }
 }
 
@@ -339,7 +386,14 @@ struct PowerToolTile: View {
 struct PowerToolsHubView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var store: AppDataStore
+    @AppStorage(H2WorkspaceModules.revisionKey) private var moduleRevision = 0
     @State private var activeTool: PowerTool?
+    @State private var showingSearch = false
+
+    private var visibleTools: [PowerTool] {
+        _ = moduleRevision
+        return PowerTool.allCases.filter { H2WorkspaceModules.isToolEnabled($0) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -351,7 +405,7 @@ struct PowerToolsHubView: View {
                             BuddyBudCompactBanner()
                         }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-                        ForEach(PowerTool.allCases.filter(\.isTurnedOn)) { tool in
+                        ForEach(visibleTools) { tool in
                             Button {
                                 H2Haptic.cardPop()
                                 activeTool = tool
@@ -369,7 +423,16 @@ struct PowerToolsHubView: View {
             .h2InlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    VoiceMicButton()
+                    HStack(spacing: 8) {
+                        VoiceMicButton()
+                        Button {
+                            H2Haptic.tap()
+                            showingSearch = true
+                        } label: {
+                            Image(systemName: "magnifyingglass")
+                        }
+                        .accessibilityLabel(store.l("Search BUDget"))
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -377,6 +440,10 @@ struct PowerToolsHubView: View {
             }
             .sheet(item: $activeTool) { tool in
                 PowerToolDestination(tool: tool)
+                    .h2Sheet(store)
+            }
+            .sheet(isPresented: $showingSearch) {
+                UniversalSpotlightSearchView()
                     .h2Sheet(store)
             }
         }

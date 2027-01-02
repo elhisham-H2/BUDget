@@ -166,6 +166,14 @@ struct SettingsAndToolsView: View {
                         }
                         .tint(store.activeAccent.primary)
 
+                        if !store.isKidRestrictedMode && !store.isEmployeeRestrictedMode {
+                            NavigationLink {
+                                WorkspaceModulesSettingsView()
+                            } label: {
+                                Label(store.l("Workspace Modules"), systemImage: "square.grid.3x1.below.line.grid.1x2")
+                            }
+                        }
+
                         Toggle(isOn: $hapticsEnabled) {
                             Label(store.l("Tactile Haptics"), systemImage: "iphone.radiowaves.left.and.right")
                         }

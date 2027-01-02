@@ -16,6 +16,10 @@ struct DashboardView: View {
     @State private var showLivePulseHUD = false
     @State private var showMoreInsights = false
     @State private var transactionToEdit: AppTransaction? = nil
+    @State private var showingSpotlightSearch = false
+    @State private var showingCheckoutHUD = false
+    @State private var showingWrappedStory = false
+    @State private var showingCashRunway = false
 
     private var activeUnpaidBills: [MonthlyBill] {
         store.upcomingUnpaidBills.filter { $0.netAmount > 0 }
@@ -92,6 +96,62 @@ struct DashboardView: View {
                             .padding(.horizontal)
 
                         if !store.isKidRestrictedMode && !store.isEmployeeRestrictedMode {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    Button {
+                                        H2Haptic.cardPop()
+                                        showingSpotlightSearch = true
+                                    } label: {
+                                        Label(store.l("Search"), systemImage: "magnifyingglass")
+                                            .font(.caption.bold())
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 8)
+                                            .background(H2Theme.obsidianElevated, in: Capsule())
+                                            .foregroundStyle(H2Theme.primaryText)
+                                    }
+                                    .buttonStyle(.h2Press)
+
+                                    Button {
+                                        H2Haptic.cardPop()
+                                        showingCheckoutHUD = true
+                                    } label: {
+                                        Label(store.l("Checkout"), systemImage: "creditcard.and.123")
+                                            .font(.caption.bold())
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 8)
+                                            .background(store.activeAccent.primary.opacity(0.18), in: Capsule())
+                                            .foregroundStyle(store.activeAccent.inkHighlight)
+                                    }
+                                    .buttonStyle(.h2Press)
+
+                                    Button {
+                                        H2Haptic.cardPop()
+                                        showingWrappedStory = true
+                                    } label: {
+                                        Label(store.l("Wrapped"), systemImage: "sparkles.tv.fill")
+                                            .font(.caption.bold())
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 8)
+                                            .background(H2Theme.obsidianElevated, in: Capsule())
+                                            .foregroundStyle(.yellow)
+                                    }
+                                    .buttonStyle(.h2Press)
+
+                                    Button {
+                                        H2Haptic.cardPop()
+                                        showingCashRunway = true
+                                    } label: {
+                                        Label(store.l("Runway"), systemImage: "chart.xyaxis.line")
+                                            .font(.caption.bold())
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 8)
+                                            .background(H2Theme.obsidianElevated, in: Capsule())
+                                            .foregroundStyle(.cyan)
+                                    }
+                                    .buttonStyle(.h2Press)
+                                }
+                                .padding(.horizontal)
+                            }
                             workspaceSwitcherStrip
                         }
 
@@ -158,6 +218,22 @@ struct DashboardView: View {
             }
             .sheet(isPresented: $showingSettings) {
                 SettingsAndToolsView()
+                    .h2Sheet(store)
+            }
+            .sheet(isPresented: $showingSpotlightSearch) {
+                UniversalSpotlightSearchView()
+                    .h2Sheet(store)
+            }
+            .sheet(isPresented: $showingCheckoutHUD) {
+                AtTheRegisterCheckoutView()
+                    .h2Sheet(store)
+            }
+            .sheet(isPresented: $showingWrappedStory) {
+                BudgetWrappedView()
+                    .h2Sheet(store)
+            }
+            .sheet(isPresented: $showingCashRunway) {
+                CashFlowRunwaySheet()
                     .h2Sheet(store)
             }
             .sheet(isPresented: $showingAccountSwitcher) {

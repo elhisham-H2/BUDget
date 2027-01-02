@@ -232,6 +232,10 @@ final class AppDataStore: ObservableObject {
     @Published var requestedTool: PowerTool?
     @Published var shouldOpenSettings: Bool = false
     @Published var shouldPresentShareImportReview: Bool = false
+    @Published var shouldOpenSpotlightSearch: Bool = false
+    @Published var shouldOpenWrapped: Bool = false
+    @Published var shouldOpenCashFlowRunway: Bool = false
+    @Published var checkoutAssistantPlace: String? = nil
 
     // Legacy UserDefaults Keys (Migrated once when genuine v2 data exists)
     private let categoriesKey = "app_saved_categories_v2"
@@ -4073,6 +4077,27 @@ final class AppDataStore: ObservableObject {
 
         if host == "share-import" || path == "/share-import" {
             shouldPresentShareImportReview = true
+            return
+        }
+
+        if host == "search" || path == "/search" {
+            shouldOpenSpotlightSearch = true
+            return
+        }
+
+        if host == "wrapped" || path == "/wrapped" {
+            shouldOpenWrapped = true
+            return
+        }
+
+        if host == "runway" || path == "/runway" {
+            shouldOpenCashFlowRunway = true
+            return
+        }
+
+        if host == "checkout" || path == "/checkout" {
+            let place = components.queryItems?.first(where: { $0.name == "place" || $0.name == "store" })?.value ?? ""
+            checkoutAssistantPlace = place
             return
         }
 

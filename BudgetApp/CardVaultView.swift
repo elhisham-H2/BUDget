@@ -1253,6 +1253,10 @@ struct PassesAndPointsWalletView: View {
         }
     }
 
+    private var pointsEstimatedSummary: VaultPointsSummary {
+        VaultPointsValuation.summarize(openAndUnlockedItems)
+    }
+
     private var passesHeroCard: some View {
         BuddyHero(
             label: store.l("Passes & Points"),
@@ -1264,6 +1268,7 @@ struct PassesAndPointsWalletView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
                     HeroAmount(label: store.l("Total Points"), amount: totalPoints.formatted())
+                    HeroAmount(label: store.l("Points Est. Value"), amount: store.money(pointsEstimatedSummary.estimatedPointsCashValue))
                     HeroAmount(label: store.l("Gift Balances"), amount: store.money(totalGiftBalances))
                 }
                 HStack(spacing: 10) {
@@ -2222,10 +2227,11 @@ struct VaultItemDetailView: View {
             #if canImport(UIKit) && os(iOS)
             .onAppear {
                 vault.recordUse(id: itemId)
-                // Max brightness helps scanners read barcodes at the till.
+                // Max brightness & keep screen awake so till scanners always succeed.
                 if item?.barcodeFormat != VaultBarcodeFormat.none {
                     previousBrightness = currentScreen?.brightness
                     currentScreen?.brightness = 1.0
+                    UIApplication.shared.isIdleTimerDisabled = true
                 }
                 if let item {
                     shareCardURL = renderShareCardURL(for: item)
@@ -2238,6 +2244,7 @@ struct VaultItemDetailView: View {
             }
             .onDisappear {
                 if let previousBrightness { currentScreen?.brightness = previousBrightness }
+                UIApplication.shared.isIdleTimerDisabled = false
                 revealNumber = false
                 paymentSecrets = nil
             }
@@ -2252,6 +2259,9 @@ struct VaultItemDetailView: View {
             #endif
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active {
+                    #if canImport(UIKit) && os(iOS)
+                    UIApplication.shared.isIdleTimerDisabled = false
+                    #endif
                     revealNumber = false
                     paymentSecrets = nil
                 }
@@ -2312,15 +2322,23 @@ struct VaultItemDetailView: View {
 
     private func membershipPointsPanel(_ item: VaultItem) -> some View {
         let currentPts = item.pointsNumericBalance ?? 0
+        let estCash = VaultPointsValuation.estimatedCashValue(for: item)
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label(store.l("Points & Rewards Tracker"), systemImage: "star.circle.fill")
                     .font(.subheadline.bold())
                     .foregroundStyle(.yellow)
                 Spacer()
-                Text(item.secondaryValue.isEmpty ? "0 pts" : item.secondaryValue)
-                    .font(.headline.bold().monospacedDigit())
-                    .foregroundStyle(H2Theme.primaryText)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(item.secondaryValue.isEmpty ? "0 pts" : item.secondaryValue)
+                        .font(.headline.bold().monospacedDigit())
+                        .foregroundStyle(H2Theme.primaryText)
+                    if estCash >= 0.5 {
+                        Text("≈ \(store.money(estCash)) \(store.l("est. value"))")
+                            .font(.caption2.bold().monospacedDigit())
+                            .foregroundStyle(.green)
+                    }
+                }
             }
             if let goal = item.pointsGoal, goal > 0 {
                 let frac = min(max(Double(currentPts) / Double(goal), 0), 1)
@@ -3306,51 +3324,74 @@ struct NearbyCardBanner: View {
     @ObservedObject private var nearby = NearbyCardService.shared
     @ObservedObject private var vault = SecureVaultStore.shared
     @State private var showingVault = false
+    @State private var showingCheckout = false
 
     var body: some View {
         if let suggestion = nearby.suggestions.first, !store.isKidRestrictedMode {
             let matchedItem = vault.visibleItems.first(where: { $0.id == suggestion.itemId })
             let bestCard = CardRewardsOptimizer.bestCardForPlace(suggestion.placeName, in: store.cards)
             let bannerTint = Color(hex: matchedItem?.colorHex ?? "22C55E") ?? .green
-            Button { showingVault = true } label: {
-                HStack(spacing: 12) {
-                    Group {
-                        if let emoji = matchedItem?.customEmoji, !emoji.isEmpty {
-                            Text(emoji).font(.title3)
-                        } else {
-                            Image(systemName: matchedItem?.kind.icon ?? "wallet.pass.fill")
-                                .font(.title3)
-                                .foregroundStyle(bannerTint)
+            HStack(spacing: 10) {
+                Button {
+                    H2Haptic.cardPop()
+                    showingVault = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Group {
+                            if let emoji = matchedItem?.customEmoji, !emoji.isEmpty {
+                                Text(emoji).font(.title3)
+                            } else {
+                                Image(systemName: matchedItem?.kind.icon ?? "wallet.pass.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(bannerTint)
+                            }
                         }
-                    }
-                    .frame(width: 34, height: 34)
-                    .background(bannerTint.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .frame(width: 34, height: 34)
+                        .background(bannerTint.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(store.l("You're near")) \(suggestion.placeName)")
-                            .font(.system(.subheadline, design: .rounded, weight: .bold))
-                            .foregroundStyle(H2Theme.primaryText)
-                        Text("\(store.l("Tap to show your")) \(suggestion.cardTitle)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        if let bestCard {
-                            Text("\(store.l("Best swipe")): \(bestCard.card.nickname) (\(String(format: "%.1f", bestCard.effectiveRate))%)")
-                                .font(.caption2.bold())
-                                .foregroundStyle(bannerTint)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(store.l("You're near")) \(suggestion.placeName)")
+                                .font(.system(.subheadline, design: .rounded, weight: .bold))
+                                .foregroundStyle(H2Theme.primaryText)
+                            Text("\(store.l("Tap to show your")) \(suggestion.cardTitle)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            if let bestCard {
+                                Text("\(store.l("Best swipe")): \(bestCard.card.nickname) (\(String(format: "%.1f", bestCard.effectiveRate))%)")
+                                    .font(.caption2.bold())
+                                    .foregroundStyle(bannerTint)
+                            }
                         }
+                        Spacer(minLength: 0)
                     }
-                    Spacer()
-                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
                 }
-                .padding(14)
-                .background(bannerTint.opacity(0.14))
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(bannerTint.opacity(0.28), lineWidth: 1))
+                .buttonStyle(.plain)
+
+                Button {
+                    H2Haptic.cardPop()
+                    showingCheckout = true
+                } label: {
+                    Text(store.l("Checkout"))
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(bannerTint.opacity(0.22), in: Capsule())
+                        .foregroundStyle(bannerTint)
+                }
+                .buttonStyle(.h2Press)
             }
-            .buttonStyle(.plain)
+            .padding(14)
+            .background(bannerTint.opacity(0.14))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(bannerTint.opacity(0.28), lineWidth: 1))
             .sheet(isPresented: $showingVault) {
                 CardVaultView(initialItemId: suggestion.itemId)
-                    .environmentObject(store)
+                    .h2Sheet(store)
+            }
+            .sheet(isPresented: $showingCheckout) {
+                AtTheRegisterCheckoutView(initialPlaceName: suggestion.placeName)
+                    .h2Sheet(store)
             }
         }
     }

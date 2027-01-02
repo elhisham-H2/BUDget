@@ -150,6 +150,26 @@ struct ContentView: View {
                 .environment(\.locale, store.activeAppLocale)
                 .environment(\.layoutDirection, store.activeLayoutDirection)
         }
+        .sheet(isPresented: $store.shouldOpenSpotlightSearch) {
+            UniversalSpotlightSearchView()
+                .h2Sheet(store)
+        }
+        .sheet(isPresented: $store.shouldOpenWrapped) {
+            BudgetWrappedView()
+                .h2Sheet(store)
+        }
+        .sheet(isPresented: $store.shouldOpenCashFlowRunway) {
+            CashFlowRunwaySheet()
+                .h2Sheet(store)
+        }
+        .sheet(isPresented: Binding(
+            get: { store.checkoutAssistantPlace != nil },
+            set: { if !$0 { store.checkoutAssistantPlace = nil } }
+        )) {
+            let place = store.checkoutAssistantPlace?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            AtTheRegisterCheckoutView(initialPlaceName: place.isEmpty ? nil : place)
+                .h2Sheet(store)
+        }
         .onChange(of: store.shouldPresentShareImportReview) { _, open in
             if open {
                 sharedInboxItems = ShareExtensionBridge.loadAll()
@@ -280,7 +300,9 @@ struct ContentView: View {
     /// Home Screen shortcuts wait for sign-in, Face ID & any sheet that's already open.
     private var isReadyForQuickAction: Bool {
         let sheetIsOpen = showingAddTransactionSheet || showingVaultFromLink || pendingPowerTool != nil
-            || store.pendingIncomingTransaction != nil || store.shouldOpenAICoach || store.requestedTool != nil || store.shouldOpenSettings
+            || store.pendingIncomingTransaction != nil || store.shouldOpenAICoach || store.requestedTool != nil
+            || store.shouldOpenSettings || store.shouldOpenSpotlightSearch || store.shouldOpenWrapped
+            || store.shouldOpenCashFlowRunway || store.checkoutAssistantPlace != nil
         return store.isSignedIn && !store.showsKidsView && isUnlocked && !showSplashScreen && !sheetIsOpen
     }
 
@@ -309,6 +331,17 @@ struct ContentView: View {
             .environmentObject(store)
             .onChange(of: selectedTab) { _, _ in
                 H2Haptic.selection()
+            }
+
+            if !store.showsKidsView {
+                Button("") {
+                    H2Haptic.tap()
+                    store.shouldOpenSpotlightSearch = true
+                }
+                .keyboardShortcut("k", modifiers: .command)
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .accessibilityHidden(true)
             }
 
             BuddyPeek()
@@ -522,6 +555,14 @@ struct ContentView: View {
                 if allowFullApp { store.shouldOpenAICoach = true }
             } else if route == "settings" {
                 if allowFullApp { store.shouldOpenSettings = true }
+            } else if route == "search" {
+                if allowFullApp { store.shouldOpenSpotlightSearch = true }
+            } else if route == "wrapped" {
+                if allowFullApp { store.shouldOpenWrapped = true }
+            } else if route == "runway" {
+                if allowFullApp { store.shouldOpenCashFlowRunway = true }
+            } else if route == "checkout" {
+                if allowFullApp { store.checkoutAssistantPlace = "" }
             } else if route.hasPrefix("tab:") {
                 let slug = String(route.dropFirst(4)).lowercased()
                 if slug == "add" {
@@ -569,6 +610,34 @@ struct ContentView: View {
             UserDefaults.standard.removeObject(forKey: "h2_pending_open_ai_coach")
             if allowFullApp {
                 store.shouldOpenAICoach = true
+            }
+        }
+
+        if UserDefaults.standard.bool(forKey: "h2_pending_open_search") {
+            UserDefaults.standard.removeObject(forKey: "h2_pending_open_search")
+            if allowFullApp {
+                store.shouldOpenSpotlightSearch = true
+            }
+        }
+
+        if UserDefaults.standard.bool(forKey: "h2_pending_open_wrapped") {
+            UserDefaults.standard.removeObject(forKey: "h2_pending_open_wrapped")
+            if allowFullApp {
+                store.shouldOpenWrapped = true
+            }
+        }
+
+        if UserDefaults.standard.bool(forKey: "h2_pending_open_checkout") {
+            UserDefaults.standard.removeObject(forKey: "h2_pending_open_checkout")
+            if allowFullApp {
+                store.checkoutAssistantPlace = ""
+            }
+        }
+
+        if UserDefaults.standard.bool(forKey: "h2_pending_open_runway") {
+            UserDefaults.standard.removeObject(forKey: "h2_pending_open_runway")
+            if allowFullApp {
+                store.shouldOpenCashFlowRunway = true
             }
         }
 

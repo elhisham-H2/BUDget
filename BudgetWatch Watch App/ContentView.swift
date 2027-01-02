@@ -706,6 +706,23 @@ private struct WatchBarcodeSheet: View {
     @Environment(\.dismiss) private var dismiss
     let pass: WatchPassCardPayload
 
+    private var estimatedPointsCash: Double? {
+        guard let sec = pass.secondaryValue, !sec.isEmpty else { return nil }
+        let digits = sec.filter(\.isNumber)
+        guard let pts = Int(digits), pts > 0, (pass.kindRaw == nil || pass.kindRaw == "Membership & Rewards") else {
+            return nil
+        }
+        let lower = "\(pass.label) \(pass.issuer)".lowercased()
+        let cpp: Double
+        if lower.contains("air miles") || lower.contains("airmiles") { cpp = 10.5 }
+        else if lower.contains("aeroplan") || lower.contains("amex") || lower.contains("cobalt") || lower.contains("avion") { cpp = 1.8 }
+        else if lower.contains("scene") || lower.contains("pc optimum") || lower.contains("optimum") || lower.contains("triangle") || lower.contains("canadian tire") { cpp = 1.0 }
+        else if lower.contains("moi") || lower.contains("plum") || lower.contains("be well") { cpp = 0.4 }
+        else if lower.contains("petro") || lower.contains("starbucks") || lower.contains("tim") { cpp = 0.7 }
+        else { cpp = 0.5 }
+        return (Double(pts) * cpp) / 100.0
+    }
+
     var body: some View {
         let modules = WatchBarcodeGenerator.modules(for: pass.number, formatRaw: pass.formatRaw)
         ScrollView {
@@ -715,23 +732,46 @@ private struct WatchBarcodeSheet: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
 
-                if let modules, !modules.isEmpty {
-                    Canvas { context, size in
-                        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.white))
-                        let quiet = 4
-                        let totalModules = modules.count + quiet * 2
-                        let barWidth = size.width / CGFloat(max(1, totalModules))
-                        let barHeight = max(24, size.height - 12)
-                        for (idx, isBar) in modules.enumerated() where isBar {
-                            let x = CGFloat(idx + quiet) * barWidth
-                            context.fill(
-                                Path(CGRect(x: x, y: 6, width: max(1, barWidth), height: barHeight)),
-                                with: .color(.black)
-                            )
+                if let sec = pass.secondaryValue, !sec.isEmpty {
+                    HStack(spacing: 6) {
+                        Text(sec)
+                            .font(.system(.caption2, design: .rounded, weight: .bold))
+                        if let cash = estimatedPointsCash, cash >= 0.5 {
+                            Text("≈ \(BudgetSharedBridge.formatCurrency(cash))")
+                                .font(.system(.caption2, design: .rounded, weight: .heavy))
+                                .foregroundStyle(.green)
                         }
                     }
-                    .frame(height: 68)
-                    .clipShape(.rect(cornerRadius: 8))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(.white.opacity(0.12), in: Capsule())
+                }
+
+                if let modules, !modules.isEmpty {
+                    VStack(spacing: 4) {
+                        Canvas { context, size in
+                            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.white))
+                            let quiet = 4
+                            let totalModules = modules.count + quiet * 2
+                            let barWidth = size.width / CGFloat(max(1, totalModules))
+                            let barHeight = max(24, size.height - 12)
+                            for (idx, isBar) in modules.enumerated() where isBar {
+                                let x = CGFloat(idx + quiet) * barWidth
+                                context.fill(
+                                    Path(CGRect(x: x, y: 6, width: max(1, barWidth), height: barHeight)),
+                                    with: .color(.black)
+                                )
+                            }
+                        }
+                        .frame(height: 74)
+                        .clipShape(.rect(cornerRadius: 8))
+
+                        Text("MAX CONTRAST SCANNER")
+                            .font(.system(size: 8, weight: .black, design: .rounded))
+                            .foregroundStyle(.black.opacity(0.65))
+                    }
+                    .padding(6)
+                    .background(.white, in: .rect(cornerRadius: 12))
                 }
 
                 Text(pass.number)

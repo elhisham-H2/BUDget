@@ -237,6 +237,9 @@ struct BudgetPlanView: View {
 
 
                 if selectedSegment == 0 {
+                    CashFlowRunwayCard()
+                        .padding(.horizontal)
+
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("Monthly Bills & Subscriptions")
