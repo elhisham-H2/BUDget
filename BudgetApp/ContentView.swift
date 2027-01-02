@@ -334,11 +334,31 @@ struct ContentView: View {
             }
 
             if !store.showsKidsView {
-                Button("") {
-                    H2Haptic.tap()
-                    store.shouldOpenSpotlightSearch = true
+                Group {
+                    Button("") {
+                        H2Haptic.tap()
+                        store.shouldOpenSpotlightSearch = true
+                    }
+                    .keyboardShortcut("k", modifiers: .command)
+
+                    Button("") {
+                        H2Haptic.cardPop()
+                        showingAddTransactionSheet = true
+                    }
+                    .keyboardShortcut("n", modifiers: .command)
+
+                    Button("") {
+                        H2Haptic.selection()
+                        selectedTab = 2
+                    }
+                    .keyboardShortcut("f", modifiers: .command)
+
+                    Button("") { selectedTab = 0 }.keyboardShortcut("1", modifiers: .command)
+                    Button("") { selectedTab = 1 }.keyboardShortcut("2", modifiers: .command)
+                    Button("") { selectedTab = 2 }.keyboardShortcut("3", modifiers: .command)
+                    Button("") { selectedTab = 3 }.keyboardShortcut("4", modifiers: .command)
+                    Button("") { selectedTab = 4 }.keyboardShortcut("5", modifiers: .command)
                 }
-                .keyboardShortcut("k", modifiers: .command)
                 .frame(width: 0, height: 0)
                 .opacity(0)
                 .accessibilityHidden(true)

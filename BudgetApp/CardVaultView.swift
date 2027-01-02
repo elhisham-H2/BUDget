@@ -254,6 +254,7 @@ struct CardVaultView: View {
     private var cardList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                H2WatchPinTipBanner()
                 VStack(spacing: 10) {
                     Button {
                         startPasswordVaultWithCSV = false

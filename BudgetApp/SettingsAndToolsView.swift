@@ -583,6 +583,13 @@ struct SettingsAndToolsView: View {
                             } label: {
                                 Label("Restore From JSON Backup", systemImage: "arrow.down.doc")
                             }
+
+                            NavigationLink {
+                                BackupAndTaxHubView()
+                                    .environmentObject(store)
+                            } label: {
+                                Label(store.l("Scheduled Snapshots & Tax ZIP"), systemImage: "archivebox.fill")
+                            }
                         } label: {
                             Label("Export & Restore Backups", systemImage: "arrow.up.doc.fill")
                         }

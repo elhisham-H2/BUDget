@@ -1891,3 +1891,80 @@ private struct WatchPassesPointsView: View {
         .widgetURL(URL(string: "budgetapp://watch/passes"))
     }
 }
+
+// MARK: - 19. Watch Smart Stack Quick Register & Pass Complication
+
+struct WatchSmartStackRegisterWidget: Widget {
+    let kind = "WatchSmartStackRegisterWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: WatchSnapshotProvider()) { entry in
+            WatchSmartStackRegisterView(entry: entry)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName("Smart Stack Register")
+        .description("Safe-to-spend, pinned loyalty pass & next bill in your Watch Smart Stack.")
+        .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline])
+    }
+}
+
+private struct WatchSmartStackRegisterView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: WatchSnapshotEntry
+
+    private var snap: WidgetBudgetSnapshot { entry.snapshot }
+    private var hidden: Bool { entry.isPrivacyMode }
+    private var topPass: WatchPassCardPayload? { snap.openPasses?.first }
+    private var nextBill: WidgetBillSnapshot? {
+        snap.upcomingBills.filter { !$0.isPaidThisMonth }.sorted { $0.dayOfMonth < $1.dayOfMonth }.first
+    }
+
+    var body: some View {
+        let safeText = BudgetSharedBridge.formatCurrency(snap.safeToSpendToday, privacyHidden: hidden, compact: true)
+        Group {
+            switch family {
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Label("REGISTER", systemImage: "creditcard.and.123")
+                            .font(.system(size: 10, weight: .black, design: .rounded))
+                            .foregroundStyle(.cyan)
+                        Spacer()
+                        Text(safeText + "/d")
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                            .foregroundStyle(snap.safeToSpendToday >= 0 ? .green : .orange)
+                    }
+                    if let pass = topPass {
+                        Text("\(pass.customEmoji ?? "🎟️") \(pass.label)\(pass.secondaryValue.map { hidden ? "" : " · \($0)" } ?? "")")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .lineLimit(1)
+                    } else {
+                        Text("Tap to open Watch Passes")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    if let bill = nextBill {
+                        Text("Next: \(bill.name) in \(max(0, bill.daysUntilDue()))d")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            case .accessoryCircular:
+                VStack(spacing: 1) {
+                    Image(systemName: "creditcard.and.123")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.cyan)
+                    Text(safeText)
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(1)
+                }
+            default:
+                Label("Safe \(safeText)/d\(topPass.map { " · \($0.label)" } ?? "")", systemImage: "creditcard.and.123")
+            }
+        }
+        .privacySensitive()
+        .widgetURL(URL(string: "budgetapp://watch/passes"))
+    }
+}

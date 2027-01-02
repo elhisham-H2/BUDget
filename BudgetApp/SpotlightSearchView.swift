@@ -266,6 +266,11 @@ enum SpotlightSearchEngine {
             ("checkout", "At-the-Register Checkout", "Best card to swipe + loyalty barcode + safe-to-spend", "creditcard.and.123"),
             ("wrapped", "BUDget Wrapped Story", "Monthly recap, no-spend streak & share card", "sparkles.tv.fill"),
             ("runway", "30/60/90 Cash-Flow Runway", "Interactive daily balance & bill projection chart", "chart.xyaxis.line"),
+            ("payoff", "Debt Payoff Simulator", "Avalanche vs. Snowball payoff curve & extra payment slider", "chart.line.downtrend.xyaxis"),
+            ("receipt-split", "Itemized Receipt Split", "Extract receipt lines & assign items to friends or categories", "square.split.2x2.fill"),
+            ("rollover", "Envelope Rollover Rules", "Carry forward unspent budgets or sweep surplus to savings", "arrow.trianglehead.2.counterclockwise.rotate.90"),
+            ("impulse-vault", "48-Hour Spend Freeze Vault", "Park impulse buys for 48h & sweep skipped funds to goals", "snowflake"),
+            ("tax-export", "Backups & Accountant Tax ZIP", "Scheduled snapshots, diff preview restore & tax ZIP bundle", "archivebox.fill"),
             ("add", "Log Expense or Income", "Quickly record a new ledger entry", "plus.circle.fill"),
             ("coach", "Ask Buddy H² Agent", "AI financial assistant & spending advice", "sparkles")
         ]
@@ -480,6 +485,11 @@ struct UniversalSpotlightSearchView: View {
     @State private var showingCheckout = false
     @State private var showingWrapped = false
     @State private var showingRunway = false
+    @State private var showingPayoffSim = false
+    @State private var showingReceiptSplit = false
+    @State private var showingRollover = false
+    @State private var showingImpulseVault = false
+    @State private var showingTaxExport = false
     @State private var recentQueries: [String] = SpotlightSearchEngine.recentQueries()
 
     private var subscriptions: [DetectedSubscription] {
@@ -629,6 +639,21 @@ struct UniversalSpotlightSearchView: View {
             .sheet(isPresented: $showingRunway) {
                 CashFlowRunwaySheet().h2Sheet(store)
             }
+            .sheet(isPresented: $showingPayoffSim) {
+                PayoffSimulatorSheet().h2Sheet(store)
+            }
+            .sheet(isPresented: $showingReceiptSplit) {
+                ReceiptItemizedSplitSheet().h2Sheet(store)
+            }
+            .sheet(isPresented: $showingRollover) {
+                EnvelopeRolloverSheet().h2Sheet(store)
+            }
+            .sheet(isPresented: $showingImpulseVault) {
+                ImpulseVaultSheet().h2Sheet(store)
+            }
+            .sheet(isPresented: $showingTaxExport) {
+                BackupAndTaxHubView().h2Sheet(store)
+            }
         }
     }
 
@@ -644,6 +669,11 @@ struct UniversalSpotlightSearchView: View {
             case "checkout": showingCheckout = true
             case "wrapped": showingWrapped = true
             case "runway": showingRunway = true
+            case "payoff": showingPayoffSim = true
+            case "receipt-split": showingReceiptSplit = true
+            case "rollover": showingRollover = true
+            case "impulse-vault": showingImpulseVault = true
+            case "tax-export": showingTaxExport = true
             case "add":
                 dismiss()
                 store.shouldOpenAddTransaction = true

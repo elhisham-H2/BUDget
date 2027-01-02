@@ -61,6 +61,7 @@ struct CategoriesBudgetView: View {
     var embeddedInNavigationStack: Bool = false
 
     @State private var showingAddCategorySheet = false
+    @State private var showingRolloverSheet = false
     @State private var categoryToEdit: BudgetCategory? = nil
 
     var body: some View {
@@ -79,7 +80,17 @@ struct CategoriesBudgetView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .automatic) {
+            ToolbarItemGroup(placement: .automatic) {
+                Button {
+                    H2Haptic.tap()
+                    showingRolloverSheet = true
+                } label: {
+                    Image(systemName: "arrow.trianglehead.2.counterclockwise.rotate.90")
+                        .font(.subheadline)
+                        .foregroundStyle(store.activeAccent.inkHighlight)
+                }
+                .help(store.l("Envelope Rollover Rules"))
+
                 Button {
                     H2Haptic.cardPop()
                     showingAddCategorySheet = true
@@ -92,6 +103,10 @@ struct CategoriesBudgetView: View {
         }
         .sheet(isPresented: $showingAddCategorySheet) {
             AddCategorySheet()
+                .h2Sheet(store)
+        }
+        .sheet(isPresented: $showingRolloverSheet) {
+            EnvelopeRolloverSheet()
                 .h2Sheet(store)
         }
         .sheet(item: $categoryToEdit) { cat in

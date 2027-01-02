@@ -14,6 +14,7 @@ struct FriendsAndOutingsView: View {
     @State private var editingFriend: FriendContact?
     @State private var loanSheetFriend: FriendContact?
     @State private var showingMailSyncSheet = false
+    @State private var showingReceiptItemizer = false
     @State private var copiedMessage: String?
     @State private var transferMessage: String?
 
@@ -64,6 +65,10 @@ struct FriendsAndOutingsView: View {
             }
             .sheet(isPresented: $showingMailSyncSheet) {
                 MailAndAlertSyncView().environmentObject(store)
+            }
+            .sheet(isPresented: $showingReceiptItemizer) {
+                ReceiptItemizedSplitSheet()
+                    .h2Sheet(store)
             }
         }
         .preferredColorScheme(store.preferredColorScheme)
@@ -142,15 +147,25 @@ struct FriendsAndOutingsView: View {
     }
 
     private var actionsRow: some View {
-        HStack(spacing: 10) {
-            Button { showingNewSplit = true } label: {
-                Label("Split with Friends", systemImage: "divide.circle.fill").frame(maxWidth: .infinity)
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                Button { showingNewSplit = true } label: {
+                    Label("Split with Friends", systemImage: "divide.circle.fill").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(store.activeAccent.primary)
+                .disabled(store.friends.isEmpty)
+                Button { editingFriend = FriendContact(name: "") } label: {
+                    Label("Add Friend", systemImage: "person.badge.plus").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
             }
-            .buttonStyle(.glassProminent)
-            .tint(store.activeAccent.primary)
-            .disabled(store.friends.isEmpty)
-            Button { editingFriend = FriendContact(name: "") } label: {
-                Label("Add Friend", systemImage: "person.badge.plus").frame(maxWidth: .infinity)
+            Button {
+                H2Haptic.tap()
+                showingReceiptItemizer = true
+            } label: {
+                Label(store.l("Itemize Receipt & Assign by Item"), systemImage: "square.split.2x2.fill")
+                    .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glass)
         }

@@ -55,6 +55,9 @@ struct ExtraLargeOverviewView: View {
                     recentCard(rows.transactions)
                 }
             }
+            if let bestCard = snap.bestCardPerks?.first {
+                checkoutHighlightRow(bestCard)
+            }
             Spacer(minLength: 0)
             if let entries = snap.quickEntries, !entries.isEmpty {
                 QuickLogRow(entries: entries, hidden: hidden, limit: 2, showsNames: true)
@@ -197,10 +200,43 @@ struct ExtraLargeOverviewView: View {
 
     // MARK: Buttons
 
+    private func checkoutHighlightRow(_ best: WidgetCardPerkSummary) -> some View {
+        let onTrack = snap.totalBudgetLimit <= 0 || snap.projectedMonthEndSpend <= snap.totalBudgetLimit
+        return HStack(spacing: 10) {
+            Image(systemName: "creditcard.and.123")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Self.glow)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("TOP CARD: \(best.cardName) ••\(best.last4)")
+                    .font(.system(size: 10, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Text("\(String(format: "%.1f", best.cashbackPercent))% \(best.category) • Runway: \(onTrack ? "On Track" : "Tight Pace")")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(onTrack ? .green : .orange)
+                    .lineLimit(1)
+            }
+            Spacer()
+            if let url = URL(string: "budgetapp://checkout") {
+                Link(destination: url) {
+                    Text("Checkout")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Self.purple, in: .capsule)
+                }
+            }
+        }
+        .padding(10)
+        .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 14, style: .continuous))
+    }
+
     private var actionRow: some View {
         HStack(spacing: 8) {
             link("Add", icon: "plus", to: "budgetapp://tab/add", fill: Self.purple)
-            link("Vault", icon: "wallet.pass.fill", to: "budgetapp://vault", fill: .white.opacity(0.14))
+            link("Checkout", icon: "creditcard.and.123", to: "budgetapp://checkout", fill: .white.opacity(0.14))
+            link("Runway", icon: "chart.xyaxis.line", to: "budgetapp://runway", fill: .white.opacity(0.14))
             link("Ask H²", icon: "sparkles", to: "budgetapp://ai-coach", fill: .white.opacity(0.14))
         }
     }

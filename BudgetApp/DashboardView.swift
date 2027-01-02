@@ -153,6 +153,8 @@ struct DashboardView: View {
                                 .padding(.horizontal)
                             }
                             workspaceSwitcherStrip
+                            H2CmdKTipBanner()
+                                .padding(.horizontal)
                         }
 
                         H2Columns {

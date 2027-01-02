@@ -19,6 +19,9 @@ struct InterestCoachView: View {
             summary
             if !cards.isEmpty { cardList }
             if !store.debts.isEmpty { debtList }
+            if !store.debts.isEmpty || store.cards.contains(where: { $0.isCredit && $0.currentBalance > 0 }) {
+                PayoffSimulatorCard()
+            }
             rules
         }
         .task(id: store.cards.map { "\($0.id)\($0.dueDayOfMonth)\($0.nickname)" }) {

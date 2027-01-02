@@ -74,6 +74,9 @@ struct SuperControlWidgets: WidgetBundle {
         OpenNotesControlWidget()
         OpenPasswordVaultControlWidget()
         ToggleVPNShieldControlWidget()
+        OpenCheckoutControlWidget()
+        OpenSearchControlWidget()
+        OpenWrappedControlWidget()
     }
 }
 

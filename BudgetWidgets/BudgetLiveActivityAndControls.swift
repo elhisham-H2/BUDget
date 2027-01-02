@@ -664,3 +664,45 @@ struct ToggleVPNShieldControlWidget: ControlWidget {
     }
 }
 
+struct OpenCheckoutControlWidget: ControlWidget {
+    static let kind = "ca.sheridancollege.BudgetApp.OpenCheckoutControl"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: OpenBUDgetRouteControlIntent(routeSlug: "checkout")) {
+                Label("Register Checkout", systemImage: "creditcard.and.123")
+            }
+        }
+        .displayName("At-the-Register Checkout")
+        .description("Launch best card recommendation and loyalty barcode at checkout.")
+    }
+}
+
+struct OpenSearchControlWidget: ControlWidget {
+    static let kind = "ca.sheridancollege.BudgetApp.OpenSearchControl"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: OpenBUDgetRouteControlIntent(routeSlug: "search")) {
+                Label("Search BUDget", systemImage: "magnifyingglass")
+            }
+        }
+        .displayName("Search BUDget (⌘K)")
+        .description("Search tools, bills, loyalty passes, and quick actions immediately.")
+    }
+}
+
+struct OpenWrappedControlWidget: ControlWidget {
+    static let kind = "ca.sheridancollege.BudgetApp.OpenWrappedControl"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: OpenBUDgetRouteControlIntent(routeSlug: "wrapped")) {
+                Label("BUDget Wrapped", systemImage: "sparkles.tv.fill")
+            }
+        }
+        .displayName("BUDget Wrapped")
+        .description("Open your interactive monthly financial story & streak recap.")
+    }
+}
+

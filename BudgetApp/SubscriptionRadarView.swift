@@ -17,6 +17,7 @@ struct SubscriptionRadarView: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         summaryCard
+                        BillAnomalyCard()
                         overlapCard
                         if subscriptions.isEmpty {
                             ContentUnavailableView(

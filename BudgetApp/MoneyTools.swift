@@ -200,6 +200,8 @@ struct PaydayView: View {
                         .disabled(isDone || (!addsPay && goalID == nil))
                     Text(store.l("BUDget only updates your budget. Move the real money in your bank app.")).font(.caption).foregroundStyle(.secondary)
                 }
+
+                PaycheckAllocatorCard(paycheckAmount: amount, upcomingBillsTotal: split.bills)
             }
         }
         .onChange(of: pay) { isDone = false }
@@ -288,6 +290,7 @@ struct AffordView: View {
                     MoneyLine(title: "Safe today, if you buy it", amount: result.newSafeToSpendToday)
                 }
             }
+            ImpulseCooldownSection(prefillPrice: HalalMath.amount(price))
         }
     }
 }

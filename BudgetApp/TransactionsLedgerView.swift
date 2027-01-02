@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum LedgerTimeFilter: String, CaseIterable, Identifiable {
     case all = "All Time"
@@ -30,6 +31,12 @@ struct TransactionsLedgerView: View {
     @State private var showingAddSheet = false
     @State private var transactionToEdit: AppTransaction? = nil
     @State private var csvShareURL: URL? = nil
+    #if os(macOS)
+    @State private var usesTableLayout = true
+    #endif
+    @State private var isDropTargeted = false
+    @State private var dropImportPreview: AppDataStore.StatementImportPreview? = nil
+    @State private var dropStatusMessage: String? = nil
 
     private let typeFilters = ["All", "Expense", "Income"]
 
@@ -152,6 +159,17 @@ struct TransactionsLedgerView: View {
                 #endif
 
                 ToolbarItemGroup(placement: .automatic) {
+                    #if os(macOS)
+                    Button {
+                        H2Haptic.selection()
+                        usesTableLayout.toggle()
+                    } label: {
+                        Image(systemName: usesTableLayout ? "list.bullet" : "tablecells")
+                            .foregroundStyle(store.activeAccent.inkHighlight)
+                    }
+                    .help(store.l(usesTableLayout ? "Switch to Card List" : "Switch to Ledger Table"))
+                    #endif
+
                     if let csvShareURL, !store.transactions.isEmpty {
                         ShareLink(item: csvShareURL) {
                             Image(systemName: "square.and.arrow.up")
@@ -176,6 +194,29 @@ struct TransactionsLedgerView: View {
             .sheet(item: $transactionToEdit) { tx in
                 AddTransactionView(selectedTab: .constant(2), transactionToEdit: tx, isPresentedAsSheet: true)
                     .h2Sheet(store)
+            }
+            .sheet(item: $dropImportPreview) { preview in
+                StatementImportPreviewView(preview: preview) { summary in
+                    dropStatusMessage = summary
+                }
+                .h2Sheet(store)
+            }
+            .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+                handleDroppedStatementProviders(providers)
+            }
+            .overlay {
+                if isDropTargeted {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(store.activeAccent.primary, style: StrokeStyle(lineWidth: 3, dash: [8, 6]))
+                        .background(store.activeAccent.primary.opacity(0.12).clipShape(RoundedRectangle(cornerRadius: 20)))
+                        .overlay {
+                            Label(store.l("Drop CSV, OFX, or QFX Statement to Import"), systemImage: "arrow.down.doc.fill")
+                                .font(.headline.bold())
+                                .padding(14)
+                                .background(.ultraThinMaterial, in: Capsule())
+                        }
+                        .padding(16)
+                }
             }
             .onAppear(perform: buildCSV)
             .onChange(of: store.transactions) { _, _ in buildCSV() }
@@ -311,50 +352,164 @@ struct TransactionsLedgerView: View {
                     Spacer()
                 }
             } else {
-                List {
-                    Section { ledgerHeader }
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                    ForEach(groupedTransactions, id: \.key) { group in
-                        Section(header: Text(group.key).h2Heading().textCase(nil)) {
-                            ForEach(group.items) { tx in
-                                TransactionRowView(transaction: tx)
-                                    .listRowBackground(H2Theme.obsidianSurface)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        H2Haptic.tap()
-                                        transactionToEdit = tx
-                                    }
-                                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                        Button(role: .destructive) {
-                                            H2Haptic.warning()
-                                            store.deleteTransaction(id: tx.id)
-                                        } label: {
-                                            Label("Delete", systemImage: "trash")
-                                        }
-                                    }
-                                    .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                                        Button {
-                                            H2Haptic.tap()
-                                            transactionToEdit = tx
-                                        } label: {
-                                            Label("Edit", systemImage: "pencil")
-                                        }
-                                        .tint(store.activeAccent.primary)
-                                    }
-                            }
-                        }
-                    }
+                #if os(macOS)
+                if usesTableLayout {
+                    macTableLedger
+                } else {
+                    groupedListLedger
                 }
-                #if os(iOS)
-                .listStyle(.insetGrouped)
-                .contentMargins(.top, 0, for: .scrollContent)
+                #else
+                groupedListLedger
                 #endif
-                .h2HideScrollBackground()
-                .searchable(text: $searchText, prompt: store.l("Search"))
             }
         }
+    }
+
+    #if os(macOS)
+    private var macTableLedger: some View {
+        VStack(spacing: 8) {
+            ledgerHeader
+            if let dropStatusMessage {
+                Text(dropStatusMessage)
+                    .font(.caption.bold())
+                    .foregroundStyle(.green)
+                    .padding(.horizontal)
+            }
+            Table(filteredTransactions) {
+                TableColumn(store.l("Date")) { tx in
+                    Text(tx.date.formatted(date: .abbreviated, time: .omitted))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                .width(min: 90, ideal: 110)
+
+                TableColumn(store.l("Merchant / Title")) { tx in
+                    Button {
+                        transactionToEdit = tx
+                    } label: {
+                        Text(tx.title)
+                            .font(.subheadline.bold())
+                            .foregroundStyle(H2Theme.primaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                TableColumn(store.l("Category")) { tx in
+                    Text(store.category(for: tx.categoryId)?.name ?? "General")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                TableColumn(store.l("Method")) { tx in
+                    Text(H2L10n.t(tx.paymentMethod.rawValue))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                TableColumn(store.l("Amount")) { tx in
+                    Text((tx.type == .income ? "+" : "-") + store.money(tx.amount))
+                        .font(.subheadline.bold().monospacedDigit())
+                        .foregroundStyle(tx.type == .income ? Color.green : H2Theme.primaryText)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .width(min: 90, ideal: 120)
+            }
+            .searchable(text: $searchText, prompt: store.l("Search"))
+        }
+    }
+    #endif
+
+    private var groupedListLedger: some View {
+        List {
+            if let dropStatusMessage {
+                Section {
+                    Label(dropStatusMessage, systemImage: "checkmark.circle.fill")
+                        .font(.caption.bold())
+                        .foregroundStyle(.green)
+                }
+                .listRowBackground(H2Theme.obsidianSurface)
+            }
+            Section { ledgerHeader }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            ForEach(groupedTransactions, id: \.key) { group in
+                Section(header: Text(group.key).h2Heading().textCase(nil)) {
+                    ForEach(group.items) { tx in
+                        TransactionRowView(transaction: tx)
+                            .listRowBackground(H2Theme.obsidianSurface)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                H2Haptic.tap()
+                                transactionToEdit = tx
+                            }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    H2Haptic.warning()
+                                    store.deleteTransaction(id: tx.id)
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
+                            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                Button {
+                                    H2Haptic.tap()
+                                    transactionToEdit = tx
+                                } label: {
+                                    Label("Edit", systemImage: "pencil")
+                                }
+                                .tint(store.activeAccent.primary)
+                            }
+                    }
+                }
+            }
+        }
+        #if os(iOS)
+        .listStyle(.insetGrouped)
+        .contentMargins(.top, 0, for: .scrollContent)
+        #endif
+        .h2HideScrollBackground()
+        .searchable(text: $searchText, prompt: store.l("Search"))
+    }
+
+    private func handleDroppedStatementProviders(_ providers: [NSItemProvider]) -> Bool {
+        guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) else {
+            return false
+        }
+        provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
+            guard let data,
+                  let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
+            let ext = url.pathExtension.lowercased()
+            guard ["csv", "ofx", "qfx", "qbo", "txt"].contains(ext) else {
+                Task { @MainActor in
+                    dropStatusMessage = "Unsupported file type .\(ext). Drop a CSV, OFX, or QFX file."
+                }
+                return
+            }
+            let tempCopy = FileManager.default.temporaryDirectory.appendingPathComponent(url.lastPathComponent)
+            try? FileManager.default.removeItem(at: tempCopy)
+            if (try? FileManager.default.copyItem(at: url, to: tempCopy)) != nil {
+                Task { @MainActor in
+                    switch store.previewBankStatement(url: tempCopy) {
+                    case .success(let preview):
+                        dropImportPreview = preview
+                    case .failure(let error):
+                        dropStatusMessage = error.localizedDescription
+                    }
+                }
+            } else {
+                Task { @MainActor in
+                    switch store.previewBankStatement(url: url) {
+                    case .success(let preview):
+                        dropImportPreview = preview
+                    case .failure(let error):
+                        dropStatusMessage = error.localizedDescription
+                    }
+                }
+            }
+        }
+        return true
     }
 
     private func buildCSV() {

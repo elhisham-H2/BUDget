@@ -22,6 +22,7 @@ extension H2ThemeAccent {
 
 struct ContentView: View {
     @EnvironmentObject private var store: TVFinanceStore
+    @State private var isAmbientStandBy = false
 
     private var accent: H2ThemeAccent { store.activeAccent }
     /// The boxes follow the theme picked on the iPhone.
@@ -31,29 +32,34 @@ struct ContentView: View {
         ZStack {
             H2Theme.obsidianBlack.ignoresSafeArea()
 
-            ScrollView {
-                if store.activeProfile == nil {
-                    emptyTVState
+            if isAmbientStandBy && store.activeProfile != nil {
+                ambientStandByView
+                    .transition(.opacity)
+            } else {
+                ScrollView {
+                    if store.activeProfile == nil {
+                        emptyTVState
+                            .padding(.horizontal, 60)
+                            .padding(.vertical, 48)
+                    } else {
+                        VStack(alignment: .leading, spacing: 36) {
+                            topHeaderBar
+                            heroKpiGrid
+                            velocityAndBillsRow
+                            if !store.categoryProgressRows.isEmpty {
+                                categoriesBreakdownSection
+                            }
+                            walletCardsDeck
+                            if !store.openPasses.isEmpty {
+                                openPassesDeck
+                            }
+                            if !(store.activeProfile?.role.isKidMode ?? false) {
+                                familyAndGoalsRow
+                            }
+                        }
                         .padding(.horizontal, 60)
                         .padding(.vertical, 48)
-                } else {
-                    VStack(alignment: .leading, spacing: 36) {
-                        topHeaderBar
-                        heroKpiGrid
-                        velocityAndBillsRow
-                        if !store.categoryProgressRows.isEmpty {
-                            categoriesBreakdownSection
-                        }
-                        walletCardsDeck
-                        if !store.openPasses.isEmpty {
-                            openPassesDeck
-                        }
-                        if !(store.activeProfile?.role.isKidMode ?? false) {
-                            familyAndGoalsRow
-                        }
                     }
-                    .padding(.horizontal, 60)
-                    .padding(.vertical, 48)
                 }
             }
         }
@@ -143,6 +149,18 @@ struct ContentView: View {
                 .buttonStyle(.card)
 
                 Button {
+                    withAnimation(.easeInOut(duration: 0.35)) {
+                        isAmbientStandBy = true
+                    }
+                } label: {
+                    Label("StandBy", systemImage: "moon.stars.fill")
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 12)
+                }
+                .buttonStyle(.card)
+
+                Button {
                     store.pullRemoteSync()
                 } label: {
                     Label("Sync", systemImage: "arrow.triangle.2.circlepath")
@@ -152,6 +170,107 @@ struct ContentView: View {
                 }
                 .buttonStyle(.card)
             }
+        }
+    }
+
+    private var ambientStandByView: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            VStack(spacing: 36) {
+                HStack {
+                    Text(context.date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                        .font(.system(size: 28, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.35)) {
+                            isAmbientStandBy = false
+                        }
+                    } label: {
+                        Label("Dashboard", systemImage: "rectangle.grid.2x2.fill")
+                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 12)
+                    }
+                    .buttonStyle(.card)
+                }
+
+                HStack(spacing: 48) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        Text(context.date.formatted(.dateTime.hour().minute()))
+                            .font(.system(size: 132, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+
+                        Text("Safe to spend today: \(max(0, store.safeToSpendToday).tvCurrency(localeIdentifier: store.localeIdentifier, hidden: store.isPrivacyMode))")
+                            .font(.system(size: 36, weight: .bold, design: .rounded))
+                            .foregroundStyle(accent.highlight)
+
+                        HStack(spacing: 24) {
+                            BuddySceneView(
+                                place: place,
+                                picture: Image(accent.buddy),
+                                globe: isPlain ? place.tint : accent.highlight.mix(with: .white, by: 0.45),
+                                ground: isPlain ? Color(white: 0.09) : accent.primary.opacity(0.5),
+                                growth: BuddyGrowth.stage(left: store.netBalance, monthly: store.totalBudgetLimit)
+                            )
+                            .frame(width: 240, height: 240)
+                            tvBudCoinBadge(size: 64)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    VStack(alignment: .leading, spacing: 26) {
+                        if let goal = store.activeBundle?.savingsGoals.first {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Label("NEXT GOAL MILESTONE", systemImage: "target")
+                                    .font(.system(size: 18, weight: .black, design: .rounded))
+                                    .foregroundStyle(accent.highlight)
+                                Text(goal.name)
+                                    .font(.system(size: 34, weight: .heavy, design: .rounded))
+                                ProgressView(value: goal.progress)
+                                    .tint(.green)
+                                Text("\(goal.currentAmount.tvCurrency(localeIdentifier: store.localeIdentifier, hidden: store.isPrivacyMode)) of \(goal.targetAmount.tvCurrency(localeIdentifier: store.localeIdentifier, hidden: store.isPrivacyMode)) (\(Int((goal.progress * 100).rounded()))%)")
+                                    .font(.system(size: 22, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(30)
+                            .background(RoundedRectangle(cornerRadius: 28).fill(surface))
+                        }
+
+                        if !(store.activeBundle?.familyMembers ?? []).isEmpty {
+                            VStack(alignment: .leading, spacing: 14) {
+                                Label("FAMILY ALLOWANCE PULSE", systemImage: "person.3.fill")
+                                    .font(.system(size: 18, weight: .black, design: .rounded))
+                                    .foregroundStyle(accent.highlight)
+                                ForEach((store.activeBundle?.familyMembers ?? []).sorted { $0.remainingAllowance > $1.remainingAllowance }.prefix(4)) { member in
+                                    HStack {
+                                        Text("\(member.avatarEmoji) \(member.name)")
+                                            .font(.system(size: 24, weight: .bold))
+                                        Spacer()
+                                        Text("\(member.remainingAllowance.tvCurrency(localeIdentifier: store.localeIdentifier, hidden: store.isPrivacyMode)) left")
+                                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                                            .foregroundStyle(.green)
+                                    }
+                                }
+                            }
+                            .padding(30)
+                            .background(RoundedRectangle(cornerRadius: 28).fill(surface))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(64)
+            .background(
+                RadialGradient(
+                    colors: [accent.deepTint.opacity(0.65), H2Theme.obsidianBlack],
+                    center: .topLeading,
+                    startRadius: 40,
+                    endRadius: 960
+                )
+                .ignoresSafeArea()
+            )
         }
     }
 

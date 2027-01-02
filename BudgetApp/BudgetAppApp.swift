@@ -16,6 +16,7 @@ struct BudgetAppApp: App {
 
     init() {
         BudgetAppShortcuts.updateAppShortcutParameters()
+        H2TipsCatalog.configure()
         #if os(iOS)
         BigTitles.use()
         #endif

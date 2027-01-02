@@ -240,6 +240,9 @@ struct BudgetPlanView: View {
                     CashFlowRunwayCard()
                         .padding(.horizontal)
 
+                    BillAnomalyCard()
+                        .padding(.horizontal)
+
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("Monthly Bills & Subscriptions")
@@ -339,6 +342,10 @@ struct BudgetPlanView: View {
                                     }
                                 }
                             }
+                        }
+
+                        if !store.debts.isEmpty || store.cards.contains(where: { $0.isCredit && $0.currentBalance > 0 }) {
+                            PayoffSimulatorCard()
                         }
 
                         let friendLoanItems: [(friend: FriendContact, entry: FriendLoanEntry)] = store.friends.flatMap { friend in

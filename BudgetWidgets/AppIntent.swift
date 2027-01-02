@@ -843,6 +843,28 @@ struct OpenBUDgetToolControlIntent: AppIntent {
     }
 }
 
+struct OpenBUDgetRouteControlIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open BUDget Feature"
+    static var description = IntentDescription("Jump straight into Checkout HUD, Spotlight Search, or BUDget Wrapped.")
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Route Slug", default: "checkout")
+    var routeSlug: String
+
+    init() {
+        self.routeSlug = "checkout"
+    }
+
+    init(routeSlug: String) {
+        self.routeSlug = routeSlug
+    }
+
+    func perform() async throws -> some IntentResult {
+        BudgetSharedBridge.requestAppRoute(routeSlug)
+        return .result()
+    }
+}
+
 
 struct MoneyDebtWidgetConfigIntent: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Money & Accounts Settings"

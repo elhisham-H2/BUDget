@@ -221,19 +221,160 @@ enum FinanceIntelligenceService {
         actionSteps: ["Add your monthly income in Plan", "Add your regular bills", "Log your first purchase"]
     )
 
+    // MARK: - On-Device Conversational Tool Calling Context
+
+    nonisolated struct CoachToolContext: Sendable {
+        struct TxItem: Sendable {
+            let title: String
+            let amount: Double
+            let isIncome: Bool
+            let dateString: String
+        }
+        struct CardPickItem: Sendable {
+            let categoryTitle: String
+            let cardName: String
+            let effectiveRate: Double
+            let reason: String
+        }
+
+        let currentLowestRunway30: Double
+        let currentEndingRunway30: Double
+        let safeToSpendToday: Double
+        let moneyLeft: Double
+        let currencyLocale: String
+        let transactions: [TxItem]
+        let cardPicks: [CardPickItem]
+    }
+
+    @MainActor
+    private static func makeToolContext(store: AppDataStore) -> CoachToolContext {
+        let runway30 = CashFlowRunwayEngine.simulate(
+            startingCash: store.moneyLeft,
+            monthlyBills: store.monthlyBills,
+            debts: store.debts,
+            incomeSources: store.incomeSources,
+            transactions: store.transactions,
+            horizonDays: 30
+        )
+        let txItems = store.transactions.prefix(300).map {
+            CoachToolContext.TxItem(
+                title: $0.title,
+                amount: $0.amount,
+                isIncome: $0.type == .income,
+                dateString: $0.date.formatted(date: .abbreviated, time: .omitted)
+            )
+        }
+        let picks: [CoachToolContext.CardPickItem] = SpendPerkCategory.allCases.compactMap { cat in
+            guard let best = CardRewardsOptimizer.bestCard(for: cat, in: store.cards) else { return nil }
+            return CoachToolContext.CardPickItem(
+                categoryTitle: cat.title,
+                cardName: "\(best.card.nickname) (••\(best.card.last4))",
+                effectiveRate: best.effectiveRate,
+                reason: best.reason
+            )
+        }
+        return CoachToolContext(
+            currentLowestRunway30: runway30.lowestBalance,
+            currentEndingRunway30: runway30.endingBalance,
+            safeToSpendToday: store.safeToSpendToday,
+            moneyLeft: store.moneyLeft,
+            currencyLocale: store.activeLocaleIdentifier,
+            transactions: txItems,
+            cardPicks: picks
+        )
+    }
+
+    private nonisolated static func toolMoney(_ value: Double, localeId: String) -> String {
+        let f = NumberFormatter()
+        f.numberStyle = .currency
+        f.locale = Locale(identifier: localeId)
+        f.maximumFractionDigits = 2
+        return f.string(from: NSNumber(value: value)) ?? String(format: "$%.2f", value)
+    }
+
+    nonisolated struct RunwayWhatIfTool: Tool {
+        let name = "simulateCashflowRunway"
+        let description = "Simulates 30-day Cash-Flow Runway impact of a one-time purchase"
+        let context: CoachToolContext
+
+        @Generable
+        struct Arguments: Sendable {
+            @Guide(description: "Planned one-time expense amount in currency")
+            var purchaseAmount: Double
+        }
+
+        func call(arguments: Arguments) async throws -> String {
+            let amt = max(0, arguments.purchaseAmount)
+            let afterLowest = context.currentLowestRunway30 - amt
+            let afterEnding = context.currentEndingRunway30 - amt
+            let healthy = afterLowest >= 0
+            return "Planned purchase of \(toolMoney(amt, localeId: context.currencyLocale)): 30-day lowest projected balance shifts from \(toolMoney(context.currentLowestRunway30, localeId: context.currencyLocale)) to \(toolMoney(afterLowest, localeId: context.currencyLocale)), ending balance \(toolMoney(afterEnding, localeId: context.currencyLocale)). Status: \(healthy ? "Healthy (stays positive)" : "Warning (dips below zero)")."
+        }
+    }
+
+    nonisolated struct BestCardTool: Tool {
+        let name = "pickBestRewardsCard"
+        let description = "Finds the highest cashback or rewards wallet card for a spend category"
+        let context: CoachToolContext
+
+        @Generable
+        struct Arguments: Sendable {
+            @Guide(description: "Category or merchant keyword such as groceries, dining, gas, travel, bills, or everyday")
+            var categoryOrMerchant: String
+        }
+
+        func call(arguments: Arguments) async throws -> String {
+            let q = arguments.categoryOrMerchant.lowercased()
+            if let hit = context.cardPicks.first(where: { q.contains($0.categoryTitle.lowercased()) || $0.categoryTitle.lowercased().contains(q) }) ?? context.cardPicks.last {
+                return "Best card for \(hit.categoryTitle): \(hit.cardName) earning \(String(format: "%.1f", hit.effectiveRate))% (\(hit.reason))."
+            }
+            return "No wallet cards configured yet; pay from chequing or log a card in Wallet."
+        }
+    }
+
+    nonisolated struct QueryMerchantSpendTool: Tool {
+        let name = "queryMerchantSpend"
+        let description = "Totals spending and visit count for a specific merchant or keyword from the user's ledger"
+        let context: CoachToolContext
+
+        @Generable
+        struct Arguments: Sendable {
+            @Guide(description: "Merchant name or keyword to search")
+            var merchantName: String
+        }
+
+        func call(arguments: Arguments) async throws -> String {
+            let q = arguments.merchantName.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !q.isEmpty else { return "Empty merchant query." }
+            let matches = context.transactions.filter { !$0.isIncome && $0.title.localizedCaseInsensitiveContains(q) }
+            let total = matches.reduce(0.0) { $0 + $1.amount }
+            if matches.isEmpty {
+                return "No expense entries matching '\(q)' found in recent transactions."
+            }
+            let latest = matches.first?.dateString ?? ""
+            return "Found \(matches.count) charges matching '\(q)' totaling \(toolMoney(total, localeId: context.currencyLocale)) (most recent: \(latest))."
+        }
+    }
+
     // MARK: - Interactive Coach Q&A
 
     @MainActor
     static func askCoach(question: String, store: AppDataStore) async -> CoachChatReply {
         let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
         let contextPrompt = buildFinancialContext(store: store)
+        let toolCtx = makeToolContext(store: store)
 
         if SystemLanguageModel.default.isAvailable {
             let session = LanguageModelSession(
+                tools: [
+                    RunwayWhatIfTool(context: toolCtx),
+                    BestCardTool(context: toolCtx),
+                    QueryMerchantSpendTool(context: toolCtx)
+                ],
                 instructions: """
-                You are H², the financial buddy inside the BUDget app. Answer the user's money question concisely using their real budget data below.
+                You are H², the financial buddy inside the BUDget app. Answer the user's money question concisely using their real budget data below and call tools when simulating a purchase, checking merchant history, or recommending the best card.
                 Be practical, specific, and encouraging like a smart financial buddy.
-                Use only the numbers below. Never call unpaid bills or missed insurance a saving, and say so plainly when they're over budget.
+                Use only the numbers provided by the context and tool outputs. Never call unpaid bills or missed insurance a saving, and say so plainly when they're over budget.
                 \(contextPrompt)\(BuddyMemory.shared.context)
                 """
             )
@@ -488,19 +629,38 @@ enum FinanceIntelligenceService {
     private static func deterministicQA(question: String, store: AppDataStore) -> CoachChatReply {
         let lower = question.lowercased()
 
-        // Detect affordability question like "can i afford 120"
+        // Detect affordability or runway what-if question like "can i afford 450" or "spend $120"
         if let regex = try? NSRegularExpression(pattern: #"\$?\s*([0-9]+(?:\.[0-9]{1,2})?)"#),
            let match = regex.firstMatch(in: lower, range: NSRange(lower.startIndex..., in: lower)),
            let numRange = Range(match.range(at: 1), in: lower),
            let amount = Double(lower[numRange]),
-           (lower.contains("afford") || lower.contains("buy") || lower.contains("spend")) {
+           (lower.contains("afford") || lower.contains("buy") || lower.contains("spend") || lower.contains("runway")) {
             let check = store.affordabilityCheck(amount: amount)
-            return CoachChatReply(
-                answer: "\(check.verdictHeadline): \(check.verdictDetail)",
-                suggestedAction: check.canAffordSafely
-                    ? "Log under Random or Food & Dining if you proceed."
-                    : "Wait until next cycle or split across two weeks."
+            let runway = CashFlowRunwayEngine.simulate(
+                startingCash: store.moneyLeft,
+                monthlyBills: store.monthlyBills,
+                debts: store.debts,
+                incomeSources: store.incomeSources,
+                transactions: store.transactions,
+                horizonDays: 30
             )
+            let lowestAfter = runway.lowestBalance - amount
+            let runwayLine = "30d runway lowest balance shifts to \(lowestAfter.formattedCurrency(localeIdentifier: store.activeLocaleIdentifier))."
+            return CoachChatReply(
+                answer: "\(check.verdictHeadline): \(check.verdictDetail) \(runwayLine)",
+                suggestedAction: check.canAffordSafely && lowestAfter >= 0
+                    ? "Open Checkout HUD to pick your highest-rewards card or log it directly."
+                    : "Park this item in the 48-Hour Spend Freeze Vault or wait until next payday."
+            )
+        }
+
+        if lower.contains("best card") || lower.contains("which card") || lower.contains("cashback") {
+            if let best = CardRewardsOptimizer.bestCardForPlace(question, in: store.cards) {
+                return CoachChatReply(
+                    answer: "Top pick: \(best.card.nickname) (••\(best.card.last4)) earning \(String(format: "%.1f", best.effectiveRate))% (\(best.reason)).",
+                    suggestedAction: "Open Checkout HUD from Home or Search (⌘K) at the register."
+                )
+            }
         }
 
         if lower.contains("debt") || lower.contains("visa") || lower.contains("payoff") {

@@ -38,6 +38,7 @@ private struct WatchSectionsRingsBundle: WidgetBundle {
         WatchCarCareComplication()
         WatchSecurityShieldComplication()
         WatchStudyNotesListsComplication()
+        WatchSmartStackRegisterWidget()
     }
 }
 
