@@ -443,15 +443,21 @@ struct BudGlyphView: View {
     }
 }
 
-/// Animated, tappable Bud (`¢`) mascot who bounces, blinks, flips, and bursts with sparkles.
+/// Animated, tappable Bud (`¢`) mascot who bounces, blinks, flips, winks, tilts in 3D, and bursts with sparkles.
 struct LivingBud: View {
     var mood: BudMood = .cheer
     var isAlive: Bool = true
     var size: CGFloat = 64
     var flipTrigger: Int = 0
     var accent: Color = Color(red: 0.98, green: 0.72, blue: 0.22)
+    var interactive: Bool = false
+    var onInteract: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var isBlinking = false
+    @State private var internalFlip = 0
+    @State private var isWinking = false
+    @State private var isHyped = false
+    @State private var dragTilt: CGSize = .zero
 
     private struct FlipPose {
         var y: CGFloat = 0
@@ -460,9 +466,15 @@ struct LivingBud: View {
         var tilt: Double = 0
     }
 
+    private var displayedMood: BudMood {
+        if isHyped { return .hype }
+        if isWinking { return .wink }
+        return mood
+    }
+
     var body: some View {
         let moves = isAlive && !reducesMotion
-        BudGlyphView(mood: mood, isBlinking: isBlinking, accent: accent)
+        let coinView = BudGlyphView(mood: displayedMood, isBlinking: isBlinking, accent: accent)
             .frame(width: size, height: size)
             .phaseAnimator(moves ? [false, true] : [false]) { view, up in
                 view
@@ -472,7 +484,7 @@ struct LivingBud: View {
             } animation: { _ in
                 .easeInOut(duration: 1.25)
             }
-            .keyframeAnimator(initialValue: FlipPose(), trigger: reducesMotion ? 0 : flipTrigger) { view, pose in
+            .keyframeAnimator(initialValue: FlipPose(), trigger: reducesMotion ? 0 : (flipTrigger + internalFlip)) { view, pose in
                 view
                     .scaleEffect(x: pose.scaleX, y: pose.scaleY, anchor: .bottom)
                     .rotationEffect(.degrees(pose.tilt), anchor: .center)
@@ -501,6 +513,10 @@ struct LivingBud: View {
                     SpringKeyframe(0, duration: 0.28)
                 }
             }
+            #if os(iOS) || os(macOS)
+            .rotation3DEffect(.degrees(reducesMotion ? 0 : Double(dragTilt.width) * 0.34), axis: (x: 0, y: 1, z: 0))
+            .rotation3DEffect(.degrees(reducesMotion ? 0 : Double(-dragTilt.height) * 0.24), axis: (x: 1, y: 0, z: 0))
+            #endif
             .task(id: moves) {
                 guard moves else { isBlinking = false; return }
                 while !Task.isCancelled {
@@ -511,6 +527,55 @@ struct LivingBud: View {
                 }
             }
             .accessibilityHidden(true)
+
+        #if os(iOS) || os(macOS)
+        if interactive || onInteract != nil {
+            coinView
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    triggerBudReaction(hype: false)
+                }
+                .onLongPressGesture(minimumDuration: 0.35) {
+                    triggerBudReaction(hype: true)
+                }
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 4)
+                        .onChanged { value in
+                            guard !reducesMotion else { return }
+                            dragTilt = CGSize(
+                                width: min(max(value.translation.width, -70), 70),
+                                height: min(max(value.translation.height, -70), 70)
+                            )
+                        }
+                        .onEnded { _ in
+                            withAnimation(reducesMotion ? nil : .spring(response: 0.38, dampingFraction: 0.5)) {
+                                dragTilt = .zero
+                            }
+                            triggerBudReaction(hype: false)
+                        }
+                )
+        } else {
+            coinView
+        }
+        #else
+        coinView
+        #endif
+    }
+
+    private func triggerBudReaction(hype: Bool) {
+        internalFlip += 1
+        onInteract?()
+        Task { @MainActor in
+            if hype {
+                isHyped = true
+                try? await Task.sleep(for: .milliseconds(900))
+                isHyped = false
+            } else {
+                isWinking = true
+                try? await Task.sleep(for: .milliseconds(550))
+                isWinking = false
+            }
+        }
     }
 }
 
@@ -901,47 +966,56 @@ struct BuddyAndBudCard: View {
 
             // Interactive Mascots + Voices
             HStack(alignment: .center, spacing: 12) {
-                // Interactive Tappable Buddy ($) + Bud (¢) stage
-                Button {
-                    withAnimation(reducesMotion ? nil : .spring(response: 0.35, dampingFraction: 0.65)) {
-                        banterIndex += 1
-                        budFlipCount += 1
-                        sparkleCount += 1
-                    }
-                    BuddyReactor.shared.poke()
-                    H2Haptic.tap()
-                } label: {
-                    ZStack(alignment: .bottomTrailing) {
-                        BudSparkleBurst(trigger: sparkleCount)
-                            .frame(width: 100, height: 100)
+                // Interactive Buddy ($) + Bud (¢) stage (tap, pet, or drag-tilt either mascot)
+                ZStack(alignment: .bottomTrailing) {
+                    BudSparkleBurst(trigger: sparkleCount)
+                        .frame(width: 100, height: 100)
+                    H2ReactionParticles(trigger: sparkleCount, tint: highlight)
+                        .frame(width: 108, height: 108)
 
-                        HStack(alignment: .bottom, spacing: -10) {
-                            LivingBuddy(
-                                picture: Image(SeasonLook.outfit(icon).buddy),
-                                mood: brief.buddyMood,
-                                hasLightFace: SeasonLook.outfit(icon) == .white,
-                                growth: store.buddyStage
-                            )
-                            .frame(height: 82)
-                            .modifier(BuddyJump())
+                    HStack(alignment: .bottom, spacing: -10) {
+                        LivingBuddy(
+                            picture: Image(SeasonLook.outfit(icon).buddy),
+                            mood: brief.buddyMood,
+                            hasLightFace: SeasonLook.outfit(icon) == .white,
+                            growth: store.buddyStage,
+                            interactive: true,
+                            onInteract: {
+                                withAnimation(reducesMotion ? nil : .spring(response: 0.35, dampingFraction: 0.65)) {
+                                    banterIndex += 1
+                                    sparkleCount += 1
+                                }
+                                BuddyReactor.shared.poke()
+                                H2Haptic.tap()
+                            }
+                        )
+                        .frame(height: 82)
+                        .modifier(BuddyJump())
 
-                            LivingBud(
-                                mood: banterIndex > 0 && banterIndex.isMultiple(of: 2) ? .wink : brief.budMood,
-                                size: 54,
-                                flipTrigger: budFlipCount,
-                                accent: brief.isOverBudget ? Color(red: 1.0, green: 0.68, blue: 0.35) : Color(red: 0.98, green: 0.78, blue: 0.24)
-                            )
-                            .offset(y: 2)
-                        }
-                        .padding(.horizontal, 6)
+                        LivingBud(
+                            mood: banterIndex > 0 && banterIndex.isMultiple(of: 2) ? .wink : brief.budMood,
+                            size: 54,
+                            flipTrigger: budFlipCount,
+                            accent: brief.isOverBudget ? Color(red: 1.0, green: 0.68, blue: 0.35) : Color(red: 0.98, green: 0.78, blue: 0.24),
+                            interactive: true,
+                            onInteract: {
+                                withAnimation(reducesMotion ? nil : .spring(response: 0.35, dampingFraction: 0.65)) {
+                                    banterIndex += 1
+                                    budFlipCount += 1
+                                    sparkleCount += 1
+                                }
+                                H2Haptic.success()
+                            }
+                        )
+                        .offset(y: 2)
                     }
-                    .frame(width: 108, height: 92)
-                    .background(
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .fill(highlight.opacity(0.10))
-                    )
+                    .padding(.horizontal, 6)
                 }
-                .buttonStyle(.h2Press)
+                .frame(width: 112, height: 94)
+                .background(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(highlight.opacity(0.10))
+                )
                 .accessibilityLabel(store.l("Tap Buddy and Bud"))
 
                 VStack(alignment: .leading, spacing: 8) {
@@ -1059,6 +1133,7 @@ struct BuddyAndBudCard: View {
         }
         .padding(16)
         .h2ObsidianCard(cornerRadius: 22, accent: store.activeAccent)
+        .h2HoverLift(cornerRadius: 30, accent: highlight)
         .sheet(isPresented: $showingSheet) {
             BuddyAndBudSheet(
                 onOpenPlan: { showingSheet = false; onOpenPlan() },
@@ -1149,6 +1224,7 @@ struct BuddyBudCompactBanner: View {
             }
             .padding(14)
             .h2ObsidianCard(cornerRadius: 20, accent: store.activeAccent)
+            .h2HoverLift(cornerRadius: 30, accent: accentTint)
         }
         .buttonStyle(.h2Press)
         .sheet(isPresented: $showingSheet) {
@@ -1203,6 +1279,7 @@ struct BuddyAndBudSheet: View {
                         nextStepsCard
                     }
                     .padding()
+                    .h2ReadableWidth()
                 }
             }
             .navigationTitle(store.l("Buddy & Bud"))
@@ -1228,64 +1305,52 @@ struct BuddyAndBudSheet: View {
             ZStack {
                 BudSparkleBurst(trigger: sparkles)
                     .frame(width: 220, height: 150)
+                H2ReactionParticles(trigger: sparkles, tint: store.activeAccent.inkHighlight)
+                    .frame(width: 220, height: 150)
 
                 HStack(alignment: .bottom, spacing: 6) {
-                    Button {
-                        BuddyReactor.shared.poke()
-                        H2Haptic.tap()
-                    } label: {
-                        LivingBuddy(
-                            picture: Image(SeasonLook.outfit(icon).buddy),
-                            mood: brief.buddyMood,
-                            hasLightFace: SeasonLook.outfit(icon) == .white,
-                            growth: store.buddyStage
-                        )
-                        .frame(height: 128)
-                        .modifier(BuddyJump())
-                    }
-                    .buttonStyle(.plain)
+                    LivingBuddy(
+                        picture: Image(SeasonLook.outfit(icon).buddy),
+                        mood: brief.buddyMood,
+                        hasLightFace: SeasonLook.outfit(icon) == .white,
+                        growth: store.buddyStage,
+                        interactive: true,
+                        onInteract: {
+                            BuddyReactor.shared.poke()
+                            sparkles += 1
+                            H2Haptic.tap()
+                        }
+                    )
+                    .frame(height: 128)
+                    .modifier(BuddyJump())
 
-                    Button {
-                        budFlip += 1
-                        sparkles += 1
-                        H2Haptic.success()
-                    } label: {
-                        LivingBud(
-                            mood: claimedTreat ? .hype : brief.budMood,
-                            size: 86,
-                            flipTrigger: budFlip
-                        )
-                    }
-                    .buttonStyle(.plain)
+                    LivingBud(
+                        mood: claimedTreat ? .hype : brief.budMood,
+                        size: 86,
+                        flipTrigger: budFlip,
+                        interactive: true,
+                        onInteract: {
+                            budFlip += 1
+                            sparkles += 1
+                            H2Haptic.success()
+                        }
+                    )
                 }
             }
 
-            Text(store.l("Tap Buddy ($) or Bud (¢) to bounce!"))
+            Text(store.l("Tap, pet or tilt Buddy ($) & Bud (¢)!"))
                 .font(.caption.bold())
                 .foregroundStyle(.secondary)
 
-            HStack(spacing: 8) {
-                Button {
-                    budFlip += 1
-                    sparkles += 1
-                    H2Haptic.success()
-                } label: {
-                    Label(store.l("Toss Bud Coin"), systemImage: "centsign.circle.fill")
-                        .font(.caption.bold())
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .foregroundStyle(.black)
-                        .background(Color(red: 0.88, green: 0.57, blue: 0.30), in: Capsule())
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    tossBudButton
+                    coinStylePicker
                 }
-                .buttonStyle(.h2Press)
-
-                Picker(store.l("Coin Style"), selection: $coinStyle) {
-                    ForEach(BudCoinStyle.allCases) { style in
-                        Text(store.l(style.shortLabel)).tag(style)
-                    }
+                VStack(spacing: 8) {
+                    tossBudButton
+                    coinStylePicker
                 }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 230)
             }
             .padding(.horizontal, 12)
         }
@@ -1294,8 +1359,34 @@ struct BuddyAndBudSheet: View {
         .h2ObsidianCard(cornerRadius: 24, accent: store.activeAccent)
     }
 
+    private var tossBudButton: some View {
+        Button {
+            budFlip += 1
+            sparkles += 1
+            H2Haptic.success()
+        } label: {
+            Label(store.l("Toss Bud Coin"), systemImage: "centsign.circle.fill")
+                .font(.caption.bold())
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .foregroundStyle(.black)
+                .background(Color(red: 0.88, green: 0.57, blue: 0.30), in: Capsule())
+        }
+        .buttonStyle(.h2Press)
+    }
+
+    private var coinStylePicker: some View {
+        Picker(store.l("Coin Style"), selection: $coinStyle) {
+            ForEach(BudCoinStyle.allCases) { style in
+                Text(store.l(style.shortLabel)).tag(style)
+            }
+        }
+        .pickerStyle(.segmented)
+        .frame(maxWidth: 230)
+    }
+
     private var voicesComparisonCards: some View {
-        VStack(spacing: 10) {
+        H2Columns(spacing: 10) {
             // Buddy ($)
             HStack(alignment: .top, spacing: 12) {
                 DollarCoinBadge(size: 34, tint: store.activeAccent.primary, interactive: true) {
@@ -1318,7 +1409,8 @@ struct BuddyAndBudSheet: View {
             }
             .padding(14)
             .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
-
+            .h2HoverLift(cornerRadius: 30, accent: store.activeAccent.inkHighlight)
+        } trailing: {
             // Bud (¢)
             HStack(alignment: .top, spacing: 12) {
                 BudCoinBadge(size: 34, interactive: true) {
@@ -1341,6 +1433,7 @@ struct BuddyAndBudSheet: View {
             }
             .padding(14)
             .h2ObsidianCard(cornerRadius: 18, accent: store.activeAccent)
+            .h2HoverLift(cornerRadius: 30, accent: Color(red: 0.98, green: 0.78, blue: 0.24))
         }
     }
 

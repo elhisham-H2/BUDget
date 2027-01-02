@@ -368,7 +368,6 @@ struct ContentView: View {
                 .environmentObject(store)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 .padding(.bottom, 58)
-                .allowsHitTesting(false)
 
             // Floating Quick-Add Button (hidden on Home where Log Entry is already prominent)
             if !showSplashScreen && isUnlocked && selectedTab != 0 {

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// How Buddy feels. His face is drawn here, so every colour & holiday outfit can smile, worry, blink or sleep.
-enum BuddyMood: Equatable { case smile, happy, worried, asleep }
+/// How Buddy feels. His face is drawn here, so every colour & holiday outfit can smile, wink, worry, blink or sleep.
+enum BuddyMood: Equatable { case smile, happy, wink, worried, asleep }
 
 struct BuddyFace: View {
     var mood: BuddyMood = .smile
@@ -24,14 +24,21 @@ struct BuddyFace: View {
             func curve(_ from: CGPoint, _ control: CGPoint, _ to: CGPoint, _ width: CGFloat) {
                 line(width) { $0.move(to: from); $0.addQuadCurve(to: to, control: control) }
             }
+            func openEye(at x: CGFloat) {
+                if isBlinking {
+                    curve(CGPoint(x: x - 25, y: -18), CGPoint(x: x, y: -12), CGPoint(x: x + 25, y: -18), 15)
+                } else {
+                    context.fill(Path(roundedRect: CGRect(x: x - 25, y: -58, width: 50, height: 80), cornerRadius: 25), with: .color(ink))
+                    context.fill(Path(ellipseIn: CGRect(x: x - 3, y: -48, width: 22, height: 22)), with: .color(glint))
+                }
+            }
             func openEyes() {
-                for x in [-52.0, 52] {
-                    if isBlinking {
-                        curve(CGPoint(x: x - 25, y: -18), CGPoint(x: x, y: -12), CGPoint(x: x + 25, y: -18), 15)
-                    } else {
-                        context.fill(Path(roundedRect: CGRect(x: x - 25, y: -58, width: 50, height: 80), cornerRadius: 25), with: .color(ink))
-                        context.fill(Path(ellipseIn: CGRect(x: x - 3, y: -48, width: 22, height: 22)), with: .color(glint))
-                    }
+                for x in [-52.0, 52] { openEye(at: x) }
+            }
+            func blushCheeks(opacity: Double = 0.42) {
+                let cheek = Color(red: 1.0, green: 0.44, blue: 0.58).opacity(opacity)
+                for x in [-92.0, 92.0] {
+                    context.fill(Path(ellipseIn: CGRect(x: x - 24, y: 12, width: 48, height: 26)), with: .color(cheek))
                 }
             }
 
@@ -40,6 +47,7 @@ struct BuddyFace: View {
                 openEyes()
                 curve(CGPoint(x: -36, y: 34), CGPoint(x: 0, y: 68), CGPoint(x: 36, y: 34), 17)
             case .happy:
+                blushCheeks(opacity: 0.38)
                 for x in [-52.0, 52] { curve(CGPoint(x: x - 27, y: -14), CGPoint(x: x, y: -52), CGPoint(x: x + 27, y: -14), 18) }
                 var mouth = Path()
                 mouth.move(to: CGPoint(x: -34, y: 20))
@@ -49,6 +57,11 @@ struct BuddyFace: View {
                 context.fill(mouth, with: .color(ink))
                 context.stroke(mouth, with: .color(ink), style: StrokeStyle(lineWidth: 8, lineJoin: .round))
                 context.fill(Path(ellipseIn: CGRect(x: -15, y: 46, width: 30, height: 14)), with: .color(Color(red: 0.48, green: 0.91, blue: 0.64)))
+            case .wink:
+                blushCheeks(opacity: 0.46)
+                openEye(at: -52)
+                curve(CGPoint(x: 25, y: -16), CGPoint(x: 52, y: -50), CGPoint(x: 79, y: -16), 18)
+                curve(CGPoint(x: -34, y: 32), CGPoint(x: 4, y: 74), CGPoint(x: 42, y: 26), 17)
             case .worried:
                 openEyes()
                 line(14) { $0.move(to: CGPoint(x: -84, y: -76)); $0.addLine(to: CGPoint(x: -38, y: -96)) }
@@ -155,7 +168,7 @@ private struct WearView: View {
     }
 }
 
-/// Buddy with his face on. He blinks & breathes, unless Reduce Motion is on.
+/// Buddy with his face on. He blinks, breathes, and optionally winks, hops, and tilts when tapped or petted, unless Reduce Motion is on.
 struct LivingBuddy: View {
     let picture: Image
     var mood: BuddyMood = .smile
@@ -164,17 +177,28 @@ struct LivingBuddy: View {
     /// `nil` leaves the sprout the way it is in the picture.
     var growth: Int?
     var wear: BuddyWear?
+    /// When true, tapping Buddy triggers a playful wink + hop and dragging gently tilts him in 3D.
+    var interactive: Bool = false
+    var onInteract: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var isBlinking = false
+    @State private var isWinking = false
+    @State private var hopTrigger = 0
+    @State private var dragTilt: CGSize = .zero
+
+    private var displayedMood: BuddyMood {
+        if isWinking && mood != .asleep { return .wink }
+        return mood
+    }
 
     var body: some View {
         let moves = isAlive && !reducesMotion
-        picture
+        let base = picture
             .resizable()
             .aspectRatio(336.0 / 576, contentMode: .fit)
             .overlay {
                 BuddyFace(
-                    mood: mood,
+                    mood: displayedMood,
                     ink: hasLightFace ? Color(white: 0.97) : Color(red: 0.04, green: 0.04, blue: 0.05),
                     glint: hasLightFace ? Color(white: 0.1) : .white,
                     isBlinking: isBlinking
@@ -198,6 +222,13 @@ struct LivingBuddy: View {
                     .rotationEffect(.degrees(up ? 1.6 : -0.6), anchor: .bottom)
                     .scaleEffect(x: 1, y: up ? 1.018 : 1, anchor: .bottom)
             } animation: { _ in .easeInOut(duration: mood == .asleep ? 2.6 : 1.7) }
+            .offset(y: (hopTrigger.isMultiple(of: 2) || reducesMotion) ? 0 : -12)
+            .scaleEffect(x: 1, y: (hopTrigger.isMultiple(of: 2) || reducesMotion) ? 1 : 1.06, anchor: .bottom)
+            .animation(reducesMotion ? nil : .spring(response: 0.28, dampingFraction: 0.48), value: hopTrigger)
+            #if os(iOS) || os(macOS)
+            .rotation3DEffect(.degrees(reducesMotion ? 0 : Double(dragTilt.width) * 0.22), axis: (x: 0, y: 1, z: 0))
+            .rotation3DEffect(.degrees(reducesMotion ? 0 : Double(-dragTilt.height) * 0.16), axis: (x: 1, y: 0, z: 0))
+            #endif
             .task(id: moves) {
                 guard moves else { isBlinking = false; return }
                 while !Task.isCancelled {
@@ -208,6 +239,47 @@ struct LivingBuddy: View {
                 }
             }
             .accessibilityHidden(true)
+
+        #if os(iOS) || os(macOS)
+        if interactive || onInteract != nil {
+            base
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    triggerPlayfulWink()
+                    onInteract?()
+                }
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 4)
+                        .onChanged { value in
+                            guard !reducesMotion else { return }
+                            dragTilt = CGSize(
+                                width: min(max(value.translation.width, -70), 70),
+                                height: min(max(value.translation.height, -70), 70)
+                            )
+                        }
+                        .onEnded { _ in
+                            withAnimation(reducesMotion ? nil : .spring(response: 0.4, dampingFraction: 0.52)) {
+                                dragTilt = .zero
+                            }
+                            triggerPlayfulWink()
+                            onInteract?()
+                        }
+                )
+        } else {
+            base
+        }
+        #else
+        base
+        #endif
+    }
+
+    private func triggerPlayfulWink() {
+        hopTrigger += 1
+        Task { @MainActor in
+            isWinking = true
+            try? await Task.sleep(for: .milliseconds(550))
+            isWinking = false
+        }
     }
 }
 
@@ -307,6 +379,9 @@ struct BuddySceneView: View {
     var mood: BuddyMood?
     var growth: Int?
     var wear: BuddyWear?
+    /// Enables playful tap-wink & 3D tilt-on-drag interaction.
+    var isInteractive = false
+    var onInteract: (() -> Void)? = nil
 
     static let size = CGSize(width: 390, height: 440)
 
@@ -338,7 +413,7 @@ struct BuddySceneView: View {
                     for shape in behind { shape.draw(in: context) }
                 }
                 .frame(width: Self.size.width, height: Self.size.height)
-                LivingBuddy(picture: picture, mood: mood ?? place.mood, isAlive: isAlive, hasLightFace: hasLightFace, growth: growth, wear: wear)
+                LivingBuddy(picture: picture, mood: mood ?? place.mood, isAlive: isAlive, hasLightFace: hasLightFace, growth: growth, wear: wear, interactive: isInteractive, onInteract: onInteract)
                     .frame(width: buddy.height * 336 / 576, height: buddy.height)
                     .rotationEffect(.degrees(place == .night ? -5 : 0))
                     .offset(x: buddy.x, y: buddy.y)
@@ -348,6 +423,7 @@ struct BuddySceneView: View {
                     for shape in front { shape.draw(in: context) }
                 }
                     .frame(width: Self.size.width, height: Self.size.height)
+                    .allowsHitTesting(false)
             }
             .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
             .scaleEffect(scale, anchor: .topLeading)

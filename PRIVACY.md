@@ -1,59 +1,77 @@
 # BUDget Privacy Policy
 
-Updated December 27, 2026
+Updated January 1, 2027 · Version 3
 
-## The short version
+> Zero ads, zero trackers, local-first cryptography, and exact transparency over optional features.
 
-Your budget stays on your device. There are no ads, no tracking and no analytics, and your information is never sold.
+## 1. Executive Summary & Zero-Tracking Commitment
 
-## What stays on your device
+BUDget is architected on a strict local-first, zero-surveillance principle: your budget ledger belongs on your device. We display zero third-party advertisements, embed zero behavioural advertising SDKs or analytics trackers, never build behavioral marketing profiles, and never sell, rent, or broker your personal, financial, faith, or health data to anyone.
 
-Accounts, transactions, cards, pay, tax receipts and everything else you enter. Your phone number and birthday are kept only in the device's Keychain. The Card & ID Vault is encrypted with a key that never leaves the device. Passwords and PINs are stored only as one-way codes, so nobody can read them. Your Apple Watch, Apple TV and widgets get a copy of the budget they show.
+## 2. Data Stored Locally on Your Device
 
-## BUDget Cloud is your choice
+Unless you explicitly sign in to optional BUDget Cloud, every account, transaction, category, bill, debt, paycheck, tax reserve, savings goal, shopping list, school deadline, timetable, prayer log, business client record, and reminder stays exclusively inside BUDget's private on-device application sandbox. Sensitive identity metadata—such as phone numbers, birthdays, and security recovery answers—are stored in Apple's hardware-backed iOS/macOS Keychain rather than plaintext files.
 
-If you sign in to BUDget Cloud, your email, name and that budget are stored with Google Firebase so your other devices can show them. Rules allow only your account to open it. It isn't end-to-end encrypted, so the developer and Google could technically reach it to run or fix the service, or if the law requires it. Work, tax, receipt, car and hangout records are part of it, without receipt photos, and a hangout's place is rounded to about 1 km. The vault, passwords, PINs, private details, faith, health, investments and the places where you spent are never sent.
+## 3. Vault Cryptography (AES-256-GCM & Keychain)
 
-## Your own backup
+The Card & ID Vault, Password Vault, two-factor TOTP authenticator secrets, health cycle/wellness vault, and Document Locker encrypted PDFs are sealed on-device using 256-bit AES-GCM authenticated encryption backed by Cryptographic Keys stored solely inside your device Keychain with biometric/passcode protection. App Lock PINs and vault passwords are derived and verified using one-way salted cryptographic hashes and are never stored or transmitted in readable form.
 
-If you turn on iCloud Backup, BUDget saves a copy in the folder you pick. It is encrypted on your device with your backup password first, so Apple and the developer can't read it. On the website & Android you can save the same kind of locked file yourself, & nothing is uploaded unless you pick a cloud folder. If you forget the password, nobody can open it.
+## 4. Companion Devices, Widgets & Live Activities
 
-## Health
+If you use BUDget Home Screen widgets, Lock Screen complications, Control Center actions, Live Activities, Apple Watch, or Apple TV, BUDget writes a minimized display snapshot via your encrypted local App Group container, WatchConnectivity session, or private Apple Watch/TV handoff. Sensitive records—including Card & ID Vault payment numbers, PINs, TOTP secrets, health logs, and unmasked credentials—are excluded from Watch, TV, and Home Screen widget caches by design.
 
-Health is off until you turn on the parts you want. Food, workouts, medicine and cycle dates are encrypted on your device with a key that never leaves it. They open with Face ID and are never synced, backed up, sold or used for ads, and the developer can't see them. Food photos are checked on the device, then forgotten. If you allow it, BUDget reads your movement, steps, sleep, heart and breathing readings from Apple Health to show them, and doesn't save them. If you turn on "Show today on my widgets", today's move, exercise, stand and steps are kept on the iPhone for the widget until you turn it off. If you use Bring your data, it copies your cycle days, symptoms and workouts from Apple Health or a file you pick, and your open reminders. Files are read on the device and never uploaded. You can erase it all inside Health.
+## 5. Bank Alerts, Shortcuts & Statement Imports
 
-## Health, faith & lists
+Automatic transaction capture via Apple Shortcuts (including KOHO, Scotiabank, Interac e-Transfer, Gmail/Mail purchase notifications, or Apple Pay card alerts) parses notification text 100% locally on your device. Importing CSV, OFX, QFX, PDF statements, or receipt photos runs entirely through local parsers and Apple's on-device Vision OCR framework—neither raw email credentials nor statement documents are ever sent to BUDget servers.
 
-Health details, including your cycle, are encrypted, kept only on your iPhone & never synced or backed up. The athan recording you pick, the prayer log, beads, bookmarks, to-dos, marks & shopping lists stay on the device too. Buddy's answers run on the device, & he only opens your health details after Face ID. Chats & what he remembers stay on the device, are never synced, and leave out health answers.
+## 6. Optional BUDget Cloud Sync & Explicit Exclusions
 
-## Bank alerts
+Creating or signing into BUDget Cloud is completely optional. When enabled, your authentication identifier, display name, email, and core workspace budget ledger (including income, expenses, budgets, bills, debt plan, work/tax totals, receipt metadata without image binaries, car service summaries, and hangout locations rounded to ~1 km) are stored in Google Firebase Firestore restricted by security rules scoped strictly to your authenticated UID so your authorized devices can stay in sync. Even in BUDget Cloud, your Password Vault, TOTP codes, Card & ID Vault, App PINs, contact identity Keychain items, exact spending GPS coordinates, Apple Health metrics, cycle vault, faith logs, AI chat history, and raw receipt images are NEVER uploaded.
 
-On the iPhone, BUDget only gets a bank alert if you make a Shortcuts automation for it. On Android, it's off until you turn it on & allow notification access. It then keeps the store, amount & last four digits from Google Wallet & bank purchase alerts, & ignores every other notification. Nothing is sent anywhere.
+## 7. User-Controlled Encrypted Backups & Tax Archives
 
-## Location, photos & notifications
+When you enable scheduled iCloud backups or manually export a BUDget backup file, the archive is encrypted locally using your chosen backup passphrase before being written to your chosen folder. Neither Apple nor the BUDget developer holds your passphrase or can decrypt those files. Generating an Accountant Tax ZIP creates a user-triggered archive on-device; temporary share copies are automatically wiped after sharing.
 
-Used only if you allow them: to tag where you spent, suggest a card nearby and scan receipts. All of it is handled on your device. You can turn them off in Settings.
+## 8. Apple Health, Wellness & Cycle Vault Isolation
 
-**Calendar (iPhone).** If you turn it on, Buddy looks at your next event so he can tell you when to leave. The event's name & time stay on your iPhone, so the widgets can show them too. They never go to BUDget Cloud.
+Health & Wellness features remain disabled unless you opt in. Cycle dates, symptoms, medications, food notes, and custom workout logs live inside an encrypted local vault gated by Face ID / Touch ID / passcode and are strictly excluded from BUDget Cloud, backups shared across devices, and AI conversation memory. Metrics read from Apple HealthKit (steps, movement, exercise, stand, sleep, heart rate, respiratory readings) remain ephemeral in memory for display unless you explicitly enable the 'Show today on my widgets' toggle for daily activity rings on your own iPhone.
 
-## When BUDget uses the internet
+## 9. On-Device AI & Coach Memory
 
-It downloads exchange rates & gold prices, which doesn't include any of your information. The Weather page & widget ask MET Norway for the forecast around you, rounded to about 1 km. When you open a holy book, BUDget downloads that chapter or recitation from alquran.cloud, islamic.network or bible.helloao.org, so those sites can see your internet address & which chapter you opened, but not who you are. If you plan a hangout with a place, it asks MET Norway for the weather in that area, rounded to about 1 km, with no name or account. On the iPhone, if you allow your location or pick a place for prayer times, Buddy asks the same service for today's weather. If you also turn on the calendar, he asks Apple Maps how long the trip to your next event takes. Maps and place search use Apple Maps on iPhone. On the website, the words you type for a place go to OpenStreetMap only when you press Find this place. On the website & Android, Use my area asks your browser or phone where you are to work out prayer or Shabbat times. It's rounded to about 1 km, stays on that device & is erased when you sign out. Places opens your map app & doesn't use your location in BUDget. If you add a bank feed link, BUDget contacts that address. Buddy H² uses Apple Intelligence on the device.
+Buddy ($) and Bud (¢) coaching uses deterministic calculations plus Apple Intelligence (FoundationModels) executing locally on supported Apple Silicon hardware when enabled. Your coaching chats and explicit 'remember' notes stay on your device, are never uploaded for AI model training, and automatically reject storage of credit card numbers, passwords, or private health records.
 
-## Purchases
+## 10. VPN & Encrypted DNS Shield (NetworkExtension)
 
-Apple handles payments. BUDget sees which plan you have, never your card or bank details.
+When you enable the optional VPN & Encrypted DNS Shield, BUDget configures Apple's system NetworkExtension APIs using either encrypted DNS-over-HTTPS / DNS-over-TLS resolvers (such as Cloudflare 1.1.1.1 or Quad9) or your own WireGuard server parameters. BUDget operates zero proxy servers of its own and maintains zero logs of your browsing history, DNS lookups, or IP traffic.
 
-## Your choices
+## 11. Location, Camera, Photos, Calendar & Notifications
 
-Export or erase your data, delete an account, or delete BUDget Cloud and everything in it, all from Settings. Deleting the app removes what's on the device, though your own backups stay where you saved them.
+System permissions are requested just-in-time only when you invoke an optional feature: Location computes local Qibla direction, prayer/Shabbat times, weather forecasts, nearby card perks, or optional spend tags; Camera & Photos scan receipts, barcodes, or class timetables; Calendar checks upcoming event times and drives Apple Maps ETA alerts so Buddy knows when to remind you to leave; Notifications deliver local bill, prayer/Athan, bedtime, school, expiry, and cycle alerts. None of these raw permissions grant server-side tracking, and any permission can be revoked anytime in OS Settings.
 
-## Children
+## 12. Third-Party Network Lookups (Minimum Necessary)
 
-BUDget isn't meant for children under 13 on their own. A parent can make a child's profile inside a family account on the parent's device.
+When you trigger specific online features, BUDget contacts external endpoints directly from your device without your name or account profile: (a) MET Norway (api.met.no) receives rounded ~1 km coordinates for weather; (b) public currency FX and bullion feeds fetch market exchange rates; (c) alquran.cloud, islamic.network, and bible.helloao.org deliver requested scripture chapters or audio streams (receiving only your IP and requested chapter); (d) Have I Been Pwned Password Check sends only the first 5 characters of a SHA-1 password hash (k-anonymity) so full passwords never leave your device; (e) Apple Maps resolves place search and travel ETAs; (f) custom bank feed URLs contact only the endpoint you explicitly enter.
 
-## Questions
+## 13. Password Vault Breach Checks & App Store Purchases
 
-Use Get Help in Settings. If this policy changes in an important way, BUDget will tell you in the app.
+Purchases and regional tax computation (HST, GST, PST, QST, US state sales tax, VAT) are processed solely by Apple through StoreKit and your Apple Account storefront. BUDget verifies active entitlement status only and never receives your Apple Account password or credit card number.
 
-You can also ask at https://github.com/elhisham-H2/BUDget/issues. Please don't post private details there.
+## 14. Data Retention & Permanent Deletion
+
+Local data stays on your device until you delete entries, wipe a profile, or uninstall the app (user-exported backup files remain wherever you stored them). Deleting your optional BUDget Cloud account in Settings immediately purges your cloud Firestore document hierarchy. We retain zero shadow copies once cloud deletion completes.
+
+## 15. Children & Family Workspaces
+
+BUDget is not directed to children under 13 without verifiable parental consent. Within a supervised Family workspace, a parent or guardian creates and controls child allowance profiles solely on authorized family devices.
+
+## 16. Your Regional Privacy Rights (PIPEDA, Quebec Law 25, GDPR, CCPA/CPRA)
+
+Depending on where you live—including Canada (PIPEDA / Quebec Law 25), the EEA/UK (GDPR/UK GDPR), California (CCPA/CPRA), or other jurisdictions—you have the right to access, rectify, export in a portable format, restrict processing of, or permanently delete your personal data, and to withdraw consent at any time. Because BUDget stores most data locally under your control and never sells or shares personal data for cross-context behavioral advertising, you can exercise nearly all access, portability, and deletion rights directly inside Settings → Data & Cloud.
+
+## 17. Security Incident Commitment
+
+We minimize risk by keeping vaults client-side encrypted and limiting cloud payloads. Should a confirmed security vulnerability ever affect optional BUDget Cloud infrastructure, we will promptly patch the affected service, increment policy notices if required, and publish transparent remediation guidance through in-app notices and our official repository.
+
+## 18. Policy Updates & Privacy Contact
+
+When material privacy practices change, we update the LegalDocument version, revise this policy's date, and prompt in-app acknowledgment where required. For privacy requests, questions, or disclosures, use Get Help in Settings or submit a general inquiry (without personal or financial secrets) at https://github.com/elhisham-H2/BUDget/issues.

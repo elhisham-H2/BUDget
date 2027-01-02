@@ -134,6 +134,7 @@ struct CategoriesBudgetView: View {
                                 .foregroundStyle(.secondary)
                             Text(store.totalBudgetLimit.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                                 .font(.system(size: 28, weight: .heavy, design: .rounded))
+                                .contentTransition(.numericText())
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.65)
                                 .foregroundStyle(H2Theme.primaryText)
@@ -146,6 +147,7 @@ struct CategoriesBudgetView: View {
                                 .foregroundStyle(.secondary)
                             Text(store.totalExpense.formattedCurrency(privacyHidden: store.isPrivacyMode, localeIdentifier: store.activeLocaleIdentifier))
                                 .font(.system(size: 18, weight: .bold, design: .rounded))
+                                .contentTransition(.numericText())
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
                                 .foregroundStyle(store.overallBudgetProgress >= 1.0 ? H2Theme.overBudget : H2Theme.primaryText)
@@ -266,6 +268,7 @@ struct CategoriesBudgetView: View {
         .contentMargins(.bottom, 76, for: .scrollContent)
         #endif
         .h2HideScrollBackground()
+        .h2ReadableWidth(860)
     }
 }
 

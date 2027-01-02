@@ -25,7 +25,7 @@ extension AppDataStore {
 /// Tells Buddy when something happened, so he can react wherever you are in the app.
 @MainActor
 final class BuddyReactor: ObservableObject {
-    enum Kind: Equatable { case spent, over, income, paid, saved, done }
+    enum Kind: Equatable { case spent, over, income, paid, saved, done, pet, highFive }
     struct Reaction: Equatable, Identifiable { let id = UUID(); var kind: Kind; var words: String }
     static let shared = BuddyReactor()
     @Published private(set) var reaction: Reaction?
@@ -39,7 +39,9 @@ final class BuddyReactor: ObservableObject {
         .income: ["Bud ¢: Payday party! Treat yourself smartly today!", "Money in! I can feel my leaves.", "Payday feels good."],
         .paid: ["Bud ¢: Paid & shining! Take a breath and enjoy the win.", "One less thing to worry about.", "Paid. High five!"],
         .saved: ["Bud ¢: Future-you is cheering! You deserve a mini treat.", "Watch me grow!", "Future you says thanks."],
-        .done: ["Bud ¢: Crushed it! Treat yourself!", "Nice one!", "Look at you go."]
+        .done: ["Bud ¢: Crushed it! Treat yourself!", "Nice one!", "Look at you go."],
+        .pet: ["Hehe, that tickles! Keep shining!", "Bud ¢: Ready to save cents and make memories!", "Best team in town!"],
+        .highFive: ["High five! Right on pace!", "Bud ¢: Team $ & ¢ unstoppable today!", "Boom! Keeping those numbers bright!"]
     ]
 
     /// A statement import adds hundreds at once, so only the first one gets a reaction.
@@ -58,51 +60,128 @@ final class BuddyReactor: ObservableObject {
             if reaction?.id == next.id { withAnimation(.easeIn(duration: 0.3)) { reaction = nil } }
         }
     }
+
     func poke() { jumps += 1 }
 
-    var mood: BuddyMood? { reaction.map { $0.kind == .over ? .worried : .happy } }
+    func highFive() {
+        turn += 1
+        let list = Self.words[.highFive] ?? []
+        let next = Reaction(kind: .highFive, words: list.isEmpty ? "" : list[turn % list.count])
+        jumps += 1
+        H2Haptic.success()
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.66)) { reaction = next }
+        Task {
+            try? await Task.sleep(for: .seconds(2.4))
+            if reaction?.id == next.id { withAnimation(.easeIn(duration: 0.28)) { reaction = nil } }
+        }
+    }
+
+    func pet() {
+        turn += 1
+        let list = Self.words[.pet] ?? []
+        let next = Reaction(kind: .pet, words: list.isEmpty ? "" : list[turn % list.count])
+        jumps += 1
+        H2Haptic.tap()
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.66)) { reaction = next }
+        Task {
+            try? await Task.sleep(for: .seconds(2.4))
+            if reaction?.id == next.id { withAnimation(.easeIn(duration: 0.28)) { reaction = nil } }
+        }
+    }
+
+    func dismiss() {
+        withAnimation(.easeOut(duration: 0.22)) { reaction = nil }
+    }
+
+    var mood: BuddyMood? {
+        reaction.map {
+            switch $0.kind {
+            case .over: return .worried
+            case .pet: return .wink
+            default: return .happy
+            }
+        }
+    }
 }
 
-/// Buddy pops up from the bottom, says a few words & goes again.
+/// Buddy pops up from the bottom, says a few words & can be tapped for a high-five or swiped away.
 struct BuddyPeek: View {
     @EnvironmentObject private var store: AppDataStore
     @ObservedObject private var reactor = BuddyReactor.shared
     @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.classic
     @AppStorage("h2_buddy_reacts_v1") private var isOn = true
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @State private var peekFlip = 0
+    @State private var dragOffset: CGFloat = 0
 
     var body: some View {
         if isOn, let reaction = reactor.reaction {
             let outfit = SeasonLook.outfit(icon)
-            let isCelebration = [.income, .saved, .paid, .done].contains(reaction.kind)
+            let isCelebration = [.income, .saved, .paid, .done, .highFive, .pet].contains(reaction.kind)
             HStack(alignment: .bottom, spacing: 6) {
-                ZStack(alignment: .bottomTrailing) {
-                    if isCelebration { Burst(kind: reaction.kind).frame(width: 150, height: 150) }
-                    LivingBuddy(picture: Image(outfit.buddy), mood: reaction.kind == .over ? .worried : .happy, hasLightFace: outfit == .white, growth: store.buddyStage)
+                HStack(alignment: .bottom, spacing: 6) {
+                    ZStack(alignment: .bottomTrailing) {
+                        if isCelebration { Burst(kind: reaction.kind).frame(width: 150, height: 150) }
+                        LivingBuddy(
+                            picture: Image(outfit.buddy),
+                            mood: reaction.kind == .over ? .worried : reaction.kind == .pet ? .wink : .happy,
+                            hasLightFace: outfit == .white,
+                            growth: store.buddyStage
+                        )
                         .frame(height: 112).rotationEffect(.degrees(-6))
-                    LivingBud(
-                        mood: reaction.kind == .over ? .comfort : isCelebration ? .hype : .cheer,
-                        size: 52,
-                        flipTrigger: reactor.jumps
-                    )
-                    .offset(x: 10, y: 2)
+                        LivingBud(
+                            mood: reaction.kind == .over ? .comfort : isCelebration ? .hype : .cheer,
+                            size: 52,
+                            flipTrigger: reactor.jumps + peekFlip
+                        )
+                        .offset(x: 10, y: 2)
+                    }
+                    .frame(width: 96, height: 116)
+
+                    Text(store.l(reaction.words))
+                        .font(.system(.subheadline, design: .rounded, weight: .heavy)).foregroundStyle(.black)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.85)
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                        .background(.white, in: UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: 6, bottomTrailingRadius: 24, topTrailingRadius: 24, style: .continuous))
+                        .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
+                        .padding(.bottom, 42)
                 }
-                .frame(width: 96, height: 116)
-                Text(store.l(reaction.words))
-                    .font(.system(.subheadline, design: .rounded, weight: .heavy)).foregroundStyle(.black)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.85)
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    .background(.white, in: UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: 6, bottomTrailingRadius: 24, topTrailingRadius: 24, style: .continuous))
-                    .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
-                    .padding(.bottom, 42)
+                .offset(y: dragOffset)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    peekFlip += 1
+                    reactor.highFive()
+                }
+                #if os(iOS) || os(macOS)
+                .gesture(
+                    DragGesture(minimumDistance: 12)
+                        .onChanged { value in
+                            if value.translation.height > 0 {
+                                dragOffset = value.translation.height * 0.65
+                            }
+                        }
+                        .onEnded { value in
+                            if value.translation.height > 36 {
+                                dragOffset = 0
+                                reactor.dismiss()
+                            } else {
+                                withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                                    dragOffset = 0
+                                }
+                            }
+                        }
+                )
+                #endif
+
                 Spacer(minLength: 0)
+                    .allowsHitTesting(false)
             }
             .padding(.leading, 18)
             .padding(.trailing, 18)
             .transition(reducesMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-            .allowsHitTesting(false)
             .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
         }
     }
 }
@@ -116,7 +195,7 @@ private struct Burst: View {
         ZStack {
             ForEach(0..<10, id: \.self) { index in
                 let angle = Double(index) / 10 * 2 * .pi, far: CGFloat = index % 2 == 0 ? 66 : 48
-                Image(systemName: kind == .income ? "dollarsign.circle.fill" : kind == .saved ? "leaf.fill" : "star.fill")
+                Image(systemName: kind == .income ? "dollarsign.circle.fill" : kind == .saved ? "leaf.fill" : kind == .pet ? "heart.fill" : "star.fill")
                     .font(.system(size: index % 3 == 0 ? 18 : 13, weight: .bold))
                     .foregroundStyle([Color.yellow, .mint, .orange, .pink][index % 4])
                     .rotationEffect(.degrees(isOut ? 200 : 0))
@@ -224,11 +303,34 @@ struct SeasonSection: View {
     @AppStorage(SeasonLook.colourKey) private var colours = false
     @AppStorage(SeasonLook.iconKey) private var icon = false
     @AppStorage("h2_buddy_reacts_v1") private var reacts = true
+    @State private var budFlip = 0
+    @State private var sparkles = 0
 
     var body: some View {
         Section {
             HStack(spacing: 16) {
-                LivingBuddy(picture: Image(SeasonLook.current().buddy), mood: .happy, growth: store.buddyStage).frame(height: 104).padding(.top, 22)
+                ZStack(alignment: .bottomTrailing) {
+                    BudSparkleBurst(trigger: sparkles)
+                        .frame(width: 112, height: 112)
+                    LivingBuddy(
+                        picture: Image(SeasonLook.current().buddy),
+                        mood: .happy,
+                        growth: store.buddyStage,
+                        interactive: true,
+                        onInteract: {
+                            sparkles += 1
+                            H2Haptic.tap()
+                        }
+                    )
+                    .frame(height: 104)
+                    .padding(.top, 22)
+                    LivingBud(mood: .wink, size: 44, flipTrigger: budFlip, interactive: true) {
+                        budFlip += 1
+                        sparkles += 1
+                        H2Haptic.success()
+                    }
+                    .offset(x: 10, y: 2)
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(store.l(BuddyGrowth.names[store.buddyStage])).font(.system(.title3, design: .rounded, weight: .heavy))
                     Text(store.l(BuddyGrowth.words[store.buddyStage])).font(.caption).foregroundStyle(.secondary)

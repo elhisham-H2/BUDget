@@ -211,6 +211,7 @@ struct CardVaultView: View {
                 }
             }
             .padding()
+            .h2ReadableWidth()
         }
     }
 

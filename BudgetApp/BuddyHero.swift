@@ -12,11 +12,19 @@ struct BuddyImage: View {
     @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.classic
     var height: CGFloat = 104
     var mood: BuddyMood = .smile
+    var growth: Int? = nil
+    var interactive: Bool = false
 
     var body: some View {
-        LivingBuddy(picture: Image(SeasonLook.outfit(icon).buddy), mood: mood, hasLightFace: SeasonLook.outfit(icon) == .white)
-            .frame(height: height)
-            .rotationEffect(.degrees(6))
+        LivingBuddy(
+            picture: Image(SeasonLook.outfit(icon).buddy),
+            mood: mood,
+            hasLightFace: SeasonLook.outfit(icon) == .white,
+            growth: growth,
+            interactive: interactive
+        )
+        .frame(height: height)
+        .rotationEffect(.degrees(6))
     }
 }
 
@@ -25,15 +33,20 @@ struct BuddyProgress: View {
     let progress: Double
     let leading: String
     let trailing: String
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var body: some View {
+        let clamped = min(max(progress, 0), 1)
+        let fill = progress >= 1 ? H2Theme.overBudget : Color(red: 0.55, green: 0.94, blue: 0.69)
+
         VStack(spacing: 8) {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.16))
                     Capsule()
-                        .fill(progress >= 1 ? H2Theme.overBudget : Color(red: 0.55, green: 0.94, blue: 0.69))
-                        .frame(width: geo.size.width * min(max(progress, 0), 1))
+                        .fill(fill)
+                        .frame(width: geo.size.width * clamped)
+                        .animation(reducesMotion ? nil : .spring(response: 0.5, dampingFraction: 0.8), value: clamped)
                 }
             }
             .frame(height: 8)
@@ -42,6 +55,7 @@ struct BuddyProgress: View {
                 Text(leading)
                 Spacer()
                 Text(trailing)
+                    .contentTransition(.numericText())
             }
             .font(.system(.footnote, design: .rounded, weight: .bold))
             .foregroundStyle(.white.opacity(0.85))
@@ -63,6 +77,7 @@ struct HeroAmount: View {
             Text(amount)
                 .font(.system(.headline, design: .rounded, weight: .bold))
                 .foregroundStyle(tint)
+                .contentTransition(.numericText())
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
@@ -87,7 +102,12 @@ struct SimpleRow: View {
             }
             Spacer(minLength: 8)
             if let amount {
-                Text(amount).font(.system(.body, design: .rounded, weight: .bold)).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.7)
+                Text(amount)
+                    .font(.system(.body, design: .rounded, weight: .bold))
+                    .foregroundStyle(tint)
+                    .contentTransition(.numericText())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
             if showsArrow {
                 Image(systemName: "chevron.forward").font(.footnote.bold()).foregroundStyle(.secondary)

@@ -345,6 +345,12 @@ struct MomentsStage: View {
                                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sceneHeight = $0 }
                             }
                             .buttonStyle(.plain)
+                            .simultaneousGesture(
+                                LongPressGesture(minimumDuration: 0.4).onEnded { _ in
+                                    tapCount += 1
+                                    reactor.pet()
+                                }
+                            )
                             .accessibilityLabel(store.l("What do you need?"))
 
                             if item.place != .night {
@@ -441,12 +447,15 @@ struct MomentsStage: View {
                 ZStack {
                     BudSparkleBurst(trigger: budSparkleCount)
                         .frame(width: compact ? 56 : 74, height: compact ? 56 : 74)
+                    H2ReactionParticles(trigger: budSparkleCount)
+                        .frame(width: compact ? 60 : 80, height: compact ? 60 : 80)
                     LivingBud(
                         mood: mood,
                         isAlive: item.id == moments[index].id,
                         size: compact ? 42 : 58,
                         flipTrigger: budFlipCount
                     )
+                    .h2Floating(enabled: !compact && item.id == moments[index].id, distance: 2.5)
                 }
             }
             .contentShape(Rectangle())
@@ -479,6 +488,7 @@ struct MomentsStage: View {
                     Capsule().fill(world.ink.opacity(item.id == moments[index].id ? 1 : 0.28)).frame(width: item.id == moments[index].id ? 18 : 6, height: 6)
                 }
             }
+            .animation(reducesMotion ? nil : .spring(response: 0.35, dampingFraction: 0.72), value: index)
             .opacity(moments.count > 1 ? 1 : 0)
             .accessibilityHidden(true)
         }
@@ -634,6 +644,7 @@ struct BuddyMenu: View {
                             .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
                             .padding(18)
                             .background(dark ? AnyShapeStyle(H2Theme.obsidianElevated) : AnyShapeStyle(tile.tint), in: .rect(cornerRadius: 32, style: .continuous))
+                            .h2HoverLift(cornerRadius: 32, accent: tile.tint)
                         }
                         .buttonStyle(.h2Press)
                     }

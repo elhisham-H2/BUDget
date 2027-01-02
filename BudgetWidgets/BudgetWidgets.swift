@@ -1165,3 +1165,483 @@ struct QuickLogRow: View {
             .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 0.75))
     }
 }
+
+// MARK: - Standalone Total Balance Only Widget (Small / Medium / Lock Screen)
+
+struct TotalBalanceWidget: Widget {
+    let kind: String = "TotalBalanceWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: SnapshotTimelineProvider()) { entry in
+            TotalBalanceWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Total Balance")
+        .description("Your total money & account balance at a glance.")
+        .supportedFamilies(supportedFamilies)
+    }
+
+    private var supportedFamilies: [WidgetFamily] {
+        #if os(iOS)
+        return [.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline]
+        #else
+        return [.systemSmall, .systemMedium]
+        #endif
+    }
+}
+
+struct TotalBalanceWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: SnapshotTimelineEntry
+
+    private var snap: WidgetBudgetSnapshot { entry.snapshot }
+    private var hidden: Bool { entry.isPrivacyMode }
+    private var totalBalance: Double { snap.resolvedAccountsCash }
+    private var isAccessoryFamily: Bool {
+        #if os(iOS)
+        return family == .accessoryCircular || family == .accessoryRectangular || family == .accessoryInline
+        #else
+        return false
+        #endif
+    }
+
+    var body: some View {
+        Group {
+            switch family {
+            case .systemSmall:
+                smallView
+            case .systemMedium:
+                mediumView
+            #if os(iOS)
+            case .accessoryCircular:
+                accessoryCircularView
+            case .accessoryRectangular:
+                accessoryRectangularView
+            case .accessoryInline:
+                accessoryInlineView
+            #endif
+            default:
+                smallView
+            }
+        }
+        .widgetURL(URL(string: "budgetapp://tab/wallet"))
+        .containerBackground(for: .widget) {
+            if isAccessoryFamily {
+                Color.clear
+            } else {
+                BuddyHeroBackdrop(place: .wallet, buddyOpacity: 0.16, orbOpacity: 0.22, showBottomGround: false)
+            }
+        }
+    }
+
+    private var privacyEyeButton: some View {
+        Button(intent: TogglePrivacyModeButtonIntent()) {
+            Image(systemName: hidden ? "eye.slash.fill" : "eye.fill")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.white.opacity(0.85))
+                .padding(5)
+                .background(Color.white.opacity(0.14), in: .circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(hidden ? "Show balance" : "Hide balance")
+    }
+
+    private var smallView: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
+                BuddyHeroEyebrow(title: "TOTAL BALANCE", systemImage: "banknote.fill", tint: .mint)
+                Spacer(minLength: 4)
+                privacyEyeButton
+            }
+
+            Spacer(minLength: 0)
+
+            if !snap.hasActiveData {
+                Text("Set Up BUDget")
+                    .font(.system(size: 16, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                Text("Open app to add accounts")
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.65))
+            } else {
+                Text(BudgetSharedBridge.formatCurrency(totalBalance, privacyHidden: hidden))
+                    .font(.system(size: 30, weight: .heavy, design: .rounded))
+                    .tracking(-0.8)
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.45)
+                    .privacySensitive()
+
+                let count = max(snap.accountCount ?? 1, 1)
+                Text("\(count) \(count == 1 ? "account" : "accounts")")
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundStyle(.mint.opacity(0.92))
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var mediumView: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                BuddyHeroEyebrow(title: "TOTAL BALANCE", systemImage: "banknote.fill", tint: .mint)
+                Spacer(minLength: 0)
+                if !snap.hasActiveData {
+                    Text("Set Up BUDget")
+                        .font(.system(size: 20, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text("Add your accounts to see your live total balance.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.68))
+                        .lineLimit(2)
+                } else {
+                    Text(BudgetSharedBridge.formatCurrency(totalBalance, privacyHidden: hidden))
+                        .font(.system(size: 34, weight: .heavy, design: .rounded))
+                        .tracking(-1.0)
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .privacySensitive()
+
+                    let count = max(snap.accountCount ?? 1, 1)
+                    Text("\(count) active \(count == 1 ? "account" : "accounts")")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(.mint)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            VStack(alignment: .trailing, spacing: 8) {
+                privacyEyeButton
+                Spacer(minLength: 0)
+                if snap.hasActiveData {
+                    if let topName = snap.topAccountName, let topBal = snap.topAccountBalance {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(topName.uppercased())
+                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.62))
+                                .lineLimit(1)
+                            Text(BudgetSharedBridge.formatCurrency(topBal, privacyHidden: hidden))
+                                .font(.system(size: 15, weight: .heavy, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .privacySensitive()
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.09), in: .rect(cornerRadius: 12, style: .continuous))
+                    } else if let availableCash = snap.totalCardCashAvailable {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("CARDS CASH")
+                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.62))
+                            Text(BudgetSharedBridge.formatCurrency(availableCash, privacyHidden: hidden))
+                                .font(.system(size: 15, weight: .heavy, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .privacySensitive()
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.09), in: .rect(cornerRadius: 12, style: .continuous))
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    #if os(iOS)
+    private var accessoryCircularView: some View {
+        ZStack {
+            AccessoryWidgetBackground()
+            VStack(spacing: 0) {
+                Image(systemName: "banknote.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                Text("Total")
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                Text(BudgetSharedBridge.formatLockScreenCurrency(totalBalance, privacyHidden: hidden))
+                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .padding(4)
+        }
+        .widgetAccentable()
+    }
+
+    private var accessoryRectangularView: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label("Total Balance", systemImage: "banknote.fill")
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .foregroundStyle(.secondary)
+            Text(BudgetSharedBridge.formatCurrency(totalBalance, privacyHidden: hidden))
+                .font(.system(size: 19, weight: .heavy, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .widgetAccentable()
+                .privacySensitive()
+            let count = max(snap.accountCount ?? 1, 1)
+            Text("\(count) \(count == 1 ? "account" : "accounts")")
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var accessoryInlineView: some View {
+        Label(
+            "Balance \(BudgetSharedBridge.formatCurrency(totalBalance, privacyHidden: hidden))",
+            systemImage: "banknote.fill"
+        )
+    }
+    #endif
+}
+
+// MARK: - Standalone Safe to Spend Only Widget (Small / Medium / Lock Screen)
+
+struct SafeToSpendWidget: Widget {
+    let kind: String = "SafeToSpendWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: SnapshotTimelineProvider()) { entry in
+            SafeToSpendWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Safe to Spend")
+        .description("How much money is safe to spend today without affecting your plan.")
+        .supportedFamilies(supportedFamilies)
+    }
+
+    private var supportedFamilies: [WidgetFamily] {
+        #if os(iOS)
+        return [.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline]
+        #else
+        return [.systemSmall, .systemMedium]
+        #endif
+    }
+}
+
+struct SafeToSpendWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: SnapshotTimelineEntry
+
+    private var snap: WidgetBudgetSnapshot { entry.snapshot }
+    private var hidden: Bool { entry.isPrivacyMode }
+    private var safeToday: Double { max(0, snap.safeToSpendToday) }
+    private var isOverPlan: Bool { snap.overallProgress >= 1.0 || snap.safeToSpendToday <= 0 }
+    private var statusTint: Color {
+        if snap.overallProgress >= 1.0 { return Color(red: 0.98, green: 0.60, blue: 0.78) }
+        if snap.safeToSpendToday > 0 { return .green }
+        return .orange
+    }
+    private var statusText: String {
+        if snap.overallProgress >= 1.0 { return "Slow down" }
+        if snap.safeToSpendToday > 0 { return "On track" }
+        return "Steady"
+    }
+    private var isAccessoryFamily: Bool {
+        #if os(iOS)
+        return family == .accessoryCircular || family == .accessoryRectangular || family == .accessoryInline
+        #else
+        return false
+        #endif
+    }
+
+    var body: some View {
+        Group {
+            switch family {
+            case .systemSmall:
+                smallView
+            case .systemMedium:
+                mediumView
+            #if os(iOS)
+            case .accessoryCircular:
+                accessoryCircularView
+            case .accessoryRectangular:
+                accessoryRectangularView
+            case .accessoryInline:
+                accessoryInlineView
+            #endif
+            default:
+                smallView
+            }
+        }
+        .widgetURL(URL(string: "budgetapp://tab/dashboard"))
+        .containerBackground(for: .widget) {
+            if isAccessoryFamily {
+                Color.clear
+            } else {
+                BuddyHeroBackdrop(
+                    place: isOverPlan ? .slow : .money,
+                    buddyOpacity: 0.16,
+                    orbOpacity: 0.22,
+                    showBottomGround: false
+                )
+            }
+        }
+    }
+
+    private var privacyEyeButton: some View {
+        Button(intent: TogglePrivacyModeButtonIntent()) {
+            Image(systemName: hidden ? "eye.slash.fill" : "eye.fill")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.white.opacity(0.85))
+                .padding(5)
+                .background(Color.white.opacity(0.14), in: .circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(hidden ? "Show safe to spend" : "Hide safe to spend")
+    }
+
+    private var smallView: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
+                BuddyHeroEyebrow(title: "SAFE TO SPEND", systemImage: "sparkles", tint: statusTint)
+                Spacer(minLength: 4)
+                privacyEyeButton
+            }
+
+            Spacer(minLength: 0)
+
+            if !snap.hasActiveData {
+                Text("Set Up BUDget")
+                    .font(.system(size: 16, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                Text("Add a budget to see your daily safe limit")
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.65))
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(BudgetSharedBridge.formatCurrency(safeToday, privacyHidden: hidden))
+                        .font(.system(size: 30, weight: .heavy, design: .rounded))
+                        .tracking(-0.8)
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.45)
+                        .privacySensitive()
+
+                    Text("today · \(snap.daysRemainingInMonth)d left")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(statusTint)
+                        .lineLimit(1)
+                }
+
+                BuddyHeroPill(
+                    title: statusText,
+                    tint: statusTint,
+                    fill: statusTint.opacity(0.20)
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var mediumView: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                BuddyHeroEyebrow(title: "SAFE TO SPEND", systemImage: "sparkles", tint: statusTint)
+                Spacer(minLength: 0)
+                if !snap.hasActiveData {
+                    Text("Set Up BUDget")
+                        .font(.system(size: 20, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text("Set monthly budgets to unlock your live safe-to-spend pace.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.68))
+                        .lineLimit(2)
+                } else {
+                    Text(BudgetSharedBridge.formatCurrency(safeToday, privacyHidden: hidden))
+                        .font(.system(size: 34, weight: .heavy, design: .rounded))
+                        .tracking(-1.0)
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .privacySensitive()
+
+                    HStack(spacing: 6) {
+                        BuddyHeroPill(title: statusText, tint: statusTint, fill: statusTint.opacity(0.20))
+                        Text("\(snap.daysRemainingInMonth)d left")
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.75))
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            VStack(alignment: .trailing, spacing: 8) {
+                privacyEyeButton
+                Spacer(minLength: 0)
+                if snap.hasActiveData {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("PLAN LEFT")
+                            .font(.system(size: 9, weight: .black, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.62))
+                        Text(BudgetSharedBridge.formatCurrency(max(0, snap.remainingBudget), privacyHidden: hidden))
+                            .font(.system(size: 15, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .privacySensitive()
+                        Text("Spent today: \(BudgetSharedBridge.formatCurrency(snap.todaySpend, privacyHidden: hidden))")
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.65))
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(Color.white.opacity(0.09), in: .rect(cornerRadius: 12, style: .continuous))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    #if os(iOS)
+    private var accessoryCircularView: some View {
+        ZStack {
+            AccessoryWidgetBackground()
+            VStack(spacing: 0) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 11, weight: .semibold))
+                Text("Safe")
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                Text(BudgetSharedBridge.formatLockScreenCurrency(safeToday, privacyHidden: hidden))
+                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .padding(4)
+        }
+        .widgetAccentable()
+    }
+
+    private var accessoryRectangularView: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label("Safe to Spend", systemImage: "sparkles")
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .foregroundStyle(.secondary)
+            Text(BudgetSharedBridge.formatCurrency(safeToday, privacyHidden: hidden))
+                .font(.system(size: 19, weight: .heavy, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .widgetAccentable()
+                .privacySensitive()
+            Text("\(statusText) · \(snap.daysRemainingInMonth)d left")
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var accessoryInlineView: some View {
+        Label(
+            "Safe \(BudgetSharedBridge.formatCurrency(safeToday, privacyHidden: hidden))/day",
+            systemImage: "sparkles"
+        )
+    }
+    #endif
+}

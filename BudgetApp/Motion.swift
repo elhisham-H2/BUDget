@@ -2,15 +2,26 @@ import SwiftUI
 
 // All the movement in BUDget lives here, & all of it rests when Reduce Motion is on.
 
-/// Buttons give a little under a finger, with optional tactile feedback.
+/// Buttons give a little under a finger, with optional tactile feedback and pointer hover lift.
 struct H2Press: ButtonStyle {
     var firesHaptic: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @State private var isHovered = false
+
     func makeBody(configuration: Configuration) -> some View {
+        let scale: CGFloat = configuration.isPressed && !reducesMotion
+            ? 0.945
+            : (isHovered && !reducesMotion ? 1.02 : 1)
         configuration.label
-            .scaleEffect(configuration.isPressed && !reducesMotion ? 0.95 : 1)
+            .scaleEffect(scale)
             .opacity(configuration.isPressed ? 0.85 : 1)
-            .animation(.spring(response: 0.26, dampingFraction: 0.58), value: configuration.isPressed)
+            .animation(reducesMotion ? nil : .spring(response: 0.24, dampingFraction: 0.56), value: configuration.isPressed)
+            .animation(reducesMotion ? nil : .easeOut(duration: 0.16), value: isHovered)
+            #if os(iOS) || os(macOS)
+            .onHover { hovering in
+                isHovered = hovering
+            }
+            #endif
             .onChange(of: configuration.isPressed) { _, pressed in
                 if pressed && firesHaptic {
                     H2Haptic.light(0.55)
@@ -322,6 +333,69 @@ private struct H2FloatingModifier: ViewModifier {
     }
 }
 
+/// Pointer hover elevation & accent rim highlight on iPadOS trackpad and macOS windows.
+private struct H2HoverLiftModifier: ViewModifier {
+    var cornerRadius: CGFloat
+    var accent: Color?
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @State private var isHovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(isHovered && !reducesMotion ? 1.012 : 1)
+            .overlay {
+                if let accent, isHovered {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(accent.opacity(0.45), lineWidth: 1.2)
+                        .allowsHitTesting(false)
+                }
+            }
+            .shadow(color: (accent ?? .black).opacity(isHovered ? 0.22 : 0), radius: isHovered ? 10 : 0, y: 4)
+            .animation(reducesMotion ? nil : .spring(response: 0.24, dampingFraction: 0.72), value: isHovered)
+            #if os(iOS) || os(macOS)
+            .onHover { hovering in
+                isHovered = hovering
+            }
+            #endif
+    }
+}
+
+/// Celebration particle burst (coins, sparkles, hearts) triggered on pet/high-five/win interactions.
+struct H2ReactionParticles: View {
+    var trigger: Int
+    var tint: Color = Color(red: 0.98, green: 0.78, blue: 0.24)
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @State private var isOut = false
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<10, id: \.self) { index in
+                let angle = Double(index) / 10.0 * 2.0 * .pi
+                let radius: CGFloat = index.isMultiple(of: 2) ? 62 : 44
+                let symbol = index % 4 == 0 ? "heart.fill"
+                    : index % 4 == 1 ? "dollarsign.circle.fill"
+                    : index % 4 == 2 ? "centsign.circle.fill" : "sparkle"
+                Image(systemName: symbol)
+                    .font(.system(size: index.isMultiple(of: 3) ? 15 : 11, weight: .bold))
+                    .foregroundStyle([tint, .pink, .mint, .yellow][index % 4])
+                    .scaleEffect(isOut ? 0.75 : 0.2)
+                    .rotationEffect(.degrees(isOut ? 140 : -20))
+                    .offset(x: isOut ? cos(angle) * radius : 0, y: isOut ? sin(angle) * radius - 14 : 0)
+                    .opacity(isOut ? 0 : 0.96)
+            }
+        }
+        .onChange(of: trigger) { _, _ in
+            guard !reducesMotion else { return }
+            isOut = false
+            withAnimation(.easeOut(duration: 0.92)) {
+                isOut = true
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 extension View {
     func h2BreathGlow(isActive: Bool = true, color: Color = .purple) -> some View {
         modifier(H2BreathGlowModifier(isActive: isActive, color: color))
@@ -329,5 +403,9 @@ extension View {
 
     func h2Floating(enabled: Bool = true, distance: CGFloat = 3.5) -> some View {
         modifier(H2FloatingModifier(enabled: enabled, distance: distance))
+    }
+
+    func h2HoverLift(cornerRadius: CGFloat = 22, accent: Color? = nil) -> some View {
+        modifier(H2HoverLiftModifier(cornerRadius: cornerRadius, accent: accent))
     }
 }

@@ -21,6 +21,7 @@ struct AuthPortalView: View {
     @State private var cloudDeletion: CloudDeletionTarget?
     @State private var showingTwoFactorPrompt = false
     @State private var forgotPasswordUsername: ForgotPasswordTarget?
+    @State private var authMascotBurst = 0
     @StateObject private var gate = IdentityGate()
 
     var body: some View {
@@ -85,8 +86,34 @@ struct AuthPortalView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                    BuddySceneView(place: .talk, picture: Image(SeasonLook.outfit(.current).buddy), globe: H2Theme.globe(.travel), ground: .clear, hasLightFace: SeasonLook.outfit(.current) == .white)
-                        .frame(width: store.profiles.isEmpty ? 330 : 220)
+                    ZStack(alignment: .bottomTrailing) {
+                        H2ReactionParticles(trigger: authMascotBurst, tint: store.activeAccent.inkHighlight)
+                            .frame(width: 240, height: 180)
+                        BuddySceneView(
+                            place: .talk,
+                            picture: Image(SeasonLook.outfit(.current).buddy),
+                            globe: H2Theme.globe(.travel),
+                            ground: .clear,
+                            hasLightFace: SeasonLook.outfit(.current) == .white,
+                            isInteractive: true,
+                            onInteract: {
+                                authMascotBurst += 1
+                                H2Haptic.tap()
+                            }
+                        )
+                        .frame(width: store.profiles.isEmpty ? 310 : 220)
+                        LivingBud(
+                            mood: .hype,
+                            size: store.profiles.isEmpty ? 76 : 60,
+                            flipTrigger: authMascotBurst,
+                            interactive: true,
+                            onInteract: {
+                                authMascotBurst += 1
+                                H2Haptic.success()
+                            }
+                        )
+                        .offset(x: store.profiles.isEmpty ? 10 : 12, y: -4)
+                    }
 
                     if !store.profiles.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {

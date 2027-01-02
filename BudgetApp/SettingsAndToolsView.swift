@@ -82,7 +82,8 @@ struct SettingsAndToolsView: View {
                             }
                             .padding(.bottom, 14)
                             Spacer(minLength: 0)
-                            LivingBuddy(picture: Image(SeasonLook.outfit(.current).buddy), hasLightFace: SeasonLook.outfit(.current) == .white, growth: store.buddyStage).frame(height: 136)
+                            LivingBuddy(picture: Image(SeasonLook.outfit(.current).buddy), hasLightFace: SeasonLook.outfit(.current) == .white, growth: store.buddyStage, interactive: true)
+                                .frame(height: 136)
                         }
                         .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6))
                         .listRowBackground(Color.clear)
@@ -644,6 +645,7 @@ struct SettingsAndToolsView: View {
                 .h2HideScrollBackground()
                 .h2InteractiveKeyboardDismiss()
                 .h2BubbleForm()
+                .h2ReadableWidth(860)
             }
             .navigationTitle(store.l("Settings"))
             .h2InlineNavigationTitle()

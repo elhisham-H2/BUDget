@@ -15,6 +15,8 @@ struct EverydayWidgets: WidgetBundle {
 
 struct CoreFinanceAndFaithWidgets: WidgetBundle {
     var body: some Widget {
+        TotalBalanceWidget()
+        SafeToSpendWidget()
         NetBalanceOverviewWidget()
         CategoryBudgetWidget()
         UpcomingBillsWidget()
